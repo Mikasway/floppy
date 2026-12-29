@@ -120,8 +120,23 @@ fn any_doubt_leaves_the_sheet_alone() {
     // The file is named by another line already.
     let both = [cue(&format!("{APART}.bin")), cue(&joined)].concat();
     none(&[("Game.cue", &both), (&joined, b"a")], &format!("{APART}.bin"));
+    // Both ways in one name, then the other way round: no words tell them apart.
+    let mixed = ["\u{e9}e\u{301}.bin", "e\u{301}\u{e9}.bin"];
+    none(&[("Game.cue", &cue(mixed[0])), (mixed[1], b"a")], mixed[0]);
     // Of what is mended, nothing is what the row is about.
     none(&[("Game.cue", &cue(&format!("{APART}.bin"))), (&joined, b"a")], "Else.bin");
+}
+
+/// The list is in the console's folder, and another of the same name beside the disc.
+#[test]
+fn a_list_of_the_same_name_deeper_is_not_taken_for_it() {
+    let file = format!("{APART}.chd");
+    let d = card(&[("Game.m3u", format!("sub/{file}\n").as_bytes())]);
+    std::fs::create_dir(at(&d, "sub")).unwrap();
+    std::fs::write(at(&d, "sub/Game.m3u"), format!("{file}\n")).unwrap();
+    std::fs::write(at(&d, &format!("sub/{JOINED}.chd")), b"data").unwrap();
+    let blocker = Blocker::M3uDisc { m3u: "Game.m3u".into(), disc: file, folder: "Games/PS1/sub/".into() };
+    assert_eq!(plan_repair(d.path(), &blocker), None);
 }
 
 #[test]
@@ -155,6 +170,19 @@ fn a_sheet_changed_since_the_preview_is_not_written() {
     assert_eq!(end, RepairEnd::Changed);
     assert_eq!(std::fs::read(&sheet).unwrap(), other);
 
+    // While the new one was being written.
+    let (d, plan) = mendable();
+    let sheet = at(&d, "Game.cue");
+    let end = repair_by(d.path(), &plan, keep(&d), |path, bytes, still| {
+        atomic_write_if(path, bytes, || {
+            std::fs::write(&sheet, &other)?;
+            still()
+        })
+    });
+    assert_eq!(end, RepairEnd::Changed);
+    assert_eq!(std::fs::read(&sheet).unwrap(), other);
+    assert_eq!(std::fs::read_dir(at(&d, "")).unwrap().count(), 2, "a file is left beside it");
+
     // The file it was to name is gone.
     let (d, plan) = mendable();
     std::fs::remove_file(at(&d, &format!("{JOINED}.bin"))).unwrap();
@@ -169,7 +197,7 @@ fn a_full_card_keeps_the_sheet_as_it_was() {
     assert_eq!(repair(d.path(), &plan, |_| Err(full())), RepairEnd::NoCopy);
     assert_eq!(std::fs::read(at(&d, "Game.cue")).unwrap(), plan.original);
     // Room for the copy, none for the new sheet.
-    let end = repair_by(d.path(), &plan, keep(&d), |_, _| Err(full()));
+    let end = repair_by(d.path(), &plan, keep(&d), |_, _, _| Err(full()));
     assert_eq!(end, RepairEnd::NotWritten);
     assert_eq!(std::fs::read(at(&d, "Game.cue")).unwrap(), plan.original);
     assert_eq!(std::fs::read(d.path().join("kept")).unwrap(), plan.original);
@@ -179,7 +207,7 @@ fn a_full_card_keeps_the_sheet_as_it_was() {
 fn power_lost_between_the_copy_and_the_write_leaves_a_sheet_to_mend_again() {
     let (d, plan) = mendable();
     let cut = std::panic::catch_unwind(|| {
-        repair_by(d.path(), &plan, keep(&d), |path, bytes| {
+        repair_by(d.path(), &plan, keep(&d), |path, bytes, _| {
             // Half of the new sheet is in the file beside it.
             std::fs::write(path.with_file_name(".Game.cue.1.0.tmp"), &bytes[..5])?;
             panic!("the power is cut")
@@ -201,7 +229,8 @@ fn a_line_says_what_differs() {
         after: after.into(),
     };
     let accents = line(APART, JOINED);
-    assert_eq!((accents.accents(), accents.letter()), (Some([false, true]), None));
-    let capitals = line("game.bin", "Game.bin");
-    assert_eq!((capitals.accents(), capitals.letter()), (None, Some(['g', 'G'])));
+    assert_eq!((accents.accents(), accents.letters()), (Some([false, true]), vec![]));
+    let capitals = line("game.BIN", "Game.bin");
+    let letters = vec![['g', 'G'], ['B', 'b'], ['I', 'i'], ['N', 'n']];
+    assert_eq!((capitals.accents(), capitals.letters()), (None, letters));
 }

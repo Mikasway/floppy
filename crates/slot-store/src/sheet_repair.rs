@@ -6,6 +6,7 @@
 //! [`plan_repair`] only reads. [`repair`] writes, after the player saw the plan: it looks again,
 //! has the sheet copied, and puts the new one in its place in one go.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::io::{self, ErrorKind};
 use std::ops::Range;
@@ -14,7 +15,8 @@ use std::path::{Path, PathBuf};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::library_check::{bare, cue_file, ext, inside, m3u_disc, MAX_CUE_FILES, MAX_SHEET_BYTES};
-use crate::{atomic_write, plain_file, Blocker, FsWatch};
+use crate::atomic::atomic_write_if;
+use crate::{plain_file, Blocker, FsWatch};
 
 /// Files looked at in the sheet's folder: past this, nothing is certain.
 const MAX_ENTRIES: usize = 50_000;
@@ -36,9 +38,10 @@ impl LineRepair {
         (both[0] != both[1]).then_some(both)
     }
 
-    /// The first letter whose capital differs, before and after.
-    pub fn letter(&self) -> Option<[char; 2]> {
-        self.before.nfc().zip(self.after.nfc()).find(|(b, a)| b != a).map(|(b, a)| [b, a])
+    /// The letters whose capital differs, before and after.
+    pub fn letters(&self) -> Vec<[char; 2]> {
+        let both = self.before.nfc().zip(self.after.nfc());
+        both.filter(|(b, a)| b != a).map(|(b, a)| [b, a]).collect()
     }
 }
 
@@ -67,7 +70,11 @@ pub enum RepairEnd {
 pub fn plan_repair(root: &Path, blocker: &Blocker) -> Option<SheetRepair> {
     let (sheet, missing, folder) = match blocker {
         Blocker::CueFile { cue, file, folder, .. } => (cue, file, folder),
-        Blocker::M3uDisc { m3u, disc, folder } => (m3u, disc, folder),
+        // That folder is the disc's. A list is a game of its console, in "Games/PS1/": of a disc
+        // deeper than that, the list is not the one beside it.
+        Blocker::M3uDisc { m3u, disc, folder } if folder.matches('/').count() == 2 => {
+            (m3u, disc, folder)
+        }
         _ => return None,
     };
     plan(root, &root.join(folder).join(sheet))
@@ -83,14 +90,14 @@ pub fn repair(
     seen: &SheetRepair,
     keep: impl FnOnce(&Path) -> io::Result<()>,
 ) -> RepairEnd {
-    repair_by(root, seen, keep, atomic_write)
+    repair_by(root, seen, keep, |path, bytes, still| atomic_write_if(path, bytes, still))
 }
 
 fn repair_by(
     root: &Path,
     seen: &SheetRepair,
     keep: impl FnOnce(&Path) -> io::Result<()>,
-    write: impl FnOnce(&Path, &[u8]) -> io::Result<()>,
+    write: impl FnOnce(&Path, &[u8], &dyn Fn() -> io::Result<()>) -> io::Result<()>,
 ) -> RepairEnd {
     let told = |what: &str, e: io::Error| eprintln!("slot: repair: {what}: {e}");
     if !matches!(plan(root, &seen.path), Ok(Some(now)) if now == *seen) {
@@ -101,17 +108,24 @@ fn repair_by(
         return RepairEnd::NoCopy;
     }
     let holds = |bytes: &[u8]| Ok(plain_file::read(&seen.path, MAX_SHEET_BYTES)? == bytes);
-    if !holds(&seen.original).unwrap_or(false) {
-        return RepairEnd::Changed;
-    }
+    // Asked last, as the new sheet takes its place: the web page may send another meanwhile.
+    let changed = Cell::new(false);
+    let still = || {
+        changed.set(!holds(&seen.original).unwrap_or(false));
+        match changed.get() {
+            true => Err(io::Error::other("the sheet changed")),
+            false => Ok(()),
+        }
+    };
     let written = FsWatch::open(root).and_then(|card| {
-        write(&seen.path, &seen.repaired)?;
+        write(&seen.path, &seen.repaired, &still)?;
         card.written()?;
         holds(&seen.repaired)
     });
     match written {
         Ok(true) => RepairEnd::Done,
         Ok(false) => RepairEnd::NotWritten,
+        Err(_) if changed.get() => RepairEnd::Changed,
         Err(e) => {
             told("not written", e);
             RepairEnd::NotWritten
@@ -208,10 +222,15 @@ fn plan(root: &Path, path: &Path) -> io::Result<Option<SheetRepair>> {
         if after == name || shared || !is_absent(&dir.join(name))? {
             continue;
         }
+        let line = LineRepair { number: *number, before: name.to_string(), after: after.clone() };
+        // Accents mixed one way, then another: the preview has no words to tell the two apart.
+        if line.accents().is_none() && line.letters().is_empty() {
+            continue;
+        }
         repaired.extend_from_slice(&original[done..at.start]);
         repaired.extend_from_slice(after.as_bytes());
         done = at.end;
-        lines.push(LineRepair { number: *number, before: name.to_string(), after: after.clone() });
+        lines.push(line);
     }
     repaired.extend_from_slice(&original[done..]);
     Ok((!lines.is_empty()).then(|| SheetRepair { path: path.to_path_buf(), lines, original, repaired }))

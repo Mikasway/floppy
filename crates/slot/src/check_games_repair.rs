@@ -43,14 +43,13 @@ fn spelling(line: &LineRepair, after: bool) -> Vec<String> {
         true => tr("joined accents").into_owned(),
         false => tr("split accents").into_owned(),
     });
-    let letter = line.letter().map(|both| {
-        let letter: String = both[at].to_uppercase().collect();
-        match both[at].is_uppercase() {
-            true => tr(&format!("capital {letter}")).into_owned(),
-            false => tr(&format!("small {letter}")).into_owned(),
-        }
+    let (capital, small): (Vec<char>, Vec<char>) =
+        line.letters().iter().map(|both| both[at]).partition(|c| c.is_uppercase());
+    let letters = [("capital", capital), ("small", small)].into_iter().filter_map(|(kind, letters)| {
+        let shown: Vec<String> = letters.iter().map(|c| c.to_uppercase().collect()).collect();
+        (!shown.is_empty()).then(|| tr(&format!("{kind} {}", shown.join(" "))).into_owned())
     });
-    accents.into_iter().chain(letter).collect()
+    accents.into_iter().chain(letters).collect()
 }
 
 fn line_row(line: &LineRepair, after: bool) -> Row {
