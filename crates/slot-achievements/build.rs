@@ -1,7 +1,9 @@
 fn main() {
     let base = "vendor/rcheevos";
     println!("cargo:rerun-if-changed={base}");
-    println!("cargo:rerun-if-changed=src/runtime.c");
+    for file in ["runtime.c", "runtime.h", "direct.c"] {
+        println!("cargo:rerun-if-changed=src/{file}");
+    }
     let mut build = cc::Build::new();
     build
         .include(format!("{base}/include"))
@@ -16,5 +18,6 @@ fn main() {
     build.file(format!("{base}/src/rc_compat.c"));
     build.file(format!("{base}/src/rc_util.c"));
     build.file(format!("{base}/src/rhash/md5.c"));
+    build.file("src/direct.c");
     build.file("src/runtime.c").compile("slot_rcheevos");
 }

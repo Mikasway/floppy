@@ -5,7 +5,10 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use storage::{Achievement, Auth, Game};
 
+mod direct;
+mod disc;
 mod made;
+mod made_disc;
 
 fn achievement(definition: &str) -> Achievement {
     Achievement {
@@ -124,7 +127,7 @@ fn f10_only_real_frames_trigger_nonblocking_evaluator_wakeup() {
     let mut core = service.wrap(Box::<TestCore>::default(), 5, None);
     core.load(Path::new("test.gba")).unwrap();
     assert_eq!(wake_rx.try_recv(), Ok(()), "load must wake");
-    assert!(matches!(control_rx.try_recv(), Ok(Control::Load(_))));
+    assert!(matches!(control_rx.try_recv(), Ok(Control::Load(..))));
     assert_eq!(wake_rx.try_recv(), Err(mpsc::TryRecvError::Empty));
     assert!(matches!(
         frame_rx.try_recv(),
@@ -870,6 +873,7 @@ fn dropped_frames_and_rewinds_reset_partial_hit_counts() {
             warned_gap: false,
             left: Default::default(),
             completion: None,
+            remote: None,
         });
         let (notices, _) = mpsc::channel();
         let mut unsaved = BTreeMap::new();
@@ -995,6 +999,7 @@ fn unsaved_unlocks_retry_with_the_original_time_after_storage_recovers() {
         warned_gap: false,
         left: Default::default(),
         completion: None,
+        remote: None,
     });
     let (notices, received) = mpsc::channel();
     let mut unsaved = BTreeMap::new();
@@ -1115,6 +1120,7 @@ fn unlocking_the_last_achievement_shows_the_game_completed() {
         warned_gap: false,
         left: [7].into(),
         completion: Some(("Game".into(), None, 1)),
+        remote: None,
     });
     let (notices, received) = mpsc::channel();
     let mut unsaved = BTreeMap::new();
@@ -1154,10 +1160,10 @@ fn home_console_hashes_skip_dump_headers_like_rcheevos() {
             "{ext}"
         );
     }
-    for console in [1, 3, 4, 5, 6, 7, 11, 15, 27] {
+    for console in [1, 3, 4, 5, 6, 7, 11, 12, 15, 27] {
         assert!(supported_console(console), "{console}");
     }
-    assert!(!supported_console(2) && !supported_console(12) && !supported_console(41));
+    assert!(!supported_console(2) && !supported_console(41) && !supported_console(18));
     // A Neo Geo set by its name; a Geolith .neo by its ROM data after the 4 KiB header.
     std::fs::write(root.path().join("mslug.zip"), b"PK").unwrap();
     assert_eq!(

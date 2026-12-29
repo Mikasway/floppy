@@ -1418,7 +1418,38 @@ impl LibretroCore {
     }
 }
 
+/// PlayStation (rcheevos console 12): 2 MiB of RAM from 0, then the 1 KiB scratchpad, which
+/// PCSX-ReARMed describes only in its memory map.
+const PS1: u32 = 12;
+const PS1_RAM: usize = 0x20_0000;
+const PS1_SCRATCHPAD: usize = 0x400;
+const PS1_SCRATCHPAD_BUS: usize = 0x1f80_0000;
+
 impl RetroCore for LibretroCore {
+    fn achievement_regions(&self, console: u32) -> [(u32, &[u8]); 2] {
+        let mut regions: [(u32, &[u8]); 2] = [(0, &[]), (PS1_RAM as u32, &[])];
+        if !self.loaded || console != PS1 {
+            return regions;
+        }
+        let ram = unsafe { (self.api.get_memory_data)(MEMORY_SYSTEM_RAM) } as *const u8;
+        let size = unsafe { (self.api.get_memory_size)(MEMORY_SYSTEM_RAM) };
+        if !ram.is_null() && size >= PS1_RAM {
+            // SAFETY: the core's own RAM, that long, which it writes only while it runs a
+            // frame: that takes `&mut self`.
+            regions[0].1 = unsafe { std::slice::from_raw_parts(ram, PS1_RAM) };
+        }
+        let scratchpad = self.host.memory.iter().find(|d| {
+            !d.ptr.is_null() && d.start == PS1_SCRATCHPAD_BUS && d.len >= PS1_SCRATCHPAD
+        });
+        if let Some(desc) = scratchpad {
+            // SAFETY: as above, for the part of memory the core described.
+            regions[1].1 = unsafe {
+                std::slice::from_raw_parts((desc.ptr as *const u8).add(desc.offset), PS1_SCRATCHPAD)
+            };
+        }
+        regions
+    }
+
     fn achievement_memory_for_console(
         &self,
         ram: &mut [u8],

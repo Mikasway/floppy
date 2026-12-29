@@ -13,6 +13,8 @@ serde_json = { workspace = true }
 toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
 png = { workspace = true }
 ureq = { workspace = true }
+# Read by disc_chd.rs alone. The checks of each hunk's CRC need the subcode it covers.
+chd = { version = "0.4.0", default-features = false, features = ["std", "verify_block_crc"] }
 
 [build-dependencies]
 cc = "1"

@@ -1,0 +1,198 @@
+//! Discs identified from every format, and the damaged ones refused.
+use super::made_disc::{cooked, raw, HASH, SECTORS};
+use super::*;
+
+const CHD: &[u8] = include_bytes!("fixtures/made.chd");
+const CUE: &str = "FILE \"made.bin\" BINARY\r\n  TRACK 01 MODE2/2352\r\n    INDEX 01 00:00:00\r\n";
+
+fn hash_of(path: &Path) -> Result<String, String> {
+    library::content_hash(path, 12)
+}
+
+fn put(dir: &Path, name: &str, bytes: impl AsRef<[u8]>) -> PathBuf {
+    let path = dir.join(name);
+    std::fs::write(&path, bytes).unwrap();
+    path
+}
+
+#[test]
+fn every_format_of_a_disc_has_the_hash_rcheevos_gives_it() {
+    let d = tempfile::tempdir().unwrap();
+    let mut files = vec![
+        put(d.path(), "made.bin", raw()),
+        put(d.path(), "made.cue", CUE),
+        put(d.path(), "made.iso", cooked()),
+        put(d.path(), "made.CHD", CHD),
+        put(d.path(), "zlib.chd", include_bytes!("fixtures/zlib.chd")),
+        put(d.path(), "zstd.chd", include_bytes!("fixtures/zstd.chd")),
+    ];
+    // The first disc of a list, whatever the others are.
+    for (list, disc) in [("cue.m3u", "made.cue"), ("chd.m3u", "made.CHD|Disc 1")] {
+        let text = format!("\u{feff}# two discs\r\n\r\n{disc}\r\nmissing.chd\r\n");
+        files.push(put(d.path(), list, text));
+    }
+    for file in files {
+        assert_eq!(hash_of(&file).as_deref(), Ok(HASH), "{}", file.display());
+    }
+}
+
+#[test]
+fn an_uncompressed_chd_is_read_too() {
+    // Its map is one block number for each hunk, right after the header.
+    let hunk = 8 * 2448;
+    let mut data = Vec::new();
+    for sector in raw().chunks(2352) {
+        data.extend(sector);
+        data.extend([0; 96]);
+    }
+    let mut chd = b"MComprHD".to_vec();
+    chd.extend([124u32, 5, 0, 0, 0, 0].map(u32::to_be_bytes).concat());
+    chd.extend([data.len() as u64, 124, 0].map(u64::to_be_bytes).concat());
+    chd.extend([hunk as u32, 2448].map(u32::to_be_bytes).concat());
+    chd.resize(124, 0);
+    chd.extend((1..=data.len().div_ceil(hunk) as u32).flat_map(u32::to_be_bytes));
+    chd.resize(hunk, 0);
+    chd.extend(&data);
+    let d = tempfile::tempdir().unwrap();
+    assert_eq!(
+        hash_of(&put(d.path(), "plain.chd", &chd)).as_deref(),
+        Ok(HASH)
+    );
+    chd.truncate(chd.len() - 2448 * 20);
+    assert!(hash_of(&put(d.path(), "cut.chd", &chd)).is_err());
+}
+
+/// Cut anywhere or with any byte changed, a .chd gives an error or the true hash (the byte was
+/// in a checksum of the whole that nothing here reads), and never a panic or another hash.
+#[test]
+fn a_damaged_chd_is_an_error_never_another_hash() {
+    const PARTS: usize = 4;
+    let wrong = |part: usize| {
+        let d = tempfile::tempdir().unwrap();
+        let mut wrong = Vec::new();
+        for at in (part..CHD.len()).step_by(PARTS) {
+            if hash_of(&put(d.path(), "cut.chd", &CHD[..at])).is_ok_and(|h| h != HASH) {
+                wrong.push(format!("cut at {at}"));
+            }
+            // Three changes for each byte of the header for each of the rest.
+            let flips = if at < 124 {
+                &[0xff, 0x01, 0x80][..]
+            } else {
+                &[0xff]
+            };
+            for flip in flips {
+                let mut bytes = CHD.to_vec();
+                bytes[at] ^= flip;
+                if hash_of(&put(d.path(), "bad.chd", &bytes)).is_ok_and(|h| h != HASH) {
+                    wrong.push(format!("byte {at} ^ {flip:#x}"));
+                }
+            }
+        }
+        wrong
+    };
+    let wrong = std::thread::scope(|all| {
+        let parts = [0, 1, 2, 3].map(|part| all.spawn(move || wrong(part)));
+        parts
+            .map(|part| part.join().expect("a damaged file made a panic"))
+            .concat()
+    });
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+#[test]
+fn a_damaged_image_is_an_error() {
+    let d = tempfile::tempdir().unwrap();
+    let whole = raw();
+    // The executable is on sectors 24 to 30.
+    for sectors in [0, 10, 17, 19, 23, 25, 29] {
+        let file = put(d.path(), "cut.bin", &whole[..sectors * 2352]);
+        assert!(hash_of(&file).is_err(), "{sectors} sectors");
+    }
+    assert!(hash_of(&put(d.path(), "zero.iso", vec![0; SECTORS * 2048])).is_err());
+    assert!(hash_of(&put(d.path(), "ones.iso", vec![255; SECTORS * 2048])).is_err());
+    // Records that run past the end of their sector, and a boot line that never ends.
+    let mut loose = cooked();
+    loose[18 * 2048..20 * 2048].fill(255);
+    assert!(hash_of(&put(d.path(), "loose.iso", &loose)).is_err());
+    let mut endless = cooked();
+    endless[22 * 2048..23 * 2048].fill(b'A');
+    endless[22 * 2048..][..5].copy_from_slice(b"BOOT=");
+    assert!(hash_of(&put(d.path(), "endless.iso", &endless)).is_err());
+}
+
+#[test]
+fn without_a_boot_line_the_executable_is_psx_exe() {
+    let mut disc = cooked();
+    let at = 19 * 2048 + 32;
+    disc[22 * 2048..23 * 2048].fill(0);
+    disc[at] = 9;
+    disc[at + 1..at + 14].copy_from_slice(b"PSX.EXE;1\0\0\0\0");
+    let d = tempfile::tempdir().unwrap();
+    let hash = hash_of(&put(d.path(), "old.iso", &disc)).unwrap();
+    let exe = &disc[24 * 2048..][..7 * 2048 - 100];
+    assert_eq!(hash, md5_hex(&[b"PSX.EXE", exe].concat()));
+}
+
+#[test]
+fn a_sheet_names_only_files_beside_it() {
+    let d = tempfile::tempdir().unwrap();
+    let inside = d.path().join("in");
+    std::fs::create_dir_all(inside.join("disc")).unwrap();
+    put(d.path(), "made.bin", raw());
+    let named = |name: &str| CUE.replace("made.bin", name);
+    assert!(hash_of(&put(&inside, "up.cue", named("../made.bin"))).is_err());
+    let absolute = d.path().join("made.bin");
+    assert!(hash_of(&put(&inside, "abs.cue", named(&absolute.to_string_lossy()))).is_err());
+    assert!(hash_of(&put(&inside, "gone.cue", CUE)).is_err());
+    assert!(hash_of(&put(&inside, "folder.cue", named("disc"))).is_err());
+    put(&inside.join("disc"), "made.bin", raw());
+    assert_eq!(
+        hash_of(&put(&inside, "sub.cue", named("disc/made.bin"))).as_deref(),
+        Ok(HASH)
+    );
+    for (name, text) in [
+        ("self.m3u", "self.m3u"),
+        ("empty.m3u", "# none\n"),
+        ("no.cue", "REM"),
+    ] {
+        assert!(hash_of(&put(&inside, name, text)).is_err(), "{name}");
+    }
+}
+
+/// A patch often rewrites the .bin alone: the game followed must not stay the old one.
+#[test]
+fn a_new_image_under_the_same_sheet_is_identified_again() {
+    let d = tempfile::tempdir().unwrap();
+    let bin = put(d.path(), "made.bin", raw());
+    let cue = put(d.path(), "made.cue", CUE);
+    let list = put(d.path(), "made.m3u", "made.cue\n");
+    for file in [&cue, &list] {
+        assert_eq!(library::hash(d.path(), file, 12).as_deref(), Ok(HASH));
+        assert_eq!(library::cached_hash(d.path(), file).as_deref(), Some(HASH));
+    }
+    let mut patched = raw();
+    patched[25 * 2352 + 100] ^= 1;
+    patched.extend([0; 2352]);
+    std::fs::write(&bin, patched).unwrap();
+    for file in [&cue, &list] {
+        assert_eq!(library::cached_hash(d.path(), file), None);
+        assert_ne!(library::hash(d.path(), file, 12).as_deref(), Ok(HASH));
+    }
+}
+
+#[test]
+fn the_library_prepares_discs_once_and_leaves_pbp_out() {
+    let d = tempfile::tempdir().unwrap();
+    let games = d.path().join("Games/PS1");
+    std::fs::create_dir_all(&games).unwrap();
+    let disc = put(&games, "Made.chd", CHD);
+    put(&games, "Other.pbp", b"\0PBP");
+    assert_eq!(
+        library::pending(d.path(), d.path(), 1000),
+        [(disc.clone(), 12)]
+    );
+    let hash = library::hash(d.path(), &disc, 12).unwrap();
+    put(d.path(), &format!("{hash}.json"), "");
+    library::checked(d.path(), &disc, 1000);
+    assert!(library::pending(d.path(), d.path(), 1001).is_empty());
+}
