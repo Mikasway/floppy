@@ -758,6 +758,8 @@ fn a_save_skipped_by_the_caller_is_not_agreed() {
     assert_eq!(hand.line(), "BASE");
     drop(held);
     hand.say("OK");
+    assert_eq!(hand.line(), "CHOICES");
+    hand.say("NO");
     caller.join().unwrap().unwrap();
     assert!(!files::read_base(a.path(), "bbbb0002").contains_key(TETRIS));
 }
