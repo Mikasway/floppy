@@ -101,7 +101,8 @@ fn the_rows_run_in_the_order_the_user_chose() {
             "Idle TV",
             "Accessibility",
             "Kid Mode",
-            "Kid Shelf"
+            "Kid Shelf",
+            "Choose Games"
         ]
     );
     assert_eq!(
@@ -168,6 +169,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
     assert_eq!(
         QuickRow::SCREEN_GBA.map(QuickRow::label),
         [
+            "Picture profile",
             "Shader",
             "Overlay",
             "Color Correction",
@@ -179,6 +181,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
     assert_eq!(
         QuickRow::SCREEN_GBC.map(QuickRow::label),
         [
+            "Picture profile",
             "Shader",
             "Overlay",
             "Color Correction",
@@ -191,6 +194,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
     assert_eq!(
         QuickRow::SCREEN_GB.map(QuickRow::label),
         [
+            "Picture profile",
             "Shader",
             "Overlay",
             "Color Correction",
@@ -225,6 +229,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::DateTime,
             QuickRow::About,
             QuickRow::Game,
+            QuickRow::KidGames,
             QuickRow::Resume,
             QuickRow::States,
             QuickRow::Screenshots,
@@ -334,7 +339,7 @@ fn a_hidden_row_is_stepped_over_and_takes_no_place() {
     let hidden = [QuickRow::WallpaperTint, QuickRow::DateTime];
     assert_eq!(QuickRow::Wallpaper.down(&hidden), QuickRow::ShelfMode);
     assert_eq!(QuickRow::ShelfMode.up(&hidden), QuickRow::Wallpaper);
-    assert_eq!(QuickRow::Theme.up(&hidden), QuickRow::KidShelf);
+    assert_eq!(QuickRow::Theme.up(&hidden), QuickRow::KidGames);
     assert_eq!(QuickRow::ShelfMode.position(&hidden), 3);
     assert_eq!(QuickRow::Wallpaper.down(&[]), QuickRow::WallpaperTint);
     assert_eq!(QuickRow::ShelfMode.position(&[]), 4);
@@ -420,6 +425,10 @@ fn the_values_read_as_the_menu_prints_them() {
             "Clear pixels 1",
             "Clear pixels 2",
             "Clear pixels 3",
+            "Handheld",
+            "Living room",
+            "Vivid",
+            "Evening",
             "Français",
             "English",
             "Snes9x 2005",

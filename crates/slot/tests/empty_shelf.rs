@@ -217,7 +217,7 @@ fn every_line_fits_at_its_own_size() {
         return;
     }
     const ROOM: u32 = 640 - 2 * 32;
-    let whys = [EmptyShelf::NoGames, EmptyShelf::AllHidden, EmptyShelf::NoCollections];
+    let whys = [EmptyShelf::NoGames, EmptyShelf::AllHidden, EmptyShelf::NoCollections, EmptyShelf::NoKidGames];
     let mut wrong = Vec::new();
     for lang in [Lang::Fr, Lang::En] {
         set_lang(lang);

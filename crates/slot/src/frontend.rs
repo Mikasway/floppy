@@ -1399,10 +1399,11 @@ impl Frontend {
     }
 
     fn prepare(&mut self, compositor: &mut Compositor) -> bool {
-        compositor.set_blue_light(self.session.app().blue_light());
+        let (light, saturation, contrast) = self.session.app().picture_grade();
+        compositor.set_blue_light(light);
         compositor.set_dim(self.session.app().dim());
-        compositor.set_saturation(self.session.app().saturation());
-        compositor.set_contrast(self.session.app().contrast());
+        compositor.set_saturation(saturation);
+        compositor.set_contrast(contrast);
         compositor.set_picture(self.session.app().picture_rect());
         compositor.set_screen_effect(self.session.app().screen_effect());
         compositor.set_lcd(self.session.app().lcd());
@@ -2351,7 +2352,7 @@ fn bezel_key(pick: &BezelPick, art: Option<BezelArt>, last: Option<BezelArt>) ->
 
 fn sync_game_bezel(app: &mut App, compositor: &mut Compositor, state: &mut BezelSync) {
     let platform = app.playing_platform();
-    let pick = app.resolved_bezel(platform);
+    let pick = app.shown_bezel(platform);
     let (w, h) = app.game_bezel_size();
     let last = state.image.as_ref().and_then(|image| image.2);
     let art = bezel_key(&pick, app.bezel_art(), last);
