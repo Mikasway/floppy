@@ -9,6 +9,7 @@ mod diagnostic;
 mod files;
 mod follow;
 mod followed;
+mod themes;
 mod game_settings;
 mod games;
 mod gate;
@@ -78,6 +79,7 @@ pub fn route_with(root: &Path, req: Request, measure: Measure) -> Reply {
         Some("bag") => bag::bag(root, req, measure),
         Some("readable-formats") => readable_formats::serve(root, &req),
         Some("year-review") => year_review::serve(root, &req),
+        Some("themes") => themes::serve(root, req),
         Some("diagnostic") => diagnostic::download(root, &req, measure),
         Some(name) if files::folder(name).is_some() => files::resource(root, req, measure),
         _ => Reply::error(404, "not found"),
