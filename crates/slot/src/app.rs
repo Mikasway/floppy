@@ -1069,6 +1069,9 @@ pub struct App {
     gifts: crate::romm::Gifts,
     mystery: mystery::Mystery,
     mystery_faces: [Vec<(TexId, u32, u32)>; 2],
+    first_step: Option<first_steps::FirstStep>,
+    first_step_deaf: Millis,
+    first_step_faces: [Vec<(TexId, u32, u32)>; 2],
     unwrap_scene: Option<UnwrapScene>,
     unwrap_tex: Option<UnwrapTextures>,
     romm_note: Option<String>,
@@ -1324,6 +1327,9 @@ impl App {
             gifts: crate::romm::Gifts::default(),
             mystery: mystery::Mystery::default(),
             mystery_faces: Default::default(),
+            first_step: None,
+            first_step_deaf: 0,
+            first_step_faces: Default::default(),
             unwrap_scene: None,
             unwrap_tex: None,
             romm_note: None,
@@ -2727,7 +2733,7 @@ impl App {
         tell_libc_the_zone(zone);
         self.state.clock_24h = clock_24h;
         self.state.network_time = network_time;
-        self.state.clock_set = true;
+        let first = !std::mem::replace(&mut self.state.clock_set, true) && !self.kid_locked();
         self.persist();
         if from_menu {
             self.phase = Phase::QuickMenu {
@@ -2735,6 +2741,9 @@ impl App {
             };
         } else {
             self.start();
+            if first {
+                self.begin_first_steps();
+            }
         }
     }
 
@@ -5722,6 +5731,7 @@ impl App {
         let shelf = matches!(self.phase, Phase::Shelf)
             && self.core_picker.is_none()
             && !self.repair_prompt
+            && self.first_step.is_none()
             && !self.mystery_shown()
             && self.save_question.is_none()
             && self.reset_prompt.is_none()
@@ -7669,6 +7679,9 @@ impl App {
                 _ => {}
             }
             return;
+        }
+        if let Some(step) = self.first_step().filter(|_| action != Action::RepairCard) {
+            return self.first_step_input(step, action);
         }
         if self.mystery_shown() {
             return self.mystery_input(action);
@@ -10034,6 +10047,7 @@ impl App {
     fn timers(&mut self) {
         self.step_habits();
         self.step_mystery();
+        self.step_first_steps();
         self.step_server();
         self.achievements_tick();
         self.notes_tick();
@@ -10910,6 +10924,7 @@ impl App {
             || self.studio.is_some()
             || self.update.is_some()
             || self.repair_prompt
+            || self.first_step().is_some()
             || self.mystery_shown()
             || self.kid_prompt.is_some()
             || self.save_question.is_some()
@@ -11070,6 +11085,9 @@ impl App {
         }
         if self.repair_prompt {
             return self.draw_prompt(&self.repair_faces, out);
+        }
+        if let Some(step) = self.first_step() {
+            return self.draw_first_step(step, out);
         }
         if self.mystery_shown() {
             return self.draw_mystery_screen(out);
@@ -15956,6 +15974,7 @@ impl App {
     fn idle_on_shelf(&self) -> bool {
         self.on_shelf()
             && self.save_question.is_none()
+            && self.first_step.is_none()
             && !self.mystery_shown()
             && self.server.is_none()
             && self.update.is_none()
@@ -16238,6 +16257,9 @@ impl App {
                 return;
             }
             Action::GbaDown(Btn::B) | Action::QuickMenu => {
+                if self.back_to_first_step() {
+                    return;
+                }
                 self.phase = Phase::QuickMenu {
                     row: QuickRow::Networks,
                 };
@@ -16268,6 +16290,9 @@ impl App {
                 return;
             }
             Action::GbaDown(Btn::B) | Action::QuickMenu => {
+                if self.back_to_first_step() {
+                    return;
+                }
                 self.phase = Phase::Networks {
                     pick: NetPick::Scan,
                 };
@@ -17413,6 +17438,7 @@ impl App {
             && self.fetch_art.is_none()
             && self.studio.is_none()
             && self.server.is_none()
+            && self.first_step.is_none()
             && !self.kid_locked();
         if self.auto_checking || now < due || !quiet || !self.wifi_up() {
             return;
@@ -20275,6 +20301,8 @@ mod ambience;
 #[path = "shelf_view.rs"]
 mod shelf_view;
 
+#[path = "first_steps.rs"]
+pub mod first_steps;
 #[path = "mystery.rs"]
 pub mod mystery;
 
