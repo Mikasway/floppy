@@ -69,8 +69,13 @@ struct Bench {
 }
 
 fn bench(w: u32, light: bool) -> Bench {
-    // Where a PSP game or a port is handed over to its launcher.
-    static RUN: LazyLock<TempDir> = LazyLock::new(|| tempfile::tempdir().unwrap());
+    // Where a PSP game or a port is handed over to its launcher, on a BaseOS that has its udevd.
+    static RUN: LazyLock<TempDir> = LazyLock::new(|| {
+        let run = tempfile::tempdir().unwrap();
+        std::fs::create_dir(run.path().join("udev")).unwrap();
+        std::fs::write(run.path().join("udev/baseos-udevd.lock"), b"").unwrap();
+        run
+    });
     std::env::set_var("SLOT_RUN", RUN.path());
     let d = tmp_root_with_carts(&[]);
     let put = |path: &str, bytes: &[u8]| {
