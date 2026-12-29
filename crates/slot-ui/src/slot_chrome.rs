@@ -3,6 +3,7 @@ use slot_store::{Cart, Platform};
 
 use crate::cart::{cart_box, label_colour, label_text, seated_box, SEATED_W};
 use crate::footer::Printed;
+use crate::home::{home_mould_of, HomeMould};
 use crate::icon::icon_box;
 use crate::plate::HINT_H;
 use crate::shelf::foot_y;
@@ -113,6 +114,11 @@ pub struct SlotChrome<'a> {
 
 impl SlotChrome<'_> {
     pub fn draw(&self, out: &mut Vec<Draw>) {
+        self.draw_as(home_mould_of(self.cart), out);
+    }
+
+    /// `mould` is the one the face was drawn with: a label that has just changed may give another.
+    pub fn draw_as(&self, mould: Option<HomeMould>, out: &mut Vec<Draw>) {
         let canvas = self.canvas;
         let seat = self.seat.clamp(0.0, 1.0);
         let dim = self.dim.clamp(0.0, 1.0);
@@ -155,7 +161,7 @@ impl SlotChrome<'_> {
         let (sw, sh) = (sw as f32, sh as f32);
         // A shorter home mould stands at the foot of its console's tallest canvas: it seats with
         // its own top, not the canvas's transparent one, at the slot's, or it sinks out of sight.
-        let share = crate::home::home_mould_of(self.cart).map_or(0.0, |m| m.top_share());
+        let share = mould.map_or(0.0, |m| m.top_share());
         let lift = share * sh;
         let (foot0, seated_foot) = (foot_y(canvas, ch), SEATED_Y + drop(canvas) + sh - lift);
         let catch = catch_at(LIP_Y + drop(canvas), foot0, seated_foot);

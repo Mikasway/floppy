@@ -3296,14 +3296,21 @@ mod tests {
         slot_store::write_slot_state(d.path(), &state).unwrap();
         let mut f = Frontend::boot(Box::new(slot_power::SimPlatform::at(d.path().to_path_buf())));
         let mut compositor = Compositor::new(&crate::cart_workers_tests::NoScreen).unwrap();
-        let bare = |f: &Frontend| f.app().face_wants().iter().filter(|w| w.on_screen).count();
-        assert_eq!(bare(&f), 7);
+        let bare = |f: &Frontend| -> Vec<_> {
+            f.app().face_wants().iter().filter(|w| w.on_screen).map(|w| (w.shelf, w.index)).collect()
+        };
+        assert_eq!(bare(&f).len(), 7);
+        let (faces, outbox) = CartFaces::by_hand();
+        f.cart_faces = faces;
         f.rebuild = Some(Rebuild::stuck(label_cache::SCREEN_FROM));
-        let from = Instant::now();
-        while bare(&f) > 0 && from.elapsed() < Duration::from_secs(5) {
+        assert!(!f.prepare(&mut compositor), "the label screen is gone");
+        for key in bare(&f) {
+            outbox.send((key, slot_ui::CartFace { w: 1, h: 1, rgba: vec![0; 4] }, None)).unwrap();
+        }
+        for _ in 0..7 {
             assert!(!f.prepare(&mut compositor), "the label screen is gone");
         }
-        assert_eq!(bare(&f), 0);
+        assert_eq!(bare(&f), []);
     }
 
     #[test]

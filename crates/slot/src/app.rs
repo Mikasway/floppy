@@ -11436,7 +11436,7 @@ impl App {
             slot: self.slot_faces_for(stem),
             canvas: self.canvas(),
         }
-        .draw(out);
+        .draw_as(self.shelf().mould_of(stem), out);
     }
 
     /// The bar under a question or a message over the whole screen: the game seated in its slot
@@ -11828,7 +11828,7 @@ impl App {
             slot: self.slot_faces_for(stem),
             canvas: self.canvas(),
         }
-        .draw(out);
+        .draw_as(self.shelf().mould_of(stem), out);
     }
 
     pub fn alert_visible(&self) -> bool {

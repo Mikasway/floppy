@@ -73,12 +73,13 @@ pub fn repeat_gap(fired: usize) -> Millis {
     REPEAT_MS[fired.min(REPEAT_MS.len() - 1)]
 }
 
-/// A cart's picture. One that is no longer the cart's stays up until the next one lands, and keeps
-/// the shape it was drawn for: what shows behind it goes with it, not with the cart.
+/// A cart's picture, and the shape it was drawn for: where it goes and what shows behind it follow
+/// it, not the cart. One that is no longer the cart's stays up until the next one lands.
 #[derive(Copy, Clone)]
 struct Face {
     tex: TexId,
-    outdated: Option<Shape>,
+    shape: Shape,
+    outdated: bool,
 }
 
 #[derive(Copy, Clone)]
@@ -86,6 +87,13 @@ struct Shape {
     shell: Option<GbShell>,
     clear: bool,
     mould: Option<HomeMould>,
+}
+
+impl Shape {
+    fn of(cart: &Cart) -> Self {
+        let (shell, clear) = shelf_shape(cart);
+        Shape { shell, clear, mould: home_mould_of(cart) }
+    }
 }
 
 pub struct Shelf {
@@ -144,20 +152,21 @@ impl Shelf {
     }
 
     fn shell(&self, i: usize) -> Option<GbShell> {
-        self.drawn_for(i).map_or_else(|| self.carts.get(i).and_then(|c| shelf_shape(c).0), |s| s.shell)
+        self.worn(i).map_or_else(|| self.carts.get(i).and_then(|c| shelf_shape(c).0), |s| s.shell)
     }
 
     fn clear(&self, i: usize) -> bool {
-        self.drawn_for(i).map_or_else(|| self.carts.get(i).is_some_and(|c| shelf_shape(c).1), |s| s.clear)
+        self.worn(i).map_or_else(|| self.carts.get(i).is_some_and(|c| shelf_shape(c).1), |s| s.clear)
     }
 
     /// The mould a home console's cart is drawn with.
     pub(crate) fn mould(&self, i: usize) -> Option<HomeMould> {
-        self.drawn_for(i).map_or_else(|| self.carts.get(i).and_then(home_mould_of), |s| s.mould)
+        self.worn(i).map_or_else(|| self.carts.get(i).and_then(home_mould_of), |s| s.mould)
     }
 
-    fn drawn_for(&self, i: usize) -> Option<Shape> {
-        self.faces.get(i).copied().flatten().and_then(|f| f.outdated)
+    /// The shape of the picture there.
+    fn worn(&self, i: usize) -> Option<Shape> {
+        self.faces.get(i).copied().flatten().map(|f| f.shape)
     }
 
     pub fn restock(&mut self, carts: Vec<Cart>) -> Vec<TexId> {
@@ -331,8 +340,8 @@ impl Shelf {
 
     pub fn set_faces(&mut self, faces: Vec<TexId>) {
         let mut faces = faces.into_iter();
-        for face in &mut self.faces {
-            *face = faces.next().map(|tex| Face { tex, outdated: None });
+        for (face, cart) in self.faces.iter_mut().zip(&self.carts) {
+            *face = faces.next().map(|tex| Face { tex, shape: Shape::of(cart), outdated: false });
         }
     }
 
@@ -340,18 +349,16 @@ impl Shelf {
         self.faces.get(i).copied().flatten().map(|f| f.tex)
     }
 
-    /// The cart's picture is to be drawn again: before the cart changes. The one there stays up
-    /// until then.
+    /// The cart's picture is to be drawn again. The one there stays up until then.
     pub fn outdate_face(&mut self, i: usize) {
-        let shape = Shape { shell: self.shell(i), clear: self.clear(i), mould: self.mould(i) };
         if let Some(Some(face)) = self.faces.get_mut(i) {
-            face.outdated = Some(shape);
+            face.outdated = true;
         }
     }
 
     /// No picture, or one that is no longer the cart's.
     pub fn wants_face(&self, i: usize) -> bool {
-        self.faces.get(i).copied().flatten().is_none_or(|f| f.outdated.is_some())
+        self.faces.get(i).copied().flatten().is_none_or(|f| f.outdated)
     }
 
     pub fn set_wrapped(&mut self, i: usize, tex: Option<TexId>) {
@@ -365,7 +372,8 @@ impl Shelf {
     }
 
     pub fn set_face(&mut self, i: usize, tex: TexId) -> Option<TexId> {
-        self.faces.get_mut(i).and_then(|f| f.replace(Face { tex, outdated: None })).map(|f| f.tex)
+        let shape = Shape::of(self.carts.get(i)?);
+        self.faces.get_mut(i)?.replace(Face { tex, shape, outdated: false }).map(|f| f.tex)
     }
 
     pub fn set_interior(&mut self, i: usize, tex: TexId) -> Option<TexId> {
@@ -422,6 +430,11 @@ impl Shelf {
     pub fn find(&self, stem: &str) -> Option<(&Cart, Option<TexId>)> {
         let i = self.carts.iter().position(|c| c.stem == stem)?;
         Some((&self.carts[i], self.face(i)))
+    }
+
+    /// The mould of the picture this game shows.
+    pub fn mould_of(&self, stem: &str) -> Option<HomeMould> {
+        self.mould(self.carts.iter().position(|c| c.stem == stem)?)
     }
 
     pub fn left(&mut self) {

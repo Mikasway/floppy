@@ -205,7 +205,8 @@ impl Shown {
         let what = format!("{what}, {:?}", self.look);
         let canvas = self.a.canvas();
         let right = 40.0 + shelf_list_rooms(canvas).0;
-        let cart = list_cart_rect(canvas, self.a.selected_cart().unwrap(), false);
+        let cart = self.a.selected_cart().unwrap();
+        let cart = list_cart_rect(canvas, cart, slot_ui::home_mould_of(cart), false);
         // The wall and the list's veil first.
         let from = out.iter().position(|d| matches!(d, Draw::Rect { colour, .. } if colour[3] == 0.72));
         let list = &out[from.unwrap_or_else(|| panic!("{what}: no list"))..];

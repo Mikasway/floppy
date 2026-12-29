@@ -19,11 +19,11 @@ const BOOT_WAIT: Duration = Duration::from_secs(1);
 /// Preparing cart textures can also be expensive on the render thread.
 const BUILT_PER_FRAME: usize = 2;
 
-type Key = (usize, usize);
+pub(crate) type Key = (usize, usize);
 
 /// A cart's face and, for a clear GBA cart, the game-coloured inside it is drawn over; for a PC
 /// game's CD case, what it holds.
-type Built = (Key, CartFace, Option<CartFace>);
+pub(crate) type Built = (Key, CartFace, Option<CartFace>);
 
 #[derive(Default)]
 struct Queue {
@@ -94,6 +94,20 @@ impl CartFaces {
             asked: Vec::new(),
             free: Vec::new(),
         }
+    }
+
+    /// No worker behind them: a face lands when the test sends it.
+    #[cfg(test)]
+    pub(crate) fn by_hand() -> (Self, Sender<Built>) {
+        let (outbox, built) = mpsc::channel();
+        let faces = CartFaces {
+            queue: Arc::default(),
+            built,
+            building: Building::default(),
+            asked: Vec::new(),
+            free: Vec::new(),
+        };
+        (faces, outbox)
     }
 
     pub fn prime(&mut self, app: &mut App, compositor: &mut Compositor) {
@@ -355,18 +369,8 @@ mod tests {
 
     impl Bench {
         fn new() -> Self {
-            let (outbox, built) = mpsc::channel();
-            Bench {
-                faces: CartFaces {
-                    queue: Arc::default(),
-                    built,
-                    building: Building::default(),
-                    asked: Vec::new(),
-                    free: Vec::new(),
-                },
-                outbox,
-                compositor: Compositor::new(&NoScreen).unwrap(),
-            }
+            let (faces, outbox) = CartFaces::by_hand();
+            Bench { faces, outbox, compositor: Compositor::new(&NoScreen).unwrap() }
         }
 
         fn frame(&mut self, app: &mut App) {
