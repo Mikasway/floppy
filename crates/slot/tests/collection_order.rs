@@ -10,7 +10,7 @@ use slot::editing::Edit;
 use slot_input::{Action, Btn, FAVORITE_HOLD_MS, SELECT_HOLD_MS};
 use slot_store::{
     read_slot_state, write_slot_state, KidMode, Platform, Recent, ShelfMode, SlotState, Visibility,
-    COLLECTIONS_MAX, KID_SHELF_ALL,
+    COLLECTIONS_MAX,
 };
 use slot_ui::Toast;
 use tempfile::TempDir;
@@ -386,7 +386,7 @@ fn deleted_its_games_stay_and_a_copy_is_kept() {
     let hidden = Visibility::load(d.path());
     assert!(!hidden.shelf_hidden("collection/Mix") && hidden.shelf_hidden("nes"));
     a.flush_state();
-    assert_eq!(read_slot_state(d.path()).kid_shelf, KID_SHELF_ALL);
+    assert_eq!(read_slot_state(d.path()).kid_shelf, "collection/Mix", "the child gets no other");
 }
 
 /// Its shelf in front goes with it, and nothing remembers it.

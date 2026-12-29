@@ -1807,7 +1807,8 @@ impl App {
                 .iter()
                 .position(|c| c.stem == stem && platform.is_none_or(|p| c.platform == p));
             here.map(|i| (self.shelf_at, i))
-                .or_else(|| self.seat_of(&stem, platform))
+                // Off the child's one shelf, it is not theirs to go on with.
+                .or_else(|| self.seat_of(&stem, platform).filter(|_| !self.kid_one_shelf()))
         });
         self.phase = Phase::Shelf;
         match seated {
@@ -2358,6 +2359,7 @@ impl App {
                 shelf.select(was.min(shelf.carts.len() - 1));
             }
         }
+        self.shut_all_games();
         self.mark_hearts();
     }
 
@@ -3731,21 +3733,32 @@ impl App {
         self.kid_locked() && self.state.kid_mode == KidMode::OneShelf
     }
 
-    /// The child's one shelf was one slot no longer makes: nothing is open to them until the
+    /// The child's one shelf is not there, or has no game: nothing is open to them until the
     /// parent picks another.
     fn kid_shelf_gone(&self) -> bool {
-        crate::collection_shelves::retired(&self.state.kid_shelf)
+        self.state.kid_shelf != slot_store::KID_SHELF_ALL && self.kid_shelf_found().is_none()
     }
 
+    fn kid_shelf_found(&self) -> Option<usize> {
+        (0..self.shelves.len()).find(|&at| {
+            let (rack, shelf) = &self.shelves[at];
+            *rack != Rack::AllGames && !shelf.carts.is_empty() && self.rack_key(*rack) == self.state.kid_shelf
+        })
+    }
+
+    /// All Games stands in for a shelf that is gone, with nothing on it.
     fn kid_shelf_at(&self) -> usize {
-        let all = self.rack_at(Rack::AllGames).unwrap_or(0);
-        (0..self.shelves.len())
-            .find(|&at| {
-                at != all
-                    && self.rack_key(self.shelves[at].0) == self.state.kid_shelf
-                    && !self.shelves[at].1.carts.is_empty()
-            })
-            .unwrap_or(all)
+        self.kid_shelf_found().or_else(|| self.rack_at(Rack::AllGames)).unwrap_or(0)
+    }
+
+    /// Empties All Games once the child's shelf is gone, and fills it when it is back.
+    fn shut_all_games(&mut self) {
+        let Some(at) = self.rack_at(Rack::AllGames) else {
+            return;
+        };
+        if self.shelves[at].1.carts.is_empty() != self.kid_shelf_gone() {
+            self.restock_all_games();
+        }
     }
 
     fn land_for_kid(&mut self) {
@@ -3931,6 +3944,8 @@ impl App {
         }
         self.kid_lock_on_close = false;
         self.kid_unlocked = false;
+        self.shut_all_games();
+        self.mark_hearts();
         self.land_for_kid();
         if self.kept_from_child(self.shelves[self.shelf_at].0) {
             self.land_on(self.fallback_shelf());
@@ -4381,6 +4396,7 @@ impl App {
         let mut files = self.wallpaper_files();
         let mut seen: std::collections::HashSet<_> = files.iter().map(|name| name.to_ascii_lowercase()).collect();
         files.extend(self.collection_pngs.iter().filter(|name| seen.insert(name.to_ascii_lowercase())).cloned());
+        files.sort_by_cached_key(|name| slot_store::order_key(name));
         files
     }
 
@@ -15478,6 +15494,7 @@ impl App {
         self.persist();
         crate::server::saves_held(&root, self.still_to_write());
         crate::server::forget_followed(&root);
+        crate::server::collections_named(&root);
         self.server = Some(ServerSession::open(root, self.server_net.clone()));
     }
 
@@ -15624,6 +15641,7 @@ impl App {
         if let Some(screens) = GameScreens::reload(root) {
             self.game_screens = screens;
         }
+        self.follow_page_collections();
         self.mark_hearts();
     }
 

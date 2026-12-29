@@ -500,9 +500,9 @@ fn the_one_shelf_of_a_child_can_be_a_collection() {
     a.unlock_kid_mode();
     assert_eq!(a.kid_shelf_text(), "Mix");
     assert!(a.kid_shelf_choices().contains(&"collection/Mix".to_string()));
-    // Emptied, the child has all the games.
+    // Emptied, the child has no other.
     put(d.path(), "Collections/Mix.txt", "");
-    assert_eq!(boot_with(d.path(), state).shelf_stems().len(), 4);
+    assert!(boot_with(d.path(), state).shelf_stems().is_empty());
 }
 
 #[test]
@@ -538,4 +538,41 @@ fn no_list_while_games_are_checked_nor_without_a_game() {
     go_to(&mut a, "music");
     a.apply(Action::FavoriteHold);
     assert!(closed(&a));
+}
+
+#[test]
+fn the_covers_to_choose_from_are_in_one_order_accents_or_not() {
+    let d = card();
+    put(d.path(), "Collections/Mix.txt", "gba/Alpha\n");
+    for file in ["Vallon.png", "Vallée au crépuscule.png", "Zoo.png", "Collections/abbaye.png", "Collections/École.png", "Collections/Fjord.png"] {
+        put(d.path(), &format!("Wallpapers/{file}"), "png");
+    }
+    let mut a = boot_with(d.path(), SlotState::default());
+    hold_y(&mut a);
+    for btn in [Btn::Start, Btn::Up, Btn::A] {
+        press(&mut a, btn);
+    }
+    let ours = ["abbaye", "École", "Fjord", "Vallée au crépuscule", "Vallon", "Zoo"].map(|n| format!("{n}.png"));
+    let seen: Vec<_> = rows(&a).into_iter().map(|r| r.0).filter(|n| ours.contains(n)).collect();
+    assert_eq!(seen, ours);
+    let all: Vec<_> = rows(&a).into_iter().map(|r| r.0).collect();
+    let to = all.iter().position(|n| n == &ours[3]).unwrap();
+    for _ in 0..to {
+        press(&mut a, Btn::Down);
+    }
+    press(&mut a, Btn::A);
+    assert_eq!(text(d.path(), "Mix"), "gba/Alpha\ncover=Vallée au crépuscule.png\n");
+}
+
+#[test]
+fn what_a_cut_write_left_goes_at_the_next_start() {
+    let d = card();
+    for left in ["Collections/.Mix.txt.1.0.tmp", "Wallpapers/Collections/.Cover-1-0.png.1.0.tmp"] {
+        put(d.path(), left, "half");
+    }
+    put(d.path(), "Collections/Mix.txt", "gba/Alpha\n");
+    slot::root::sweep_temps(d.path());
+    assert!(!d.path().join("Collections/.Mix.txt.1.0.tmp").exists());
+    assert!(!d.path().join("Wallpapers/Collections/.Cover-1-0.png.1.0.tmp").exists());
+    assert_eq!(text(d.path(), "Mix"), "gba/Alpha\n");
 }

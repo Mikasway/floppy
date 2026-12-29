@@ -8,7 +8,7 @@ pub enum EmptyShelf {
     AllHidden,
     /// Shelf Mode shows only the collections, and none has a game to show.
     NoCollections,
-    /// The child's one shelf was one slot no longer makes (a series, a status).
+    /// The child's one shelf is not there any more, or has no game left.
     KidShelfGone,
 }
 
