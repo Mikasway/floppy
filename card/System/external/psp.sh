@@ -176,22 +176,31 @@ if [ -f "$ini" ]; then
 	fi
 fi
 
-# Floppy's pause menu, opted into per card. Resuming where Eject left the game is a second marker,
+# Floppy's menu is PPSSPP's pause menu. Resuming where Eject left the game is opted into per card,
 # and follows Floppy's own "resume on insert" setting too. With resume on, Eject writes Floppy's
 # own state for the game (<game>.floppy-resume.ppst, apart from the player's slots) and the next
 # launch loads it once. With resume off, those states go: one left from before must never be
 # resumed after the game was played on from its own saves.
-FLOPPY_PSP_PAUSE_MENU=0
 FLOPPY_PSP_RESUME_STATE=0
-if [ -f "$SD/Config/psp-pause-menu" ]; then
-	FLOPPY_PSP_PAUSE_MENU=1
-	if [ -f "$SD/Config/psp-resume-state" ] \
-		&& grep -qx 'resume_insert=1' "$SD/Config/slot.state" 2> /dev/null; then
-		FLOPPY_PSP_RESUME_STATE=1
-	fi
+if [ -f "$SD/Config/psp-resume-state" ] \
+	&& grep -qx 'resume_insert=1' "$SD/Config/slot.state" 2> /dev/null; then
+	FLOPPY_PSP_RESUME_STATE=1
 fi
-export FLOPPY_PSP_PAUSE_MENU FLOPPY_PSP_RESUME_STATE
+export FLOPPY_PSP_RESUME_STATE
 [ "$FLOPPY_PSP_RESUME_STATE" = 1 ] || rm -f "$STICK/PPSSPP_STATE/"*.floppy-resume.ppst
+
+# What the menu takes from Floppy: its bar, its battery, its clock (on the player's city), and the
+# game slot left a picture of, seated in the menu's slot.
+look() {
+	sed -n "s/^$1=//p" "$SD/Config/slot.state" 2> /dev/null | tail -n 1 | tr -d '\r'
+}
+FLOPPY_APPEARANCE="$(look appearance)"
+FLOPPY_BATTERY="$(look battery_display)"
+FLOPPY_CLOCK_24H="$(look clock_24h)"
+FLOPPY_GAME_PICTURE="${SLOT_RUN:-/run}/slot-game.png"
+[ -f "$FLOPPY_GAME_PICTURE" ] || FLOPPY_GAME_PICTURE=""
+export FLOPPY_APPEARANCE FLOPPY_BATTERY FLOPPY_CLOCK_24H FLOPPY_GAME_PICTURE
+[ -z "${SLOT_TZ:-}" ] || export TZ="$SLOT_TZ"
 
 # The shortcuts of slot's other consoles: SELECT+R1 saves a state, SELECT+L1 loads it, R2 held
 # fast-forwards (a PSP has no L2/R2 of its own). Device 10 is the pad: 196 SELECT, 192 R1,

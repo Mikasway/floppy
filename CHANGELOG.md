@@ -3,6 +3,8 @@
 ## Unreleased
 
 - PlayStation and Dreamcast games now come in their CD case, as PC games do: a black spine for the PlayStation, a blue one for the Dreamcast, and the front of the box shown whole. When you start one, the case opens, its disc goes into the slot and the case shuts; it comes back the same way. Fetch Missing Art looks for the front, in another region when yours has none, and saves it in `Boxes/`, away from the disc's own picture. A front you put there yourself is never replaced. Without one, slot prints the title on the case. slot no longer prints a box on a disc by itself: a disc with no picture of its own keeps its title.
+- PSP games now have slot's own in-game menu: Resume, Save, Load, More and Eject, in the same letters, with the same bar and the UMD seated in the slot. Each save slot shows its date and its picture, and saving over a state from this menu always asks first. More opens PPSSPP's own menu, whose settings, cheats and messages now wear slot's colors and letters. `Config/psp-pause-menu` is no longer used.
+- PSP games in PPSSPP now run on the time of the city picked in Settings, like the games slot plays itself.
 - Kid Mode on one shelf can show only the games you pick one by one: set Kid Shelf to Kid Games, then tick them in Choose Games. With no game picked, nothing opens. A card already in Kid Mode changes nothing.
 - In Kid Mode on one shelf, a console or a collection, an invite to link shows only for a game on that shelf. It could start a game from another one.
 - A collection renamed in Gamebit stays the child's one shelf, stays hidden and keeps its view, as when it is renamed on the console. A name that only changes its capitals is now changed on the card too.

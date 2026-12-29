@@ -68,6 +68,7 @@ use crate::picture_profile::{Profile, Profiles};
 
 #[path = "game_controls_menu.rs"]
 mod game_controls_menu;
+use slow_state::StateWork;
 use slot_store::{
     read_carousel, read_controls, read_shortcuts, write_carousel, write_controls, write_shortcuts,
     Binding, CarouselKeys, Controls, Device, GameButton, Modifier, ShortcutKeys, LID_OFF_MIN,
@@ -1039,6 +1040,7 @@ pub struct App {
     marked: bool,
     playing_since: Option<Millis>,
     pending_save: Option<std::thread::JoinHandle<SaveTurn>>,
+    slow_state: slow_state::SlowState,
     /// Minutes in a row the game's save changed.
     save_churns: u8,
     held_saves: Arc<HeldSaves>,
@@ -1715,6 +1717,7 @@ impl App {
             marked: false,
             playing_since: None,
             pending_save: None,
+            slow_state: Default::default(),
             save_churns: 0,
             held_saves,
             held_states: Arc::default(),
@@ -7701,6 +7704,7 @@ impl App {
     }
 
     pub fn apply(&mut self, action: Action) {
+        self.finish_state_work_before(action);
         if matches!(self.phase, Phase::Playing { .. }) {
             let aid = match action {
                 Action::LoadState => Some(crate::hardcore::Aid::LoadState),
@@ -8020,11 +8024,11 @@ impl App {
                 Action::GameMenu => self.game_menu_shortcut(),
                 Action::QuickMenu => self.tap_in_game_menu(Some(QuickRow::PLAY[0])),
                 Action::Polaroids => self.double_tap_states(),
-                Action::SaveState => self.save_state(),
+                Action::SaveState => self.state_work(StateWork::Save),
                 Action::Screenshot if self.screen >= 1.0 && self.game_visible() => {
                     self.shot_wanted = true
                 }
-                Action::LoadState => self.load_newest(),
+                Action::LoadState => self.state_work(StateWork::LoadNewest),
                 Action::Reset => self.reset_game(),
                 Action::Guide => self.open_guide(),
                 Action::RewindStart if !self.may_rewind() => self.refuse(),
@@ -8036,7 +8040,7 @@ impl App {
             Phase::Polaroids { .. } => match action {
                 Action::ShelfLeft | Action::GbaDown(Btn::Left) => self.flick(Polaroids::left),
                 Action::ShelfRight | Action::GbaDown(Btn::Right) => self.flick(Polaroids::right),
-                Action::GbaDown(Btn::A) => self.load_selected(),
+                Action::GbaDown(Btn::A) => self.state_work(StateWork::LoadSelected),
                 Action::GbaDown(Btn::B) | Action::Polaroids => self.close_polaroids(),
                 Action::GbaDown(Btn::X) => self.undo(self.now()),
                 Action::GbaDown(Btn::Y) => self.ask_to_delete(),
@@ -8526,11 +8530,11 @@ impl App {
             QuickRow::Resume => self.in_game_menu = None,
             QuickRow::Save => {
                 self.in_game_menu = None;
-                self.save_state();
+                self.state_work(StateWork::Save);
             }
             QuickRow::Load => {
                 self.in_game_menu = None;
-                self.load_newest();
+                self.state_work(StateWork::LoadNewest);
             }
             QuickRow::UndoSave | QuickRow::UndoLoad | QuickRow::UndoReset => {
                 self.in_game_menu = None;
@@ -9836,6 +9840,7 @@ impl App {
             self.check.close();
         }
         self.clock += dt as f64 * 1000.0;
+        self.step_state_work();
         if std::mem::take(&mut self.kid_toast_due) {
             self.hud.toast(Toast::KidUnlocked, self.now());
         }
@@ -13219,11 +13224,18 @@ impl App {
         let run = run_dir();
         let (note, kind, to) = match cart.platform {
             Platform::Port => (crate::port_handoff::note(&rom, self.output_volume()), "port", "port.sh"),
-            _ => (format!("psp\n{}\n{shader}\n", rom.display()), "psp", "PPSSPP"),
+            _ => (
+                format!("psp\n{}\n{shader}\n{}\n", rom.display(), self.state.zone.posix()),
+                "psp",
+                "PPSSPP",
+            ),
         };
         if let Err(e) = crate::loading_mark::write_new(&run.join("slot-external"), &note) {
             eprintln!("slot: {kind}: could not leave the note for {to}: {e}");
             return false;
+        }
+        if kind == "psp" {
+            crate::game_picture::leave(&run, &root, &cart);
         }
         eprintln!("slot: {kind}: handing {} to {to}", rom.display());
         if let Some(copy) = self.day_copy.take() {
@@ -18574,6 +18586,7 @@ impl App {
 
     /// [`Self::finish_writes`], then a last try at what the card refused: slot is about to stop.
     pub fn settle_saves(&mut self) {
+        self.finish_state_work();
         self.finish_writes();
         self.settle_habits();
         if !self.held_saves.is_empty() {
@@ -18862,6 +18875,7 @@ impl App {
     }
 
     pub fn flush_resume(&mut self) {
+        self.finish_state_work();
         self.finish_writes();
         self.autosave_at = self.now() + self.autosave_ms();
         self.resume_at = self.now() + RESUME_MS;
@@ -20122,6 +20136,7 @@ impl App {
         // A held state may be landing, with what it pushes out.
         self.take_pending_save(true);
         self.take_landed_states();
+        self.said_after_a_wait();
         if self.undoes_protected() {
             return self.say_protected();
         }
@@ -20564,6 +20579,8 @@ mod shelf_order;
 mod ambience;
 #[path = "shelf_view.rs"]
 mod shelf_view;
+#[path = "slow_state.rs"]
+mod slow_state;
 
 #[path = "first_steps.rs"]
 pub mod first_steps;

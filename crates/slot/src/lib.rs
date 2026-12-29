@@ -90,6 +90,7 @@ pub mod link_save;
 pub mod link_screen;
 pub mod link_start;
 pub mod link_state;
+mod game_picture;
 pub mod loading_mark;
 pub mod cheat_faces;
 pub mod check_games;

@@ -1636,8 +1636,12 @@ fn what_the_card_refused_keeps_to_the_screen() {
                 }
             }
         }
-        use slot_ui::Toast::{OldestStateLost, OnlyCopy, StateLoadedNoWayBack, StateWaits, SyncWaits};
-        let said = [SyncWaits, StateWaits, OldestStateLost, StateLoadedNoWayBack, OnlyCopy];
+        use slot_ui::Toast::{
+            OldestStateLost, OnlyCopy, StateLoading, StateLoadedNoWayBack, StateSaving, StateWaits, SyncWaits,
+        };
+        let said = [
+            SyncWaits, StateWaits, OldestStateLost, StateLoadedNoWayBack, OnlyCopy, StateSaving, StateLoading,
+        ];
         for said in said {
             measure(format!("{said:?}"), said, slot_ui::toast_face(said), None);
         }

@@ -58,7 +58,7 @@ setup() {
 	printf '#!/bin/sh\nshift 2\nexec sh "$@"\n' > "$CARD/System/PPSSPP/lib/ld-linux-aarch64.so.1"
 	cat > "$CARD/System/PPSSPP/PPSSPPSDL" <<EOF
 cat "\$XDG_CONFIG_HOME/ppsspp/PSP/SYSTEM/ppsspp.ini" > "$TMP/read.ini"
-echo "\$FLOPPY_PSP_PAUSE_MENU" > "$TMP/pause-menu"
+echo "\$FLOPPY_APPEARANCE \$FLOPPY_BATTERY \$FLOPPY_CLOCK_24H \$TZ|\$FLOPPY_GAME_PICTURE" > "$TMP/look"
 echo "\$FLOPPY_PSP_RESUME_STATE" > "$TMP/resume-state"
 mkdir -p "\$XDG_CONFIG_HOME/ppsspp/PSP/SAVEDATA/ULES01367"
 echo "\$1" > "\$XDG_CONFIG_HOME/ppsspp/PSP/SAVEDATA/ULES01367/DATA.BIN"
@@ -76,7 +76,6 @@ play
 [ -e /run/udev/control ] || [ -d "$TMP/udev" ] || fail "the console's own input entries were written, not the test's"
 grep -qx shipped "$TMP/read.ini" || fail "PPSSPP did not read the settings shipped on the card"
 grep -qx "PauseMenuExitsEmulator = True" "$TMP/read.ini" || fail "PPSSPP's menu does not quit back to slot"
-grep -qx '0' "$TMP/pause-menu" || fail "the lab pause menu was enabled by default"
 grep -qx '0' "$TMP/resume-state" || fail "state resume was enabled by default"
 [ "$(cat "$CARD/Saves/PSP/SAVEDATA/ULES01367/DATA.BIN" 2>/dev/null)" = "/games/A Game.iso" ] \
 	|| fail "the save did not land in Saves/PSP on the card"
@@ -93,36 +92,37 @@ grep -qx "PauseMenuExitsEmulator = True" "$TMP/read.ini" || fail "PauseMenuExits
 [ -L "$XDGH/ppsspp/PSP" ] || fail "a second run broke the link"
 
 mkdir -p "$CARD/Config"
-touch "$CARD/Config/psp-pause-menu"
-play
-grep -qx '1' "$TMP/pause-menu" || fail "the card marker did not enable the Floppy pause menu"
-grep -qx '0' "$TMP/resume-state" || fail "the pause menu alone enabled state resume"
-# Resume needs both markers and Floppy's "resume on insert" setting. With resume off, Floppy's own
+# The menu follows Floppy's look, and its slot shows the game slot left a picture of.
+printf 'appearance=light\nbattery_display=icon\nclock_24h=0\n' > "$CARD/Config/slot.state"
+echo png > "$TMP/run/slot-game.png"
+SLOT_TZ='<+01>-1' SLOT_RUN="$TMP/run" play
+[ "$(cat "$TMP/look")" = "light icon 0 <+01>-1|$TMP/run/slot-game.png" ] || fail "PPSSPP was told '$(cat "$TMP/look")'"
+rm -f "$CARD/Config/slot.state" "$TMP/run/slot-game.png"
+TZ=UTC0 SLOT_RUN="$TMP/run" play
+[ "$(cat "$TMP/look")" = "   UTC0|" ] || fail "without settings PPSSPP was told '$(cat "$TMP/look")'"
+# Resume needs its marker and Floppy's "resume on insert" setting. With resume off, Floppy's own
 # states go (an old one must never be resumed later); the player's numbered states always stay.
 STATES="$CARD/Saves/PSP/PPSSPP_STATE"
-resume_state() { # MARKERS SETTING EXPECTED
-	rm -f "$CARD/Config/psp-pause-menu" "$CARD/Config/psp-resume-state" "$CARD/Config/slot.state"
-	case "$1" in *m*) touch "$CARD/Config/psp-pause-menu" ;; esac
-	case "$1" in *r*) touch "$CARD/Config/psp-resume-state" ;; esac
+resume_state() { # MARKER SETTING EXPECTED
+	rm -f "$CARD/Config/psp-resume-state" "$CARD/Config/slot.state"
+	[ -z "$1" ] || touch "$CARD/Config/psp-resume-state"
 	[ -z "$2" ] || printf 'version=1\nresume_insert=%s\nresume_power_on=1\n' "$2" > "$CARD/Config/slot.state"
 	echo own > "$STATES/ULES01367_1.00.floppy-resume.ppst"
 	echo mine > "$STATES/ULES01367_1.00_0.ppst"
 	play
-	grep -qx "$3" "$TMP/resume-state" || fail "resume was $(cat "$TMP/resume-state") with markers '$1' and resume_insert '$2'"
+	grep -qx "$3" "$TMP/resume-state" || fail "resume was $(cat "$TMP/resume-state") with marker '$1' and resume_insert '$2'"
 	[ "$(cat "$STATES/ULES01367_1.00_0.ppst")" = mine ] || fail "a state of the player's was touched"
 	if [ "$3" = 1 ]; then
 		[ -f "$STATES/ULES01367_1.00.floppy-resume.ppst" ] || fail "Floppy's own state went while resume is on"
 	else
 		[ ! -e "$STATES/ULES01367_1.00.floppy-resume.ppst" ] \
-			|| fail "Floppy's own state stayed with markers '$1' and resume_insert '$2'"
+			|| fail "Floppy's own state stayed with marker '$1' and resume_insert '$2'"
 	fi
 }
-resume_state m 1 0
-resume_state mr 1 1
-resume_state mr 0 0
-resume_state mr "" 0
-resume_state r 1 0
-grep -qx '0' "$TMP/pause-menu" || fail "removing the marker did not restore the usual pause menu"
+resume_state "" 1 0
+resume_state marker 1 1
+resume_state marker 0 0
+resume_state marker "" 0
 
 # slot's shortcuts, added once to what PPSSPP maps (its controls.ini has CRLF lines and a BOM).
 setup
