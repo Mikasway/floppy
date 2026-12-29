@@ -826,6 +826,10 @@ pub struct App {
     link_transport: Option<(u16, Box<dyn LinkChannel>)>,
     restarting: bool,
     relaunching: bool,
+    /// The menu colours the faces were drawn in.
+    drawn_colors: slot_store::MenuColors,
+    /// Started without sound, as Silent Start asks, and nobody asked for any since.
+    quiet: bool,
     bag_start: crate::bag_reload::NewStart,
     /// The shelf place of a PSP game going in to be handed to PPSSPP once it is seated.
     outside_at: Option<usize>,
@@ -1507,6 +1511,8 @@ impl App {
             link_transport: None,
             restarting: false,
             relaunching: false,
+            drawn_colors: Default::default(),
+            quiet: false,
             bag_start: Default::default(),
             outside_at: None,
             outside_saves: Default::default(),
@@ -1753,6 +1759,9 @@ impl App {
         app.profiles = Profiles::load(root);
         slot_ui::i18n::set_lang(ui_lang(app.state.language));
         slot_ui::text::set_pixel(app.state.pixel_ui);
+        slot_ui::tone::set(app.state.menu_colors);
+        app.drawn_colors = app.state.menu_colors;
+        app.start_quiet();
         slot_store::set_default_snes_core(app.state.snes_core);
         slot_store::set_neo_geo_choice(app.state.neogeo_bios, app.state.neogeo_region);
         let turbo_off = slot_store::legacy_turbo_off(root);
@@ -3329,6 +3338,10 @@ impl App {
             QuickRow::LargeText => Some(QuickValue::flag(self.state.large_text)),
             QuickRow::HighContrast => Some(QuickValue::flag(self.state.high_contrast)),
             QuickRow::ReducedMotion => Some(QuickValue::flag(self.state.reduced_motion)),
+            QuickRow::MenuColors => Some(QuickValue::colors(self.state.menu_colors)),
+            QuickRow::CartSounds => Some(sound_value(self.state.cart_sounds)),
+            QuickRow::ButtonSounds => Some(sound_value(self.state.button_sounds)),
+            QuickRow::SilentStart => Some(QuickValue::flag(self.state.silent_start)),
             QuickRow::YearReview => Some(QuickValue::flag(self.habits.review.enabled())),
             QuickRow::ShelfTv => Some(QuickValue::flag(self.state.shelf_tv)),
             QuickRow::ShowTitles => Some(if self.state.show_titles {
@@ -3418,6 +3431,7 @@ impl App {
             | QuickRow::Server
             | QuickRow::About
             | QuickRow::Accessibility
+            | QuickRow::Ambience
             | QuickRow::Screen
             | QuickRow::Game
             | QuickRow::Wallpaper
@@ -8557,6 +8571,7 @@ impl App {
             | QuickRow::Shortcuts
             | QuickRow::General
             | QuickRow::Accessibility
+            | QuickRow::Ambience
             | QuickRow::System
             | QuickRow::Network
             | QuickRow::Romm
@@ -8608,6 +8623,10 @@ impl App {
             | QuickRow::LargeText
             | QuickRow::HighContrast
             | QuickRow::ReducedMotion
+            | QuickRow::MenuColors
+            | QuickRow::CartSounds
+            | QuickRow::ButtonSounds
+            | QuickRow::SilentStart
             | QuickRow::BatteryDisplay
             | QuickRow::Language
             | QuickRow::Disc
@@ -8924,6 +8943,9 @@ impl App {
             self.persist();
             return;
         }
+        if row.page() == QuickRow::AMBIENCE {
+            return self.step_ambience(row, right);
+        }
         if row == QuickRow::LidOff {
             let n = LID_OFF_MIN.len();
             let at = LID_OFF_MIN
@@ -9044,7 +9066,12 @@ impl App {
             | QuickRow::LargeText
             | QuickRow::HighContrast
             | QuickRow::ReducedMotion
+            | QuickRow::MenuColors
+            | QuickRow::CartSounds
+            | QuickRow::ButtonSounds
+            | QuickRow::SilentStart
             | QuickRow::Accessibility
+            | QuickRow::Ambience
             | QuickRow::KidMode
             | QuickRow::KidShelf
             | QuickRow::DateTime
@@ -9542,6 +9569,9 @@ impl App {
     }
 
     pub fn muted(&self) -> bool {
+        if self.quiet {
+            return true;
+        }
         if self.headphones {
             self.state.muted_hp
         } else {
@@ -9550,6 +9580,12 @@ impl App {
     }
 
     fn muted_mut(&mut self) -> &mut bool {
+        if self.end_quiet() {
+            match self.headphones {
+                true => self.state.muted_hp = true,
+                false => self.state.muted = true,
+            }
+        }
         if self.headphones {
             &mut self.state.muted_hp
         } else {
@@ -9592,6 +9628,7 @@ impl App {
             self.hud.toast(Toast::KidUnlocked, self.now());
         }
         self.lock_kid_on_close();
+        self.draw_in_new_colors();
         self.take_save_answer();
         if !matches!(self.phase, Phase::QuickMenu { row: QuickRow::KeptCopies }) {
             self.leave_copies();
@@ -19927,7 +19964,7 @@ impl App {
 }
 
 /// Where slot and `launch_frontend.sh` leave each other notes, until the console goes off.
-fn run_dir() -> PathBuf {
+pub(crate) fn run_dir() -> PathBuf {
     std::env::var_os("SLOT_RUN").map_or_else(|| PathBuf::from("/run"), PathBuf::from)
 }
 
@@ -20056,6 +20093,13 @@ fn shader_value(shader: Shader) -> QuickValue {
         Shader::ClearPixelsLow => QuickValue::ClearPixelsLow,
         Shader::ClearPixelsMedium => QuickValue::ClearPixelsMedium,
         Shader::ClearPixelsHigh => QuickValue::ClearPixelsHigh,
+    }
+}
+
+fn sound_value(level: u8) -> QuickValue {
+    match level {
+        0 => QuickValue::Off,
+        n => QuickValue::level(n),
     }
 }
 
@@ -20252,6 +20296,8 @@ mod shelf_collections;
 #[path = "shelf_order.rs"]
 mod shelf_order;
 
+#[path = "ambience.rs"]
+mod ambience;
 #[path = "shelf_view.rs"]
 mod shelf_view;
 

@@ -8,8 +8,8 @@ use crate::plate::{
 };
 use crate::power_menu::{MENU_H, MENU_INK, MENU_MIN_PX, MENU_PAD, MENU_PX};
 use crate::slot_chrome::{opening, MOUTH_H};
-use crate::{readable, text};
-use slot_store::{CarouselAction, GameButton, Platform, Shortcut};
+use crate::{readable, text, tone};
+use slot_store::{CarouselAction, GameButton, MenuColors, Platform, Shortcut};
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum QuickRow {
@@ -225,10 +225,15 @@ pub enum QuickRow {
     GameDescription,
     ShelfDescription,
     MysteryBox,
+    Ambience,
+    MenuColors,
+    CartSounds,
+    ButtonSounds,
+    SilentStart,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 204 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 209 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -435,6 +440,11 @@ impl QuickRow {
         QuickRow::GameDescription,
         QuickRow::ShelfDescription,
         QuickRow::MysteryBox,
+        QuickRow::Ambience,
+        QuickRow::MenuColors,
+        QuickRow::CartSounds,
+        QuickRow::ButtonSounds,
+        QuickRow::SilentStart,
     ];
 
     pub const MAIN: [QuickRow; 7] = [
@@ -448,7 +458,7 @@ impl QuickRow {
     ];
 
     /// The Shelf page, in the order its rows show.
-    pub const GENERAL: [QuickRow; 16] = [
+    pub const GENERAL: [QuickRow; 17] = [
         QuickRow::Theme,
         QuickRow::PixelMode,
         QuickRow::Wallpaper,
@@ -461,10 +471,18 @@ impl QuickRow {
         QuickRow::ShowTitles,
         QuickRow::YearReview,
         QuickRow::ShelfTv,
+        QuickRow::Ambience,
         QuickRow::Accessibility,
         QuickRow::KidMode,
         QuickRow::KidShelf,
         QuickRow::KidGames,
+    ];
+
+    pub const AMBIENCE: [QuickRow; 4] = [
+        QuickRow::MenuColors,
+        QuickRow::CartSounds,
+        QuickRow::ButtonSounds,
+        QuickRow::SilentStart,
     ];
 
     pub const ACCESSIBILITY: [QuickRow; 3] = [
@@ -839,11 +857,16 @@ impl QuickRow {
             | QuickRow::ShowTitles
             | QuickRow::YearReview
             | QuickRow::ShelfTv
+            | QuickRow::Ambience
             | QuickRow::Accessibility
             | QuickRow::KidMode
             | QuickRow::KidShelf
             | QuickRow::KidGames => &QuickRow::GENERAL,
             QuickRow::LargeText | QuickRow::HighContrast | QuickRow::ReducedMotion => &QuickRow::ACCESSIBILITY,
+            QuickRow::MenuColors
+            | QuickRow::CartSounds
+            | QuickRow::ButtonSounds
+            | QuickRow::SilentStart => &QuickRow::AMBIENCE,
             QuickRow::Wifi
             | QuickRow::DateTime
             | QuickRow::LidOff
@@ -941,6 +964,7 @@ impl QuickRow {
             QuickRow::ScSave => Some(QuickRow::Shortcuts),
             QuickRow::Theme => Some(QuickRow::General),
             QuickRow::LargeText => Some(QuickRow::Accessibility),
+            QuickRow::MenuColors => Some(QuickRow::Ambience),
             QuickRow::Wifi => Some(QuickRow::System),
             QuickRow::Server => Some(QuickRow::Network),
             QuickRow::RommProtocol => Some(QuickRow::Romm),
@@ -994,6 +1018,7 @@ impl QuickRow {
             QuickRow::Shortcuts => Some(QuickRow::SHORTCUTS[0]),
             QuickRow::General => Some(QuickRow::GENERAL[0]),
             QuickRow::Accessibility => Some(QuickRow::LargeText),
+            QuickRow::Ambience => Some(QuickRow::AMBIENCE[0]),
             QuickRow::System => Some(QuickRow::SYSTEM[0]),
             QuickRow::Network => Some(QuickRow::NETWORK[0]),
             QuickRow::Romm => Some(QuickRow::ROMM[0]),
@@ -1063,6 +1088,11 @@ impl QuickRow {
             QuickRow::YearReview => "Year Review",
             QuickRow::ShelfTv => "Idle TV",
             QuickRow::Accessibility => "Accessibility",
+            QuickRow::Ambience => "Ambience",
+            QuickRow::MenuColors => "Menu Colors",
+            QuickRow::CartSounds => "Cartridge Sounds",
+            QuickRow::ButtonSounds => "Button Sounds",
+            QuickRow::SilentStart => "Silent Start",
             QuickRow::LargeText => "Larger Text",
             QuickRow::HighContrast => "High Contrast",
             QuickRow::ReducedMotion => "Reduced Motion",
@@ -1287,6 +1317,7 @@ impl QuickRow {
                 | QuickRow::KidGames
                 | QuickRow::General
                 | QuickRow::Accessibility
+                | QuickRow::Ambience
                 | QuickRow::System
                 | QuickRow::Controls
                 | QuickRow::ControlsShelf
@@ -1501,10 +1532,15 @@ pub enum QuickValue {
     Playing,
     OnHold,
     Finished,
+    Original,
+    Ocean,
+    Forest,
+    Ember,
+    Plum,
 }
 
 impl QuickValue {
-    pub const ALL: [QuickValue; 96] = [
+    pub const ALL: [QuickValue; 101] = [
         QuickValue::Speed1_5,
         QuickValue::Speed2,
         QuickValue::Speed3,
@@ -1601,6 +1637,11 @@ impl QuickValue {
         QuickValue::Playing,
         QuickValue::OnHold,
         QuickValue::Finished,
+        QuickValue::Original,
+        QuickValue::Ocean,
+        QuickValue::Forest,
+        QuickValue::Ember,
+        QuickValue::Plum,
     ];
 
     pub const LEVELS: [QuickValue; 16] = [
@@ -1688,6 +1729,11 @@ impl QuickValue {
             QuickValue::Playing => "Playing",
             QuickValue::OnHold => "On Hold",
             QuickValue::Finished => "Finished",
+            QuickValue::Original => "Original",
+            QuickValue::Ocean => "Ocean",
+            QuickValue::Forest => "Forest",
+            QuickValue::Ember => "Ember",
+            QuickValue::Plum => "Plum",
             QuickValue::Dark => "Dark",
             QuickValue::Light => "Light",
             QuickValue::Show => "Show",
@@ -1752,6 +1798,21 @@ impl QuickValue {
         }
     }
 
+    pub fn colors(colors: MenuColors) -> QuickValue {
+        match colors {
+            MenuColors::Original => QuickValue::Original,
+            MenuColors::Ocean => QuickValue::Ocean,
+            MenuColors::Forest => QuickValue::Forest,
+            MenuColors::Ember => QuickValue::Ember,
+            MenuColors::Plum => QuickValue::Plum,
+        }
+    }
+
+    /// The menu colours it names, for its word to be written in them.
+    fn names_colors(self) -> Option<MenuColors> {
+        MenuColors::ALL.into_iter().find(|c| QuickValue::colors(*c) == self)
+    }
+
     pub fn minutes(self) -> Option<u8> {
         Some(match self {
             QuickValue::Min1 => 1,
@@ -1793,9 +1854,18 @@ pub(crate) const TYPE_DROP: f32 = 4.0;
 pub(crate) const LEGEND_Y: f32 = 427.0;
 pub(crate) const DIM_INK: [u8; 3] = [0x9a, 0x9a, 0xa4];
 
-/// The ink of a row: grey, and for the chosen one the finished check's gold in the pixel style,
-/// white in the normal one.
+/// The ink of a row: [`plain_row_ink`], and for the chosen one the menu colours' when they are
+/// not the original ones.
 pub(crate) fn row_ink(lit: bool) -> [u8; 3] {
+    match lit {
+        true => tone::lit_ink(tone::current()),
+        false => DIM_INK,
+    }
+}
+
+/// Grey, and for the chosen row the finished check's gold in the pixel style, white in the
+/// normal one.
+pub(crate) fn plain_row_ink(lit: bool) -> [u8; 3] {
     match (lit, text::pixel()) {
         (true, true) => CHECK_INK,
         (true, false) => MENU_INK,
@@ -1932,18 +2002,14 @@ pub fn quick_pointer_face() -> UndoFace {
     } + POINTER_BLEED as f32;
     let tip = POINTER.len() / 2 * s + s / 2;
     let top = (centre - tip as f32).round() as usize;
+    let [r, g, b] = row_ink(true);
     let mut rgba = vec![0u8; w * h * 4];
     for (y, row) in POINTER.iter().enumerate() {
         for (x, _) in row.chars().enumerate().filter(|(_, ch)| *ch != '.') {
             for py in top + y * s..top + (y + 1) * s {
                 for px in x * s..(x + 1) * s {
                     let at = (py * w + px) * 4;
-                    rgba[at..at + 4].copy_from_slice(&[
-                        MENU_INK[0],
-                        MENU_INK[1],
-                        MENU_INK[2],
-                        0xff,
-                    ]);
+                    rgba[at..at + 4].copy_from_slice(&[r, g, b, 0xff]);
                 }
             }
         }
@@ -1966,6 +2032,15 @@ pub fn quick_name_pointer_face() -> UndoFace {
 
 pub fn quick_value_face(text: &str, lit: bool) -> UndoFace {
     quick_value_face_ink(text, row_ink(lit))
+}
+
+/// [`quick_value_face`] of one of the menu's own values. The name of menu colours, chosen, wears
+/// them: the ground changes at once, and the other rows only when slot starts again.
+pub fn quick_choice_face(value: QuickValue, lit: bool) -> UndoFace {
+    match value.names_colors().filter(|_| lit) {
+        Some(colors) => quick_value_face_ink(value.text(), tone::lit_ink(colors)),
+        None => quick_value_face(value.text(), lit),
+    }
 }
 
 /// A value the player typed (an account's name): drawn as it is, never translated.
@@ -2492,7 +2567,7 @@ impl QuickMenu<'_> {
                     y,
                     w: self.canvas.w,
                     h: bottom - y,
-                    colour: [0.0, 0.0, 0.0, if high_contrast { 1.0 } else { GAME_SCRIM }],
+                    colour: if high_contrast { [0.0, 0.0, 0.0, 1.0] } else { tone::veil(GAME_SCRIM) },
                 });
             }
         }
@@ -2735,7 +2810,7 @@ pub fn draw_menu_ground(canvas: Canvas, ground: Option<MenuGround>, out: &mut Ve
                 y: 0.0,
                 w,
                 h,
-                colour: [0.0, 0.0, 0.0, scrim],
+                colour: tone::veil(scrim),
             });
         }
         None => out.push(Draw::Rect {
@@ -2743,7 +2818,7 @@ pub fn draw_menu_ground(canvas: Canvas, ground: Option<MenuGround>, out: &mut Ve
             y: 0.0,
             w,
             h,
-            colour: opening(),
+            colour: tone::bare(opening()),
         }),
     }
 }
