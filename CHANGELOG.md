@@ -65,6 +65,7 @@
 - With Reduced Motion on, long titles in the shelf list stay still and end in an ellipsis when space runs out.
 - With Reduced Motion on, messages stay visible until their usual deadline, and the card alarm stays red without pulsing.
 - Mystery Box in Settings → Shelf starts a game you never played, drawn from the shelves you can reach. After five minutes of play, slot asks: keep it, or go on to the next one. The game waits behind the question and is saved as usual either way. When no new game is left, it says so. PSP games and ports are left out, because slot is off while they run.
+- A new card is guided a little further: after the language and the clock, slot offers to connect to Wi-Fi, then to show the code that opens Gamebit on your phone, to add your games. B passes each question, and they never come back. Without a router, your phone's hotspot will do. A card already in use sees nothing new.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 

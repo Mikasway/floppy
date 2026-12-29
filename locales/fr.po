@@ -2318,3 +2318,24 @@ msgstr "Seuls les jeux jamais lancés comptent."
 
 msgid "PSP games and ports are left out."
 msgstr "Les jeux PSP et PC n'y sont pas."
+
+msgid "Connect to Wi-Fi?"
+msgstr "Se connecter au Wi-Fi ?"
+
+msgid "To send games from your phone."
+msgstr "Pour envoyer des jeux du téléphone."
+
+msgid "No router? Use your phone's hotspot."
+msgstr "Sans box : partage de connexion."
+
+msgid "Add your games?"
+msgstr "Ajouter vos jeux ?"
+
+msgid "Scan a code with your phone."
+msgstr "Scannez un code avec votre téléphone."
+
+msgid "It must be on the same Wi-Fi."
+msgstr "Il doit être sur le même Wi-Fi."
+
+msgid "Show Code"
+msgstr "Voir le code"

@@ -719,6 +719,13 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("No new game to start", "Aucun nouveau jeu à lancer"),
     ("Only games never started count.", "Seuls les jeux jamais lancés comptent."),
     ("PSP games and ports are left out.", "Les jeux PSP et PC n'y sont pas."),
+    ("Connect to Wi-Fi?", "Se connecter au Wi-Fi ?"),
+    ("To send games from your phone.", "Pour envoyer des jeux du téléphone."),
+    ("No router? Use your phone's hotspot.", "Sans box : partage de connexion."),
+    ("Add your games?", "Ajouter vos jeux ?"),
+    ("Scan a code with your phone.", "Scannez un code avec votre téléphone."),
+    ("It must be on the same Wi-Fi.", "Il doit être sur le même Wi-Fi."),
+    ("Show Code", "Voir le code"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[
