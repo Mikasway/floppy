@@ -1965,6 +1965,54 @@ msgstr "Trop de fichiers pour tout vérifier"
 msgid "Details"
 msgstr "Détail"
 
+msgid "A file name is misspelled"
+msgstr "Un nom de fichier est mal écrit"
+
+msgid "The file is there. This can be repaired"
+msgstr "Le fichier est là : réparation possible"
+
+msgid "1 line to repair"
+msgstr "1 ligne à réparer"
+
+msgid "Repair this file?"
+msgstr "Réparer ce fichier ?"
+
+msgid "Choose"
+msgstr "Choisir"
+
+msgid "Change nothing"
+msgstr "Ne rien changer"
+
+msgid "Original kept in Backups/repair"
+msgstr "Original gardé dans Backups/repair"
+
+msgid "File repaired"
+msgstr "Fichier réparé"
+
+msgid "Nothing was changed"
+msgstr "Rien n'a été changé"
+
+msgid "The file is not the same any more"
+msgstr "Le fichier n'est plus le même"
+
+msgid "The original could not be copied"
+msgstr "L'original n'a pas pu être copié"
+
+msgid "The card refused the repair"
+msgstr "La carte a refusé la réparation"
+
+msgid "Before"
+msgstr "Avant"
+
+msgid "After"
+msgstr "Après"
+
+msgid "joined accents"
+msgstr "accents réunis"
+
+msgid "split accents"
+msgstr "accents séparés"
+
 #. template
 msgid "{n} games checked"
 msgstr "{n} jeux vérifiés"
@@ -1972,6 +2020,22 @@ msgstr "{n} jeux vérifiés"
 #. template
 msgid "{n} problems"
 msgstr "{n} problèmes"
+
+#. template
+msgid "{n} lines to repair"
+msgstr "{n} lignes à réparer"
+
+#. template
+msgid "Line {n}"
+msgstr "Ligne {n}"
+
+#. template
+msgid "capital {}"
+msgstr "{} majuscule"
+
+#. template
+msgid "small {}"
+msgstr "{} minuscule"
 
 #. template
 msgid "{n} games"

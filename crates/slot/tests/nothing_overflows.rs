@@ -1392,7 +1392,7 @@ fn check_ended(a: &mut App, end: CardCheck) {
 fn the_check_of_the_games_keeps_to_the_screen() {
     in_every_look(|look| {
         let mut wrong = Vec::new();
-        let (_d, mut a) = on_check(look);
+        let (d, mut a) = on_check(look);
         let mut faces = Faces::default();
         let hud = |faces: &mut Faces, word: &str| {
             let face = slot_ui::hud_word(word, [255; 3]);
@@ -1452,6 +1452,39 @@ fn the_check_of_the_games_keeps_to_the_screen() {
                 press(&mut a, Btn::Down);
             }
         }
+        // A sheet to mend, its name and its file's as long as a card holds.
+        let folder = d.path().join("Games/PS1");
+        let long = |mark: &str| format!("{}{mark}.bin", "W".repeat(120));
+        let cue = format!("{}.cue", "W".repeat(120));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(long("\u{e9}")), b"data").unwrap();
+        std::fs::write(folder.join(&cue), format!("FILE \"{}\" BINARY\n", long("e\u{301}"))).unwrap();
+        let blocker = Blocker::CueFile {
+            cue,
+            file: long("e\u{301}"),
+            track: Some(1),
+            folder: "Games/PS1/".into(),
+        };
+        let problem = Problem {
+            fault: Fault::Missing,
+            blocker,
+            platform: Platform::Ps1,
+            games: vec!["W".into()],
+            count: 1,
+            starts: false,
+        };
+        check_ended(&mut a, CardCheck::Done(CardReport { games: 1, problems: vec![problem], capped: false }));
+        press(&mut a, Btn::A);
+        look_at(&mut a, &mut faces, "a repair told", 3, 1);
+        press(&mut a, Btn::A);
+        // Two rows, two corners, two legends and the count over the rows.
+        look_at(&mut a, &mut faces, "a repair's lines", 7, 1);
+        press(&mut a, Btn::A);
+        look_at(&mut a, &mut faces, "a repair's question", 7, 1);
+        press(&mut a, Btn::Down);
+        press(&mut a, Btn::A);
+        assert_eq!(a.check_games().words()[0], "File repaired");
+        look_at(&mut a, &mut faces, "a repair done", 3, 2);
         wrong
     });
 }
