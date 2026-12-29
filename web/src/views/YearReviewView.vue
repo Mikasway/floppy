@@ -4,10 +4,25 @@ import { useI18n } from 'vue-i18n'
 import { request } from '@/api/client'
 import { groupLaunches, type RecordedLaunch } from '@/lib/yearReview'
 
+interface PlayTime {
+  platform: string
+  seconds: number
+}
+
+interface FinishedGame {
+  platform: string
+  title: string
+}
+
 interface YearReview {
-  unread: boolean
-  omitted: number
-  games: RecordedLaunch[]
+  enabled: boolean
+  unread?: boolean
+  omitted?: number
+  games?: RecordedLaunch[]
+  annualTime?: (PlayTime & { year: number })[]
+  completions?: (FinishedGame & { year: number })[]
+  unknownTime?: PlayTime[]
+  unknownFinished?: FinishedGame[]
 }
 
 const { locale } = useI18n()
@@ -16,7 +31,23 @@ const year = ref(now.getUTCFullYear())
 const review = ref<YearReview | null>(null)
 const failed = ref(false)
 const grouped = computed(() => groupLaunches(review.value?.games ?? [], now))
-const years = computed(() => [...grouped.value.years.keys()].sort((a, b) => b - a))
+const years = computed(() => [...new Set([
+  ...grouped.value.years.keys(),
+  ...review.value?.annualTime?.map(row => row.year) ?? [],
+  ...review.value?.completions?.map(row => row.year) ?? [],
+])].sort((a, b) => b - a))
+const times = computed(() => review.value?.annualTime?.filter(row => row.year === year.value) ?? [])
+const finished = computed(() => review.value?.completions?.filter(row => row.year === year.value) ?? [])
+
+function duration(seconds: number) {
+  function unit(value: number, kind: 'hour' | 'minute' | 'second') {
+    return new Intl.NumberFormat(locale.value, { style: 'unit', unit: kind, unitDisplay: 'short' }).format(value)
+  }
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.floor(seconds / 60) % 60
+  return [hours && unit(hours, 'hour'), minutes && unit(minutes, 'minute')].filter(Boolean).join(' ')
+    || unit(seconds, 'second')
+}
 const launches = computed(() => grouped.value.years.get(year.value) ?? [])
 const dateFormat = computed(() => new Intl.DateTimeFormat(locale.value, {
   dateStyle: 'medium',
@@ -45,6 +76,7 @@ onMounted(async () => {
 
     <p v-if="failed || review?.unread" role="status">{{ $t('tools.yearReview.unread') }}</p>
     <p v-else-if="!review" role="status">{{ $t('common.loading') }}</p>
+    <p v-else-if="!review.enabled" role="status">{{ $t('tools.yearReview.disabled') }}</p>
     <template v-else>
       <div class="flex flex-wrap items-center gap-3">
         <label for="review-year" class="font-semibold">{{ $t('tools.yearReview.year') }}</label>
@@ -68,14 +100,44 @@ onMounted(async () => {
             </time>
           </li>
         </ul>
-        <p v-if="review.omitted + grouped.omitted" class="text-sm text-muted-foreground">{{ $t('tools.yearReview.omitted') }}</p>
+        <p v-if="(review.omitted ?? 0) + grouped.omitted" class="text-sm text-muted-foreground">{{ $t('tools.yearReview.omitted') }}</p>
       </section>
 
       <section class="space-y-3 rounded-xl border border-border bg-card p-4 sm:p-5">
         <h2 class="text-lg font-semibold">{{ $t('tools.yearReview.playTime') }}</h2>
-        <p class="text-sm text-muted-foreground">{{ $t('tools.yearReview.playTimeNote') }}</p>
+        <dl v-if="times.length" class="divide-y divide-border">
+          <div v-for="row in times" :key="row.platform" class="flex flex-wrap justify-between gap-2 py-2">
+            <dt>{{ row.platform }}</dt><dd class="font-medium tabular-nums">{{ duration(row.seconds) }}</dd>
+          </div>
+        </dl>
+        <p v-else>{{ $t('tools.yearReview.noTime') }}</p>
+      </section>
+
+      <section class="space-y-3 rounded-xl border border-border bg-card p-4 sm:p-5">
         <h2 class="text-lg font-semibold">{{ $t('tools.yearReview.finished') }}</h2>
-        <p class="text-sm text-muted-foreground">{{ $t('tools.yearReview.finishedNote') }}</p>
+        <ul v-if="finished.length" class="divide-y divide-border">
+          <li v-for="row in finished" :key="JSON.stringify([row.platform, row.title])" class="grid gap-1 py-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+            <span class="font-medium break-words">{{ row.title }}</span>
+            <span class="text-sm text-muted-foreground">{{ row.platform }}</span>
+          </li>
+        </ul>
+        <p v-else>{{ $t('tools.yearReview.noFinish') }}</p>
+      </section>
+
+      <section v-if="review.unknownTime?.length || review.unknownFinished?.length" class="space-y-3 rounded-xl border border-border bg-card p-4 sm:p-5">
+        <h2 class="text-lg font-semibold">{{ $t('tools.yearReview.unknown') }}</h2>
+        <p class="text-sm text-muted-foreground">{{ $t('tools.yearReview.unknownNote') }}</p>
+        <dl v-if="review.unknownTime?.length" class="divide-y divide-border">
+          <div v-for="row in review.unknownTime" :key="row.platform" class="flex flex-wrap justify-between gap-2 py-2">
+            <dt>{{ row.platform }}</dt><dd class="font-medium tabular-nums">{{ duration(row.seconds) }}</dd>
+          </div>
+        </dl>
+        <ul v-if="review.unknownFinished?.length" class="divide-y divide-border">
+          <li v-for="row in review.unknownFinished" :key="JSON.stringify([row.platform, row.title])" class="grid gap-1 py-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+            <span class="font-medium break-words">{{ row.title }}</span>
+            <span class="text-sm text-muted-foreground">{{ row.platform }}</span>
+          </li>
+        </ul>
       </section>
     </template>
   </main>

@@ -32,13 +32,20 @@ impl PlayClock {
 
     /// One frame: the game on the screen, none in a menu, asleep or on the shelf.
     pub fn tick(&mut self, now: Instant, game: Option<(Platform, &str)>) {
+        self.tick_time(now, game);
+    }
+
+    pub(crate) fn tick_time(&mut self, now: Instant, game: Option<(Platform, &str)>) -> Duration {
         let last = std::mem::replace(&mut self.last, game.map(|_| now));
         let (Some(last), Some((platform, stem))) = (last, game) else {
-            return;
+            return Duration::ZERO;
         };
         let gap = now.saturating_duration_since(last);
         if gap <= GAP_MAX {
             self.add(platform, stem, gap);
+            gap
+        } else {
+            Duration::ZERO
         }
     }
 

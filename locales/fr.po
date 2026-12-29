@@ -531,6 +531,9 @@ msgstr "Jeu redémarré"
 msgid "Game title"
 msgstr "Titre du jeu"
 
+msgid "Year Review"
+msgstr "Bilan annuel"
+
 msgid "Idle TV"
 msgstr "Télé au repos"
 

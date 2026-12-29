@@ -3208,6 +3208,7 @@ impl App {
             QuickRow::LargeText => Some(QuickValue::flag(self.state.large_text)),
             QuickRow::HighContrast => Some(QuickValue::flag(self.state.high_contrast)),
             QuickRow::ReducedMotion => Some(QuickValue::flag(self.state.reduced_motion)),
+            QuickRow::YearReview => Some(QuickValue::flag(self.habits.review.enabled())),
             QuickRow::ShelfTv => Some(QuickValue::flag(self.state.shelf_tv)),
             QuickRow::ShowTitles => Some(if self.state.show_titles {
                 QuickValue::Show
@@ -3859,8 +3860,13 @@ impl App {
         let on_screen = matches!(self.phase, Phase::Playing { .. }) && !self.held();
         let mut clock = std::mem::take(&mut self.habits.clock);
         let game = self.seated_cart().filter(|_| on_screen);
-        clock.tick(now, game.map(|c| (c.platform, c.stem.as_str())));
+        let platform = game.map(|c| c.platform);
+        let elapsed = clock.tick_time(now, game.map(|c| (c.platform, c.stem.as_str())));
         self.habits.clock = clock;
+        if let Some(platform) = platform.filter(|_| self.state.clock_set && !elapsed.is_zero()) {
+            let at = self.utc_secs();
+            self.habits.review.record(platform, at, elapsed);
+        }
     }
 
     /// The game on the screen is not to go on: a menu, a question, or the console going off.
@@ -8425,6 +8431,7 @@ impl App {
             | QuickRow::SortBy
             | QuickRow::ShelfView
             | QuickRow::ShowTitles
+            | QuickRow::YearReview
             | QuickRow::ShelfTv
             | QuickRow::LargeText
             | QuickRow::HighContrast
@@ -8704,6 +8711,13 @@ impl App {
         if row == QuickRow::KidShelf {
             return self.step_kid_shelf(right);
         }
+        if row == QuickRow::YearReview {
+            if let Some(root) = &self.root {
+                let written = self.habits.toggle_review(root);
+                self.card_writes.wrote("year-review.txt", &written);
+            }
+            return;
+        }
         if row == QuickRow::ShelfTv {
             self.state.shelf_tv = !self.state.shelf_tv;
             self.persist();
@@ -8848,6 +8862,7 @@ impl App {
             | QuickRow::SortBy
             | QuickRow::ShelfView
             | QuickRow::ShowTitles
+            | QuickRow::YearReview
             | QuickRow::ShelfTv
             | QuickRow::LargeText
             | QuickRow::HighContrast
@@ -10127,9 +10142,18 @@ impl App {
 
     /// Marks a game finished, or takes the mark off; whether the card took it.
     fn turn_finished(&mut self, platform: Platform, stem: &str) -> bool {
-        self.state.toggle_finished(platform, stem);
+        let marked = self.state.toggle_finished(platform, stem);
         self.mark_hearts();
-        self.persist()
+        let kept = self.persist();
+        if kept && self.habits.review.enabled() {
+            if let Some(root) = &self.root {
+                let game = Recent { platform, stem: stem.to_owned() };
+                let year = if marked && self.state.clock_set { slot_store::review_year(self.utc_secs()) } else { None };
+                let written = slot_store::AnnualReview::write_finish(root, game, year);
+                self.card_writes.wrote("year-review.txt", &written);
+            }
+        }
+        kept
     }
 
     /// The list goes with the game or its menu, whatever took them away.
