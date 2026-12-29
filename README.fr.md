@@ -397,7 +397,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 29 décembre 2026**
 
-✅ **22 faits**, dans la prochaine version · 🔨 **13 en cours** · 📝 **43 à venir**
+✅ **23 faits**, dans la prochaine version · 🔨 **13 en cours** · 📝 **42 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 5 · 🔨 2</summary>
@@ -459,10 +459,10 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>Boîtes, disques et étiquettes</b> · 🔨 2 · 📝 4</summary>
+<summary><b>Boîtes, disques et étiquettes</b> · ✅ 1 · 🔨 1 · 📝 4</summary>
 
+- ✅ **Retourner la boîte.** Voir la tranche, le dos et le livret d’un jeu.
 - 🔨 **Des disques à leur vraie taille.** Le disque PlayStation et l’UMD gardent leur taille en entrant dans la fente.<br>*Déjà là :* les deux tailles sont en place. *Reste :* à essayer sur la console.
-- 🔨 **Retourner la boîte.** Voir la tranche, le dos et le livret d’un jeu.<br>*Déjà là :* la ligne « Boîte » ouvre la face avant, le dos et la tranche quand leurs images sont présentes. Le livret s’ouvre aussi depuis le menu. *Reste :* afficher une proposition quand aucune boîte n’est disponible.
 - 📝 **Un dos de boîte vivant.** Ton équipe, ta progression et ton temps de jeu, lus dans ta sauvegarde. Quelques jeux pour commencer.
 - 📝 **Un boîtier PlayStation transparent.** Un boîtier cristal avec sa charnière et une jaquette plus grande.
 - 📝 **Personnaliser la cartouche.** Teinte, plastique transparent, paillettes et reflets, avec retour à l’original.
@@ -484,12 +484,12 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>Image, son et confort</b> · 🔨 2 · 📝 7</summary>
+<summary><b>Image, son et confort</b> · 🔨 3 · 📝 6</summary>
 
 - 🔨 **Plus facile à lire.** Gros caractères, contraste renforcé et animations réduites.<br>*Déjà là :* texte agrandi et fond opaque dans les réglages. L’option Animations réduites stabilise les cartouches, les titres de la liste, le pied du menu en jeu, les messages et l’alarme de sauvegarde. *Reste :* étendre ces options aux autres écrans et transitions, puis les essayer sur console.
-- 🔨 **Écouter ta musique.** Un lecteur de musique en cassettes pixel : les morceaux de ta carte, même capot fermé.<br>*Déjà là :* une étagère « Musique » : une cassette par album, la liste des pistes, et un écran de lecture où la cassette tourne et les barres suivent le son (avance, recul, volume, aléatoire, répétition) ; pour l’instant seuls les fichiers .wav jouent. *Reste :* d’autres formats que le .wav, et la musique capot fermé.
+- 🔨 **Vieux téléviseur et pixels transparents.** Deux nouveaux rendus d’image, à choisir en pause, avec trois forces.<br>*Déjà là :* « Vieille télé » et « Pixels clairs » se choisissent en pause sur les consoles de salon, en trois forces chacun. *Reste :* vérifier l’image et la fluidité sur la console.
+- 🔨 **Écouter ta musique.** Un lecteur de musique en cassettes pixel : les morceaux de ta carte, même capot fermé.<br>*Déjà là :* une étagère « Musique » : une cassette par album, la liste des pistes, et un écran de lecture où la cassette tourne et les barres suivent le son (avance, recul, volume, aléatoire, répétition) ; les fichiers .wav, .mp3, .flac, .ogg et .m4a jouent. *Reste :* la musique capot fermé, et l’essai des formats sur la console.
 - 📝 **Des profils d’image.** Grille d’écran, couleurs, lumière du soir et cadre, pour une console ou pour un seul jeu.
-- 📝 **Vieux téléviseur et pixels transparents.** Deux nouveaux rendus d’image, à choisir en pause, avec trois forces.
 - 📝 **Tes thèmes et tes cadres.** Déposer tes couleurs et tes cadres depuis la page web.
 - 📝 **Choisir l’ambiance.** Couleurs, bruits de cartouche et musique d’étagère, chacun avec son volume.
 - 📝 **Un aperçu avant de jouer.** Une courte vidéo ou quelques images dans la fiche du jeu.
