@@ -13,6 +13,8 @@ pub struct HeaderKey {
     pub name: String,
     pub lang: Lang,
     pub canvas_w: u32,
+    /// The favorites have their heart before the name.
+    pub heart: bool,
 }
 
 #[derive(Default)]
@@ -36,7 +38,13 @@ impl HeaderKey {
             name,
             lang: lang(),
             canvas_w: slot_ui::shelf_header_room(canvas.w, counter) as u32,
+            heart: app.header_has_heart(),
         })
+    }
+
+    pub fn face(&self) -> slot_ui::UndoFace {
+        let draw = if self.heart { slot_ui::favorites_header_face } else { slot_ui::shelf_header_face };
+        draw(&self.name, self.canvas_w as f32)
     }
 }
 
@@ -56,7 +64,7 @@ impl ShelfHeaderSync {
         if !self.stale(&key) {
             return;
         }
-        let face = slot_ui::shelf_header_face(&key.name, key.canvas_w as f32);
+        let face = key.face();
         let id = match self.tex {
             Some(id) => {
                 compositor.update_texture(id, face.w, face.h, &face.rgba);
@@ -79,6 +87,7 @@ mod tests {
             name: "Final Fantasy".into(),
             lang,
             canvas_w: 720,
+            heart: false,
         }
     }
 

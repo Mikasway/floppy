@@ -1,6 +1,6 @@
 //! Writes what PPSSPP needs to look like Floppy, from Floppy's own letters and pictures:
 //! `FloppyFont.inc` (the three bitmap faces and their shades, for C++) and `floppy-menu.png` (the
-//! bar and its slot, dark then light, and the buttons). Both are committed. The other folders here hold PPSSPP files too, laid out as in its tree.
+//! bar and the PSP's slot, dark then light, and the buttons). Both are committed. The other folders here hold PPSSPP files too, laid out as in its tree.
 //!
 //!   cargo run -p slot-ui --example export_ppsspp
 
@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use slot_ui::lettering::{self, Face, Size};
-use slot_ui::{StudioGlyph, UndoFace, CHECK_INK};
+use slot_ui::{ConsoleSlot, StudioGlyph, UndoFace, CHECK_INK};
 
 const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../cores/ppsspp/floppy");
 const FACES: [(&str, Face); 3] =
@@ -107,13 +107,7 @@ fn font() -> Result<String, Box<dyn Error>> {
 /// The bar's back and front, dark then light, one under the other; under them A, B, the bolt.
 fn sheet() -> Result<Vec<u8>, Box<dyn Error>> {
     let (w, bar_h) = BAR;
-    let mut rgba: Vec<u8> = [
-        slot_ui::slot_back(),
-        slot_ui::slot_front(),
-        slot_ui::slot_back_light(),
-        slot_ui::slot_front_light(),
-    ]
-    .concat();
+    let mut rgba = [false, true].map(|light| ConsoleSlot::Psp.faces(light).concat()).concat();
     let h = 5 * bar_h;
     assert_eq!(rgba.len(), (w * 4 * bar_h * 4) as usize);
     rgba.resize((w * h * 4) as usize, 0);

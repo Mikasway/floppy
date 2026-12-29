@@ -27,7 +27,7 @@ use slot_ui::i18n::{set_lang, Lang};
 
 use slot_ui::{
     album_legend_face, cart_face, check_box_face, clock_legend_faces, footer_ink, keyboard_faces, prompt_legends, quick_name_cuts,
-    net_row_top, net_window, quick_name_face, shelf_header_face, title_line_face, CheckLine, TexId, MOUTH_H,
+    net_row_top, net_window, quick_name_face, title_line_face, CheckLine, TexId, MOUTH_H,
     QUICK_PITCH,
 };
 
@@ -60,7 +60,7 @@ fn faces(a: &mut App, r: &mut Raster, carts: &mut HashMap<String, TexId>) {
     a.set_clock_legend_faces(inks.map(|ink| clock_legend_faces(ink).map(&mut legend)));
     let question = delete_faces().into_iter().map(|f| up(r, f)).collect();
     a.set_delete_collection_faces(question);
-    let header = HeaderKey::of(a).map(|k| up(r, shelf_header_face(&k.name, k.canvas_w as f32)));
+    let header = HeaderKey::of(a).map(|k| up(r, k.face()));
     a.set_shelf_header_face(header);
     if let Some(text) = a.slot_text() {
         let (tex, w, h) = up(r, title_line_face(&text));

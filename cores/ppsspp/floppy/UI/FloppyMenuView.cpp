@@ -318,9 +318,9 @@ void FloppyMenuView::DrawBar(FloppyCanvas &canvas) {
 			canvas.Image(sheet_, 0, top, width, BAR_H, cut, (float)row * BAR_H / SHEET_H, 1.0f - cut, (float)(row + 1) * BAR_H / SHEET_H);
 		};
 		band(light ? 2 : 0);
-		// The top of the game, its foot past the screen's.
+		// The top of the game, its foot past the screen's. At its own size, as slot seats a UMD.
 		if (game_)
-			canvas.Image(game_, width / 2 - 120, top + 6, 240, BAR_H - 6, 0.0f, 0.0f, 1.0f, (BAR_H - 6) / 240.0f);
+			canvas.Image(game_, (width - game_->Width()) / 2, top + 6, game_->Width(), BAR_H - 6, 0.0f, 0.0f, 1.0f, (float)(BAR_H - 6) / game_->Height());
 		band(light ? 3 : 1);
 		auto button = [&](int index, int x) {
 			canvas.Image(sheet_, x, top, 30, BAR_H, index * 30.0f / SHEET_W, 4.0f * BAR_H / SHEET_H, (index + 1) * 30.0f / SHEET_W, 1.0f);

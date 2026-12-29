@@ -55,11 +55,12 @@ words and the colours PPSSPP has in its code.
   and its settings; the states it lists open on their picture, and saving over one asks there too. Nothing of it exists while the menu is closed.
 - `UI/FloppyCanvas`, `UI/FloppyStatus`: rectangles and letters on whole pixels, battery and clock.
 - `UI/FloppyResume`: the state Eject leaves for the next launch (below).
+- `UI/FloppyHold`: MENU held for a second.
 - `Common/Render/Text/FloppyTextDrawer`: PPSSPP's own pages in Floppy's letters, each pixel of a
   letter on whole pixels of the screen. A text Floppy has no letters for (Japanese) keeps PPSSPP's.
 - `assets/themes/defaultthemes.ini`: Floppy's colours, the only theme shipped.
 - `Common/Render/Text/FloppyFont.inc` and `assets/floppy-menu.png` are generated from Floppy's own
-  letters, bar and buttons (this repository's, GPL-3.0; PPSSPP is GPL-2.0 or later). After one of
+  letters, PSP slot and buttons (this repository's, GPL-3.0; PPSSPP is GPL-2.0 or later). After one of
   them changes, run `cargo run -p slot-ui --example export_ppsspp`; the test of the same example
   fails until then.
 
@@ -68,8 +69,13 @@ words and the colours PPSSPP has in its code.
 leaves in `/run/slot-game.png`. Any of them may be missing.
 
 States are PPSSPP's normal slots, in `Saves/PSP/PPSSPP_STATE`. Their backups follow PPSSPP's
-Savestate slot backups setting. Eject uses PPSSPP's normal exit path, including any
-unsaved-progress confirmation.
+Savestate slot backups setting.
+
+Eject leaves at once when it has just written the state the next launch goes on from (below). It
+asks PPSSPP's own question (over five minutes without a save, by default) when resume is off, when a state cannot be
+used (hardcore mode, a network game) or is not recommended by PPSSPP for this game, and when the card refused the state: the menu then comes back
+and says so. MENU held for a second during the game does what Eject does, and always asks when no
+state was written.
 
 Resume is off unless the card has `Config/psp-resume-state` and Floppy's "resume on insert" setting is on
 (`resume_insert=1` in `Config/slot.state`). Then Eject first writes Floppy's own

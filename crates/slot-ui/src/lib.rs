@@ -82,7 +82,7 @@ mod receipt;
 mod refusal;
 mod shelf_header;
 pub use shelf_header::{
-    draw_shelf_header, shelf_header_face, shelf_header_name,
+    draw_shelf_header, favorites_header_face, shelf_header_face, shelf_header_name,
     shelf_header_rect, shelf_header_room,
     HEADER_H,
 };
