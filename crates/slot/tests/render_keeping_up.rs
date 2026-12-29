@@ -10,7 +10,7 @@ mod raster;
 
 use picture::{dress, save_png, shoot};
 use raster::Raster;
-use slot::keeping_up::{REACTIVE, REWIND};
+use slot::keeping_up::REWIND;
 use slot_ui::i18n::{set_lang, Lang};
 use slot_ui::text::set_pixel;
 use slot_ui::{toast_face, TexId, Toast};
@@ -22,7 +22,7 @@ fn what_was_given_up_is_drawn_over_the_game() {
         for (lang, tongue) in [(Lang::Fr, "fr"), (Lang::En, "en")] {
             for pixel in [false, true] {
                 for (eased, toast, name) in [
-                    (REACTIVE, Toast::ReactiveEased, "buttons"),
+                    (1, Toast::ReactiveEased, "buttons"),
                     (REWIND, Toast::RewindStopped, "rewind"),
                 ] {
                     let d = common::tmp_root_with_carts(&["Sample"]);

@@ -802,6 +802,9 @@ impl Session {
         self.app.set_resume_unread(resume_unread || loaded.switched);
         emu.set_volume(self.app.output_volume());
         emu.set_driven(self.driven);
+        if self.reloading {
+            emu.set_eased(self.app.eased());
+        }
         emu.set_fixed_present(self.fixed_present);
         self.app.set_snapshot(Box::new(emu.snapshot()));
         // The same game loaded again for a link is still the same session.

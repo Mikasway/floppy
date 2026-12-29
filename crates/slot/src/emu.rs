@@ -140,7 +140,7 @@ struct Shared {
     option_cheats: Mutex<Option<OptionCheats>>,
     /// Preemptive Frames asked for this game: 0 off, 1 or 2.
     preempt: AtomicU8,
-    /// What was cut for the game to keep up: `keeping_up::REACTIVE`, `keeping_up::REWIND`.
+    /// What was cut for the game to keep up (`EmuHandle::eased`).
     eased: AtomicU8,
     clock: Mutex<Clock>,
     clocked: Condvar,
@@ -315,6 +315,11 @@ impl EmuHandle {
     /// `keeping_up::REWIND`. The player's settings are left as they are.
     pub fn eased(&self) -> u8 {
         self.shared.eased.load(Ordering::Relaxed)
+    }
+
+    /// The same game loaded again, for a link: what was given up stays so.
+    pub fn set_eased(&self, eased: u8) {
+        self.shared.eased.store(eased, Ordering::Relaxed);
     }
 
     /// The cheats the core offers as its own options (FinalBurn Neo), once, after it loaded.
@@ -792,8 +797,6 @@ impl Worker {
         let mut owed = 0u32;
         let mut preempt = crate::preempt::Preempt::default();
         let mut keeping = KeepingUp::default();
-        let mut most_preempt = crate::preempt::MAX_FRAMES;
-        let mut recordable = true;
         while !self.shared.stop.load(Ordering::Relaxed) {
             for cmd in self.cmds.try_iter() {
                 // A state loaded, a reset or new cheats: the game's timeline jumps, and a
@@ -874,8 +877,9 @@ impl Worker {
             let input = ButtonMask(self.shared.input.load(Ordering::Relaxed));
             let alone = cable.is_none() && transport.is_none() && self.player.is_none();
             let judged = speed == Speed::Normal && !rewinding && alone;
+            let eased = self.shared.eased.load(Ordering::Relaxed);
             preempt.set_frames(match judged {
-                true => usize::from(self.shared.preempt.load(Ordering::Relaxed)).min(most_preempt),
+                true => usize::from(self.shared.preempt.load(Ordering::Relaxed)).min(keeping_up::most_frames(eased)),
                 false => 0,
             });
             if !judged {
@@ -1055,7 +1059,7 @@ impl Worker {
                 if transport.is_some()
                     || speed == Speed::Fast
                     || !self.shared.recording.load(Ordering::Relaxed)
-                    || !recordable
+                    || eased & keeping_up::REWIND != 0
                 {
                     since_snapshot = 0;
                 }
@@ -1082,15 +1086,14 @@ impl Worker {
                     };
                     match keeping.frame(budget, each) {
                         Some(Cut::Reactive) => {
-                            most_preempt = preempt.frames().saturating_sub(1);
-                            self.shared.eased.fetch_or(keeping_up::REACTIVE, Ordering::Relaxed);
-                            eprintln!("slot: emu: too slow, {most_preempt} preemptive frames at most for this game: {each:?}");
+                            let most = preempt.frames().saturating_sub(1);
+                            self.shared.eased.store(keeping_up::with_most_frames(eased, most), Ordering::Relaxed);
+                            eprintln!("slot: emu: too slow, {most} preemptive frames at most for this game: {each:?}");
                         }
                         Some(Cut::Rewind) => {
-                            recordable = false;
                             rewind.clear();
                             self.shared.rewind_fill.store(0, Ordering::Relaxed);
-                            self.shared.eased.fetch_or(keeping_up::REWIND, Ordering::Relaxed);
+                            self.shared.eased.store(eased | keeping_up::REWIND, Ordering::Relaxed);
                             eprintln!("slot: emu: too slow, no rewind for this game: {each:?}");
                         }
                         None => {}

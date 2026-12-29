@@ -10,7 +10,7 @@ use std::time::Duration;
 
 /// A frame is late once its work takes more than this share of the time the screen gives it.
 /// Waits for a measure on the console.
-const LATE_PERCENT: u32 = 95;
+const LATE_PERCENT: u32 = 100;
 /// How many frames are judged together: two seconds. Waits for a measure on the console.
 const WINDOW: u32 = 120;
 /// Late frames that make a window a bad one. The rewind takes a big state every 16 frames, so 7
@@ -23,10 +23,20 @@ const BAD_WINDOWS: u32 = 3;
 /// have been late without it too. Waits for a measure on the console.
 const WORTH_PERCENT: u32 = 10;
 
-/// `EmuHandle::eased`: Preemptive Frames was lowered for this game.
-pub const REACTIVE: u8 = 1;
+/// `EmuHandle::eased`: how many of the two preemptive frames this game no longer gets.
+pub const REACTIVE: u8 = 0b011;
 /// `EmuHandle::eased`: the rewind recording was stopped for this game.
-pub const REWIND: u8 = 2;
+pub const REWIND: u8 = 0b100;
+
+/// The most preemptive frames a game eased this much gets.
+pub fn most_frames(eased: u8) -> usize {
+    crate::preempt::MAX_FRAMES.saturating_sub(usize::from(eased & REACTIVE))
+}
+
+/// `eased` once its preemptive frames are `frames` at most.
+pub fn with_most_frames(eased: u8, frames: usize) -> u8 {
+    (eased & !REACTIVE) | crate::preempt::MAX_FRAMES.saturating_sub(frames) as u8
+}
 
 /// What one frame took.
 #[derive(Copy, Clone, Debug, Default)]
@@ -166,7 +176,7 @@ mod tests {
         assert_eq!(play(&mut k, 5_000, |_| work(25_000, 100, 100)), []);
         // As little, but it is what makes the frame late.
         let mut k = KeepingUp::default();
-        assert_eq!(play(&mut k, 360, |_| work(15_900, 100, 0)).len(), 1);
+        assert_eq!(play(&mut k, 360, |_| work(16_700, 100, 0)).len(), 1);
         // Off, it is never blamed.
         let mut k = KeepingUp::default();
         assert_eq!(play(&mut k, 5_000, |_| work(25_000, 0, 0)), []);
@@ -179,6 +189,16 @@ mod tests {
         assert_eq!(cuts, [(360, Cut::Reactive)]);
         let cuts = play(&mut k, 360, |_| work(24_000, 0, 9_000));
         assert_eq!(cuts, [(360, Cut::Rewind)]);
+    }
+
+    #[test]
+    fn what_was_cut_is_carried_in_one_byte() {
+        assert_eq!([0, REWIND].map(most_frames), [2, 2]);
+        for left in 0..=2 {
+            let eased = with_most_frames(REWIND, left);
+            assert_eq!((most_frames(eased), eased & REWIND), (left, REWIND));
+            assert_eq!(eased & REACTIVE == 0, left == 2);
+        }
     }
 
     #[test]

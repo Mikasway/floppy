@@ -6138,14 +6138,18 @@ impl App {
 
     /// What slot gave up for the game playing to keep up, each said once. No setting changes.
     pub fn set_eased(&mut self, eased: u8) {
-        let new = eased & !self.eased;
-        self.eased = eased;
-        if new & crate::keeping_up::REACTIVE != 0 {
+        let before = std::mem::replace(&mut self.eased, eased);
+        let new = |what: u8| before & what == 0 && eased & what != 0;
+        if new(crate::keeping_up::REACTIVE) {
             self.hud.toast(Toast::ReactiveEased, self.now());
         }
-        if new & crate::keeping_up::REWIND != 0 {
+        if new(crate::keeping_up::REWIND) {
             self.hud.toast(Toast::RewindStopped, self.now());
         }
+    }
+
+    pub fn eased(&self) -> u8 {
+        self.eased
     }
 
     pub fn records_rewind(&self) -> bool {

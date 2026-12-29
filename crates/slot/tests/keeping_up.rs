@@ -4,19 +4,20 @@
 mod common;
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use slot::audio::Ring;
 use slot::emu::{CoreState, EmuHandle, Speed};
-use slot::keeping_up::{REACTIVE, REWIND};
+use slot::keeping_up::REWIND;
 use slot_input::Action;
 use slot_retro::{AvInfo, ButtonMask, CoreError, MockCore, RetroCore};
-use slot_store::{read_slot_state, write_slot_state, SlotState};
+use slot_store::read_slot_state;
 use slot_ui::Toast;
 
 /// A core whose state alone takes longer than a frame.
-struct HeavyState(MockCore);
+struct HeavyState(MockCore, Arc<AtomicUsize>);
 
 impl RetroCore for HeavyState {
     fn load(&mut self, rom: &Path) -> Result<(), CoreError> {
@@ -33,6 +34,7 @@ impl RetroCore for HeavyState {
         Vec::new()
     }
     fn serialize(&mut self) -> Result<Vec<u8>, CoreError> {
+        self.1.fetch_add(1, Ordering::Relaxed);
         std::thread::sleep(Duration::from_millis(18));
         self.0.serialize()
     }
@@ -51,15 +53,27 @@ impl RetroCore for HeavyState {
 }
 
 fn heavy(speed: Speed) -> EmuHandle {
+    counted(speed).0
+}
+
+/// And how many states the core was asked for.
+fn counted(speed: Speed) -> (EmuHandle, Arc<AtomicUsize>) {
+    let states = Arc::new(AtomicUsize::new(0));
     let ring = Arc::new(Ring::new(4096));
-    let emu = EmuHandle::spawn(Box::new(HeavyState(MockCore::new())), PathBuf::from("mock"), ring, None, None);
+    let emu = EmuHandle::spawn(
+        Box::new(HeavyState(MockCore::new(), states.clone())),
+        PathBuf::from("mock"),
+        ring,
+        None,
+        None,
+    );
     let end = Instant::now() + Duration::from_secs(5);
     while emu.state() != CoreState::Ready {
         assert!(Instant::now() < end, "the core never finished loading");
         std::thread::sleep(Duration::from_millis(2));
     }
     emu.set_speed(speed);
-    emu
+    (emu, states)
 }
 
 fn eased_within(emu: &EmuHandle, secs: u64) -> u8 {
@@ -75,7 +89,7 @@ fn a_state_too_heavy_to_keep_every_frame_lowers_preemptive_frames() {
     let emu = heavy(Speed::Normal);
     emu.set_rewind_recording(false);
     emu.set_preemptive(1);
-    assert_eq!(eased_within(&emu, 60), REACTIVE);
+    assert_eq!(eased_within(&emu, 60), 2, "from one frame to none");
 }
 
 #[test]
@@ -85,6 +99,17 @@ fn a_rewind_too_heavy_to_record_stops_and_forgets_its_tape() {
     assert_eq!(eased_within(&emu, 60), REWIND);
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(emu.rewind_fill(), 0, "it is still recording");
+}
+
+#[test]
+fn a_game_loaded_again_for_a_link_keeps_what_was_given_up() {
+    let (emu, states) = counted(Speed::Paused);
+    emu.set_eased(2 | REWIND);
+    emu.set_preemptive(2);
+    emu.set_speed(Speed::Normal);
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(states.load(Ordering::Relaxed), 0, "a state was taken again");
+    assert_eq!(emu.eased(), 2 | REWIND);
 }
 
 #[test]
@@ -104,32 +129,31 @@ fn neither_a_pause_nor_fast_forward_nor_helpers_turned_off_cut_anything() {
 #[test]
 fn the_player_is_told_once_and_the_settings_stay() {
     let dir = common::tmp_root_with_carts(&["Sample"]);
-    let state = SlotState { preemptive_frames: 2, clock_set: true, ..SlotState::default() };
-    write_slot_state(dir.path(), &state).unwrap();
     let mut app = common::app_playing_in(dir.path(), "Sample");
+    let settings = read_slot_state(dir.path());
     let later = |app: &mut slot::app::App| {
         let now = app.now();
         app.tick_ms(now + 10_000);
     };
     assert!(app.may_rewind());
 
-    app.set_eased(REACTIVE);
+    app.set_eased(1);
     assert_eq!(app.toast(), Some(Toast::ReactiveEased));
     later(&mut app);
-    app.set_eased(REACTIVE);
+    app.set_eased(1);
     assert_eq!(app.toast(), None, "said again");
     assert!(app.may_rewind());
 
-    app.set_eased(REACTIVE | REWIND);
+    app.set_eased(2 | REWIND);
     assert_eq!(app.toast(), Some(Toast::RewindStopped));
     assert!(!app.may_rewind(), "nothing is recorded, and Rewind is still offered");
     later(&mut app);
-    app.set_eased(REACTIVE | REWIND);
+    app.set_eased(2 | REWIND);
     app.apply(Action::RewindStart);
     assert_eq!(app.toast(), None, "said again");
-    assert_eq!(app.preemptive_frames(), 2);
+    assert_eq!(app.preemptive_frames(), settings.preemptive_frames);
     let kept = read_slot_state(dir.path());
-    assert_eq!((kept.preemptive_frames, kept.rewind), (2, state.rewind));
+    assert_eq!((kept.preemptive_frames, kept.rewind), (settings.preemptive_frames, true));
 
     // Another game starts with everything back.
     app.set_eased(0);
