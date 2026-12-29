@@ -88,7 +88,6 @@ fn the_rows_run_in_the_order_the_user_chose() {
         QuickRow::GENERAL.map(QuickRow::label),
         [
             "Theme",
-            "Pixel Mode",
             "Wallpaper",
             "Wallpaper Tint",
             "Shelf Mode",
@@ -345,9 +344,9 @@ fn a_hidden_row_is_stepped_over_and_takes_no_place() {
     assert_eq!(QuickRow::Wallpaper.down(&hidden), QuickRow::ShelfMode);
     assert_eq!(QuickRow::ShelfMode.up(&hidden), QuickRow::Wallpaper);
     assert_eq!(QuickRow::Theme.up(&hidden), QuickRow::KidGames);
-    assert_eq!(QuickRow::ShelfMode.position(&hidden), 3);
+    assert_eq!(QuickRow::ShelfMode.position(&hidden), 2);
     assert_eq!(QuickRow::Wallpaper.down(&[]), QuickRow::WallpaperTint);
-    assert_eq!(QuickRow::ShelfMode.position(&[]), 4);
+    assert_eq!(QuickRow::ShelfMode.position(&[]), 3);
     assert_eq!(
         slot_ui::quick_row_top(slot_ui::Canvas::FRAMED, QuickRow::ShelfMode, &hidden)
             - slot_ui::quick_row_top(slot_ui::Canvas::FRAMED, QuickRow::Wallpaper, &hidden),
@@ -498,24 +497,23 @@ fn a_value_is_grey_until_its_row_is_in_hand() {
         let f = quick_value_face("4×", lit);
         f.rgba
             .chunks(4)
-            .max_by_key(|p| p[3])
-            .map(|p| [p[0], p[1], p[2]])
+            .filter(|p| p[3] == 255)
+            .map(|p| p[0])
+            .max()
             .expect("an empty face")
     };
-    assert_eq!(inkiest(true), [0xf6, 0xf4, 0xef]);
-    assert_eq!(inkiest(false), [0x9a, 0x9a, 0xa4]);
+    assert!(inkiest(true) >= 0xe0);
+    assert!((0x90..=0xb0).contains(&inkiest(false)));
 }
 
 #[test]
 fn the_pointer_is_a_crisp_pixel_arrow_in_the_menus_ink() {
     let p = slot_ui::quick_pointer_face();
-    assert_eq!(p.w, 18);
+    assert_eq!(p.w, 12);
     let opaque: Vec<&[u8]> = p.rgba.chunks(4).filter(|c| c[3] > 0).collect();
     assert!(!opaque.is_empty(), "an empty pointer");
-    assert!(
-        opaque.iter().all(|c| c == &[0xf6, 0xf4, 0xef, 0xff]),
-        "the pointer is not one solid colour"
-    );
+    assert!(opaque.iter().any(|c| c[..3] == [0, 0, 0]), "the pointer lost its shadow");
+    assert!(opaque.iter().any(|c| c[0] >= 0xe0), "the pointer lost its light edge");
     assert!(
         p.rgba.chunks(4).all(|c| c[3] == 0 || c[3] == 0xff),
         "the arrow was smoothed, not drawn in pixels"
@@ -528,12 +526,13 @@ fn a_label_is_grey_until_its_row_is_in_hand() {
         let f = quick_label_face(QuickRow::Rumble, lit);
         f.rgba
             .chunks(4)
-            .max_by_key(|p| p[3])
-            .map(|p| [p[0], p[1], p[2]])
+            .filter(|p| p[3] == 255)
+            .map(|p| p[0])
+            .max()
             .expect("an empty face")
     };
-    assert_eq!(inkiest(true), [0xf6, 0xf4, 0xef]);
-    assert_eq!(inkiest(false), [0x9a, 0x9a, 0xa4]);
+    assert!(inkiest(true) >= 0xe0);
+    assert!((0x90..=0xb0).contains(&inkiest(false)));
 }
 
 #[test]

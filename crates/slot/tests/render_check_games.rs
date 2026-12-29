@@ -20,7 +20,7 @@ use slot::screen::Screen;
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, CardCheck, CardReport, Language, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
+
 use slot_ui::QuickRow;
 use tempfile::TempDir;
 
@@ -72,7 +72,6 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     let d = card();
     let state = SlotState {
         clock_set: true,
-        pixel_ui: pixel,
         language: match lang {
             Lang::Fr => Language::French,
             Lang::En => Language::English,
@@ -84,7 +83,7 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     let (mut a, _) = app_booting_at(d.path(), CLOCK_IS_SET);
     a.set_two_panels(panel.0 == 1024);
     a.set_panel(panel);
-    set_pixel(pixel);
+
     set_lang(lang);
     let size = (a.canvas().w as u32, a.canvas().h as u32);
     let mut r = Raster::new();
@@ -175,9 +174,8 @@ fn each_page_of_the_check_is_drawn() {
     };
     for &panel in panels {
         for lang in [Lang::Fr, Lang::En] {
-            for pixel in [false, true] {
-                check(lang, pixel, panel);
-            }
+            let pixel = true;
+            check(lang, pixel, panel);
         }
     }
 }

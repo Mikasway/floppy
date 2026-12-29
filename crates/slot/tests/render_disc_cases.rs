@@ -20,7 +20,6 @@ use slot_gfx::Draw;
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Language, Platform, Recent, ShelfView, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
 use slot_ui::{case_shadow, check_face, heart_face, CartFace, TexId, CASE_H, CASE_W};
 use tempfile::TempDir;
 
@@ -83,7 +82,6 @@ fn bench(platform: Platform, w: u32, view: ShelfView) -> Bench {
     let marked = vec![Recent { platform, stem: WITH.into() }];
     let mut state = SlotState {
         clock_set: true,
-        pixel_ui: true,
         language: Language::French,
         language_picked: true,
         favorites: marked.clone(),
@@ -94,7 +92,6 @@ fn bench(platform: Platform, w: u32, view: ShelfView) -> Bench {
     write_slot_state(d.path(), &state).unwrap();
     let (mut a, _) = app_booting_at(d.path(), CLOCK_IS_SET);
     a.set_panel((w, 480));
-    set_pixel(true);
     set_lang(Lang::Fr);
     let mut r = Raster::new();
     dress(&mut a, &mut r, (w, 480), true);

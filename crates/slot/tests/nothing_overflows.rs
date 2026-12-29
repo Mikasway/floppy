@@ -55,7 +55,6 @@ thread_local! {
 struct Look {
     w: u32,
     lang: Lang,
-    pixel: bool,
 }
 
 /// Runs `check` in every look, and fails with all it found wrong.
@@ -65,15 +64,11 @@ fn in_every_look(check: impl Fn(Look) -> Vec<String>) {
     let mut wrong = Vec::new();
     for w in [640, 720] {
         for lang in [Lang::Fr, Lang::En] {
-            for pixel in [true, false] {
-                let look = Look { w, lang, pixel };
-                set_lang(lang);
-                text::set_pixel(pixel);
-                wrong.extend(check(look).into_iter().map(|e| format!("{look:?}: {e}")));
-            }
+            let look = Look { w, lang };
+            set_lang(lang);
+            wrong.extend(check(look).into_iter().map(|e| format!("{look:?}: {e}")));
         }
     }
-    text::set_pixel(false);
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
 }
 
@@ -103,7 +98,6 @@ fn booted_with(look: Look, stems: &[&str]) -> (TempDir, App) {
     std::fs::write(d.path().join("Config/wifi.conf"), b"network={}\n").unwrap();
     let (mut a, _clock) = app_booting_at(d.path(), CLOCK_IS_SET);
     a.set_panel((look.w, 480));
-    text::set_pixel(look.pixel);
     assert_eq!(slot_ui::i18n::lang(), look.lang);
     (d, a)
 }
@@ -1889,7 +1883,6 @@ fn a_pixel_legend_is_twelve_pixels_tall_and_centred_on_its_button() {
     let _turn = turn();
     std::env::remove_var("SLOT_LANG");
     set_lang(Lang::En);
-    text::set_pixel(true);
     for light in [false, true] {
         let ink = footer_ink(light);
         let button = studio_legend(slot_ui::StudioGlyph::A, "", ink, true).w;
@@ -1900,5 +1893,4 @@ fn a_pixel_legend_is_twelve_pixels_tall_and_centred_on_its_button() {
             assert_eq!(word_rows(&face, button - HINT_EDGE, first), want, "{word}");
         }
     }
-    text::set_pixel(false);
 }

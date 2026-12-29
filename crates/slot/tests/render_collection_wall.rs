@@ -21,7 +21,6 @@ use slot::shelf_header_faces::HeaderKey;
 use slot_input::Btn;
 use slot_store::{write_slot_state, Appearance, Language, Platform, Recent, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
 use slot_ui::{cart_face, shelf_header_face, title_line_face, TexId};
 
 const LONG: &str = "Les plus grandes aventures de mon été 26";
@@ -141,7 +140,6 @@ fn check(lang: Lang, light: bool, width: u32) {
     favorites.push(fav(Platform::Gb, "Catrap"));
     let state = SlotState {
         clock_set: true,
-        pixel_ui: true,
         appearance: if light { Appearance::Light } else { Appearance::Dark },
         language: if fr { Language::French } else { Language::English },
         language_picked: true,
@@ -152,13 +150,12 @@ fn check(lang: Lang, light: bool, width: u32) {
     write_slot_state(root, &state).unwrap();
     let mut a = App::boot(root);
     a.set_panel((width, 480));
-    set_pixel(true);
     set_lang(lang);
     let size = (a.canvas().w as u32, a.canvas().h as u32);
     let mut r = Raster::new();
     dress(&mut a, &mut r, size, true);
     if light {
-        let faces = [slot_ui::slot_back_light_pixel(), slot_ui::slot_front_light_pixel()];
+        let faces = [slot_ui::slot_back_light(), slot_ui::slot_front_light()];
         let [back, front] = faces.map(|p| r.tex(slot_ui::SLOT_W, slot_ui::SLOT_H, p.to_vec()));
         a.set_slot_faces(back, front);
     }

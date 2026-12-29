@@ -178,9 +178,7 @@ const CORE_PICKER_RECEDE: f32 = 0.26;
 
 const SLOT_NAME_IN_MS: Millis = 200;
 const SLOT_NAME_HOLD_MS: Millis = 1400;
-const SLOT_NAME_OUT_MS: Millis = 400;
 /// The game's title comes in once the shelf's name is gone: the two share one line.
-const SHELF_TITLE_IN_MS: Millis = 200;
 const SLOT_NAME_ALPHA: f32 = 1.0;
 const CORE_PICKER_DIM: f32 = 0.25 / (1.0 - CORE_PICKER_RECEDE);
 const LINK_TEXT_Y: f32 = 44.0;
@@ -748,21 +746,11 @@ const UPDATE_DROP_MS: Millis = 500;
 pub const AUTO_UPDATE_FIRST_MS: Millis = 20_000;
 pub const AUTO_UPDATE_EVERY_MS: Millis = 6 * 60 * 60 * 1000;
 pub const AUTO_UPDATE_RETRY_MS: Millis = 15 * 60 * 1000;
-const UPDATE_BOB_MS: f32 = 2800.0;
-const UPDATE_BOB_PX: f32 = 7.0;
-const UPDATE_SWAY: f32 = 0.8 * std::f32::consts::PI / 180.0;
 const UPDATE_OVERSHOOT: f32 = 1.2;
 const UPDATE_CHECK_Y: f32 = 170.0;
-const UPDATE_PAIR_SCALE: f32 = 0.88;
-const UPDATE_PAIR_GAP: f32 = 24.0;
-const UPDATE_PAIR_SIDE: f32 = 0.78;
 /// Between two marks' boxes in the pixel style: each mark fills the middle of its own.
 const UPDATE_MARK_GAP: f32 = -96.0;
 
-/// An update shown as a mark on the ground, not as a cartridge: in the pixel style both.
-fn branded(kind: Kind) -> bool {
-    kind == Kind::Slot || slot_ui::text::pixel()
-}
 const UPDATE_BACK_MS: f32 = 350.0;
 const UPDATE_TITLE_Y: f32 = 30.0;
 const TARNISH: [f32; 3] = [0.24, 0.22, 0.16];
@@ -1145,8 +1133,6 @@ pub struct App {
     studio_from: [f32; 4],
     studio_liner: Option<TexId>,
     studio_disc: Option<TexId>,
-    /// The disc in the chosen row's ink.
-    studio_chosen_disc: Option<TexId>,
     studio_printer: Option<TexId>,
     studio_scene: Option<crate::studio::ApplyScene>,
     studio_writing: Option<f64>,
@@ -1404,7 +1390,6 @@ impl App {
             studio_from: [0.0; 4],
             studio_liner: None,
             studio_disc: None,
-            studio_chosen_disc: None,
             studio_printer: None,
             studio_scene: None,
             studio_writing: None,
@@ -1791,7 +1776,6 @@ impl App {
         app.game_screens = GameScreens::load(root);
         app.profiles = Profiles::load(root);
         slot_ui::i18n::set_lang(ui_lang(app.state.language));
-        slot_ui::text::set_pixel(app.state.pixel_ui);
         slot_ui::tone::set(app.state.menu_colors);
         app.drawn_colors = app.state.menu_colors;
         app.start_quiet();
@@ -2142,28 +2126,10 @@ impl App {
         };
         let t = self.now().saturating_sub(at);
         // The pixel style changes at once: no half-faded letters.
-        if slot_ui::text::pixel() {
-            return match t < SLOT_NAME_IN_MS + SLOT_NAME_HOLD_MS {
-                true => SLOT_NAME_ALPHA,
-                false => 0.0,
-            };
+        match t < SLOT_NAME_IN_MS + SLOT_NAME_HOLD_MS {
+            true => SLOT_NAME_ALPHA,
+            false => 0.0,
         }
-        if self.state.reduced_motion {
-            return if t < SLOT_NAME_IN_MS + SLOT_NAME_HOLD_MS + SLOT_NAME_OUT_MS {
-                SLOT_NAME_ALPHA
-            } else {
-                0.0
-            };
-        }
-        let level = if t < SLOT_NAME_IN_MS {
-            t as f32 / SLOT_NAME_IN_MS as f32
-        } else if t < SLOT_NAME_IN_MS + SLOT_NAME_HOLD_MS {
-            1.0
-        } else {
-            let out = t - SLOT_NAME_IN_MS - SLOT_NAME_HOLD_MS;
-            1.0 - (out as f32 / SLOT_NAME_OUT_MS as f32).min(1.0)
-        };
-        SLOT_NAME_ALPHA * ease(level)
     }
 
     fn next_shelf(&self, by: i32) -> Option<usize> {
@@ -3461,7 +3427,6 @@ impl App {
             QuickRow::LidOff => QuickValue::LID_OFF
                 .into_iter()
                 .find(|v| v.minutes() == Some(self.lid_off_min())),
-            QuickRow::PixelMode => Some(QuickValue::flag(self.state.pixel_ui)),
             QuickRow::Finished => self.seated_cart().map(|c| self.mark_of(c.platform, &c.stem).value()),
             QuickRow::Theme => Some(if self.light() {
                 QuickValue::Light
@@ -5265,15 +5230,7 @@ impl App {
             return 0.0;
         }
         // The title replaces the shelf name without fading.
-        if self.state.reduced_motion || slot_ui::text::pixel() {
-            return 1.0 - self.slot_name_alpha() / SLOT_NAME_ALPHA;
-        }
-        let Some(at) = self.shelf_named else {
-            return 1.0;
-        };
-        let name_gone = at + SLOT_NAME_IN_MS + SLOT_NAME_HOLD_MS + SLOT_NAME_OUT_MS;
-        let t = self.now().saturating_sub(name_gone);
-        ease((t as f32 / SHELF_TITLE_IN_MS as f32).min(1.0))
+        1.0 - self.slot_name_alpha() / SLOT_NAME_ALPHA
     }
 
     pub fn shelf_platform_name(&self) -> Option<&str> {
@@ -8865,7 +8822,6 @@ impl App {
             | QuickRow::KidMode
             | QuickRow::KidShelf
             | QuickRow::Wallpaper
-            | QuickRow::PixelMode
             | QuickRow::BootScreen
             | QuickRow::WallpaperTint
             | QuickRow::Resume
@@ -9282,7 +9238,6 @@ impl App {
                 s.blending_gb = s.blending_gb.step(&Blending::ALL, right);
             }
             QuickRow::Theme => s.appearance = s.appearance.toggle(),
-            QuickRow::PixelMode => s.pixel_ui = !s.pixel_ui,
             QuickRow::BatteryDisplay => s.battery_display = s.battery_display.step(right),
             QuickRow::Language => s.language = s.language.toggle(),
             QuickRow::SnesCore => {
@@ -9512,9 +9467,6 @@ impl App {
         if row == QuickRow::Language {
             self.switch_language();
         }
-        if row == QuickRow::PixelMode {
-            self.switch_pixel();
-        }
     }
 
     /// Every face slot drew is in the old language, so outside a game slot starts again to draw
@@ -9530,16 +9482,6 @@ impl App {
         if self.root.is_some() && !matches!(self.phase, Phase::Playing { .. }) {
             self.settle_saves();
             self.relaunching = self.held_saves.is_empty() && self.held_states.is_empty();
-        }
-    }
-
-    /// Like the language, every face slot drew has the old letters: outside a game slot starts
-    /// again to draw them in the new ones. The style waits for that start: half the faces in the
-    /// new one would not match the rest.
-    fn switch_pixel(&mut self) {
-        self.relaunch_for_faces();
-        if self.relaunching {
-            slot_ui::text::set_pixel(self.state.pixel_ui);
         }
     }
 
@@ -11317,7 +11259,7 @@ impl App {
             .filter(|_| !below && self.idle_tv_eligible())
         {
             let frame = if self.state.reduced_motion { 0 } else { frame };
-            crate::idle_tv::draw(self.canvas(), frame, slot_ui::text::pixel(), out);
+            crate::idle_tv::draw(self.canvas(), frame, out);
             return;
         }
         if self.shutting_down() {
@@ -12031,18 +11973,9 @@ impl App {
         // All the lines alike: the first one stays the largest.
         let s = slot_ui::readable::scale(widest, total as f32, room_w, room_h);
         let total = total as f32 * s;
-        let mut y = if slot_ui::text::pixel() {
+        let mut y = {
             slot_ui::draw_menu_ground(canvas, self.menu_ground(), out);
             slot_ui::draw_middle_frame(canvas, widest * s, total, out)
-        } else {
-            out.push(Draw::Rect {
-                x: 0.0,
-                y: 0.0,
-                w: canvas.w,
-                h: canvas.h,
-                colour: [0.0, 0.0, 0.0, 1.0],
-            });
-            ((canvas.h - total) / 2.0).max(0.0).floor()
         };
         for &(tex, w, h) in lines {
             let (w, h) = (w as f32 * s, h as f32 * s);
@@ -12518,7 +12451,7 @@ impl App {
 
     /// What the pixel style's core names are to be drawn for, when they are not yet.
     pub fn core_names_wanted(&self) -> Option<CoreNamesFor> {
-        let picker = self.core_picker_shown().filter(|_| slot_ui::text::pixel())?;
+        let picker = self.core_picker_shown()?;
         let seats = self.core_seats();
         let wanted = CoreNamesFor {
             pair: picker.pair(),
@@ -12735,7 +12668,7 @@ impl App {
                 picker.chip(now),
                 chips,
                 blank,
-                self.core_names.as_ref().filter(|_| slot_ui::text::pixel()),
+                self.core_names.as_ref(),
                 lift,
                 out,
             );
@@ -14230,10 +14163,6 @@ impl App {
         self.studio_disc = Some(disc);
     }
 
-    pub fn set_studio_chosen_disc(&mut self, disc: TexId) {
-        self.studio_chosen_disc = Some(disc);
-    }
-
     pub fn set_studio_legend(
         &mut self,
         key: (crate::studio::Legend, bool, bool),
@@ -14406,19 +14335,6 @@ impl App {
                     y,
                     selected,
                 } => self.draw_studio_chip(*cell, *row, *x, *y, *selected, out),
-                Item::Dot { x, y, size, alpha, chosen } => {
-                    let own = self.studio_chosen_disc.filter(|_| *chosen);
-                    if let Some(disc) = own.or(self.studio_disc) {
-                        out.push(Draw::Tex {
-                            x: *x,
-                            y: *y,
-                            w: *size,
-                            h: *size,
-                            tex: disc,
-                            alpha: *alpha,
-                        });
-                    }
-                }
             }
             if !matches!(item, Item::Cart) {
                 shift_down(&mut out[start..], canvas.inset_y());
@@ -14445,10 +14361,9 @@ impl App {
         };
         let size = crate::studio_faces::CHIP as f32;
         // In the pixel style the chosen chip keeps its size, its ring the disc's own.
-        let (grow, rim) = match (selected, slot_ui::text::pixel()) {
-            (false, _) => (0.0, 0.0),
-            (true, false) => (3.0, 3.0),
-            (true, true) => (0.0, crate::studio_faces::CELL as f32),
+        let (grow, rim) = match selected {
+            false => (0.0, 0.0),
+            true => (0.0, crate::studio_faces::CELL as f32),
         };
         if let (true, Some(disc)) = (selected, self.studio_disc) {
             let ring = size + 2.0 * (grow + rim);
@@ -14795,9 +14710,7 @@ impl App {
         let (w, h) = (t.slip_w * zoom, t.slip_h * zoom);
         let (mut x, mut y) = (t.x + shift - (w - t.slip_w) / 2.0, y - (h - t.slip_h) / 2.0);
         let (mut w, mut h) = (w, h);
-        if slot_ui::text::pixel() {
-            (x, y, w, h) = (x.round(), y.round(), w.round(), h.round());
-        }
+        (x, y, w, h) = (x.round(), y.round(), w.round(), h.round());
         out.push(Draw::Rect {
             x: x + 1.0,
             y: y + 3.0,
@@ -14805,17 +14718,7 @@ impl App {
             h,
             colour: [0.0, 0.0, 0.0, 0.4],
         });
-        out.push(match slot_ui::text::pixel() {
-            true => liner_part([x, y, w, h], 0.0, liner),
-            false => Draw::Tex {
-                x,
-                y,
-                w,
-                h,
-                tex: liner,
-                alpha: 1.0,
-            },
-        });
+        out.push(liner_part([x, y, w, h], 0.0, liner));
         let (Some(kind), Some(tex)) = (kind, &self.studio_tex) else {
             return;
         };
@@ -15109,26 +15012,10 @@ impl App {
         let printing = self.studio_slips.iter().find(|s| s.printing(now));
         let travel =
             self.studio_prints as f32 * t.slip_h + printing.map_or(0.0, |s| s.y(now) - s.y1);
-        if let Some(liner) = self.studio_liner.filter(|_| slot_ui::text::pixel()) {
+        if let Some(liner) = self.studio_liner {
             let period = slot_ui::liner::PIXEL_PERIOD as f32;
             let from = period - travel.rem_euclid(period).round();
             out.push(liner_part([t.x, 0.0, t.slip_w.round(), 24.0], from, liner));
-        } else if let Some(liner) = self.studio_liner {
-            let tile = 60.0 / 121.0;
-            out.push(Draw::Part {
-                x: t.x,
-                y: 0.0,
-                w: t.slip_w,
-                h: 24.0,
-                tex: liner,
-                alpha: 1.0,
-                uv: [
-                    0.0,
-                    1.0 - tile - (travel.rem_euclid(60.0) / 121.0),
-                    1.0,
-                    24.0 / 121.0,
-                ],
-            });
         }
         let (px, pw) = (t.printer_x, t.printer_w);
         out.push(Draw::Rect {
@@ -15146,13 +15033,10 @@ impl App {
                 h: 32.0,
                 tex: body,
                 alpha: 1.0,
-                uv: match slot_ui::text::pixel() {
-                    true => {
+                uv: {
                         let (sw, sh) = (slot_ui::SLOT_W as f32, slot_ui::SLOT_H as f32);
                         [72.0 / sw, 6.0 / sh, pw / sw, 32.0 / sh]
-                    }
-                    false => [0.1, 0.1, pw / 720.0, 32.0 / 58.0],
-                },
+                    },
             });
         }
         let waiting = !studio.art_ready() && !studio.art_failed;
@@ -15599,7 +15483,7 @@ impl App {
         };
         out.push(Draw::Tex {
             x: (cx - w as f32 / 2.0).floor(),
-            y: if slot_ui::text::pixel() { y.round() } else { y },
+            y: y.round(),
             w: w as f32,
             h: h as f32,
             tex,
@@ -17922,37 +17806,14 @@ impl App {
         {
             let screen = ((inserting - INSERT_S) / POWER_ON_S).clamp(0.0, 1.0);
             let kind = self.update_chosen().unwrap_or(Kind::Slot);
-            if branded(kind) {
-                // One Floppy logo at a time: the update's leaves before the boot one comes in.
-                let leaving = (1.0 - 2.0 * screen).max(0.0);
-                if leaving > 0.0 {
-                    self.draw_update_brand(scene, kind, slot_ui::shelf_cart(canvas), leaving, out);
-                }
-                if screen > 0.0 {
-                    self.draw_update_logo(scene, screen, (2.0 * screen - 1.0).max(0.0), out);
-                }
-                return;
+            // One Floppy logo at a time: the update's leaves before the boot one comes in.
+            let leaving = (1.0 - 2.0 * screen).max(0.0);
+            if leaving > 0.0 {
+                self.draw_update_brand(scene, kind, slot_ui::shelf_cart(canvas), leaving, out);
             }
             if screen > 0.0 {
-                self.draw_update_logo(scene, screen, screen, out);
+                self.draw_update_logo(scene, screen, (2.0 * screen - 1.0).max(0.0), out);
             }
-            let cart = cart_for(kind);
-            SlotChrome {
-                cart: &cart,
-                face: Some(scene.carts[kind.index()].face),
-                rest: canvas.centred(CART_W as f32),
-                scale: 1.0,
-                seat: (inserting / SEATED_AT).clamp(0.0, 1.0),
-                alert: None,
-                dim: 0.0,
-                screen,
-                game: false,
-                over: true,
-                behind: [None, None],
-                slot: self.slot_faces,
-                canvas,
-            }
-            .draw(out);
             return;
         }
         slot_ui::draw_slot_back(canvas, self.slot_faces, 1.0, out);
@@ -17964,16 +17825,11 @@ impl App {
                 let u = (t / UPDATE_DROP_MS as f32).min(1.0) - 1.0;
                 let k = UPDATE_OVERSHOOT;
                 let drop = 1.0 + (k + 1.0) * u * u * u + k * u * u;
-                let phase =
-                    (t - UPDATE_DROP_MS as f32).max(0.0) / UPDATE_BOB_MS * std::f32::consts::TAU;
                 let boxes: Vec<Placed> = match offers.len() {
                     1 => vec![rest],
                     n => {
                         // The pixel style's marks keep their size: only the light tells them apart.
-                        let (scale, side, gap) = match slot_ui::text::pixel() {
-                            true => (1.0, 1.0, UPDATE_MARK_GAP),
-                            false => (UPDATE_PAIR_SCALE, UPDATE_PAIR_SIDE, UPDATE_PAIR_GAP),
-                        };
+                        let (scale, side, gap) = (1.0, 1.0, UPDATE_MARK_GAP);
                         let scales: Vec<f32> = (0..n)
                             .map(|i| match i == *chosen {
                                 true => scale,
@@ -18033,19 +17889,8 @@ impl App {
                         true => 1.0,
                         false => back * 0.48,
                     };
-                    let (bob, sway) = match i == *chosen && !still {
-                        true => (
-                            (1.0 - phase.cos()) / 2.0 * UPDATE_BOB_PX,
-                            phase.sin() * UPDATE_SWAY,
-                        ),
-                        false => (0.0, 0.0),
-                    };
-                    if branded(offer.kind) {
+                    {
                         self.draw_update_brand(scene, offer.kind, at, alpha * drop.clamp(0.0, 1.0), out);
-                    } else {
-                        let y = at.y - (at.y + at.h) * (1.0 - drop) - bob;
-                        let cart = scene.carts[offer.kind.index()];
-                        self.draw_update_cart(cart, Placed { y, ..at }, sway, alpha, out);
                     }
                 }
             }
@@ -18054,7 +17899,7 @@ impl App {
                 | UpdateState::Cancelling(..)
                 | UpdateState::Closing(_),
             ) => {
-                if let Some(kind) = self.update_chosen().filter(|k| branded(*k)) {
+                if let Some(kind) = self.update_chosen() {
                     self.draw_update_brand(scene, kind, rest, 1.0, out);
                     self.draw_update_progress(rest, out);
                 } else {

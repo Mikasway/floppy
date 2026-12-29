@@ -527,9 +527,7 @@ const HELP_COLUMN_GAP: u32 = 40;
 const HELP_EDGE: u32 = 4;
 const ROW_KEYS: u32 = 12;
 const SPACE_W: u32 = 300;
-const KEY_R: f32 = 7.0;
 const CAP_PX: f32 = 24.0;
-const WORD_PX: f32 = 16.0;
 const ICON_PX: f32 = 28.0;
 const TILE: [u8; 4] = [0x12, 0x12, 0x14, 0xb8];
 const CHOSEN: [u8; 4] = [0xf0, 0xf0, 0xee, 0xff];
@@ -661,30 +659,14 @@ fn subtitle_face(label: &str, alert: bool, named: bool) -> UndoFace {
 
 fn tile(w: u32, h: u32, fill: [u8; 4]) -> Vec<u8> {
     let mut rgba = vec![0u8; (w * h * 4) as usize];
-    if text::pixel() {
-        for y in 0..h {
-            for x in 0..w {
-                // Corners in two steps of the lettering's squares.
-                let (sx, sy) = (x.min(w - 1 - x) / 2, y.min(h - 1 - y) / 2);
-                if sx + sy >= 2 {
-                    let at = ((y * w + x) * 4) as usize;
-                    rgba[at..at + 4].copy_from_slice(&fill);
-                }
-            }
-        }
-        return rgba;
-    }
-    let (fw, fh) = (w as f32, h as f32);
     for y in 0..h {
         for x in 0..w {
-            let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
-            let cx = px.clamp(KEY_R, fw - KEY_R);
-            let cy = py.clamp(KEY_R, fh - KEY_R);
-            let d = ((px - cx).powi(2) + (py - cy).powi(2)).sqrt();
-            let cover = (KEY_R - d + 0.5).clamp(0.0, 1.0);
-            let at = ((y * w + x) * 4) as usize;
-            rgba[at..at + 3].copy_from_slice(&fill[..3]);
-            rgba[at + 3] = (fill[3] as f32 * cover).round() as u8;
+            // Corners in two steps of the lettering's squares.
+            let (sx, sy) = (x.min(w - 1 - x) / 2, y.min(h - 1 - y) / 2);
+            if sx + sy >= 2 {
+                let at = ((y * w + x) * 4) as usize;
+                rgba[at..at + 4].copy_from_slice(&fill);
+            }
         }
     }
     rgba
@@ -735,12 +717,7 @@ fn cap_face(kb: &Keyboard, cap: Cap, chosen: bool, key_w: u32) -> UndoFace {
         }
         None => {
             let label = kb.label(cap);
-            let px = match label.chars().count() {
-                1 => CAP_PX,
-                // The pixel font has no size between: at 16 px it is half the letters'.
-                _ if text::pixel() => CAP_PX,
-                _ => WORD_PX,
-            };
+            let px = CAP_PX;
             text::draw_centred(&mut rgba, w, h, &plain(&label, px), ink);
         }
     }
@@ -908,16 +885,7 @@ pub fn draw_keyboard(
     out: &mut Vec<Draw>,
 ) {
     if kb.help() {
-        match crate::text::pixel() {
-            true => draw_menu_ground(canvas, ground, out),
-            false => out.push(Draw::Rect {
-                x: 0.0,
-                y: 0.0,
-                w: canvas.w,
-                h: canvas.h,
-                colour: [0.0, 0.0, 0.0, 1.0],
-            }),
-        }
+        draw_menu_ground(canvas, ground, out);
         return draw_help_screen(canvas, Some(faces.help_title.0), None, Some(faces.help), out);
     }
     draw_menu_ground(canvas, ground, out);

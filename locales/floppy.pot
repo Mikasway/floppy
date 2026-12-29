@@ -1155,9 +1155,6 @@ msgstr ""
 msgid "Theme"
 msgstr ""
 
-msgid "Pixel Mode"
-msgstr ""
-
 msgid "Boot Screen"
 msgstr ""
 

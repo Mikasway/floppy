@@ -16,7 +16,6 @@ Pour les Anbernic H700 : RG34XXSP, RG35XXH, RG35XXSP…
 <p align="center">
 <a href="https://github.com/Mikasway/floppy/releases/download/v3.0.4/floppy-v3.0.4-h700.zip"><b>⬇ Télécharger Floppy 3.0.4</b></a> ·
 <a href="#-nouveau--la-synchro-entre-consoles"><b>Synchro</b></a> ·
-<a href="#-nouveau--le-mode-pixel"><b>Mode pixel</b></a> ·
 <a href="#installation"><b>Installer</b></a> ·
 <a href="#consoles"><b>Consoles</b></a> ·
 <a href="#sources-et-crédits"><b>Crédits</b></a>
@@ -73,18 +72,7 @@ Rien ne bouge pendant qu'un jeu tourne, une sauvegarde supprimée n'est jamais s
 console, et seules les consoles liées avec le code se reconnaissent : le secret partagé ne passe
 jamais en clair sur le réseau. *Délier cette console* la sort du groupe sans rien effacer.
 
-## ✨ Nouveau : le mode pixel
-
-Trois réglages pour faire de la console un petit objet pixel art, du démarrage jusqu'à l'étagère.
-
-### 🕹️ Mode pixel
-
-*Réglages > Étagère > Mode pixel*
-
-Tout le texte de Floppy passe en **police pixel** : menus, légendes des boutons, barre d'état,
-étiquettes. Les lettres sont dessinées à leur taille d'origine puis agrandies case par case, sans
-lissage : elles restent nettes à toutes les tailles, avec les accents, le Œ et le −. Floppy redémarre
-quand on change le réglage, comme pour la langue.
+## Fonds d’écran et écrans de démarrage
 
 ### 🌆 Fonds d'écran pixel art
 
@@ -210,7 +198,7 @@ appuie sur **SELECT** pour passer en **Visibilité**.
   d'origine. LCD 1x et LCD PSP marchent sur toutes les consoles, Game Boy, GBA et PSP comprises.
 - 🌙 **Profils d'image** : Portable, Salon, Vif ou Soir règlent d'un coup le filtre, les couleurs, la
   lumière du soir et le cadre, pour une console ou pour un seul jeu. Sans profil, rien ne change.
-- 👾 **Mode pixel** : police pixel partout, six fonds d'écran pixel art et quatre écrans de
+- 👾 **Pixel art** : police pixel partout, six fonds d'écran pixel art et quatre écrans de
   démarrage, ou le logo d'origine de la console.
 - 🇫🇷 **En français**, ou en anglais au choix, jusque dans les menus de PPSSPP.
 - 🔄 **Mises à jour depuis la console**, directement depuis ce dépôt.
@@ -400,7 +388,7 @@ nouvelles consoles, les menus et la synchronisation. Il s’appuie aussi sur le 
   (jaquettes et écrans titres). Les photos sont téléchargées par la console et restent la propriété
   de leurs auteurs.
 - Filtres : lcd1x de jdgleaver (d'après lcd3x de Gigaherz) et psp_color de hunterk et Pokefan531.
-- Police du mode pixel : [Jersey 10](https://github.com/scfried/soft-type-jersey) (The Soft Type
+- Police de Floppy : [Jersey 10](https://github.com/scfried/soft-type-jersey) (The Soft Type
   Project, licence SIL OFL 1.1), avec son em ajusté pour tomber sur la grille de pixels ; renommée
   « Floppy Pixel » comme le demande la licence.
 - Fonds d'écran et écrans de démarrage pixel art : illustrations originales pour Floppy,

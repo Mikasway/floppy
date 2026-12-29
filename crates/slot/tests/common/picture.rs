@@ -29,7 +29,7 @@ pub fn dress_with_pages(a: &mut App, r: &mut Raster, (w, h): (u32, u32), pixel: 
     a.set_wallpaper(ground);
     a.set_ground_width(w);
     let (back, front) = match pixel {
-        true => (slot_ui::slot_back_pixel(), slot_ui::slot_front_pixel()),
+        true => (slot_ui::slot_back(), slot_ui::slot_front()),
         false => (slot_ui::slot_back(), slot_ui::slot_front()),
     };
     let [back, front] = [back, front].map(|p| r.tex(OUT_W, p.len() as u32 / 4 / OUT_W, p.to_vec()));

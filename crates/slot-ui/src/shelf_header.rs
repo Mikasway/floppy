@@ -17,8 +17,6 @@ pub(crate) const GROUND_H: u32 = HEADER_H - 3 * look::LAYER;
 const HEADER_PAD: u32 = 33;
 /// The label font's capitals are 0.714 of its size: 31 px sets them 22 px tall (24 would push
 /// an accent off the top edge), 17 px 12 tall, as the pixel style's smallest.
-const NAME_PX: f32 = 31.0;
-const NAME_MIN_PX: f32 = 17.0;
 /// The pixel style's letters, the titles', largest first: capitals 20, 16, else 12 px tall.
 const PIXEL_NAME_SIZES: [Size; 3] = [Size::T3X2, Size::T2X2, Size::S2X2];
 /// The name's black shadow, down and right of it.
@@ -36,7 +34,6 @@ mod look {
     /// The normal style's gold; the pixel style's is the finished check's.
     pub const GOLD: [u8; 3] = [0xf0, 0xc8, 0x50];
     /// The gold's lowest rows, in shade.
-    pub const GOLD_SHADE: [u8; 3] = [0xb0, 0x7a, 0x20];
     pub const GOLD_SHADE_H: u32 = 4;
     pub const FILLET: [u8; 3] = [0x00, 0x00, 0x00];
     pub const GROUND: [u8; 3] = [0x1a, 0x1a, 0x1d];
@@ -79,26 +76,13 @@ pub fn shelf_header_name(name: &str, canvas_w: f32) -> String {
 /// The name on one line: in pixel mode at the largest of its whole sizes that fits; in the
 /// label font shrunk as far as it must. Still too long at the smallest size, it is cut and ends
 /// in an ellipsis: never wider than `room`.
-fn name_layout(font: &fontdue::Font, name: &str, room: f32) -> text::Layout {
+fn name_layout(_font: &fontdue::Font, name: &str, room: f32) -> text::Layout {
     let upper = name.split_whitespace().collect::<Vec<_>>().join(" ").to_uppercase();
-    if text::pixel() {
-        let wide = |size: Size, line: &str| lettering::advance_px(size, line) as f32;
-        let [.., least] = PIXEL_NAME_SIZES;
-        let size = PIXEL_NAME_SIZES.into_iter().find(|s| wide(*s, &upper) <= room).unwrap_or(least);
-        let shown = cut_to(&upper, room, |line| wide(size, line));
-        return lettering::fit_verbatim_at(&shown, f32::INFINITY, size);
-    }
-    let layout = text::fit_verbatim(font, name, room, 1, NAME_PX, NAME_MIN_PX);
-    if layout.lines.first() == Some(&upper) {
-        return layout;
-    }
-    let (px, tracking) = (NAME_MIN_PX, text::tracking_for(NAME_MIN_PX));
-    text::Layout {
-        lines: vec![cut_to(&upper, room, |line| text::line_width(font, line, px, tracking))],
-        px,
-        tracking,
-        lettering: None,
-    }
+    let wide = |size: Size, line: &str| lettering::advance_px(size, line) as f32;
+    let [.., least] = PIXEL_NAME_SIZES;
+    let size = PIXEL_NAME_SIZES.into_iter().find(|s| wide(*s, &upper) <= room).unwrap_or(least);
+    let shown = cut_to(&upper, room, |line| wide(size, line));
+    lettering::fit_verbatim_at(&shown, f32::INFINITY, size)
 }
 
 /// `line` as it is when it fits `room`, else as many of its letters as fit with an ellipsis.
@@ -130,7 +114,7 @@ pub(crate) fn frame(rgba: &mut [u8], w: u32, h: u32) {
         fill(rgba, w, h, x, y + cut, rw, rh - 2 * cut, c);
     };
     cut_rect(0, top, w, whole, RIM);
-    let gold_shade = if text::pixel() { CHECK_SHADE } else { GOLD_SHADE };
+    let gold_shade = CHECK_SHADE;
     cut_rect(l, top + l, w - 2 * l, whole - 2 * l, gold_ink(GOLD));
     cut_rect(l, h - l - shade, w - 2 * l, shade, gold_shade);
     cut_rect(2 * l, top + 2 * l, w - 4 * l, whole - 4 * l, FILLET);

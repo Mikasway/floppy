@@ -186,11 +186,11 @@ impl Table {
         }
     }
 
-    fn choose_pixel(&mut self) {
+    fn choose_language(&mut self) {
         self.a.apply(Action::QuickMenu);
-        for row in [QuickRow::General, QuickRow::PixelMode] {
+        for row in [QuickRow::System, QuickRow::Language] {
             common::reach(self, row, |t| t.a.quick_menu(), |t| t.press(Btn::Down));
-            self.press(if row == QuickRow::PixelMode { Btn::Right } else { Btn::A });
+            self.press(if row == QuickRow::Language { Btn::Right } else { Btn::A });
         }
     }
 
@@ -623,9 +623,9 @@ fn buttons_the_card_refused_are_written_once_they_can_be() {
     assert_eq!(read_controls(t.root()).game(GameButton::A), Binding::plain(Device::X));
 }
 
-/// Slot starts again for the other style's faces: not with a state only in memory.
+/// Slot starts again for the other language's faces: not with a state only in memory.
 #[test]
-fn a_new_style_waits_for_the_state_to_land() {
+fn a_new_language_waits_for_the_state_to_land() {
     for waits in [true, false] {
         let mut t = Table::new();
         t.refuse();
@@ -635,15 +635,14 @@ fn a_new_style_waits_for_the_state_to_land() {
         if !waits {
             t.take();
         }
-        t.choose_pixel();
+        t.choose_language();
         assert_eq!(t.a.relaunching(), !waits);
-        slot_ui::text::set_pixel(false);
     }
 }
 
 /// The state alone waits, the game's own files are on the card.
 #[test]
-fn a_new_style_waits_for_a_state_when_nothing_else_does() {
+fn a_new_language_waits_for_a_state_when_nothing_else_does() {
     let mut t = Table::new();
     for n in 1..RING_MAX {
         t.ring().push(&[1], b"old", &format!("2020-01-01_00-00-{n:02}")).unwrap();
@@ -656,22 +655,20 @@ fn a_new_style_waits_for_a_state_when_nothing_else_does() {
     t.settle(|a| matches!(a.phase(), Phase::Shelf));
     t.a.finish_writes();
     assert!(t.a.held_saves().is_empty(), "setup");
-    t.choose_pixel();
+    t.choose_language();
     let relaunching = t.a.relaunching();
-    slot_ui::text::set_pixel(false);
     assert!(!relaunching);
 }
 
 #[test]
-fn a_new_style_is_not_written_to_another_card() {
+fn a_new_language_is_not_written_to_another_card() {
     let mut t = Table::new();
     t.a.apply(Action::Eject);
     t.settle(|a| matches!(a.phase(), Phase::Shelf));
     t.a.finish_writes();
     std::fs::write(t.root().join(ID), [b'b'; 32]).unwrap();
     let theirs = std::fs::read(t.root().join("Config/slot.state")).unwrap();
-    t.choose_pixel();
-    slot_ui::text::set_pixel(false);
+    t.choose_language();
     t.a.finish_writes();
     assert_eq!(std::fs::read(t.root().join("Config/slot.state")).unwrap(), theirs);
 }

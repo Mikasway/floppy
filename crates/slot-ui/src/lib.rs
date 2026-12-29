@@ -20,9 +20,9 @@ pub use booklet::{
     BOOKLET_HELP_TITLE, BOOKLET_SIDE, BOOKLET_ZOOM_MAX, BOX_HELP_TITLE,
 };
 pub use bitmaps::{
-    link_port, link_port_light, slot_back, slot_back_light, slot_front, slot_front_light,
-    slot_back_light_pixel, slot_back_pixel, slot_front_light_pixel, slot_front_pixel,
-    slot_plugged, slot_plugged_light, slot_plugged_light_pixel, slot_plugged_pixel,
+    link_port, link_port_light,
+    slot_back_light, slot_back, slot_front_light, slot_front,
+    slot_plugged_light, slot_plugged,
     board_size, Mould, SLOT_H, SLOT_W,
 };
 mod backdrop;
@@ -56,7 +56,6 @@ mod note_face;
 pub use note_face::{note_face, NOTE_WIDEST};
 pub use hollow::quick_hollow_face;
 mod label_anchor;
-mod label_dots;
 mod label_shape;
 pub use label_shape::forget_label_dims;
 mod link_art;
@@ -105,7 +104,6 @@ pub use protect_tag::{draw_protect_tag, protect_tag_face};
 pub use album_legend::{album_legend_face, draw_album_legends, undo_legend_face};
 mod legend_row;
 pub use legend_row::{draw_legends, LEGEND_MARGIN};
-mod socket_label;
 mod core_name;
 pub use core_name::{core_name_face, CorePart};
 #[cfg(feature = "nds")]
@@ -149,8 +147,8 @@ pub use battery::{
 };
 #[cfg(feature = "nds")]
 pub use bitmaps::{
-    ds_cart_mask, ds_slot_back, ds_slot_back_light, ds_slot_back_light_pixel, ds_slot_back_pixel,
-    ds_slot_front, ds_slot_front_light, ds_slot_front_light_pixel, ds_slot_front_pixel, DS_CART_H,
+    ds_cart_mask, ds_slot_back_light, ds_slot_back,
+    ds_slot_front_light, ds_slot_front, DS_CART_H,
     DS_CART_W, DS_MOUTH_W,
 };
 pub use board::{
@@ -280,7 +278,7 @@ pub use slot_chrome::{
 };
 pub use pixel_sticker::{pixel_sticker_face, pixel_sticker_layout};
 pub use sticker::{
-    draw_sticker, ds_head_rows, ds_sticker_face, ds_sticker_lines, head_rows, sticker_face,
+    draw_sticker, ds_head_rows, ds_sticker_lines, head_rows,
     sticker_lines, sticker_rect, sticker_rect_sized, StickerFields, COPYRIGHT, CREDITS, DC,
     DS_CREDITS, DS_STICKER_H, DS_STICKER_W, HOME, MAKERS, ORIGIN, STICKER_H, STICKER_W,
 };

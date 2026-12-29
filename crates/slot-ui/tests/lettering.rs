@@ -6,17 +6,15 @@ mod table {
 use std::sync::{Mutex, PoisonError};
 
 use slot_ui::lettering::{self, Face, Size};
-use slot_ui::text::{self, label_font, set_pixel};
+use slot_ui::text::{self, label_font};
 use slot_ui::{menu_face, title_line_face, TITLE_LINE_H};
 
 static TYPE: Mutex<()> = Mutex::new(());
 
-fn pixel_mode<R>(on: bool, f: impl FnOnce() -> R) -> R {
+fn pixel_mode<R>(_on: bool, f: impl FnOnce() -> R) -> R {
     let _turn = TYPE.lock().unwrap_or_else(PoisonError::into_inner);
-    set_pixel(on);
-    let r = f();
-    set_pixel(false);
-    r
+
+    f()
 }
 
 const SIZES: [Size; 4] = [Size::T2X3, Size::T2X2, Size::S2X3, Size::S2X2];
@@ -273,33 +271,6 @@ fn one(f: &slot_ui::UndoFace) -> u64 {
     digest(&[(f.w, f.h, &f.rgba)], &[])
 }
 
-/// The label mode's faces at the sites pixel mode letters anew.
-fn label_mode_cases() -> Vec<(&'static str, u64)> {
-    use slot_ui::*;
-    let toast = toast_face(Toast::StateSaved);
-    vec![
-        ("menu", one(&menu_face("Repair the SD card?"))),
-        (
-            "detail",
-            one(&menu_detail_face("Floppy restarts when it is done.")),
-        ),
-        ("label-lit", one(&quick_label_face(QuickRow::General, true))),
-        (
-            "label-dim",
-            one(&quick_label_face(QuickRow::Game, false)),
-        ),
-        ("value", one(&quick_value_face("5 min", true))),
-        (
-            "description",
-            one(&quick_description_face(&[
-                "Supports single button and MENU+button.",
-            ])),
-        ),
-        ("toast", digest(&[(toast.w, toast.h, &toast.rgba)], &[])),
-        ("title", one(&title_line_face("Metroid Fusion"))),
-    ]
-}
-
 /// The keyboard's keys, field, caret stops and subtitle in pixel mode.
 fn keyboard_cases() -> Vec<(&'static str, u64)> {
     use slot_ui::*;
@@ -328,29 +299,11 @@ fn keyboard_cases() -> Vec<(&'static str, u64)> {
     ]
 }
 
-const BASE_LABEL_MODE: [(&str, u64); 8] = [
-    ("menu", 0x4086252524919551),
-    ("detail", 0xe331c9f1fb6a7d2b),
-    ("label-lit", 0x193370dcb3867e95),
-    ("label-dim", 0x6950afec68a41acd),
-    ("value", 0xea64e3e3cda220a2),
-    ("description", 0x8ae32cdaac27f57c),
-    ("toast", 0xc88d51dd33e794b1),
-    ("title", 0x9976845db34a1716),
-];
-
 const BASE_PIXEL_KEYBOARD: [(&str, u64); 3] = [
     ("caps", 0x34d1527f07ae4be5),
     ("field", 0xa94698b4f0e9e00a),
     ("subtitle", 0xdf951d3107504e8e),
 ];
-
-/// The sites the lettering reaches draw in the label mode exactly as the base did, but for the
-/// title: it has since been given a dark edge.
-#[test]
-fn the_label_mode_draws_as_the_base_did() {
-    pixel_mode(false, || assert_eq!(label_mode_cases(), BASE_LABEL_MODE));
-}
 
 /// The keyboard keeps the old pixel font: its letters, the typed text with its caret stops and
 /// the subtitle are the base's, small letters and an \u{df} included, each at a whole number of

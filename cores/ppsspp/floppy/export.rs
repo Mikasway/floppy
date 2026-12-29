@@ -108,10 +108,10 @@ fn font() -> Result<String, Box<dyn Error>> {
 fn sheet() -> Result<Vec<u8>, Box<dyn Error>> {
     let (w, bar_h) = BAR;
     let mut rgba: Vec<u8> = [
-        slot_ui::slot_back_pixel(),
-        slot_ui::slot_front_pixel(),
-        slot_ui::slot_back_light_pixel(),
-        slot_ui::slot_front_light_pixel(),
+        slot_ui::slot_back(),
+        slot_ui::slot_front(),
+        slot_ui::slot_back_light(),
+        slot_ui::slot_front_light(),
     ]
     .concat();
     let h = 5 * bar_h;
@@ -142,7 +142,6 @@ fn sheet() -> Result<Vec<u8>, Box<dyn Error>> {
 type Output = (&'static str, Vec<u8>);
 
 fn files() -> Result<[Output; 2], Box<dyn Error>> {
-    slot_ui::text::set_pixel(true);
     Ok([("Common/Render/Text/FloppyFont.inc", font()?.into_bytes()), ("assets/floppy-menu.png", sheet()?)])
 }
 

@@ -127,7 +127,6 @@ fn menu_captures() {
             let dir = tmp_root_with_carts(&["Sample"]);
             let state = SlotState {
                 clock_set: true,
-                pixel_ui: pixel,
                 language_picked: true,
                 language: if fr {
                     Language::French

@@ -14,7 +14,7 @@ use slot::app::App;
 use slot_input::{Action, Btn};
 use slot_store::{BezelPick, KidMode, Platform, Shader, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
+
 use slot_ui::{QuickRow, QuickValue};
 use tempfile::TempDir;
 
@@ -265,39 +265,38 @@ fn the_game_page_draws_every_profile() {
     std::env::remove_var("SLOT_LANG");
     let card = with_snes();
     for width in [640, 720] {
-        for pixel in [false, true] {
-            for lang in [Lang::En, Lang::Fr] {
-                let mut app = app_playing_in(card.path(), "Alpha");
-                app.set_panel((width, 480));
-                set_pixel(pixel);
-                set_lang(lang);
-                let mut raster = Raster::new();
-                let size = (app.canvas().w as u32, app.canvas().h as u32);
-                let pages: [&[QuickRow]; 1] = [&QuickRow::THIS_GAME_SCREEN];
-                dress_with_pages(&mut app, &mut raster, size, pixel, &pages);
-                let carts = slot_store::scan(card.path()).unwrap().into_iter().map(|cart| {
-                    let face = slot_ui::cart_face(&cart);
-                    raster.tex(face.w, face.h, face.rgba)
-                });
-                app.set_faces(carts.collect());
-                game_row(&mut app, QuickRow::GameProfile);
-                let mut before = Vec::new();
-                for name in ["living-room", "vivid", "evening", "off"] {
-                    press(&mut app, Btn::Right);
-                    for _ in 0..25 {
-                        app.update(1.0 / 60.0);
-                    }
-                    let mut draw = Vec::new();
-                    app.draw(&mut draw);
-                    let image = shoot(&mut raster, &draw, size);
-                    assert_ne!(image, before, "{name} does not show");
-                    let lang = if lang == Lang::Fr { "fr" } else { "en" };
-                    let style = if pixel { "pixel" } else { "normal" };
-                    save_png(&image, size, &format!("profile-{name}-{style}-{lang}-{width}"));
-                    before = image;
+        let pixel = true;
+        for lang in [Lang::En, Lang::Fr] {
+            let mut app = app_playing_in(card.path(), "Alpha");
+            app.set_panel((width, 480));
+
+            set_lang(lang);
+            let mut raster = Raster::new();
+            let size = (app.canvas().w as u32, app.canvas().h as u32);
+            let pages: [&[QuickRow]; 1] = [&QuickRow::THIS_GAME_SCREEN];
+            dress_with_pages(&mut app, &mut raster, size, pixel, &pages);
+            let carts = slot_store::scan(card.path()).unwrap().into_iter().map(|cart| {
+                let face = slot_ui::cart_face(&cart);
+                raster.tex(face.w, face.h, face.rgba)
+            });
+            app.set_faces(carts.collect());
+            game_row(&mut app, QuickRow::GameProfile);
+            let mut before = Vec::new();
+            for name in ["living-room", "vivid", "evening", "off"] {
+                press(&mut app, Btn::Right);
+                for _ in 0..25 {
+                    app.update(1.0 / 60.0);
                 }
-                std::fs::remove_file(card.path().join(FILE)).unwrap();
+                let mut draw = Vec::new();
+                app.draw(&mut draw);
+                let image = shoot(&mut raster, &draw, size);
+                assert_ne!(image, before, "{name} does not show");
+                let lang = if lang == Lang::Fr { "fr" } else { "en" };
+                let style = if pixel { "pixel" } else { "normal" };
+                save_png(&image, size, &format!("profile-{name}-{style}-{lang}-{width}"));
+                before = image;
             }
+            std::fs::remove_file(card.path().join(FILE)).unwrap();
         }
     }
 }

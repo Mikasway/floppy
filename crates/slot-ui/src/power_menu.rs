@@ -42,10 +42,7 @@ pub fn menu_face_ink(label: &str, colour: [u8; 3]) -> UndoFace {
             h: 0,
         };
     };
-    let ink = match text::pixel() {
-        true => lettering::advance_px(lettering::size_for(MENU_PX), &label.to_uppercase()),
-        false => text::line_width(font, label, MENU_PX, 0.0).ceil() as u32,
-    };
+    let ink = lettering::advance_px(lettering::size_for(MENU_PX), &label.to_uppercase());
     let w = ink + 2 * MENU_PAD;
     let mut rgba = vec![0u8; (w * MENU_H * 4) as usize];
     let layout = lettering::fit(font, label, w as f32, 1, MENU_PX, MENU_MIN_PX);
@@ -65,11 +62,7 @@ pub fn chosen_heading_face(label: &str) -> UndoFace {
 /// How wide the words of a [`heading_face`] are.
 pub fn heading_width(label: &str) -> f32 {
     let shown = crate::i18n::tr(label).to_uppercase();
-    match (text::pixel(), text::label_font()) {
-        (true, _) => lettering::advance_px(lettering::size_for(MENU_PX), &shown) as f32,
-        (false, Some(font)) => text::line_width(font, &shown, MENU_PX, text::tracking_for(MENU_PX)).ceil(),
-        (false, None) => 0.0,
-    }
+    lettering::advance_px(lettering::size_for(MENU_PX), &shown) as f32
 }
 
 fn heading_face_ink(label: &str, colour: [u8; 3]) -> UndoFace {
@@ -110,12 +103,7 @@ fn menu_detail_face_ink(label: &str, colour: [u8; 3]) -> UndoFace {
         };
     };
     let shown = label.to_uppercase();
-    let ink = match text::pixel() {
-        true => lettering::advance_px(lettering::size_for(DETAIL_PX), &shown),
-        false => {
-            text::line_width(font, &shown, DETAIL_PX, text::tracking_for(DETAIL_PX)).ceil() as u32
-        }
-    };
+    let ink = lettering::advance_px(lettering::size_for(DETAIL_PX), &shown);
     let w = ink + 2 * MENU_PAD;
     let mut rgba = vec![0u8; (w * DETAIL_H * 4) as usize];
     let layout = lettering::fit(font, label, w as f32, 1, DETAIL_PX, DETAIL_PX);

@@ -7,14 +7,13 @@
 //! `<prefix>-<screen>-<lang>.png` (prefix `shot` by default), the language `SLOT_LANG`'s. With
 //! the prefix `police20` it writes T3's alphabet and comparison plates without `SLOT_LANG`.
 //! Add a width (640 or 720) after the prefix for the menu comparison set. With the prefix `pause`
-//! it writes the in-game menu's two pages, rows off included, in both styles and both widths.
+//! it writes the in-game menu's two pages, rows off included, in both widths.
 
 use std::path::Path;
 
 use slot_store::{Cart, Platform};
 use slot_ui::i18n::{lang, set_lang, Lang};
 use slot_ui::lettering::{self, Size};
-use slot_ui::text::set_pixel;
 use slot_ui::{
     cart_face, decode_png_bytes, default_background, draw_empty_slot, draw_footer, draw_ground,
     draw_keyboard, draw_keyboard_legends, draw_shelf_header, draw_slot_title, footer_ink,
@@ -540,7 +539,6 @@ fn comparison_screen(name: &str, canvas: Canvas, focused_ms: u64) -> Vec<u8> {
             QuickRow::ShowTitles,
             false,
             &[
-                (QuickRow::PixelMode, QuickValue::On),
                 (QuickRow::Recents, QuickValue::Off),
                 (QuickRow::ShowTitles, QuickValue::On),
                 (QuickRow::KidMode, QuickValue::Off),
@@ -924,7 +922,7 @@ const SCREENS: [&str; 13] = [
 ];
 
 /// The in-game menu: its first page and More, on a game just begun (nothing to load, no guide,
-/// no cheats) and after a load, in both styles.
+/// no cheats) and after a load.
 fn pause(dir: &Path, tongue: &str) {
     use QuickRow::*;
     let begun = [UndoSave, UndoLoad, UndoReset, Disc, Screenshots, Achievements];
@@ -936,16 +934,13 @@ fn pause(dir: &Path, tongue: &str) {
         ("plus-defaire", UndoLoad, &loaded, &[Cheats]),
     ];
     let values = [(Finished, QuickValue::flag(false))];
-    for (style, pixel) in [("normal", false), ("pixel", true)] {
-        set_pixel(pixel);
-        for (name, row, hidden, off) in screens {
-            for canvas in [NARROW, CANVAS] {
-                let (mut faces, mut out) = (Faces(Vec::new()), Vec::new());
-                menu_without(&mut faces, &mut out, row, true, &values, canvas, hidden, off);
-                let (w, h) = (canvas.w as u32, canvas.h as u32);
-                let file = dir.join(format!("pause-{name}-{style}-{tongue}-{w}.png"));
-                write_png(&file, &raster(&out, &faces, canvas), w, h);
-            }
+    for (name, row, hidden, off) in screens {
+        for canvas in [NARROW, CANVAS] {
+            let (mut faces, mut out) = (Faces(Vec::new()), Vec::new());
+            menu_without(&mut faces, &mut out, row, true, &values, canvas, hidden, off);
+            let (w, h) = (canvas.w as u32, canvas.h as u32);
+            let file = dir.join(format!("pause-{name}-pixel-{tongue}-{w}.png"));
+            write_png(&file, &raster(&out, &faces, canvas), w, h);
         }
     }
 }
@@ -958,7 +953,6 @@ fn main() {
     let prefix = args.next().unwrap_or_else(|| "shot".into());
     let dir = Path::new(&dir);
     std::fs::create_dir_all(dir).unwrap();
-    set_pixel(true);
     if prefix == "police20" {
         alphabet(dir);
         choice(dir);
@@ -1015,5 +1009,4 @@ fn main() {
             h,
         );
     }
-    set_pixel(false);
 }

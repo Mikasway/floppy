@@ -1155,9 +1155,6 @@ msgstr "Mise à jour illisible"
 msgid "Theme"
 msgstr "Thème"
 
-msgid "Pixel Mode"
-msgstr "Mode pixel"
-
 msgid "Boot Screen"
 msgstr "Écran de démarrage"
 

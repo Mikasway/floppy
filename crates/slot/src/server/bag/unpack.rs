@@ -1845,7 +1845,6 @@ mod tests {
             nickname: "Theirs".into(),
             appearance: Appearance::Light,
             volume: 12,
-            pixel_ui: true,
             wallpaper: WallpaperPick::File("Gone.png".into()),
             ..SlotState::default()
         };
@@ -1869,13 +1868,21 @@ mod tests {
 
     #[test]
     fn slot_state_brings_the_players_settings_and_leaves_the_cards() {
+        for flag in [0, 1] {
+            check_legacy_settings(flag);
+        }
+    }
+
+    fn check_legacy_settings(flag: u8) {
         let (mine, theirs) = mine_and_theirs();
         let card = Card::new(&[]);
         fs::create_dir_all(card.root().join("Config")).unwrap();
         write_slot_state(card.root(), &mine).unwrap();
         let before = card.has(STATE);
+        let mut legacy = state_text(&theirs);
+        legacy.extend(format!("pixel_ui={flag}\n").bytes());
         let bag = bag(&[
-            (STATE, &state_text(&theirs)),
+            (STATE, &legacy),
             ("Config/finished.txt", b"gba/Alpha\n"),
         ]);
         assert_eq!(card.preview(&bag).settings_replaced, 1);
@@ -1893,8 +1900,8 @@ mod tests {
         assert!(!now.wifi_off);
         assert_eq!(now.nickname, "Mine");
         assert_eq!(
-            (now.appearance, now.volume, now.pixel_ui),
-            (Appearance::Light, 12, true)
+            (now.appearance, now.volume),
+            (Appearance::Light, 12)
         );
         assert_eq!(now.wallpaper, theirs.wallpaper);
         assert_eq!(now.finished.len(), 1, "the list just joined was lost");

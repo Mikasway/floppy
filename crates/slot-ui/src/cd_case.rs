@@ -204,18 +204,15 @@ fn title_in(
     title: &str,
     (_, _, w, h): (u32, u32, u32, u32),
     lines: usize,
-    max_px: f32,
+    _max_px: f32,
 ) -> Option<text::Layout> {
     let font = text::label_font()?;
     let w = w as f32;
     let fit = |max, min| text::fit_box(font, title, w, h as f32, lines, max, min);
     let big = 2.0 * text::PIXEL_EM;
-    let mut layout = match text::pixel() {
-        false => fit(max_px, 10.0),
-        true => Some(fit(big, big - 1.0))
-            .filter(|l| l.px == big)
-            .unwrap_or_else(|| fit(text::PIXEL_EM, text::PIXEL_EM)),
-    };
+    let mut layout = Some(fit(big, big - 1.0))
+        .filter(|l| l.px == big)
+        .unwrap_or_else(|| fit(text::PIXEL_EM, text::PIXEL_EM));
     let px = layout.px;
     let line = font.horizontal_line_metrics(px)?.new_line_size;
     let room = lines.min((h as f32 / line) as usize);
@@ -233,14 +230,11 @@ fn title_in(
     Some(layout)
 }
 
-fn format_name(face: &mut CartFace, name: &str, at: (u32, u32, u32, u32), px: f32) {
+fn format_name(face: &mut CartFace, name: &str, at: (u32, u32, u32, u32), _px: f32) {
     let Some(font) = text::label_font() else {
         return;
     };
-    let px = match text::pixel() {
-        true => text::PIXEL_EM,
-        false => px,
-    };
+    let px = text::PIXEL_EM;
     // On one line whatever the box, then without the wider spacing of the other labels.
     let mut layout = text::fit_verbatim(font, name, f32::INFINITY, 1, px, px);
     layout.tracking = 0.0;
@@ -436,10 +430,7 @@ fn cd(platform: Platform, art: Option<Vec<u8>>, title: &str) -> CartFace {
         Some(rgba) => face.rgba = rgba,
         None => {
             // Three lines of the pixel font fill the room between the rim and the hole.
-            let room = match text::pixel() {
-                true => (42, 18, 96, 60),
-                false => (42, 26, 96, 48),
-            };
+            let room = (42, 18, 96, 60);
             if let Some(layout) = title_in(title, room, 3, 20.0) {
                 letters(&mut face, room, &layout, title_ink(ground));
             }

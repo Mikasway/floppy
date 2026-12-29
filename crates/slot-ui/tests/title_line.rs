@@ -15,7 +15,7 @@ fn ink_rows(face: &slot_ui::UndoFace) -> usize {
 fn a_title_is_set_larger_than_the_rack_name() {
     let title = title_line_face("POKEMON EMERALD VERSION");
     let rack = word_face("POKEMON EMERALD VERSION");
-    assert_eq!(title.h, TITLE_LINE_H);
+    assert_eq!(title.h, 36);
     assert!(
         ink_rows(&title) > ink_rows(&rack) + 4,
         "the title letters are {} rows tall, the rack name's {}",
@@ -43,38 +43,15 @@ fn the_title_sits_on_the_rack_names_baseline_and_grows_upward() {
     assert_eq!(x + w / 2.0, 320.0);
 }
 
-/// The title stands on the wallpaper: a white letter has a dark edge all round, or it is lost on
-/// a light one.
 #[test]
-fn a_title_is_edged_so_it_reads_on_a_white_wallpaper() {
+fn the_title_draws_a_pixel_shadow_on_a_light_wallpaper() {
     let face = title_line_face("The Legend of Zelda");
-    let at = |x: i64, y: i64| -> [u8; 4] {
-        if x < 0 || y < 0 || x >= face.w as i64 || y >= face.h as i64 {
-            return [0; 4];
-        }
-        let i = ((y * face.w as i64 + x) * 4) as usize;
-        face.rgba[i..i + 4].try_into().unwrap()
+    let ink = |x: u32, y: u32| {
+        let i = ((y * face.w + x) * 4) as usize;
+        &face.rgba[i..i + 4]
     };
-    let mut lost = 0;
-    for y in 0..face.h as i64 {
-        for x in 0..face.w as i64 {
-            let [r, _, _, a] = at(x, y);
-            if a < 250 || r < 250 {
-                continue;
-            }
-            // A full white pixel never touches the wallpaper.
-            let around = [(-1, 0), (1, 0), (0, -1), (0, 1)].map(|(dx, dy)| at(x + dx, y + dy)[3]);
-            lost += usize::from(around.iter().any(|a| *a < 250));
-        }
-    }
-    assert_eq!(lost, 0, "white pixels right against the wallpaper");
-}
-
-/// The lines of the empty shelf wear one dark edge, like a title: a second one round the first
-/// would make them two pixels wider.
-#[test]
-fn the_empty_shelf_is_edged_once() {
-    let line = "Copy games into the Games folder";
-    let face = slot_ui::empty_shelf_face(&["No games", line]);
-    assert_eq!(face.w, title_line_face(line).w);
+    let shadowed = (0..face.h - 2).flat_map(|y| (0..face.w - 2).map(move |x| (x, y)))
+        .filter(|&(x, y)| ink(x, y) == [255, 255, 255, 255] && ink(x + 2, y + 2) == [0, 0, 0, 255])
+        .count();
+    assert!(shadowed > 20, "only {shadowed} pixels have a shadow");
 }

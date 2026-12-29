@@ -59,14 +59,6 @@ pub enum Item {
         y: f32,
         selected: bool,
     },
-    Dot {
-        x: f32,
-        y: f32,
-        size: f32,
-        alpha: f32,
-        /// The chosen row's own dot.
-        chosen: bool,
-    },
     Sheet,
 }
 
@@ -264,29 +256,17 @@ fn row_choice(s: &Studio, row: Row) -> Option<(&'static str, usize)> {
 
 /// Whole in the pixel style: half a pixel off, every edge would soften.
 fn whole(v: f32) -> f32 {
-    match slot_ui::text::pixel() {
-        true => v.round(),
-        false => v,
-    }
+    v.round()
 }
 
 fn list(s: &Studio, row: usize, left: f32, right: f32, out: &mut Vec<Item>) {
     const OPEN_H: f32 = 64.0;
     const INLINE_H: f32 = 100.0;
-    const MAX_SCALE: f32 = 1.15;
-    const LONGEST_NAME: f32 = 290.0;
-    const DOT: f32 = 10.0;
     const DOT_STEP: f32 = 18.0;
     /// A dot of the pixel style: a square of four of the lettering's.
     const SQUARE: f32 = 8.0;
-    let pixel = slot_ui::text::pixel();
     let mid = whole((left + right) / 2.0);
     let rows = s.rows();
-    let widest = rows.iter().map(|r| slot_ui::heading_width(row_name(*r))).fold(LONGEST_NAME, f32::max);
-    let name_scale = match pixel {
-        true => 1.0,
-        false => ((right - left - 24.0) / widest).min(MAX_SCALE),
-    };
     let height = |r: &Row| {
         if row_choice(s, *r).is_some() {
             INLINE_H
@@ -300,7 +280,7 @@ fn list(s: &Studio, row: usize, left: f32, right: f32, out: &mut Vec<Item>) {
         let chosen = i == row;
         let alpha = if chosen { 1.0 } else { 0.6 };
         // The pixel style's gold is whole, never let through to the ground.
-        let value_alpha = match chosen && slot_ui::text::pixel() {
+        let value_alpha = match chosen {
             true => 1.0,
             false => alpha * 0.8,
         };
@@ -315,7 +295,7 @@ fn list(s: &Studio, row: usize, left: f32, right: f32, out: &mut Vec<Item>) {
             x: mid,
             y: y + 8.0,
             alpha,
-            scale: name_scale,
+            scale: 1.0,
         });
         if let Some((value, at)) = row_choice(s, *r) {
             out.push(text(
@@ -327,28 +307,17 @@ fn list(s: &Studio, row: usize, left: f32, right: f32, out: &mut Vec<Item>) {
                 value_alpha,
             ));
             let dots = if *r == Row::Finish { 4 } else { 3 };
-            let left = mid - DOT / 2.0 - DOT_STEP * (dots - 1) as f32 / 2.0;
             for dot in 0..dots {
-                if pixel {
-                    let color = match (chosen && dot == at).then(|| slot_ui::gold_ink([0xff; 3])) {
-                        Some([r, g, b]) => [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, 1.0],
-                        None => [1.0, 1.0, 1.0, if dot == at { 1.0 } else { 0.25 }],
-                    };
-                    out.push(Item::Rect {
-                        x: mid + (dot as f32 - (dots - 1) as f32 / 2.0) * DOT_STEP - SQUARE / 2.0,
-                        y: y + 79.0,
-                        w: SQUARE,
-                        h: SQUARE,
-                        color,
-                    });
-                    continue;
-                }
-                out.push(Item::Dot {
-                    x: left + dot as f32 * DOT_STEP,
-                    y: y + 78.0,
-                    size: DOT,
-                    alpha: if dot == at { 1.0 } else { 0.25 },
-                    chosen: chosen && dot == at,
+                let color = match (chosen && dot == at).then(|| slot_ui::gold_ink([0xff; 3])) {
+                    Some([r, g, b]) => [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, 1.0],
+                    None => [1.0, 1.0, 1.0, if dot == at { 1.0 } else { 0.25 }],
+                };
+                out.push(Item::Rect {
+                    x: mid + (dot as f32 - (dots - 1) as f32 / 2.0) * DOT_STEP - SQUARE / 2.0,
+                    y: y + 79.0,
+                    w: SQUARE,
+                    h: SQUARE,
+                    color,
                 });
             }
         }
@@ -419,12 +388,12 @@ fn chips(
         if p.chip == Chip::Auto {
             out.push(Item::Text {
                 text: "AUTO".into(),
-                style: if slot_ui::text::pixel() { Style::Small } else { Style::Detail },
+                style: Style::Small,
                 align: Align::Center,
                 x: p.x + CHIP_SIZE / 2.0,
-                y: p.y + if slot_ui::text::pixel() { 12.0 } else { 14.0 },
+                y: p.y + 12.0,
                 alpha: 1.0,
-                scale: if slot_ui::text::pixel() { 1.0 } else { 0.7 },
+                scale: 1.0,
             });
         }
         if p.chip == Chip::Custom {
@@ -461,10 +430,7 @@ fn chips(
     let (sin, cos) = CART_TILT.to_radians().abs().sin_cos();
     let bottom = l.cart_y + l.cart_h / 2.0 + (l.cart_w * sin + l.cart_h * cos) / 2.0;
     let gap = FOOTER_TOP - bottom;
-    let scale = match slot_ui::text::pixel() {
-        true => 1.0,
-        false => (gap / 32.0).clamp(0.72, 1.0),
-    };
+    let scale = 1.0;
     let name_y = (bottom + (gap - NAME_H * scale) / 2.0 - 3.0).floor();
     out.push(Item::Text {
         text: name,

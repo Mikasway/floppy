@@ -1,7 +1,6 @@
 //! The titles of a shelf shown as a list, in both styles. Alone in its binary: the style is the
 //! process's.
 
-use slot_ui::text::set_pixel;
 use slot_ui::{chosen_row_faces, shelf_list_rooms, shelf_row_face, Canvas, UndoFace, MENU_PAD};
 
 /// The first and the last row of the title's ink, and its brightest ink.
@@ -17,18 +16,16 @@ fn title(face: &UndoFace) -> (u32, u32, u8) {
 fn the_titles_of_a_list_are_of_one_size_and_one_grey() {
     let canvas = Canvas::FRAMED;
     let room = shelf_list_rooms(canvas).0 as u32 + 2 * MENU_PAD;
-    for pixel in [false, true] {
-        set_pixel(pixel);
-        let short = title(&shelf_row_face("TETRIS", "", canvas));
-        for long in ["HARRIET AND THE HAT FACTORY", "THE LONGEST TITLE EVER PRINTED ON A LARGE CARTRIDGE, THE THIRD"] {
-            let face = shelf_row_face(long, "", canvas);
-            assert_eq!(title(&face).2, short.2, "pixel {pixel}: {long}");
-            assert_eq!(title(&face).0, short.0, "pixel {pixel}: {long}");
-            assert!(face.w <= room, "pixel {pixel}: {long}: {} of {room}", face.w);
-        }
-        let [chosen, _] = chosen_row_faces("TETRIS", "", canvas, true);
-        let (top, bottom, _) = title(&chosen);
-        assert_eq!(bottom - top, short.1 - short.0, "pixel {pixel}: the chosen title");
+
+    let short = title(&shelf_row_face("TETRIS", "", canvas));
+    for long in ["HARRIET AND THE HAT FACTORY", "THE LONGEST TITLE EVER PRINTED ON A LARGE CARTRIDGE, THE THIRD"] {
+        let face = shelf_row_face(long, "", canvas);
+        assert_eq!(title(&face).2, short.2, "{long}");
+        assert_eq!(title(&face).0, short.0, "{long}");
+        assert!(face.w <= room, "{long}: {} of {room}", face.w);
     }
-    set_pixel(false);
+    let [chosen, _] = chosen_row_faces("TETRIS", "", canvas, true);
+    let (top, bottom, _) = title(&chosen);
+    assert_eq!(bottom - top, short.1 - short.0, "the chosen title");
+
 }

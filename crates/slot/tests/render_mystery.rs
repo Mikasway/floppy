@@ -16,7 +16,7 @@ use slot::app::App;
 use slot_gfx::{Draw, OUT_H, OUT_W};
 use slot_input::{Action, Btn};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
+
 use slot_ui::{QuickRow, UndoFace};
 
 fn press(a: &mut App, btn: Btn) {
@@ -79,7 +79,7 @@ fn check(empty: bool, lang: Lang, pixel: bool, w: u32) {
     }
     assert_eq!((a.mystery_asks(), a.mystery_empty()), (!empty, empty), "{what}");
 
-    set_pixel(pixel);
+
     set_lang(lang);
     let mut raster = Raster::new();
     let ground = slot_ui::blur_background_at(w, OUT_H).expect("a ground");
@@ -90,7 +90,7 @@ fn check(empty: bool, lang: Lang, pixel: bool, w: u32) {
     a.set_wallpaper(ground);
     a.set_ground_width(w);
     let (back, front) = match pixel {
-        true => (slot_ui::slot_back_pixel(), slot_ui::slot_front_pixel()),
+        true => (slot_ui::slot_back(), slot_ui::slot_front()),
         false => (slot_ui::slot_back(), slot_ui::slot_front()),
     };
     let back = raster.tex(OUT_W, back.len() as u32 / 4 / OUT_W, back.to_vec());
@@ -133,12 +133,11 @@ fn check(empty: bool, lang: Lang, pixel: bool, w: u32) {
 fn both_screens_hold_in_every_style_and_language() {
     for empty in [false, true] {
         for lang in [Lang::En, Lang::Fr] {
-            for pixel in [false, true] {
-                for w in [640, 720] {
-                    check(empty, lang, pixel, w);
-                }
+            let pixel = true;
+            for w in [640, 720] {
+                check(empty, lang, pixel, w);
             }
         }
     }
-    set_pixel(false);
+
 }

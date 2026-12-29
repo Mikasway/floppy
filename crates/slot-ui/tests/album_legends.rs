@@ -226,13 +226,11 @@ fn no_old_key_and_no_overlap_on_the_album_screens() {
     }
     let check = check_face(TICK_SCALE);
     assert!(!white_key(check.w, check.h, &check.rgba), "a ticked shot wears an old white key");
-    for pixel in [true, false] {
-        slot_ui::text::set_pixel(pixel);
-        for lang in [slot_ui::i18n::Lang::Fr, slot_ui::i18n::Lang::En] {
-            slot_ui::i18n::set_lang(lang);
-            for w in [640, 720] {
-                measure(&format!("pixel {pixel} {lang:?} {w}"), Canvas::of((w, 480)));
-            }
+
+    for lang in [slot_ui::i18n::Lang::Fr, slot_ui::i18n::Lang::En] {
+        slot_ui::i18n::set_lang(lang);
+        for w in [640, 720] {
+            measure(&format!("{lang:?} {w}"), Canvas::of((w, 480)));
         }
     }
 }

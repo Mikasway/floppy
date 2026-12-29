@@ -2,10 +2,9 @@
 //! for the headings, the clock and the counts.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Mutex, PoisonError};
 
 use slot_ui::lettering::{self, Size};
-use slot_ui::text::{label_font, set_pixel, Layout};
+use slot_ui::text::{label_font, Layout};
 use slot_ui::{
     check_box_face, check_face, chosen_detail_face, chosen_heading_face, footer_ink, heading_face,
     headline_face, hud_word, menu_detail_face, quick_warning_value_face, shelf_header_face,
@@ -14,16 +13,6 @@ use slot_ui::{
     Toast, TrophyLook, UndoFace,
 };
 
-/// The style is one switch for the whole process: a test holds the lock while it draws.
-static STYLE: Mutex<()> = Mutex::new(());
-
-fn styled<R>(pixel: bool, f: impl FnOnce() -> R) -> R {
-    let _guard = STYLE.lock().unwrap_or_else(PoisonError::into_inner);
-    set_pixel(pixel);
-    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
-    set_pixel(false);
-    out.unwrap_or_else(|e| std::panic::resume_unwind(e))
-}
 
 type Rgb = [u8; 3];
 
@@ -91,7 +80,7 @@ fn golden() -> Vec<(String, UndoFace)> {
 
 #[test]
 fn everything_yellow_is_in_the_finished_checks_gold() {
-    styled(true, || {
+    {
         let golds = check_golds();
         let mut wrong = Vec::new();
         for (what, f) in golden() {
@@ -105,13 +94,13 @@ fn everything_yellow_is_in_the_finished_checks_gold() {
             }
         }
         assert!(wrong.is_empty(), "other golds:\n{}", wrong.join("\n"));
-    });
+    }
 }
 
 /// The alert's icon has soft edges: its flat inside is what is in the check's gold.
 #[test]
 fn an_alerts_icon_is_in_the_finished_checks_gold() {
-    styled(true, || {
+    {
         let toast = toast_face(Toast::RaSignOutFailed);
         let mut count: HashMap<Rgb, usize> = HashMap::new();
         for p in toast.rgba.chunks_exact(4).filter(|p| p[3] == 255) {
@@ -122,7 +111,7 @@ fn an_alerts_icon_is_in_the_finished_checks_gold() {
         }
         let most = count.iter().max_by_key(|(_, n)| **n).expect("a yellow icon").0;
         assert_eq!(*most, CHECK_INK, "{most:02x?}");
-    });
+    }
 }
 
 /// `text` alone in the titles' letters: the pixels of its letters, from its first column and
@@ -166,7 +155,7 @@ const CHECK_INK: Rgb = [0xff, 0xd2, 0x3f];
 
 #[test]
 fn headings_the_clock_and_the_counts_are_in_the_titles_letters() {
-    styled(true, || {
+    {
         let mut wrong = Vec::new();
         let mut check = |what: &str, f: &UndoFace, text: &str, inks: &[Rgb]| {
             if !inks.iter().any(|ink| title_at(f, text, *ink).is_some()) {
@@ -197,14 +186,14 @@ fn headings_the_clock_and_the_counts_are_in_the_titles_letters() {
             check(title, &headline_face(title), title, &whites);
         }
         assert!(wrong.is_empty(), "not in the titles' letters: {wrong:?}");
-    });
+    }
 }
 
 /// The accent of SUCCÈS, measured: three rows of the font's pixels, all of them in the face,
 /// and a free one between it and its letter.
 #[test]
 fn the_accent_of_succes_stands_clear_of_its_letter() {
-    styled(true, || {
+    {
         let with = sheet_header_face("SUCCÈS", 3, 7);
         let without = sheet_header_face("SUCCES", 3, 7);
         assert_eq!((with.w, with.h), (without.w, without.h));
@@ -227,13 +216,13 @@ fn the_accent_of_succes_stands_clear_of_its_letter() {
             .find(|y| cols.iter().any(|x| light(&with, *x, *y)))
             .expect("the letter under the accent");
         assert_eq!(letter - last - 1, 2, "between the accent and its letter");
-    });
+    }
 }
 
 /// A title on two lines is cut where the lines come out closest, never with one word left over.
 #[test]
 fn a_long_title_is_cut_in_the_middle() {
-    styled(true, || {
+    {
         let font = label_font().unwrap();
         for title in [
             "Teenage Mutant Ninja Turtles IV Turtles in Time",
@@ -256,41 +245,10 @@ fn a_long_title_is_cut_in_the_middle() {
         let tmnt = "Teenage Mutant Ninja Turtles IV Turtles in Time";
         let layout = lettering::fit_title(font, tmnt, 560.0, 24.0, 14.0);
         assert_eq!(layout.lines, ["TEENAGE MUTANT NINJA", "TURTLES IV TURTLES IN TIME"]);
-    });
-}
-
-fn digest(f: &UndoFace) -> u64 {
-    let mut h = 0xcbf29ce484222325u64;
-    let bytes = f.w.to_le_bytes().into_iter().chain(f.h.to_le_bytes());
-    for b in bytes.chain(f.rgba.iter().copied()) {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x100000001b3);
     }
-    h
 }
 
-/// The normal style's faces, as the code before the one gold drew them, the headers without an emblem.
-const NORMAL_BEFORE: u64 = 0xc1c99b1290d1c4c5;
-
-#[test]
-fn the_normal_style_keeps_its_faces() {
-    styled(false, || {
-        let mut faces = golden();
-        for text in ["20:41", "68%"] {
-            faces.push((text.into(), hud_word(text, WHITE)));
-        }
-        faces.push(("update".into(), headline_face("MISES À JOUR DISPONIBLES")));
-        let mut all = 0u64;
-        for (what, f) in &faces {
-            println!("{what}: {:#018x}", digest(f));
-            all = all.rotate_left(5) ^ digest(f);
-        }
-        assert_eq!(all, NORMAL_BEFORE, "{all:#018x}");
-    });
-}
-
-/// The Studio list's chosen row: its name and its value in the check's gold in the pixel style,
-/// and the same faces as the other rows' in the normal one.
+/// The Studio list's chosen row: its name and its value in the check's gold.
 #[test]
 fn the_studios_chosen_row_is_in_the_finished_checks_gold() {
     type Drawn = fn(&str) -> UndoFace;
@@ -300,13 +258,12 @@ fn the_studios_chosen_row_is_in_the_finished_checks_gold() {
     ];
     for (chosen, plain) in rows {
         for text in ["Shell Color", "Automatic"] {
-            styled(true, || {
+            {
                 let mut inks = colours(&chosen(text).rgba);
                 inks.remove(&[0, 0, 0]);
                 assert_eq!(inks, check_golds(), "{text}");
                 assert!(!colours(&plain(text).rgba).iter().any(|c| yellow(*c)), "{text}");
-            });
-            styled(false, || assert_eq!(chosen(text).rgba, plain(text).rgba, "{text}"));
+            }
         }
     }
 }
@@ -336,17 +293,17 @@ fn a_zero_is_neither_an_eight_nor_an_o() {
 /// The clock ends on its own shadow: nothing pushes it off the footer's margin.
 #[test]
 fn the_clocks_face_ends_with_its_shadow() {
-    styled(true, || {
+    {
         let f = hud_word("20:53", WHITE);
         let [left, _, right, _] = bounds(&f, |_, _, p| p[3] == 255 && p[..3] != [0, 0, 0]);
         assert_eq!((left, f.w - 1 - right), (0, 2));
-    });
+    }
 }
 
 /// The counter: as much ground before the trophy as after the count, the two on one middle.
 #[test]
 fn the_counter_sits_in_the_middle_of_its_frame() {
-    styled(true, || {
+    {
         for (unlocked, total) in [(3, 7), (38, 38), (0, 112)] {
             let f = trophy_plate_face(unlocked, total, None);
             let inside = |x: u32, y: u32| (6..f.w - 6).contains(&x) && y < 34;
@@ -360,13 +317,13 @@ fn the_counter_sits_in_the_middle_of_its_frame() {
             assert_eq!(left, f.w - 1 - right, "{unlocked}/{total}");
             assert_eq!(top + bottom, digits_top + digits_bottom, "{unlocked}/{total}");
         }
-    });
+    }
 }
 
 /// SUCCÈS and its count are two groups: more room between them than around the slash.
 #[test]
 fn the_sheets_count_stands_apart_from_its_word() {
-    styled(true, || {
+    {
         for word in ["SUCCÈS", "ACHIEVEMENTS"] {
             let f = sheet_header_face(word, 3, 7);
             let inks = [[0xf6, 0xf4, 0xef]];
@@ -377,13 +334,13 @@ fn the_sheets_count_stands_apart_from_its_word() {
                 - lettering::pen_px(Size::T3X2, "/");
             assert!(count_x - word_end >= slash as i32 + 6, "{word}: {}", count_x - word_end);
         }
-    });
+    }
 }
 
 /// The heading's trophy keeps its rim whole, under its foot as above its cup.
 #[test]
 fn the_sheets_trophy_keeps_its_rim() {
-    styled(true, || {
+    {
         for unlocked in [0, 3, 7] {
             let f = sheet_header_face("SUCCÈS", unlocked, 7);
             let of = |ink: Rgb| bounds(&f, |x, _, p| x < 30 && p[..3] == ink && p[3] == 255);
@@ -392,5 +349,5 @@ fn the_sheets_trophy_keeps_its_rim() {
             assert_eq!((rim[1] + 2, rim[3]), (gold[1], gold[3] + 2), "{unlocked}");
             assert_eq!((rim[0] + 2, rim[2]), (gold[0], gold[2] + 2), "{unlocked}");
         }
-    });
+    }
 }

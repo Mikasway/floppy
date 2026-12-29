@@ -68,7 +68,6 @@ fn the_wall_holds_only_what_is_in_sight_and_no_more_than_a_shelf() {
             let game = |stem: &str| Recent { platform: Platform::Gba, stem: stem.into() };
             let mut state = SlotState {
                 clock_set: true,
-                pixel_ui: true,
                 language_picked: true,
                 favorites: stems.iter().map(|s| game(s)).collect(),
                 shelf: Some(shelf.into()),

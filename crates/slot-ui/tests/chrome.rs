@@ -901,10 +901,8 @@ fn a_clear_carts_board_goes_into_the_slot_and_comes_out_with_it() {
 fn nothing_of_the_slot_front_crosses_a_cart_going_in() {
     let w = slot_ui::SLOT_W as usize;
     for (name, back, front) in [
-        ("normal dark", slot_ui::slot_back(), slot_ui::slot_front()),
-        ("normal light", slot_ui::slot_back_light(), slot_ui::slot_front_light()),
-        ("pixel dark", slot_ui::slot_back_pixel(), slot_ui::slot_front_pixel()),
-        ("pixel light", slot_ui::slot_back_light_pixel(), slot_ui::slot_front_light_pixel()),
+        ("pixel dark", slot_ui::slot_back(), slot_ui::slot_front()),
+        ("pixel light", slot_ui::slot_back_light(), slot_ui::slot_front_light()),
     ] {
         for y in 0..20 {
             for x in 240..480 {
@@ -918,11 +916,11 @@ fn nothing_of_the_slot_front_crosses_a_cart_going_in() {
 #[test]
 fn pixel_slot_has_32_centered_contacts_in_both_themes() {
     for (back, front, plugged) in [
-        (slot_ui::slot_back_pixel(), slot_ui::slot_front_pixel(), slot_ui::slot_plugged_pixel()),
+        (slot_ui::slot_back(), slot_ui::slot_front(), slot_ui::slot_plugged()),
         (
-            slot_ui::slot_back_light_pixel(),
-            slot_ui::slot_front_light_pixel(),
-            slot_ui::slot_plugged_light_pixel(),
+            slot_ui::slot_back_light(),
+            slot_ui::slot_front_light(),
+            slot_ui::slot_plugged_light(),
         ),
     ] {
         let w = slot_ui::SLOT_W as usize;
@@ -944,51 +942,6 @@ fn pixel_slot_has_32_centered_contacts_in_both_themes() {
     }
 }
 
-/// The normal slot is the pixel one with smooth edges: same pins, same bar, a mouth as wide.
-#[test]
-fn the_normal_slot_is_the_pixel_slot_smoothed() {
-    let w = slot_ui::SLOT_W as usize;
-    let gold = |px: &[u8], y: usize| -> Vec<usize> {
-        (0..w)
-            .filter(|&x| [slot_ui::CHECK_INK, slot_ui::CHECK_SHADE].iter().any(|c| px[(y * w + x) * 4..][..3] == *c))
-            .collect()
-    };
-    for (back, front, pixel_back, pixel_front) in [
-        (slot_ui::slot_back(), slot_ui::slot_front(), slot_ui::slot_back_pixel(), slot_ui::slot_front_pixel()),
-        (
-            slot_ui::slot_back_light(),
-            slot_ui::slot_front_light(),
-            slot_ui::slot_back_light_pixel(),
-            slot_ui::slot_front_light_pixel(),
-        ),
-    ] {
-        for y in 0..slot_ui::SLOT_H as usize {
-            assert_eq!(gold(back, y), gold(pixel_back, y), "pins differ on row {y}");
-        }
-        let open = |px: &[u8]| -> Vec<usize> { (0..w).filter(|&x| px[(10 * w + x) * 4 + 3] == 0).collect() };
-        assert_eq!(open(front), open(pixel_front), "the mouths differ");
-        let at = |px: &[u8], x: usize, y: usize| -> [u8; 3] { px[(y * w + x) * 4..][..3].try_into().unwrap() };
-        assert_eq!(at(back, 360, 32), at(pixel_back, 360, 32), "the scoops differ");
-        // Under a seated cart, which hides the back, a dark line still parts it from the lit lip.
-        for x in [300, 360, 420] {
-            let y = (30..48).find(|&y| front[(y * w + x) * 4 + 3] == 255).unwrap();
-            let sum = |y| at(front, x, y).iter().map(|&c| c as u32).sum::<u32>();
-            assert!(sum(y) < 75, "no dark line under the mouth at {x},{y}: {:?}", at(front, x, y));
-            assert!((y..y + 4).any(|y| sum(y) > 200), "no lit lip under the mouth at {x}");
-        }
-        // The grain stays a grain: the bar keeps the pixel bar's colour.
-        for c in 0..3 {
-            let mean = (0..200).map(|x| front[(40 * w + x) * 4 + c] as f32).sum::<f32>() / 200.0;
-            let flat = pixel_front[(40 * w + 100) * 4 + c] as f32;
-            assert!((mean - flat).abs() < 4.0, "bar {mean}, pixel bar {flat}");
-        }
-        assert!(
-            (0..w * slot_ui::SLOT_H as usize).all(|i| back[i * 4 + 3] == 255 || front[i * 4 + 3] == 255),
-            "a hole through the bar"
-        );
-    }
-}
-
 /// Every pin of the slot, in either style and theme, RG DS+ included, is the gold of the
 /// Finished check: its ink, or its shade underneath. Nothing warm in the bar is any other colour.
 #[test]
@@ -996,17 +949,13 @@ fn every_slot_pin_is_the_finished_check_gold() {
     let gold = [slot_ui::CHECK_INK, slot_ui::CHECK_SHADE];
     #[allow(unused_mut)]
     let mut faces: Vec<(&str, &[u8])> = vec![
-        ("normal dark", slot_ui::slot_back()),
-        ("normal light", slot_ui::slot_back_light()),
-        ("pixel dark", slot_ui::slot_back_pixel()),
-        ("pixel light", slot_ui::slot_back_light_pixel()),
+        ("pixel dark", slot_ui::slot_back()),
+        ("pixel light", slot_ui::slot_back_light()),
     ];
     #[cfg(feature = "nds")]
     faces.extend([
-        ("ds normal dark", slot_ui::ds_slot_back()),
-        ("ds normal light", slot_ui::ds_slot_back_light()),
-        ("ds pixel dark", slot_ui::ds_slot_back_pixel()),
-        ("ds pixel light", slot_ui::ds_slot_back_light_pixel()),
+        ("ds pixel dark", slot_ui::ds_slot_back()),
+        ("ds pixel light", slot_ui::ds_slot_back_light()),
     ]);
     for (name, face) in faces {
         let mut pins = 0;

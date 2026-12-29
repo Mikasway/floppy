@@ -1,13 +1,10 @@
-//! Pixel mode's own lettering: bitmap fonts drawn only at whole scales, so every one of
+//! Pixel lettering: bitmap fonts drawn only at whole scales, so every one of
 //! their pixels is a square of screen pixels and no edge ever lands between two.
 //!
 //! T2 (titles) is eight rows tall, shaded top to bottom, with a black drop shadow one font
 //! pixel down and right. T3 (menu labels and titles) is ten rows tall with the same shading.
 //! S2 (small words) is six rows tall and flat. All are capitals only. Text that doesn't fit
 //! can step down to a smaller whole size or wrap.
-//!
-//! In the label mode (pixel mode off) every function here hands over to [`crate::text`]
-//! untouched, so nothing it draws changes.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -800,10 +797,7 @@ fn pixel_layout(lines: Vec<String>, size: Size) -> Layout {
 /// [`text::fit`] in pixel mode: one line at the largest whole size that fits, else wrapped
 /// over up to `max_lines` at the smallest, else cut where it must. In the label mode it is
 /// [`text::fit`].
-pub fn fit(font: &Font, s: &str, max_w: f32, max_lines: usize, max_px: f32, min_px: f32) -> Layout {
-    if !text::pixel() {
-        return text::fit(font, s, max_w, max_lines, max_px, min_px);
-    }
+pub fn fit(_font: &Font, s: &str, max_w: f32, max_lines: usize, max_px: f32, min_px: f32) -> Layout {
     fit_upper(
         &crate::i18n::tr(s).to_uppercase(),
         max_w,
@@ -814,16 +808,13 @@ pub fn fit(font: &Font, s: &str, max_w: f32, max_lines: usize, max_px: f32, min_
 
 /// [`fit`] for words that are never translated: a name the player typed, a game's title.
 pub fn fit_verbatim(
-    font: &Font,
+    _font: &Font,
     s: &str,
     max_w: f32,
     max_lines: usize,
     max_px: f32,
     min_px: f32,
 ) -> Layout {
-    if !text::pixel() {
-        return text::fit_verbatim(font, s, max_w, max_lines, max_px, min_px);
-    }
     fit_upper(&s.to_uppercase(), max_w, max_lines, &steps(max_px, min_px))
 }
 
@@ -895,10 +886,7 @@ pub fn fit_title(font: &Font, s: &str, max_w: f32, max_px: f32, min_px: f32) -> 
 }
 
 /// [`fit_title`] with its two lines at `two`.
-pub(crate) fn fit_title_two(font: &Font, s: &str, max_w: f32, max_px: f32, min_px: f32, two: Size) -> Layout {
-    if !text::pixel() {
-        return text::fit(font, s, max_w, 1, max_px, min_px);
-    }
+pub(crate) fn fit_title_two(_font: &Font, s: &str, max_w: f32, _max_px: f32, _min_px: f32, two: Size) -> Layout {
     fit_halves(
         &crate::i18n::tr(s).to_uppercase(),
         max_w,
@@ -909,10 +897,7 @@ pub(crate) fn fit_title_two(font: &Font, s: &str, max_w: f32, max_px: f32, min_p
 
 /// [`text::fit_even`] in pixel mode: one line at the largest whole size that fits, else two
 /// lines of about the same width, at the largest size where they fit.
-pub fn fit_even(font: &Font, s: &str, max_w: f32, max_px: f32, min_px: f32) -> Layout {
-    if !text::pixel() {
-        return text::fit_even(font, s, max_w, max_px, min_px);
-    }
+pub fn fit_even(_font: &Font, s: &str, max_w: f32, max_px: f32, min_px: f32) -> Layout {
     let sizes = steps(max_px, min_px);
     fit_halves(&crate::i18n::tr(s).to_uppercase(), max_w, &sizes, &sizes)
 }

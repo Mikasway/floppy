@@ -75,59 +75,57 @@ fn the_in_game_setting_never_restarts_a_running_game() {
 fn the_achievements_page_explains_local_hardcore() {
     std::env::remove_var("SLOT_LANG");
     for width in [640, 720] {
-        for pixel in [false, true] {
-            for fr in [false, true] {
-                let dir = tmp_root_with_carts(&["Sample"]);
-                let state = SlotState {
-                    clock_set: true,
-                    pixel_ui: pixel,
-                    language_picked: true,
-                    language: if fr {
-                        Language::French
-                    } else {
-                        Language::English
-                    },
-                    ..SlotState::default()
-                };
-                write_slot_state(dir.path(), &state).unwrap();
-                let mut app = App::boot(dir.path());
-                app.set_panel((width, 480));
-                slot_ui::i18n::set_lang(if fr {
-                    slot_ui::i18n::Lang::Fr
+        let pixel = true;
+        for fr in [false, true] {
+            let dir = tmp_root_with_carts(&["Sample"]);
+            let state = SlotState {
+                clock_set: true,
+                language_picked: true,
+                language: if fr {
+                    Language::French
                 } else {
-                    slot_ui::i18n::Lang::En
-                });
-                let size = (app.canvas().w as u32, app.canvas().h as u32);
-                let mut raster = Raster::new();
-                dress_with_pages(&mut app, &mut raster, size, pixel, &[&QuickRow::RA]);
-                for _ in 0..90 {
-                    app.update(1.0 / 60.0);
-                }
-                app.apply(Action::QuickMenu);
-                reach(&mut app, QuickRow::Network, App::quick_menu, |app| {
-                    press(app, Btn::Down)
-                });
-                press(&mut app, Btn::A);
-                reach(&mut app, QuickRow::Ra, App::quick_menu, |app| {
-                    press(app, Btn::Down)
-                });
-                press(&mut app, Btn::A);
-                reach(&mut app, QuickRow::RaHardcore, App::quick_menu, |app| {
-                    press(app, Btn::Down)
-                });
-                assert_eq!(app.quick_value(QuickRow::RaHardcore), Some(QuickValue::Off));
-                press(&mut app, Btn::Right);
-                assert_eq!(app.quick_value(QuickRow::RaHardcore), Some(QuickValue::On));
-                for _ in 0..35 {
-                    app.update(1.0 / 60.0);
-                }
-                let mut out = Vec::new();
-                app.draw(&mut out);
-                let pixels = shoot(&mut raster, &out, size);
-                let lang = if fr { "fr" } else { "en" };
-                let style = if pixel { "pixel" } else { "normal" };
-                save_png(&pixels, size, &format!("hardcore-{style}-{lang}-{width}"));
+                    Language::English
+                },
+                ..SlotState::default()
+            };
+            write_slot_state(dir.path(), &state).unwrap();
+            let mut app = App::boot(dir.path());
+            app.set_panel((width, 480));
+            slot_ui::i18n::set_lang(if fr {
+                slot_ui::i18n::Lang::Fr
+            } else {
+                slot_ui::i18n::Lang::En
+            });
+            let size = (app.canvas().w as u32, app.canvas().h as u32);
+            let mut raster = Raster::new();
+            dress_with_pages(&mut app, &mut raster, size, pixel, &[&QuickRow::RA]);
+            for _ in 0..90 {
+                app.update(1.0 / 60.0);
             }
+            app.apply(Action::QuickMenu);
+            reach(&mut app, QuickRow::Network, App::quick_menu, |app| {
+                press(app, Btn::Down)
+            });
+            press(&mut app, Btn::A);
+            reach(&mut app, QuickRow::Ra, App::quick_menu, |app| {
+                press(app, Btn::Down)
+            });
+            press(&mut app, Btn::A);
+            reach(&mut app, QuickRow::RaHardcore, App::quick_menu, |app| {
+                press(app, Btn::Down)
+            });
+            assert_eq!(app.quick_value(QuickRow::RaHardcore), Some(QuickValue::Off));
+            press(&mut app, Btn::Right);
+            assert_eq!(app.quick_value(QuickRow::RaHardcore), Some(QuickValue::On));
+            for _ in 0..35 {
+                app.update(1.0 / 60.0);
+            }
+            let mut out = Vec::new();
+            app.draw(&mut out);
+            let pixels = shoot(&mut raster, &out, size);
+            let lang = if fr { "fr" } else { "en" };
+            let style = if pixel { "pixel" } else { "normal" };
+            save_png(&pixels, size, &format!("hardcore-{style}-{lang}-{width}"));
         }
     }
 }

@@ -404,7 +404,7 @@ fn brightest(face: &slot_ui::UndoFace) -> u8 {
 }
 
 #[test]
-fn a_refusal_reads_brighter_and_larger_than_a_hint() {
+fn a_refusal_reads_brighter_than_a_hint_at_the_same_size() {
     let hint = slot_ui::Keyboard::new(
         slot_ui::Layout::General,
         "New Collection",
@@ -417,7 +417,7 @@ fn a_refusal_reads_brighter_and_larger_than_a_hint() {
     let h = slot_ui::keyboard_faces(&hint, canvas, false).subtitle.unwrap();
     assert!(brightest(&a) > 0xe0, "{}", brightest(&a));
     assert!(brightest(&a) > brightest(&h));
-    assert!(a.w > h.w);
+    assert_eq!((a.w, a.h), (h.w, h.h));
 }
 
 #[test]

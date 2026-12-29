@@ -7,7 +7,7 @@ use std::sync::{Mutex, PoisonError};
 
 use slot_store::{Cart, Platform};
 use slot_ui::i18n::{set_lang, tr, Lang};
-use slot_ui::text::set_pixel;
+
 use slot_ui::{
     cart_face, decode_png_bytes, draw_footer, draw_ground, draw_shelf_header, draw_slot_title,
     draw_trophy_plate, footer_ink, hud_word, label_text, shelf_header_face,
@@ -198,20 +198,19 @@ fn render_the_wall_with_the_trophy_counter() {
     let dir = Path::new(&dir);
     std::fs::create_dir_all(dir).unwrap();
     set_lang(Lang::Fr);
-    for pixel in [false, true] {
-        set_pixel(pixel);
-        let look = if pixel { "pixel" } else { "classique" };
-        for light in [false, true] {
-            let theme = if light { "clair" } else { "sombre" };
-            for scene in scenes() {
-                for cw in [720.0, 640.0] {
-                    let canvas = Canvas { w: cw, h: 480.0 };
-                    let (png, w, h) = wall(canvas, &scene, light);
-                    let file = format!("{tag}-{}-{look}-{theme}-{}.png", scene.0, cw as u32);
-                    write_png(&dir.join(file), &png, w, h);
-                }
+    let pixel = true;
+
+    let look = if pixel { "pixel" } else { "classique" };
+    for light in [false, true] {
+        let theme = if light { "clair" } else { "sombre" };
+        for scene in scenes() {
+            for cw in [720.0, 640.0] {
+                let canvas = Canvas { w: cw, h: 480.0 };
+                let (png, w, h) = wall(canvas, &scene, light);
+                let file = format!("{tag}-{}-{look}-{theme}-{}.png", scene.0, cw as u32);
+                write_png(&dir.join(file), &png, w, h);
             }
         }
     }
-    set_pixel(false);
+
 }

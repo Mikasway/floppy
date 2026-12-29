@@ -12,16 +12,16 @@ use slot_ui::{
     badge_face, bare_board_face, bezel_face, cart_shadow, chip_face, chip_face_text,
     chip_shadow_face, core_button_legends, date_time_text, default_game_bezel_face, delete_legends,
     footer_ink, game_bezel_face, gb_cart_shadow, icon_face, link_button_legends,
-    menu_detail_face, menu_face, padded, prompt_legends, quick_description_face,
+    menu_detail_face, menu_face, prompt_legends, quick_description_face,
     quick_hollow_face, quick_label_cuts, quick_label_face, quick_legend_faces, quick_placeholder_face,
     quick_name_pointer_face, quick_pointer_face,
     quick_value_face, quick_warning_value_face, rebuild_count_face, rebuild_title_face,
-    repair_legends, slot_back, slot_back_light, slot_back_light_pixel, slot_back_pixel,
-    slot_front, slot_front_light, slot_front_light_pixel, slot_front_pixel, socket_face,
-    socket_face_text, sticker_face, time_text, title_face, toast_face, update_cart_face,
+    repair_legends, slot_back_light, slot_back,
+    slot_front_light, slot_front, socket_face,
+    socket_face_text,  time_text, title_face, toast_face, update_cart_face,
     update_legends, hud_word, BezelArt, CartFace, GbShell, Icon, LabelCuts, LinkBadge,
     PowerChoice, QuickMenuFaces, QuickRow, QuickValue, RebuildScreen, StickerFields, Toast,
-    UndoFace, ALERT_PX, HUD_ICON_PX, HUD_INK, LEGEND, TURN_PAD,
+    UndoFace, ALERT_PX, HUD_ICON_PX, HUD_INK, LEGEND,
 };
 
 use crate::app::{App, LinkRow, Phase, UpdateCart, UpdateScene};
@@ -246,36 +246,17 @@ fn sync_studio(app: &mut App, compositor: &mut Compositor, st: &mut StudioSync) 
                 app.set_studio_legend((legend, left, light), (tex, face.w));
             }
         }
-        let pixel = slot_ui::text::pixel();
-        let liner = match pixel {
-            true => slot_ui::liner::pixel_liner_face(),
-            false => slot_ui::liner::liner_face(136, 121),
-        };
+        let liner = slot_ui::liner::pixel_liner_face();
         let liner = compositor.create_texture(liner.w, liner.h, &liner.rgba);
-        let mut shape = vec![255u8; 64 * 64 * 4];
-        for y in 0..64 {
-            for x in 0..64 {
-                let (dx, dy) = (x as f32 - 31.5, y as f32 - 31.5);
-                shape[(y * 64 + x) * 4 + 3] =
-                    ((32.0 - (dx * dx + dy * dy).sqrt()).clamp(0.0, 1.0) * 255.0) as u8;
-            }
-        }
-        let disc = match pixel {
-            true => {
+        let disc = {
                 // The chosen chip's ring: the chip's stairs, one step wider all round.
                 let ring = crate::studio_faces::CHIP + 2 * crate::studio_faces::CELL;
                 let shape = crate::studio_faces::stair_disc(ring);
                 let rgba: Vec<u8> = shape.iter().flat_map(|on| [255, 255, 255, 255 * *on as u8]).collect();
                 compositor.create_texture(ring, ring, &rgba)
-            }
-            false => compositor.create_texture(64, 64, &shape),
-        };
+            };
         app.set_studio_paper(liner, disc);
-        let gold = slot_ui::gold_ink([0xff; 3]);
-        for p in shape.chunks_exact_mut(4) {
-            p[..3].copy_from_slice(&gold);
-        }
-        app.set_studio_chosen_disc(compositor.create_texture(64, 64, &shape));
+
     }
     if app.studio().is_none() {
         st.last = None;
@@ -882,22 +863,12 @@ impl Frontend {
         self.session
             .app_mut()
             .set_gb_cart_backings(notched, rounded);
-        let pixel = slot_ui::text::pixel();
         let slot = {
             let mut upload =
                 |bytes: &[u8]| {
-                    if pixel {
-                        compositor.create_texture_nearest(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
-                    } else {
-                        compositor.create_texture(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
-                    }
+                    compositor.create_texture_nearest(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
                 };
-            if pixel {
-                [
-                    [upload(slot_back_pixel()), upload(slot_front_pixel())],
-                    [upload(slot_back_light_pixel()), upload(slot_front_light_pixel())],
-                ]
-            } else {
+            {
                 [
                     [upload(slot_back()), upload(slot_front())],
                     [upload(slot_back_light()), upload(slot_front_light())],
@@ -907,24 +878,9 @@ impl Frontend {
         #[cfg(feature = "nds")]
         let ds_slot = {
             let mut upload = |bytes: &[u8]| {
-                if pixel {
-                    compositor.create_texture_nearest(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
-                } else {
-                    compositor.create_texture(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
-                }
+                compositor.create_texture_nearest(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
             };
-            Some(if pixel {
-                [
-                    [
-                        upload(slot_ui::ds_slot_back_pixel()),
-                        upload(slot_ui::ds_slot_front_pixel()),
-                    ],
-                    [
-                        upload(slot_ui::ds_slot_back_light_pixel()),
-                        upload(slot_ui::ds_slot_front_light_pixel()),
-                    ],
-                ]
-            } else {
+            Some({
                 [
                     [
                         upload(slot_ui::ds_slot_back()),
@@ -940,15 +896,8 @@ impl Frontend {
         #[cfg(not(feature = "nds"))]
         let ds_slot = None;
         let printer = {
-            let bytes = match pixel {
-                true => slot_ui::slot_plugged_light_pixel(),
-                false => slot_ui::slot_plugged_light(),
-            };
-            if pixel {
-                compositor.create_texture_nearest(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
-            } else {
-                compositor.create_texture(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
-            }
+            let bytes = slot_ui::slot_plugged_light();
+            compositor.create_texture_nearest(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
         };
         let dark_bolt = slot_ui::bolt_face(footer_ink(false));
         let light_bolt = slot_ui::bolt_face(footer_ink(true));
@@ -2972,18 +2921,7 @@ fn sync_update(app: &mut App, compositor: &mut Compositor, state: &mut UpdateTex
                 face,
             }
         };
-        let slot = mark(update_cart_face());
-        let pixel_baseos = slot_ui::text::pixel().then(|| mark(slot_ui::baseos_cart_face()));
-        let mut cart = |face: fn() -> CartFace, kind: crate::update::Kind| UpdateCart {
-            cart: up(padded(&face(), TURN_PAD)),
-            interior: up(slot_ui::cart_interior(&crate::app::cart_for(kind))),
-            face: up(face()),
-        };
-        let carts = [
-            slot,
-            pixel_baseos
-                .unwrap_or_else(|| cart(slot_ui::baseos_cart_face, crate::update::Kind::BaseOs)),
-        ];
+        let carts = [mark(update_cart_face()), mark(slot_ui::baseos_cart_face())];
         app.set_update_scene(UpdateScene {
             carts,
             chip: up(chip_face(None)),
@@ -3054,11 +2992,7 @@ fn sync_about(app: &mut App, compositor: &mut Compositor, state: &mut AboutFace)
         model: &model,
         screen: app.panel(),
     };
-    let face = match (slot_ui::text::pixel(), ds_plus) {
-        (true, _) => slot_ui::pixel_sticker_face(&fields, app.canvas().w as u32),
-        (false, true) => slot_ui::ds_sticker_face(&fields),
-        (false, false) => sticker_face(&fields),
-    };
+    let face = slot_ui::pixel_sticker_face(&fields, app.canvas().w as u32);
     let (w, h) = (face.w, face.h);
     let id = upload(compositor, &mut state.tex, face);
     app.set_sticker_face(id, w, h);

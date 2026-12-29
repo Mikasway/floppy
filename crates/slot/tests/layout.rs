@@ -313,12 +313,18 @@ fn plates(out: &[Draw]) -> Vec<(f32, f32)> {
 }
 
 #[test]
-fn the_hud_over_a_game_spans_the_top_of_a_4_by_3_panel() {
-    let mut a = playing(PANEL_4_3);
-    a.apply(Action::BrightnessUp);
-    let mut out = Vec::new();
-    a.draw(&mut out);
-    assert_eq!(plates(&out), vec![(0.0, NATIVE.w)]);
+fn the_hud_frame_is_centred_at_the_top_of_both_game_panels() {
+    for panel in [PANEL_4_3, (720, 480)] {
+        let mut a = playing(panel);
+        a.apply(Action::BrightnessUp);
+        let mut out = Vec::new();
+        a.draw(&mut out);
+        let w = a.canvas().w;
+        let y = slot_ui::TOP_FRAME_Y + slot_ui::FRAME_BORDER;
+        let h = slot_ui::TOP_FRAME_H - 2.0 * slot_ui::FRAME_BORDER;
+        assert!(out.iter().any(|d| matches!(*d, Draw::Rect { x, y: top, w: width, h: height, .. }
+            if top == y && height == h && (2.0 * x + width - w).abs() <= 1.0 && width < w)), "{panel:?}");
+    }
 }
 
 #[test]
@@ -335,15 +341,6 @@ fn the_photo_bars_over_a_game_span_a_4_by_3_panel() {
         plates(&out)[..2],
         [(0.0, NATIVE.w), (NATIVE.h - slot_ui::PLATE_H, NATIVE.w)]
     );
-}
-
-#[test]
-fn the_hud_spans_a_720_panel() {
-    let mut a = playing((720, 480));
-    a.apply(Action::BrightnessUp);
-    let mut out = Vec::new();
-    a.draw(&mut out);
-    assert_eq!(plates(&out), vec![(0.0, Canvas::FRAMED.w)]);
 }
 
 fn strip_at(a: &App, strip: slot_gfx::TexId) -> Option<(f32, f32)> {

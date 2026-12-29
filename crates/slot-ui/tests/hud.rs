@@ -15,15 +15,15 @@ fn bottom_edge(d: &Draw) -> Option<f32> {
     }
 }
 
-fn fill(kind: HudKind, value: u8) -> f32 {
+fn lit_cubes(kind: HudKind, value: u8) -> usize {
     let mut h = Hud::new();
     h.show(kind, value, false, 0);
     let mut out = Vec::new();
     h.draw(Canvas::FRAMED, 0, &mut out);
-    match out.last().expect("no bar in the list") {
-        Draw::Rect { w, .. } => *w,
-        _ => panic!("the bar must be a rect"),
-    }
+    let [r, g, b] = slot_ui::HUD_INK.map(|c| f32::from(c) / 255.0);
+    out.iter()
+        .filter(|draw| matches!(draw, Draw::Rect { h: 12.0, colour, .. } if *colour == [r, g, b, 1.0]))
+        .count()
 }
 
 #[test]
@@ -41,12 +41,10 @@ fn nothing_shows_until_something_is_adjusted() {
 
 #[test]
 fn volume_reads_against_100_not_the_nine_step_scale() {
-    let full = fill(HudKind::Brightness, 15);
-    assert!(
-        fill(HudKind::Volume, 9) < full * 0.2,
-        "volume 9 filled the bar, so it is being read against the brightness scale"
-    );
-    assert_eq!(fill(HudKind::Volume, 100), full);
+    assert_eq!(lit_cubes(HudKind::Volume, 0), 0);
+    assert_eq!(lit_cubes(HudKind::Volume, 9), 2);
+    assert_eq!(lit_cubes(HudKind::Volume, 100), 20);
+    assert_eq!(lit_cubes(HudKind::Brightness, 15), 15);
 }
 
 #[test]
@@ -69,10 +67,11 @@ fn the_hud_draws_a_dark_plate_behind_itself() {
     let mut out = Vec::new();
     h.draw(Canvas::FRAMED, 0, &mut out);
     let plate = out.first().expect("nothing drawn");
-    let Draw::Rect { w, colour, .. } = plate else {
+    let Draw::Rect { x, w, colour, .. } = plate else {
         panic!("first draw is not the plate")
     };
-    assert_eq!(*w, OUT_W as f32, "the plate does not span the screen");
+    assert!((2.0 * x + w - OUT_W as f32).abs() <= 1.0, "the plate is off centre");
+    assert!(*w > 178.0 && *w < OUT_W as f32, "the frame must fit the gauge");
     assert!(
         colour[0] < 0.2 && colour[1] < 0.2 && colour[2] < 0.2,
         "the plate is not dark"
@@ -157,27 +156,16 @@ fn the_badge_leaves_when_fast_forward_stops() {
 
 #[test]
 fn the_ff_badge_draws_no_plate_but_the_bar_still_does() {
-    let full = |out: &Vec<Draw>| {
-        out.iter()
-            .filter(|d| matches!(d, Draw::Rect { w, .. } if *w == OUT_W as f32))
-            .count()
-    };
-
     let mut badge_only = Hud::new();
     badge_only.set_ff(FfState::Held);
     let mut out = Vec::new();
     badge_only.draw(Canvas::FRAMED, 60_000, &mut out);
-    assert_eq!(
-        full(&out),
-        0,
-        "the badge is still drawing the full width plate"
-    );
+    assert!(!out.iter().any(|d| matches!(d, Draw::Rect { .. })));
 
-    let mut with_bar = Hud::new();
-    with_bar.show(HudKind::Volume, 50, false, 0);
-    let mut out = Vec::new();
-    with_bar.draw(Canvas::FRAMED, 0, &mut out);
-    assert_eq!(full(&out), 1, "the bar lost the plate it is read against");
+    let mut gauge = Hud::new();
+    gauge.show(HudKind::Volume, 50, false, 0);
+    gauge.draw(Canvas::FRAMED, 0, &mut out);
+    assert!(matches!(out.first(), Some(Draw::Rect { w, .. }) if *w > 178.0));
 }
 
 fn badges() -> Vec<TexId> {

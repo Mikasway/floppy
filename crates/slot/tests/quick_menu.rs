@@ -1481,7 +1481,7 @@ fn no_row_in_hand_runs_its_value_into_its_label_in_pixel_mode() {
             let (_d, mut a) = on_own_wallpaper(slot_store::WallpaperTint::Off);
             // Loading the card set both from its state: set them after.
             slot_ui::i18n::set_lang(lang);
-            slot_ui::text::set_pixel(true);
+
             a.set_panel(panel);
             // Each value as it is, then every row with the widest value of all.
             let widest = QuickValue::ALL
@@ -1493,7 +1493,7 @@ fn no_row_in_hand_runs_its_value_into_its_label_in_pixel_mode() {
             }
         }
     }
-    slot_ui::text::set_pixel(false);
+
     assert!(checked > 100, "only {checked} values measured");
 }
 
@@ -1502,7 +1502,7 @@ fn no_row_in_hand_runs_its_value_into_its_label_in_pixel_mode() {
 /// many rows it measured.
 fn rows_in_hand_keep_clear(a: &mut App, value_w: Option<u32>, gap: f32) -> usize {
     let id = TexId::from_raw;
-    let pixel = slot_ui::text::pixel();
+    let pixel = true;
     a.set_quick_menu_faces(QuickMenuFaces {
         labels: QuickRow::ALL
             .iter()

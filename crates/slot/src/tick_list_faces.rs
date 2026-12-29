@@ -17,7 +17,7 @@ use crate::collection_list::TickRow;
 
 /// The words on the screen: a name or a count, drawn as they are.
 type Text = String;
-type Shown = (Vec<TickRow>, usize, usize, (bool, Lang));
+type Shown = (Vec<TickRow>, usize, usize, Lang);
 
 #[derive(Default)]
 pub struct TickListSync {
@@ -26,7 +26,7 @@ pub struct TickListSync {
     boxes: Option<[[NetFace; 2]; 2]>,
     legends: Option<[[(TexId, u32); 2]; 2]>,
     create: Option<[(TexId, u32); 2]>,
-    style: Option<(bool, Lang)>,
+    style: Option<Lang>,
     spare: Vec<TexId>,
     shown: Option<Shown>,
 }
@@ -93,7 +93,7 @@ impl TickListSync {
             }
             return;
         };
-        let style = (slot_ui::text::pixel(), lang());
+        let style = lang();
         if self.style != Some(style) {
             self.release();
             self.fixed_faces(compositor);

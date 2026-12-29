@@ -30,16 +30,12 @@ impl IdleTv {
     }
 }
 
-pub(crate) fn draw(canvas: Canvas, frame: u64, pixel: bool, out: &mut Vec<Draw>) {
+pub(crate) fn draw(canvas: Canvas, frame: u64, out: &mut Vec<Draw>) {
     let (w, h) = (canvas.w, canvas.h);
     let scale = (w / 640.0).min(h / 480.0);
     let (set_w, set_h) = (252.0 * scale, 188.0 * scale);
     let (x, y) = ((w - set_w) * 0.5, (h - set_h) * 0.5);
-    let ink = if pixel {
-        [0.20, 0.22, 0.25, 1.0]
-    } else {
-        [0.15, 0.17, 0.21, 1.0]
-    };
+    let ink = [0.20, 0.22, 0.25, 1.0];
     let mut rect = |x, y, w, h, colour| out.push(Draw::Rect { x, y, w, h, colour });
     rect(0.0, 0.0, w, h, [0.035, 0.039, 0.047, 1.0]);
     rect(x + 33.0 * scale, y + set_h, 24.0 * scale, 8.0 * scale, ink);

@@ -10,7 +10,6 @@ use crate::quick_menu::{
     prompt_legends, quick_name_face_at, quick_name_pointer_face, row_ink, PIXEL_VALUE,
     POINTER_BLEED,
 };
-use crate::text;
 
 /// What the question says beside its own words.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -93,13 +92,7 @@ pub(crate) fn line(s: &str, ink: [u8; 3]) -> UndoFace {
 /// How wide `s` is as a row says it.
 fn wide(s: &str) -> f32 {
     let upper = s.to_uppercase();
-    match (text::pixel(), text::label_font()) {
-        (true, _) => lettering::advance_px(PIXEL_VALUE, &upper) as f32,
-        (false, Some(font)) => {
-            text::line_width(font, &upper, DETAIL_PX, text::tracking_for(DETAIL_PX))
-        },
-        (false, None) => 0.0,
-    }
+    lettering::advance_px(PIXEL_VALUE, &upper) as f32
 }
 
 pub(crate) fn cut(s: &str, room: f32) -> String {
@@ -117,12 +110,8 @@ pub(crate) fn cut(s: &str, room: f32) -> String {
 
 /// `s` on one line, without what the letters of this style do not draw: a trade mark, an emoji.
 pub fn drawable(s: &str) -> String {
-    let font = text::label_font();
     let drawn = |c: &char| {
-        c.to_uppercase().all(|c| match text::pixel() {
-            true => lettering::has_glyph(Face::Title, c),
-            false => font.is_some_and(|f| f.lookup_glyph_index(c) != 0),
-        })
+        c.to_uppercase().all(|c| lettering::has_glyph(Face::Title, c))
     };
     let words = s.split_whitespace().map(|w| w.chars().filter(drawn).collect::<String>());
     words.filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")

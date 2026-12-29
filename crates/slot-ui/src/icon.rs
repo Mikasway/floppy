@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use fontdue::{Font, FontSettings};
 
-use crate::{pixel_icon, text, CartFace};
+use crate::{pixel_icon, CartFace};
 
 const SYMBOLS_TTF: &[u8] = include_bytes!("../assets/SymbolsNerdFontMono-Regular.ttf");
 
@@ -86,11 +86,8 @@ pub const WARNING_INK: [u8; 3] = [0xff, 0xb8, 0x2e];
 
 /// The ink of something yellow: the finished check's gold in the pixel style, which has only
 /// that one, `normal` in the normal style.
-pub fn gold_ink(normal: [u8; 3]) -> [u8; 3] {
-    match crate::text::pixel() {
-        true => CHECK_INK,
-        false => normal,
-    }
+pub fn gold_ink(_normal: [u8; 3]) -> [u8; 3] {
+    CHECK_INK
 }
 
 pub fn haloed(cov: &[u8], cw: u32, ch: u32, colour: [u8; 3]) -> CartFace {
@@ -161,9 +158,6 @@ pub fn icon_face(icon: Icon, px: f32, colour: [u8; 3]) -> CartFace {
 
 /// The charging bolt beside the battery, in the pixel style exactly the size it is drawn at.
 pub fn bolt_face(colour: [u8; 3]) -> CartFace {
-    if !text::pixel() {
-        return icon_face(Icon::Charging, crate::BOLT_PX, colour);
-    }
     let (w, h) = (crate::battery::BOLT_W as u32, crate::battery::BOLT_H as u32);
     let cov = pixel_icon::coverage(pixel_icon::icon(Icon::Charging), w, h);
     let rgba = cov.iter().flat_map(|a| [colour[0], colour[1], colour[2], *a]).collect();
@@ -302,24 +296,8 @@ pub fn badge_face(badge: Badge, px: f32, colour: [u8; 3]) -> CartFace {
         };
     };
     let f = frame(font, px);
-    if text::pixel() {
-        let cov = pixel_icon::coverage(pixel_icon::badge(badge), f.w, f.h);
-        return haloed(&cov, f.w, f.h, colour);
-    }
-    let (m, cov) = font.rasterize(badge.glyph(), px);
-    let x0 = m.xmin - f.left;
-    let y0 = f.top - (m.ymin + m.height as i32);
-    let mut out = vec![0u8; (f.w * f.h) as usize];
-    for gy in 0..m.height {
-        for gx in 0..m.width {
-            let (dx, dy) = (x0 + gx as i32, y0 + gy as i32);
-            if dx < 0 || dy < 0 || dx >= f.w as i32 || dy >= f.h as i32 {
-                continue;
-            }
-            out[(dy as u32 * f.w + dx as u32) as usize] = cov[gy * m.width + gx];
-        }
-    }
-    haloed(&out, f.w, f.h, colour)
+    let cov = pixel_icon::coverage(pixel_icon::badge(badge), f.w, f.h);
+    haloed(&cov, f.w, f.h, colour)
 }
 
 struct Raster {
@@ -328,7 +306,7 @@ struct Raster {
     h: u32,
 }
 
-type Cache = Mutex<HashMap<(Icon, u32, bool), Arc<Raster>>>;
+type Cache = Mutex<HashMap<(Icon, u32), Arc<Raster>>>;
 
 pub(crate) fn icon_coverage(icon: Icon, px: f32) -> Option<(Vec<u8>, u32, u32)> {
     raster(icon, px).map(|r| (r.cov.clone(), r.w, r.h))
@@ -337,7 +315,7 @@ pub(crate) fn icon_coverage(icon: Icon, px: f32) -> Option<(Vec<u8>, u32, u32)> 
 fn raster(icon: Icon, px: f32) -> Option<Arc<Raster>> {
     static CACHE: OnceLock<Cache> = OnceLock::new();
     let cache = CACHE.get_or_init(Mutex::default);
-    let key = (icon, px.to_bits(), text::pixel());
+    let key = (icon, px.to_bits());
     let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(r) = cache.get(&key) {
         return Some(r.clone());
@@ -350,26 +328,8 @@ fn raster(icon: Icon, px: f32) -> Option<Arc<Raster>> {
 fn rasterise(icon: Icon, px: f32) -> Option<Raster> {
     let font = symbols_font()?;
     let f = frame(font, px);
-    if text::pixel() {
-        return Some(Raster {
-            cov: pixel_icon::coverage(pixel_icon::icon(icon), f.w, f.h),
-            w: f.w,
-            h: f.h,
-        });
-    }
-    let (m, cov) = font.rasterize(icon.glyph(), px);
-    let x0 = m.xmin - f.left;
-    let y0 = f.top - (m.ymin + m.height as i32);
-
-    let mut out = vec![0u8; (f.w * f.h) as usize];
-    for gy in 0..m.height {
-        for gx in 0..m.width {
-            let (dx, dy) = ((x0 + gx as i32) as u32, (y0 + gy as i32) as u32);
-            out[(dy * f.w + dx) as usize] = cov[gy * m.width + gx];
-        }
-    }
     Some(Raster {
-        cov: out,
+        cov: pixel_icon::coverage(pixel_icon::icon(icon), f.w, f.h),
         w: f.w,
         h: f.h,
     })
@@ -378,8 +338,6 @@ fn rasterise(icon: Icon, px: f32) -> Option<Raster> {
 struct Frame {
     w: u32,
     h: u32,
-    left: i32,
-    top: i32,
 }
 
 fn frame(font: &Font, px: f32) -> Frame {
@@ -393,12 +351,10 @@ fn frame(font: &Font, px: f32) -> Frame {
     }
     let (w, h) = ((right - left).max(1) as u32, (top - bottom).max(1) as u32);
     // An even box is centred on whole pixels: half a pixel off, every edge would soften.
-    let even = |v: u32| if text::pixel() { v.next_multiple_of(2) } else { v };
+    let even = |v: u32| v.next_multiple_of(2);
     Frame {
         w: even(w),
         h: even(h),
-        left,
-        top,
     }
 }
 

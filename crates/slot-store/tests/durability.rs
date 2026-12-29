@@ -259,7 +259,6 @@ fn a_card_from_before_the_settings_keeps_all_its_values() {
             wallpaper_tint: WallpaperTint::Off,
             show_recents: false,
             show_titles: false,
-            pixel_ui: false,
             boot_screen: String::new(),
             pixel_wallpapers_given: false,
             left_stick_dpad: true,

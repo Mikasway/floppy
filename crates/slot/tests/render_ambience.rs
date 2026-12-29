@@ -15,13 +15,14 @@ use slot::app::App;
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Language, MenuColors, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
+
 use slot_ui::{tone, QuickRow};
 
 #[test]
 fn the_page_in_every_colour() {
     let sizes = [(640, 480), (720, 480), (720, 720)];
-    for (pixel, lang) in [(false, Lang::Fr), (false, Lang::En), (true, Lang::Fr), (true, Lang::En)] {
+    for lang in [Lang::Fr, Lang::En] {
+        let pixel = true;
         for size in sizes {
             // Every colour once at the smallest size, one of them at the others.
             let colors = if size.0 == 640 { &MenuColors::ALL[..] } else { &MenuColors::ALL[1..2] };
@@ -29,7 +30,6 @@ fn the_page_in_every_colour() {
                 let d = tmp_root_with_carts(&["Emerald"]);
                 let state = SlotState {
                     clock_set: true,
-                    pixel_ui: pixel,
                     language: if lang == Lang::Fr { Language::French } else { Language::English },
                     language_picked: true,
                     menu_colors,
@@ -39,7 +39,7 @@ fn the_page_in_every_colour() {
                 write_slot_state(d.path(), &state).unwrap();
                 let (mut a, _) = app_booting_at(d.path(), CLOCK_IS_SET);
                 a.set_panel(size);
-                set_pixel(pixel);
+
                 set_lang(lang);
                 let mut r = Raster::new();
                 dress_with_pages(&mut a, &mut r, size, pixel, &[&QuickRow::AMBIENCE]);
