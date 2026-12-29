@@ -3569,11 +3569,14 @@ impl App {
         }
     }
 
-    /// Favorites and Finished, as another console left them on the card.
+    /// Favorites, Finished and the statuses, as another console left them on the card.
     pub fn reload_synced(&mut self) {
         // A mark just put may still be on its way to the card.
         self.flush_state();
         self.reload_server_edits();
+        if let Some(root) = &self.root {
+            self.statuses = GameStatuses::read(root);
+        }
         self.install_collections();
     }
 
