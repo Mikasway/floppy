@@ -742,6 +742,11 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Scan a code with your phone.", "Scannez un code avec votre téléphone."),
     ("It must be on the same Wi-Fi.", "Il doit être sur le même Wi-Fi."),
     ("Show Code", "Voir le code"),
+    ("Local Hardcore", "Hardcore local"),
+    ("Casual points only", "Points en mode normal"),
+    ("Hardcore: blocked", "Hardcore : refusé"),
+    ("Hardcore next game", "Hardcore au départ"),
+    ("Hardcore: no resume", "Hardcore : sans reprise"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[

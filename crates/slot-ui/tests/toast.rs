@@ -41,7 +41,7 @@ fn the_link_ending_says_who_ended_it() {
 #[test]
 fn the_banner_says_what_happened_and_never_what_is_on_screen() {
     let all = Toast::all();
-    const FIXED: usize = 87;
+    const FIXED: usize = 90;
     for (index, toast) in all.iter().enumerate() {
         assert_eq!(toast.index(), index, "wrong face for {toast:?}");
     }
@@ -135,6 +135,9 @@ fn the_banner_says_what_happened_and_never_what_is_on_screen() {
             Toast::FilterClearPixelsLow,
             Toast::FilterClearPixelsMedium,
             Toast::FilterClearPixelsHigh,
+            Toast::HardcoreBlocked,
+            Toast::HardcoreNext,
+            Toast::HardcoreFresh,
         ],
         "a banner was added or dropped: every face is uploaded by its place in this list"
     );

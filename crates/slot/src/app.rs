@@ -865,6 +865,7 @@ pub struct App {
     cheats: Option<CheatList>,
     cheat_faces: Vec<slot_ui::NetLine>,
     has_cheats: bool,
+    hardcore: crate::hardcore::Hardcore,
     /// The list of notes open over the in-game menu, or from the shelf's.
     notes: Option<crate::notes::Notes>,
     /// The list of statuses open over the in-game menu, or over the shelf.
@@ -1545,6 +1546,7 @@ impl App {
             cheats: None,
             cheat_faces: Vec::new(),
             has_cheats: false,
+            hardcore: Default::default(),
             notes: None,
             status_list: None,
             collections: Vec::new(),
@@ -1869,6 +1871,14 @@ impl App {
     fn go_on_with(&mut self, at: usize, i: usize) {
         self.shelf_at = at;
         self.shelf_mut().select(i);
+        let mut next = crate::hardcore::Hardcore::default();
+        next.launch(self.state.ra_hardcore);
+        if self.state.resume_power_on && next.clean_launch(false) {
+            self.state.cart = None;
+            self.state.cart_platform = None;
+            self.hud.toast(Toast::HardcoreFresh, self.now());
+            return;
+        }
         self.insert(!self.state.resume_power_on);
         if let Phase::Inserting { resumed, t, .. } = &mut self.phase {
             *resumed = true;
@@ -3067,6 +3077,9 @@ impl App {
         if !self.has_description || self.link_active() || self.kid_locked() {
             hidden.push(QuickRow::GameDescription);
         }
+        if self.kid_locked() {
+            hidden.push(QuickRow::GameHardcore);
+        }
         let game = self.seated_cart().map(crate::patch::shelf::game_key);
         if self.link_active() || !game.is_some_and(|game| self.ach.has(&game)) {
             hidden.push(QuickRow::Achievements);
@@ -3308,6 +3321,7 @@ impl App {
             QuickRow::GbcShader => Some(shader_value(self.state.shader_gbc)),
             QuickRow::Rumble => Some(QuickValue::flag(self.state.rumble)),
             QuickRow::LeftStick => Some(QuickValue::flag(self.state.left_stick_dpad)),
+            QuickRow::RaHardcore | QuickRow::GameHardcore => Some(QuickValue::flag(self.state.ra_hardcore)),
             QuickRow::ResumeInsert => Some(QuickValue::flag(self.state.resume_insert)),
             QuickRow::ResumePowerOn => Some(QuickValue::flag(self.state.resume_power_on)),
             QuickRow::Rewind => Some(QuickValue::flag(self.rewind_row_value())),
@@ -3414,6 +3428,7 @@ impl App {
             | QuickRow::RommDisconnect
             | QuickRow::Ra
             | QuickRow::RaAccount
+            | QuickRow::RaHardcoreInfo
             | QuickRow::RaSignIn
             | QuickRow::RaSignOut
             | QuickRow::Sync
@@ -6109,7 +6124,8 @@ impl App {
     }
 
     pub fn may_rewind(&self) -> bool {
-        self.rewind_on()
+        self.permits(crate::hardcore::Aid::Rewind)
+            && self.rewind_on()
             && !matches!(self.playing_platform(), Platform::Ps1 | Platform::Dc | Platform::Psp)
             && !self.link_active()
     }
@@ -6123,7 +6139,7 @@ impl App {
         if self.playing_platform() == Platform::Nds {
             return false;
         }
-        self.rewind_on()
+        self.permits(crate::hardcore::Aid::Rewind) && self.rewind_on()
     }
 
     pub fn picture_rect(&self) -> [f32; 4] {
@@ -6133,8 +6149,21 @@ impl App {
         [x / sw, y / sh, (x + w as f32) / sw, (y + h as f32) / sh]
     }
 
+    pub(crate) fn permits(&self, aid: crate::hardcore::Aid) -> bool {
+        self.hardcore.permits(aid)
+    }
+
+    pub(crate) fn allow_aid(&mut self, aid: crate::hardcore::Aid) -> bool {
+        if self.permits(aid) {
+            true
+        } else {
+            self.hud.toast(Toast::HardcoreBlocked, self.now());
+            false
+        }
+    }
+
     pub fn may_load_state(&self) -> bool {
-        !self.link_active()
+        self.permits(crate::hardcore::Aid::LoadState) && !self.link_active()
     }
 
     pub fn may_fast_forward(&self) -> bool {
@@ -6142,7 +6171,7 @@ impl App {
         if self.playing_platform() == Platform::Nds {
             return false;
         }
-        self.state.ff_speed != 0 && !self.link_active()
+        self.permits(crate::hardcore::Aid::FastForward) && self.state.ff_speed != 0 && !self.link_active()
     }
 
     pub fn end_link(&mut self) {
@@ -6640,6 +6669,9 @@ impl App {
 
     /// [`Self::sav_read`] for its resume state.
     pub fn resume_read(&self, read: std::io::Result<Option<Vec<u8>>>) -> Option<Option<Vec<u8>>> {
+        if !self.permits(crate::hardcore::Aid::LoadState) {
+            return Some(None);
+        }
         // No state may only mean that this launch did not look for one.
         let looked = !matches!(read, Ok(None));
         if let (Some(root), Some(cart), true) = (&self.root, self.seated_cart(), looked) {
@@ -6708,7 +6740,7 @@ impl App {
     /// Preemptive Frames for the game playing (Settings > Game): off on the disc consoles and
     /// while two consoles play together.
     pub fn preemptive_frames(&self) -> u8 {
-        match Self::preempts(self.core) && !self.link_active() {
+        match Self::preempts(self.core) && !self.link_active() && self.permits(crate::hardcore::Aid::PreemptiveFrames) {
             true => self.state.preemptive_frames.min(2),
             false => 0,
         }
@@ -7550,6 +7582,16 @@ impl App {
     }
 
     pub fn apply(&mut self, action: Action) {
+        if matches!(self.phase, Phase::Playing { .. }) {
+            let aid = match action {
+                Action::LoadState => Some(crate::hardcore::Aid::LoadState),
+                Action::RewindStart => Some(crate::hardcore::Aid::Rewind),
+                _ => None,
+            };
+            if aid.is_some_and(|aid| !self.allow_aid(aid)) {
+                return;
+            }
+        }
         let now = self.now();
         let eligible = self.idle_tv_eligible();
         if self.idle_tv.wake(now)
@@ -8372,6 +8414,7 @@ impl App {
             QuickRow::GameDescription => self.open_description(false),
             QuickRow::Booklet => self.open_booklet(self.seated_cart().cloned()),
             QuickRow::Achievements => self.open_achievements(),
+            QuickRow::GameHardcore => self.change_setting(row, true),
             QuickRow::Finished => self.open_status(self.seated_cart().cloned()),
             QuickRow::ExitGame => self.eject(),
             _ => {
@@ -8519,7 +8562,8 @@ impl App {
                 self.romm_jobs.ask(RommJob::Disconnect(self.romm.clone()));
             }
             QuickRow::RommStatus | QuickRow::RommPairedServer | QuickRow::SyncPeers => {}
-            QuickRow::RaAccount => {}
+            QuickRow::RaAccount | QuickRow::RaHardcoreInfo => {}
+            QuickRow::RaHardcore => self.change_setting(row, true),
             QuickRow::RaSignIn if !self.wifi_up() => {
                 self.set_update(Some(UpdateState::Notice(NetNotice::NoNetwork)));
             }
@@ -8713,11 +8757,25 @@ impl App {
             | QuickRow::GameDescription
             | QuickRow::Cheats
             | QuickRow::Achievements
+            | QuickRow::GameHardcore
             | QuickRow::LidOff => {}
         }
     }
 
     fn change_setting(&mut self, row: QuickRow, right: bool) {
+        if matches!(row, QuickRow::RaHardcore | QuickRow::GameHardcore) {
+            self.state.ra_hardcore = !self.state.ra_hardcore;
+            if self.state.ra_hardcore {
+                self.hud.toast(Toast::HardcoreNext, self.now());
+            } else {
+                self.hardcore.disable();
+                if matches!(self.phase, Phase::Playing { .. }) {
+                    self.cheats_wanted = self.saved_cheat_codes();
+                }
+            }
+            self.persist();
+            return;
+        }
         if matches!(row, QuickRow::GameFilter | QuickRow::GameFraming | QuickRow::GameProfile) {
             return self.change_game_screen(row, right);
         }
@@ -9188,6 +9246,9 @@ impl App {
             | QuickRow::RommDisconnect
             | QuickRow::Ra
             | QuickRow::RaAccount
+            | QuickRow::RaHardcore
+            | QuickRow::GameHardcore
+            | QuickRow::RaHardcoreInfo
             | QuickRow::RaSignIn
             | QuickRow::RaSignOut
             | QuickRow::Sync
@@ -12866,6 +12927,11 @@ impl App {
             mark.set(&cart);
             self.marked = true;
             self.playing_since = None;
+        }
+        self.hardcore.launch(self.state.ra_hardcore);
+        let clean = self.hardcore.clean_launch(clean);
+        if !self.permits(crate::hardcore::Aid::LoadState) {
+            self.hud.toast(Toast::HardcoreFresh, self.now());
         }
         self.phase = Phase::Inserting {
             cart,
@@ -18489,6 +18555,8 @@ impl App {
         }
         let hung = sav.is_none() && began.elapsed() >= crate::emu::ANSWER_WAIT;
         let resume = match resume {
+            // Keep the old resume playable only while the normal save has not advanced.
+            _ if !self.permits(crate::hardcore::Aid::LoadState) => Resume::Missing,
             false => Resume::Keep,
             true if hung => Resume::Missing,
             // The one on the card is the one this core refused: it stays.
@@ -18770,12 +18838,18 @@ impl App {
 
     /// The codes of the cheats left on, for a game starting: none when it has no cheats on.
     fn saved_cheat_codes(&self) -> Option<Vec<String>> {
+        if !self.permits(crate::hardcore::Aid::Cheats) {
+            return None;
+        }
         let cheats = slot_store::read_cheats(&self.cheats_file()?).ok()?;
         let codes = slot_store::enabled_codes(&cheats);
         (!codes.is_empty()).then_some(codes)
     }
 
     fn open_cheats(&mut self) {
+        if !self.allow_aid(crate::hardcore::Aid::Cheats) {
+            return;
+        }
         if self.link_active() {
             return self.refuse();
         }
@@ -18825,6 +18899,9 @@ impl App {
     }
 
     fn toggle_cheat(&mut self) {
+        if !self.allow_aid(crate::hardcore::Aid::Cheats) {
+            return;
+        }
         let Some(list) = &mut self.cheats else {
             return;
         };
@@ -19145,13 +19222,17 @@ impl App {
     }
 
     pub fn take_cheats_wanted(&mut self) -> Option<Vec<String>> {
-        self.cheats_wanted.take()
+        let wanted = self.cheats_wanted.take();
+        wanted.filter(|_| self.permits(crate::hardcore::Aid::Cheats))
     }
 
     /// The cheats the core offers as its own options (FinalBurn Neo reads the set's own cheat
     /// file): written to the game's cheat file so the Cheats page lists them, those that were on
     /// staying on and turned on again.
     pub fn adopt_option_cheats(&mut self, offered: &[(String, String, Vec<String>)]) {
+        if !self.permits(crate::hardcore::Aid::Cheats) {
+            return;
+        }
         let Some(root) = self.root.clone() else {
             return;
         };
@@ -19552,6 +19633,9 @@ impl App {
     }
 
     fn load_newest(&mut self) {
+        if !self.allow_aid(crate::hardcore::Aid::LoadState) {
+            return;
+        }
         let Some(newest) = self.entries().first().map(|e| e.state.clone()) else {
             return self.refuse();
         };
@@ -19559,13 +19643,13 @@ impl App {
     }
 
     fn reset_game(&mut self) {
-        if !self.may_load_state() {
+        if self.link_active() {
             return self.refuse();
         }
         let Some(snapshot) = &self.snapshot else {
             return;
         };
-        let prior = snapshot.state();
+        let prior = self.may_load_state().then(|| snapshot.state()).flatten();
         snapshot.reset();
         self.hud.toast(Toast::GameReset, self.now());
         if let Some(prior) = prior {
@@ -19574,6 +19658,9 @@ impl App {
     }
 
     fn load_file(&mut self, state: &Path) -> bool {
+        if !self.allow_aid(crate::hardcore::Aid::LoadState) {
+            return false;
+        }
         if !self.may_load_state() {
             self.refuse();
             return false;
@@ -19841,6 +19928,11 @@ impl App {
     }
 
     pub fn undo(&mut self, now: Millis) {
+        if matches!(&self.pending, Some((PendingUndo::Load { .. } | PendingUndo::Reset { .. }, _)))
+            && !self.allow_aid(crate::hardcore::Aid::LoadState)
+        {
+            return;
+        }
         if !self.undo_available(now) {
             self.pending = None;
             return;
