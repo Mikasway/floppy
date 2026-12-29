@@ -1747,6 +1747,9 @@ msgstr ""
 msgid "The game it makes won't fit in memory"
 msgstr ""
 
+msgid "A patch can be 32 MB at most"
+msgstr ""
+
 msgid "Free some space for the game it makes"
 msgstr ""
 

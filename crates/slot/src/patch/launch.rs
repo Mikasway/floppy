@@ -93,7 +93,8 @@ pub fn playable(
         }
     };
     if std::fs::metadata(&path).is_ok_and(|m| m.len() > MAX_PATCH) {
-        return Err(refused(Refusal::TooBig));
+        eprintln!("slot: patch: {}: past {MAX_PATCH} bytes", path.display());
+        return Err(LaunchNotice::patch_too_heavy(&said));
     }
     let patch = plain_file::read(&path, MAX_PATCH).map_err(|e| {
         eprintln!("slot: patch: {}: {e}", path.display());

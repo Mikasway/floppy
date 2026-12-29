@@ -83,6 +83,7 @@ pub fn ensure(root: &Path) {
     crate::save_backup::whole::sweep(root);
     move_label_cache(root);
     crate::romm::install::sweep(root);
+    crate::patch::on_card::sweep(root);
     crate::server::sweep_uploads(root);
     // All of the card is about to be read.
     crate::server::clear_applied(root);

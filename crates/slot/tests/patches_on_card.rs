@@ -205,6 +205,13 @@ fn the_game_is_kept_until_what_made_it_changes() {
     again("another patch", &better, true);
     again("the same one", &better, false);
 
+    // A patch copied badly does not cost the game that is there.
+    let sound = bps(&rom, &better);
+    put(d.path(), "Patches/NEOGEO/Saga/FR.bps", &sound[..sound.len() - 9]);
+    assert_eq!(made(d.path()).unwrap_err().title, "This patch is damaged");
+    put(d.path(), "Patches/NEOGEO/Saga/FR.bps", &sound);
+    again("copied well", &better, false);
+
     std::fs::File::options().write(true).open(&path).unwrap().set_len(5000).unwrap();
     again("cut short", &better, true);
 
@@ -213,9 +220,11 @@ fn the_game_is_kept_until_what_made_it_changes() {
 
     // Another version of the original, of the same size: what is kept is not its game.
     let mut european = rom.clone();
-    european[600_000] ^= 1;
-    let original = put(d.path(), "Games/NEOGEO/Saga.neo", &european);
-    date(&original, old);
+    european[5] ^= 1;
+    let original = d.path().join("Games/NEOGEO/Saga.neo");
+    let dated = original.metadata().unwrap().modified().unwrap();
+    put(d.path(), "Games/NEOGEO/Saga.neo", &european);
+    date(&original, dated);
     let notice = made(d.path()).unwrap_err();
     assert_eq!(notice.title, "This patch is for another version");
     assert!(!path.exists());
@@ -225,6 +234,19 @@ fn the_game_is_kept_until_what_made_it_changes() {
     again("back", &better, true);
     let left = std::fs::read_dir(d.path().join("Cache/patched")).unwrap().count();
     assert_eq!(left, 2, "the game and what it is made of");
+}
+
+/// A patch past 32 MB is not read; what a console turned off left of a game goes at the next start.
+#[test]
+fn a_patch_too_heavy_says_so_and_half_a_game_is_swept() {
+    let d = card(&rom(), "FR.bps", b"");
+    let patch = d.path().join("Patches/NEOGEO/Saga/FR.bps");
+    std::fs::File::create(patch).unwrap().set_len((32 << 20) + 1).unwrap();
+    assert_eq!(made(d.path()).unwrap_err(), LaunchNotice::patch_too_heavy("FR.bps"));
+    let half = put(d.path(), "Cache/patched/game.part", b"half");
+    let game = put(d.path(), "Cache/patched/Saga [FR].neo", b"whole");
+    slot::root::ensure(d.path());
+    assert!(!half.exists() && game.exists());
 }
 
 #[test]

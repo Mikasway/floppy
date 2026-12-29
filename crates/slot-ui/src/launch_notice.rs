@@ -81,6 +81,11 @@ impl LaunchNotice {
         LaunchNotice::patch("This patch is too big", file, "The game it makes won't fit in memory")
     }
 
+    /// The notice for a patch past what is read of one.
+    pub fn patch_too_heavy(file: &str) -> LaunchNotice {
+        LaunchNotice::patch("This patch is too big", file, "A patch can be 32 MB at most")
+    }
+
     /// The notice for a patch whose game is kept on the card, which has no room for it.
     pub fn patch_card_full(file: &str) -> LaunchNotice {
         LaunchNotice::patch("Card is full", file, "Free some space for the game it makes")

@@ -29,6 +29,12 @@ const MOST: usize = 512 * 1024 * 1024;
 const CHUNK: usize = 256 * 1024;
 /// Read at once for a few bytes.
 const SMALL: usize = 4 * 1024;
+/// What the card is given before it is waited for: a game given up is not held by all of it.
+const BATCH: usize = 8 * 1024 * 1024;
+/// Pieces of the original looked at to tell it from another of the same size and date.
+const LOOKS: usize = 16;
+/// The game while it is made.
+const PART: &str = "game.part";
 /// As much of a game as its header takes.
 const HEADER: usize = 512;
 
@@ -122,9 +128,21 @@ fn unwritten(e: io::Error) -> Refusal {
     }
 }
 
+/// Writes to `file`, which holds `owed` bytes the card may not have yet.
+fn put(file: &mut File, owed: &mut usize, bytes: &[u8]) -> io::Result<()> {
+    file.write_all(bytes)?;
+    *owed += bytes.len();
+    if *owed >= BATCH {
+        file.sync_data()?;
+        *owed = 0;
+    }
+    Ok(())
+}
+
 /// The game as it is written. Its end stays in memory, where most of what repeats is.
 struct Game<'a> {
     file: File,
+    owed: usize,
     /// What is on the card already, read back.
     back: Window<'a>,
     tail: Vec<u8>,
@@ -136,6 +154,7 @@ impl<'a> Game<'a> {
     fn create(path: &Path, dir: &'a Path, stop: &'a AtomicBool) -> io::Result<Game<'a>> {
         Ok(Game {
             file: File::create(path)?,
+            owed: 0,
             back: Window::open(path, stop)?,
             tail: Vec::new(),
             sum: crc32fast::Hasher::new(),
@@ -149,7 +168,7 @@ impl<'a> Game<'a> {
             return Err(Stopped);
         }
         let gone = self.tail.len().saturating_sub(keep);
-        self.file.write_all(&self.tail[..gone]).map_err(unwritten)?;
+        put(&mut self.file, &mut self.owed, &self.tail[..gone]).map_err(unwritten)?;
         self.tail.drain(..gone);
         self.back.size += gone;
         Ok(())
@@ -252,7 +271,7 @@ fn make_ips(
     out.reserve(size)?;
     copy_up_to(rom, size, &mut out)?;
     out.flush(0)?;
-    let Game { mut file, .. } = out;
+    let Game { mut file, mut owed, .. } = out;
     ips::read(patch, |at, fill| {
         if rom.stop.load(Relaxed) {
             return Err(Stopped);
@@ -265,8 +284,8 @@ fn make_ips(
                 &run
             }
         };
-        let put = file.seek(SeekFrom::Start(at as u64));
-        put.and_then(|_| file.write_all(bytes)).map_err(unwritten)
+        let there = file.seek(SeekFrom::Start(at as u64));
+        there.and_then(|_| put(&mut file, &mut owed, bytes)).map_err(unwritten)
     })?;
     match cut {
         Some(0) => return Err(Damaged),
@@ -301,15 +320,40 @@ fn make(
     out.flush(0)
 }
 
-/// What a game is made of: the original as the card dates it, and the patch by its sum. Its
+/// Whether `patch` is one, and all there: seen before the game of the last time is given up.
+fn whole(rom: &Window, patch: &[u8]) -> Result<(), Refusal> {
+    if patch.starts_with(b"PATCH") {
+        return ips::measured(rom.size, patch).map(|_| ());
+    }
+    let (body, sum) = bps::summed(patch)?;
+    match crc32fast::hash(body) == sum {
+        true => Ok(()),
+        false => Err(Damaged),
+    }
+}
+
+/// The sum of pieces of the original, from its start to its end.
+fn looked_at(rom: &mut Window) -> Result<u32, Refusal> {
+    let mut sum = crc32fast::Hasher::new();
+    let last = rom.size.saturating_sub(SMALL);
+    for i in 0..LOOKS {
+        let at = last / (LOOKS - 1) * i;
+        if at < rom.size {
+            sum.update(rom.piece(at, SMALL)?);
+        }
+    }
+    Ok(sum.finalize())
+}
+
+/// What a game is made of: the original as the card dates it and by some of it, and the patch by its sum. Its
 /// last bytes are told apart: they are the sum of the rest in most formats, and the sum of a
 /// file that ends with its own is always the same.
-fn stamp(cart: &Cart, patch: &[u8]) -> io::Result<String> {
+fn stamp(cart: &Cart, looks: u32, patch: &[u8]) -> io::Result<String> {
     let meta = cart.rom.metadata()?;
     let date = meta.modified()?.duration_since(UNIX_EPOCH);
     let (body, end) = patch.split_at(patch.len().saturating_sub(4));
     Ok(format!(
-        "{}\n{}\n{} {} {} {:08x} {end:02x?}\n",
+        "{}\n{}\n{} {} {looks:08x} {} {:08x} {end:02x?}\n",
         cart.rom.file_name().unwrap_or_default().to_string_lossy(),
         cart.stem,
         meta.len(),
@@ -335,6 +379,11 @@ fn keep(part: &Path, game: &Path, stamp: &str, dir: &Path) -> io::Result<()> {
     file.sync_all()
 }
 
+/// Clears what a console turned off while it made a game left of it.
+pub fn sweep(root: &Path) {
+    let _ = std::fs::remove_file(root.join(DIR).join(PART));
+}
+
 /// The file to hand the core for `cart`: the one of the last time, or made now.
 pub fn playable(
     root: &Path,
@@ -349,15 +398,17 @@ pub fn playable(
         eprintln!("slot: patch: {}: {e}", cart.rom.display());
         Unreadable
     };
-    let stamp = stamp(cart, patch).map_err(unread)?;
+    let mut rom = Window::open(&cart.rom, stop).map_err(unread)?;
+    let looks = looked_at(&mut rom)?;
+    let stamp = stamp(cart, looks, patch).map_err(unread)?;
     let kept = std::fs::read_to_string(dir.join(STAMP)).ok();
     if kept.is_some() && kept == stamped(&stamp, &game) {
         return Ok(game);
     }
-    let mut rom = Window::open(&cart.rom, stop).map_err(unread)?;
+    whole(&rom, patch)?;
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).map_err(unwritten)?;
-    let part = dir.join("game.part");
+    let part = dir.join(PART);
     let made = make(cart.platform, &mut rom, patch, &part, &dir)
         .and_then(|()| keep(&part, &game, &stamp, &dir).map_err(unwritten));
     if let Err(why) = made {
