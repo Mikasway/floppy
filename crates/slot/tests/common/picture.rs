@@ -16,7 +16,11 @@ pub fn up(raster: &mut Raster, f: UndoFace) -> (TexId, u32, u32) {
 }
 
 /// The app's pictures, as the frontend hands them.
-pub fn dress(a: &mut App, r: &mut Raster, (w, h): (u32, u32), pixel: bool) {
+pub fn dress(a: &mut App, r: &mut Raster, size: (u32, u32), pixel: bool) {
+    dress_with_pages(a, r, size, pixel, &[]);
+}
+
+pub fn dress_with_pages(a: &mut App, r: &mut Raster, (w, h): (u32, u32), pixel: bool, extra: &[&[QuickRow]]) {
     let ground = slot_ui::blur_background_at(w, h).expect("a ground");
     let ground = r.tex(w, h, ground);
     a.set_ground(ground);
@@ -39,7 +43,7 @@ pub fn dress(a: &mut App, r: &mut Raster, (w, h): (u32, u32), pixel: bool) {
             &QuickRow::PLAY,
             &QuickRow::MORE,
         ];
-        match pages.iter().any(|page| page.contains(row)) {
+        match pages.iter().chain(extra).any(|page| page.contains(row)) {
             true => [false, true].map(|lit| up(r, quick_label_face(*row, lit))),
             false => [(TexId::from_raw(1), 1, 1); 2],
         }
