@@ -1810,7 +1810,6 @@ impl App {
                 .iter()
                 .position(|c| c.stem == stem && platform.is_none_or(|p| c.platform == p));
             here.map(|i| (self.shelf_at, i))
-                // Off the child's one shelf, it is not theirs to go on with.
                 .or_else(|| self.seat_of(&stem, platform))
         });
         // Off the child's one shelf, it is not theirs to go on with: it waits for the parent.
