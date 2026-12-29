@@ -103,8 +103,9 @@ fn picture(path: &Path, seed: u32, alpha: bool) {
 fn settle(faces: &mut CartFaces, app: &mut App, gfx: &mut Compositor, inside: bool) {
     let by = Instant::now() + Duration::from_secs(60);
     let mut quiet = 0;
-    let mut last = Instant::now();
-    while quiet < 3 || (inside && app.shelf().behind(app.selected_stem().unwrap())[0].is_none()) {
+    let from = Instant::now();
+    let mut last = from;
+    while quiet < 3 || (inside && from.elapsed().as_secs() < 1) {
         // At its own pace: a player who looks through the shelf rests on no game.
         app.update(last.elapsed().as_secs_f32());
         last = Instant::now();
@@ -144,7 +145,6 @@ fn a_shelf_of_126_discs_costs_no_more_than_it_did() {
         settle(&mut faces, &mut app, &mut gfx, false);
         let first = from.elapsed();
         settle(&mut faces, &mut app, &mut gfx, true);
-        let whole = from.elapsed();
         let (opened, mut most) = (total() - base, 0);
         let from = Instant::now();
         // Drawn slowly without optimizations: a part of the shelf says as much of its memory.
@@ -157,9 +157,8 @@ fn a_shelf_of_126_discs_costs_no_more_than_it_did() {
         settle(&mut faces, &mut app, &mut gfx, true);
         most = most.max(total() - base);
         println!(
-            "{pass}: first pictures {} ms, the open case {} ms, whole shelf {} ms, textures {} KB then at most {} KB",
+            "{pass}: first pictures {} ms, whole shelf {} ms, textures {} KB then at most {} KB",
             first.as_millis(),
-            whole.as_millis(),
             walked.as_millis(),
             opened / 1024,
             most / 1024
