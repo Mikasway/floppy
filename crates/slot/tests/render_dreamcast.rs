@@ -102,6 +102,10 @@ fn the_dreamcast_has_its_shelf_of_discs_and_asks_for_its_bios() {
             }
         };
         frame(&mut a, "etagere-dc");
+        // The printed title in front, at its full size.
+        through(&mut a, Btn::Right);
+        frame(&mut a, "etagere-dc-titre");
+        through(&mut a, Btn::Left);
         a.apply(Action::Insert);
         let notice = a.launch_notice().expect("nothing said about the BIOS");
         assert_eq!((notice.named.as_str(), notice.advice.as_str()), ("boot.bin", "Put it in BIOS/dc/"));

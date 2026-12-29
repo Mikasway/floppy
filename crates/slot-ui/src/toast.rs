@@ -570,7 +570,7 @@ pub fn alarm_rect(canvas: Canvas, toast: Toast, named: bool) -> (f32, f32, f32, 
     (x, y - more / 2.0, w, h + more)
 }
 
-/// The card alarm with a last line naming the file that is not on the card, and why.
+/// The card alarm with a last line naming the game whose file is not on the card, and why.
 pub fn alarm_face(toast: Toast, failing: Option<(&str, &str)>) -> CartFace {
     let (Some(font), Some((file, cause))) = (text::label_font(), failing) else {
         return toast_face(toast);
@@ -586,24 +586,23 @@ pub fn alarm_face(toast: Toast, failing: Option<(&str, &str)>) -> CartFace {
     haloed(&cov, s.w, s.h + detail_h(toast) + DETAIL_H, HUD_INK)
 }
 
-/// "game.sav: card full" on one line. Too long, the game's name is cut, never the cause, which is
-/// alone when there is no file.
+/// "Game: card full" on one line, for the file `game.sav`: its ending is for the log. Too long,
+/// the game's name is cut, never the cause, which is alone when there is no game.
 fn failing_line(font: &fontdue::Font, file: &str, cause: &str) -> text::Layout {
-    // A PSP game or a PC game is named without a file.
-    let dot = file.rfind('.').unwrap_or(file.len());
-    let (name, ext) = file.split_at(dot);
+    // Only these two: a PSP game or a PC game is named without a file, and may have a dot.
+    let game = [".sav", ".state"].iter().find_map(|end| file.strip_suffix(end)).unwrap_or(file);
     let cause = crate::i18n::tr(cause);
     let colon = match crate::i18n::lang() {
         crate::i18n::Lang::Fr => " :",
         crate::i18n::Lang::En => ":",
     };
-    let mut kept: Vec<char> = name.chars().collect();
+    let mut kept: Vec<char> = game.chars().collect();
     let mut cut = "";
     loop {
         let name: String = kept.iter().collect();
-        let said = match file.is_empty() {
+        let said = match game.is_empty() {
             true => cause.to_string(),
-            false => format!("{}{cut}{ext}{colon} {cause}", name.trim_end()),
+            false => format!("{}{cut}{colon} {cause}", name.trim_end()),
         };
         // Laid out with room to spare, then measured: fitting would cut the end of it.
         let layout = lettering::fit_verbatim(font, &said, f32::MAX, 1, DETAIL_PX, DETAIL_PX);
@@ -615,8 +614,7 @@ fn failing_line(font: &fontdue::Font, file: &str, cause: &str) -> text::Layout {
         if w <= ALARM_W as f32 || kept.pop().is_none() {
             return layout;
         }
-        // With the dot of the extension, an ellipsis.
-        cut = if ext.is_empty() { "..." } else { ".." };
+        cut = "...";
     }
 }
 
@@ -792,7 +790,7 @@ mod tests {
         let font = text::label_font().expect("label font");
         let line = |file: &str| failing_line(font, file, "card full").lines.join(" ").to_uppercase();
         assert_eq!(line("Lumines"), "LUMINES: CARD FULL");
-        assert_eq!(line("Emerald.sav"), "EMERALD.SAV: CARD FULL");
+        assert_eq!(line("Emerald.sav"), "EMERALD: CARD FULL");
         let long = "Lumines and every puzzle that came after it on the same console";
         assert!(line(long).contains("...: CARD FULL") && !line(long).contains("...."), "{}", line(long));
     }

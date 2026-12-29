@@ -427,7 +427,7 @@ mod opening {
             let (dark, light) = (TexId::from_raw(21), TexId::from_raw(22));
             for (is_light, tex) in [(false, dark), (true, light)] {
                 for (l, left) in [
-                    (slot::studio::Legend::Back, true),
+                    (slot::studio::Legend::Leave, true),
                     (slot::studio::Legend::Open, false),
                 ] {
                     a.set_studio_legend((l, left, is_light), (tex, 80));

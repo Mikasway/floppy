@@ -332,15 +332,15 @@ fn a_keyboard_has_the_footer_to_itself() {
                     wrong.push(format!("{row:?}, help {help}: off the screen: {i:?}"));
                 }
                 foot.retain(|i| i.top >= 480.0 - MOUTH_H);
-                for i in foot.iter().filter(|_| !help) {
+                for i in &foot {
                     let edge = i.left.min(look.w as f32 - i.right);
                     let air = (look.w as f32 / 2.0 - i.right).max(i.left - look.w as f32 / 2.0) - MOUTH_W / 2.0;
                     if edge < EDGE || air < AIR {
                         wrong.push(format!("{row:?}: {edge} px from the edge, {air} px from the slot"));
                     }
                 }
-                if !help && !slot_is_drawn(&a) {
-                    wrong.push(format!("{row:?}: no slot on the bar"));
+                if !slot_is_drawn(&a) {
+                    wrong.push(format!("{row:?}, help {help}: no slot on the bar"));
                 }
                 let found = overflows(&foot, look, Some(MOUTH_W / 2.0));
                 wrong.extend(
@@ -348,8 +348,10 @@ fn a_keyboard_has_the_footer_to_itself() {
                         .into_iter()
                         .map(|e| format!("{row:?}, help {help}: {e}")),
                 );
-                if foot.iter().any(|i| i.name.starts_with("menu legend")) {
-                    wrong.push(format!("{row:?}, help {help}: the menu's footer shows"));
+                // The help has the way out alone.
+                let menu = foot.iter().filter(|i| i.name.starts_with("menu legend")).count();
+                if (menu, foot.len()) != if help { (1, 1) } else { (0, 2) } {
+                    wrong.push(format!("{row:?}, help {help}: {menu} of the menu's legends, {} in all", foot.len()));
                 }
             }
         }
@@ -787,7 +789,6 @@ fn dress(a: &mut App) -> Faces {
             legends,
             help: none,
             help_title: none.0,
-            help_back: (none.0, none.1),
         });
     }
     dress_prompts(a, &mut faces);

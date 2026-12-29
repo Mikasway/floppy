@@ -718,13 +718,13 @@ impl Studio {
         match self.screen {
             Screen::List { .. } => match self.row() {
                 Some(Row::Finish | Row::Shape) if self.shell.is_some() => {
-                    vec![Legend::Back, Legend::Reset, Legend::Change]
+                    vec![Legend::Leave, Legend::Reset, Legend::Change]
                 }
                 Some(Row::Color) if self.shell.is_some() => {
-                    vec![Legend::Back, Legend::Reset, Legend::Open]
+                    vec![Legend::Leave, Legend::Reset, Legend::Open]
                 }
-                Some(Row::Finish | Row::Shape) => vec![Legend::Back, Legend::Change],
-                _ => vec![Legend::Back, Legend::Open],
+                Some(Row::Finish | Row::Shape) => vec![Legend::Leave, Legend::Change],
+                _ => vec![Legend::Leave, Legend::Open],
             },
             Screen::Sheet { at } => match self.sheet.get(at) {
                 Some(LabelKind::Hand) if self.writing || self.wearing_hand() => vec![Legend::Back],

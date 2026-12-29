@@ -53,7 +53,35 @@ fn a_refused_autosave_logs_the_error_it_got() {
     assert!(a.card_alarm());
     let text = std::fs::read_to_string(&log).unwrap();
     assert!(text.contains("alarm on read-only false"), "{text}");
+    // The screen names the game alone.
+    assert!(text.contains(" alarm names Emerald.state\n"), "{text}");
+    // Once, however long the alarm stays.
+    for at in 1..40 {
+        a.tick_ms(300_010 + at * 1_000);
+        a.settle_saves();
+    }
+    let text = std::fs::read_to_string(&log).unwrap();
+    assert_eq!(text.matches(" alarm names Emerald.state\n").count(), 1, "{text}");
     assert!(text.contains("  write failed: autosave: "), "{text}");
+}
+
+/// The alarm was on before any file failed: the log still says which one did.
+#[test]
+fn a_file_refused_once_the_alarm_is_on_is_in_the_log() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let off_card = tempfile::tempdir().unwrap();
+    let log = off_card.path().join(CARD_LOG_NAME);
+    let (mut a, read_only) = app_playing_with_card_log(d.path(), "Emerald", Some(log.clone()));
+    read_only.store(true, Ordering::Relaxed);
+    a.tick_ms(3_100);
+    assert!(a.card_alarm());
+    assert!(!std::fs::read_to_string(&log).unwrap().contains("alarm names"));
+    lock_the_card(d.path());
+    a.tick_ms(300_000);
+    a.settle_saves();
+    a.tick_ms(300_010);
+    let text = std::fs::read_to_string(&log).unwrap();
+    assert!(text.contains(" alarm names Emerald.state\n"), "{text}");
 }
 
 #[test]

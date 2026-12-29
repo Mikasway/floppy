@@ -153,7 +153,7 @@ onUnmounted(() => {
 
 <template>
   <div class="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
-    <Breadcrumbs :crumbs="crumbs" />
+    <Breadcrumbs :items="crumbs" />
     <h1 class="text-2xl font-semibold">{{ t('dashboard.themes') }}</h1>
     <p v-if="error" role="alert" class="rounded-lg border border-red-500/40 bg-red-500/10 p-3">{{ note(error) }}</p>
     <p v-if="done" role="status" class="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3">{{ note(done) }}</p>

@@ -1,6 +1,6 @@
 use crate::cart::cart_box;
 use crate::draw::{Canvas, Draw};
-use crate::shelf::{box_size, Shelf, CHECK_OVERHANG};
+use crate::shelf::{box_size, Shelf};
 
 pub const GRID_COLUMNS: usize = 4;
 const GRID_ROWS: usize = 3;
@@ -11,6 +11,9 @@ const EDGE: f32 = 20.0;
 const GAP: f32 = 12.0;
 /// The sizes of the heart and of the check beside the row's: the list's, their pixels stay whole.
 const MARKS: [f32; 2] = [1.0, 0.5];
+/// The marks keep off the frame of the chosen cell, and touch the cart beside them.
+const MARK_EDGE: f32 = 6.0;
+const MARK_OVER: f32 = 4.0;
 /// A gift whose box is not drawn yet, and how much of a box's picture is empty at its top.
 const VEIL: [f32; 4] = [0.22, 0.22, 0.24, 1.0];
 const OVER_BOX: f32 = 0.146;
@@ -67,6 +70,7 @@ pub fn draw_shelf_grid(canvas: Canvas, shelf: &Shelf, shake: f32, gift: &dyn Fn(
         let above = if gift { 0.0 } else { shelf.mould(i).map_or(0.0, |m| m.top_share()) };
         let scale = ((cell_w - 2.0 * GAP) / w).min((cell_h - 2.0 * GAP) / (h * (1.0 - above)));
         let (w, h) = ((w * scale).round(), (h * scale).round());
+        let cell_x = x;
         let x = (x + (cell_w - w) / 2.0).round();
         let y = (y + (cell_h - h * (1.0 + above)) / 2.0).round();
         if let Some(tex) = boxed {
@@ -76,23 +80,25 @@ pub fn draw_shelf_grid(canvas: Canvas, shelf: &Shelf, shake: f32, gift: &dyn Fn(
             out.push(Draw::Rect { x, y: y + over, w, h: h - over, colour: VEIL });
         } else {
             shelf.draw_cart_at(i, [x, y, w, h], out);
-            draw_marks(shelf, i, [x, y + h * above, w], out);
+            draw_marks(shelf, i, [x, y + h, w], [cell_x, cell_x + cell_w], out);
         }
     }
 }
 
-/// The heart astride the cart's top-left corner and the check astride the other: so small, the
-/// label has no room for them.
-fn draw_marks(shelf: &Shelf, i: usize, [x, y, w]: [f32; 3], out: &mut Vec<Draw>) {
+/// The heart at the foot of the cart on its left, the check on its right, as far out as the cell
+/// lets them: a title is never down there.
+fn draw_marks(shelf: &Shelf, i: usize, [x, foot, w]: [f32; 3], [left, right]: [f32; 2], out: &mut Vec<Draw>) {
     let marks = shelf.marks(i).into_iter().zip(shelf.mark_faces()).zip(MARKS);
     for (n, ((has, face), size)) in marks.enumerate() {
         let (true, Some((tex, mw, mh))) = (has, face) else {
             continue;
         };
         let (mw, mh) = (mw * size, mh * size);
-        let (aside, over) = (mw * CHECK_OVERHANG.0, mh * CHECK_OVERHANG.1);
-        let x = if n == 0 { x - aside } else { x + w - mw + aside };
-        out.push(Draw::Tex { x: x.round(), y: (y - over).round(), w: mw, h: mh, tex, alpha: 1.0 });
+        let x = match n {
+            0 => (x + MARK_OVER - mw).max(left + MARK_EDGE),
+            _ => (x + w - MARK_OVER).min(right - MARK_EDGE - mw),
+        };
+        out.push(Draw::Tex { x: x.round(), y: (foot + MARK_EDGE - mh).round(), w: mw, h: mh, tex, alpha: 1.0 });
     }
 }
 
