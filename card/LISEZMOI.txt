@@ -84,6 +84,7 @@ CŒURS (dans System/)
   snes9x_libretro.so          Super Nintendo (plus précis mais plus lourd)
   genesis_plus_gx_libretro.so Mega Drive, Master System, Game Gear
   pcsx_rearmed_libretro.so    PlayStation
+  nodosumi_libretro.so        Dreamcast
   ppsspp_libretro.so          PSP (de secours : PPSSPP v1.20.4, compilé pour H700)
 
 JEUX
@@ -94,6 +95,8 @@ JEUX
   Games/GG    .gg                            (Game Gear)
   Games/PS1   .cue .chd .m3u .pbp .iso   (un .cue garde ses .bin à côté ; multi-disques :
               disques dans un sous-dossier + un .m3u dans Games/PS1)
+  Games/DC    .gdi .chd .cdi .cue .m3u   (Dreamcast ; un .gdi ou un .cue garde toutes ses
+              pistes à côté ; multi-disques : comme la PS1, avec le .m3u dans Games/DC)
   Games/PSP   .iso .cso .pbp .chd
   Images : Labels/<SYSTÈME>/<nom du jeu>.png
     Cartouches (NES, SNES, Mega Drive, Master System, Game Gear) : sur l'étiquette, qu'elle
@@ -143,6 +146,7 @@ TRADUCTIONS ET MODIFICATIONS (PATCHES .bps, .ups, .ips)
 
 BIOS
   PS1 (conseillé) : scph5501.bin (ou scph1001.bin / scph7001.bin) dans BIOS/
+  Dreamcast (obligatoire) : boot.bin dans BIOS/dc/ (non fourni)
   PSP : pas de BIOS ; les fichiers de PPSSPP sont fournis dans BIOS/PPSSPP/
 
 PSP : PPSSPP (INCLUS)
@@ -226,6 +230,7 @@ IMAGES AUTOMATIQUES (Réglages > Réseau > Récupérer les images, Wi-Fi requis)
     NES, Famicom, SNES, Mega Drive, Master System, Game Gear : la vraie étiquette, découpée
                  dans une photo de la vraie cartouche de la bonne région.
     PS1        : la vraie sérigraphie du disque (sinon la jaquette).
+    Dreamcast  : la vraie sérigraphie du disque (sinon la jaquette).
     PSP        : la photo du vrai UMD (sinon l'écran titre, sur l'étiquette de l'UMD).
   Une image déjà présente est gardée. Pour tout refaire, Réglages > Réseau >
   Remplacer les images reprend chaque jeu et écrase son image (A pour confirmer).
@@ -271,6 +276,8 @@ COMMANDES EN JEU (CONSOLES DE SALON)
   PS1  : L2/R2 sont les boutons de la manette PlayStation ; avance rapide = SELECT + R2.
          Jeux multi-disques (.m3u) : menu en jeu > Disque pour changer de disque.
          Sticks analogiques transmis au jeu (manette DualShock).
+  Dreamcast : L2/R2 sont les gâchettes ; avance rapide = SELECT + R2. Ni cheats ni retour
+         arrière. Chaque jeu a sa carte mémoire (VMU) : Saves/DC/<jeu>.sav.
   SNES/PSP : X/Y sont les vrais boutons X/Y (Triangle/Carré sur PSP), L1/R1 = L/R.
   NES  : X/Y = Turbo A / Turbo B.
   Mega Drive : Y/B/A = A/B/C ; manette 6 boutons : L1/X/R1 = X/Y/Z, SELECT = Mode.
