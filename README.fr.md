@@ -418,7 +418,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - ✅ **Rechercher un jeu.** Tape un titre : Floppy cherche sur toutes les consoles et t’amène au jeu.
 - ✅ **Trier l’étagère selon tes habitudes.** Mettre devant les jeux auxquels tu joues vraiment.
 - ✅ **Tirer un jeu au sort.** Maintiens B sur l’étagère : elle glisse jusqu’à un jeu au hasard.
-- ✅ **Créer tes collections.** Mélanger des jeux de plusieurs consoles, choisir leur ordre et une couverture. Les collections voyagent dans le sac et se gèrent dans Gamebit.
+- ✅ **Créer tes collections.** Mélanger des jeux de plusieurs consoles, choisir leur ordre et une couverture. Un mur montre tes favoris en grand et toutes tes collections.
 - ✅ **Ranger les jeux par statut.** À essayer, En cours et En pause, en plus de Terminé.
 - ✅ **Une vue en liste ou en grille.** Au choix pour chaque étagère. Les cartouches restent la vue de départ.
 - ✅ **La boîte mystère.** Cinq minutes sur un jeu jamais lancé, puis tu le gardes ou tu passes au suivant.
@@ -474,7 +474,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 
 - ✅ **Savoir ce que ta console peut lire.** Les formats acceptés et les fichiers à ajouter, console par console.
 - 🔨 **Jeux PC et jeux indépendants.** Des jeux portés sur la console, avec retour à l’étagère quand tu les quittes.<br>*Déjà là :* l’étagère PortMaster et un premier jeu. *Reste :* d’autres jeux, les jeux d’aventure et les petites consoles imaginaires.
-- 🔨 **Ajouter la Dreamcast sur H700.** Intégrer le cœur libretro Nodosumi, lancer les jeux depuis l’étagère et valider sur RG34XX SP les commandes, les sauvegardes et les performances.<br>*Déjà là :* le moteur Nodosumi, l’étagère et ses disques, et une carte mémoire gardée pour chaque jeu. *Reste :* vérifier sur RG34XX SP de vrais jeux, les commandes, les sauvegardes et la fluidité.
+- 🔨 **Ajouter la Dreamcast sur H700.** Intégrer le cœur libretro Nodosumi, lancer les jeux depuis l’étagère et valider sur RG34XX SP les commandes, les sauvegardes et les performances.<br>*Déjà là :* le moteur Nodosumi, l’étagère, les jeux dans leur boîtier, et une carte mémoire gardée pour chaque jeu. *Reste :* vérifier sur RG34XX SP de vrais jeux, les commandes, les sauvegardes et la fluidité.
 - 📝 **D’autres consoles légères.** Des portables et des consoles de salon des années 80 et 90, et l’arcade, chacune avec son propre support.
 - 📝 **Tout ce qui tourne bien sur la puce H700.** Une console entre sur l’étagère si l’image, le son et la batterie suivent sur la RG34XX SP.
 - 📝 **Mesurer les consoles 3D.** Essayer les consoles 3D de la fin des années 90, et ne garder que les jeux qui tournent bien.
