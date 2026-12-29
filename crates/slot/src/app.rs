@@ -64,6 +64,7 @@ use crate::update::{
 };
 use crate::video_mode::{self, VideoMode};
 use crate::game_screen::{Framing, GameScreen, GameScreens};
+use crate::picture_profile::{Profile, Profiles};
 use slot_store::{
     read_carousel, read_controls, read_shortcuts, write_carousel, write_controls, write_shortcuts,
     Binding, CarouselKeys, Controls, Device, GameButton, Modifier, ShortcutKeys, LID_OFF_MIN,
@@ -866,6 +867,7 @@ pub struct App {
     status_list: Option<StatusList>,
     collections: Vec<slot_store::Collection>,
     collection_list: Option<crate::collection_list::CollectionList>,
+    kid_games: Option<kid_games::KidGames>,
     collection_faces: crate::collection_shelves::TickListFaces,
     collection_options: Option<(TexId, u32)>,
     delete_collection_faces: Vec<(TexId, u32, u32)>,
@@ -906,6 +908,7 @@ pub struct App {
     named_core: bool,
     video_mode: VideoMode,
     game_screens: GameScreens,
+    profiles: Profiles,
     link: Option<LinkSession>,
     sfx: Option<Sfx>,
     polaroids: Option<Polaroids>,
@@ -1533,6 +1536,7 @@ impl App {
             status_list: None,
             collections: Vec::new(),
             collection_list: None,
+            kid_games: None,
             collection_faces: Default::default(),
             collection_options: None,
             delete_collection_faces: Vec::new(),
@@ -1570,6 +1574,7 @@ impl App {
             named_core: false,
             video_mode: VideoMode::default(),
             game_screens: GameScreens::default(),
+            profiles: Profiles::default(),
             link: None,
             sfx: None,
             polaroids: None,
@@ -1739,6 +1744,7 @@ impl App {
         app.hud.set_reduced_motion(app.state.reduced_motion);
         app.ask_readable();
         app.game_screens = GameScreens::load(root);
+        app.profiles = Profiles::load(root);
         slot_ui::i18n::set_lang(ui_lang(app.state.language));
         slot_ui::text::set_pixel(app.state.pixel_ui);
         slot_store::set_default_snes_core(app.state.snes_core);
@@ -2540,7 +2546,7 @@ impl App {
             return Some(EmptyShelf::NoGames);
         }
         if self.kid_one_shelf() && self.kid_shelf_gone() {
-            return Some(EmptyShelf::KidShelfGone);
+            return Some(if self.kid_picked() { EmptyShelf::NoKidGames } else { EmptyShelf::KidShelfGone });
         }
         if self.editing_visibility {
             return None;
@@ -2780,6 +2786,80 @@ impl App {
         }
     }
 
+    fn profile_choices(&self, platform: Platform) -> &'static [Profile] {
+        match platform == Platform::Psp && self.ppsspp_ready() {
+            true => &[Profile::Off],
+            false => Profile::choices(platform),
+        }
+    }
+
+    /// The picture profile of `cart`: its own, else its console's.
+    fn profile_of(&self, cart: &Cart) -> Profile {
+        let profile = self.profiles.game(cart);
+        // Asked at each frame: the card is only looked at for a PSP game that is not in the slot.
+        // One that is plays on slot's own core.
+        let outside = profile != Profile::Off
+            && cart.platform == Platform::Psp
+            && self.seated_cart().is_none()
+            && self.ppsspp_ready();
+        match outside {
+            true => Profile::Off,
+            false => profile,
+        }
+    }
+
+    /// The filter of `cart`: the one chosen for this game, else its profile's, else its console's.
+    fn game_shader(&self, cart: &Cart) -> Shader {
+        self.game_shader_for(cart, self.over_console_shader(cart))
+    }
+
+    fn over_console_shader(&self, cart: &Cart) -> Option<Shader> {
+        let own = self.game_screens.get(cart).shader;
+        own.or_else(|| self.profile_of(cart).shader(cart.platform))
+    }
+
+    /// The console whose profile `row` sets.
+    fn profile_row(&self, row: QuickRow) -> Option<Platform> {
+        match row {
+            QuickRow::GbaProfile => Some(Platform::Gba),
+            QuickRow::GbcProfile => Some(Platform::Gbc),
+            QuickRow::GbProfile => Some(Platform::Gb),
+            QuickRow::ConsoleProfile => self.screen_console.screen_console(),
+            _ => None,
+        }
+    }
+
+    /// The rows of the console pages a profile has taken over, and the profile's own where it
+    /// would change nothing.
+    fn hide_profile_rows(&self, hidden: &mut Vec<QuickRow>) {
+        for (row, shader, bezel) in [
+            (QuickRow::GbaProfile, QuickRow::GbaShader, Some(QuickRow::GbaBezel)),
+            (QuickRow::GbcProfile, QuickRow::GbcShader, Some(QuickRow::GbcBezel)),
+            (QuickRow::GbProfile, QuickRow::GbShader, Some(QuickRow::GbBezel)),
+            (QuickRow::ConsoleProfile, QuickRow::ConsoleShader, None),
+        ] {
+            let Some(platform) = self.profile_row(row) else {
+                continue;
+            };
+            // The console page opened last keeps its console: only asked about while it matters.
+            let near = |at: QuickRow| at.screen_console().is_some() || at.page() == QuickRow::SCREEN_CONSOLE;
+            if row == QuickRow::ConsoleProfile && !self.quick_menu().is_some_and(near) {
+                continue;
+            }
+            if self.profile_choices(platform).len() < 2 {
+                hidden.push(row);
+                continue;
+            }
+            let profile = self.profiles.console(platform);
+            if profile.shader(platform).is_some() {
+                hidden.push(shader);
+            }
+            if profile.bezel(&[]).is_some() {
+                hidden.extend(bezel);
+            }
+        }
+    }
+
     fn game_framing_choices(&self, platform: Platform) -> Vec<Framing> {
         if platform.is_console() {
             if platform == Platform::Psp && self.ppsspp_ready() {
@@ -2825,7 +2905,10 @@ impl App {
         if self.game_framing_choices(cart.platform).len() < 2 {
             hidden.push(QuickRow::GameFraming);
         }
-        if self.game_screens.get(cart) == GameScreen::default() {
+        if self.profile_choices(cart.platform).len() < 2 {
+            hidden.push(QuickRow::GameProfile);
+        }
+        if self.game_screens.get(cart) == GameScreen::default() && self.profiles.own(cart).is_none() {
             hidden.push(QuickRow::RestoreGameScreen);
         }
     }
@@ -2841,7 +2924,7 @@ impl App {
                 if choices.len() < 2 {
                     return;
                 }
-                settings.shader = Some(self.game_shader_for(&cart, settings.shader).step(choices, right));
+                settings.shader = Some(self.game_shader(&cart).step(choices, right));
             }
             QuickRow::GameFraming => {
                 let choices = self.game_framing_choices(cart.platform);
@@ -2853,10 +2936,32 @@ impl App {
                 let next = if right { at + 1 } else { at + choices.len() - 1 };
                 settings.framing = Some(choices[next % choices.len()]);
             }
-            QuickRow::RestoreGameScreen => settings = GameScreen::default(),
+            QuickRow::GameProfile => {
+                let choices = self.profile_choices(cart.platform);
+                if choices.len() > 1 {
+                    self.write_game_profile(&cart, Some(self.profile_of(&cart).step(choices, right)));
+                }
+                return;
+            }
+            QuickRow::RestoreGameScreen => {
+                settings = GameScreen::default();
+                self.write_game_profile(&cart, None);
+            }
             _ => return,
         }
         self.write_game_screen(&cart, settings);
+    }
+
+    fn write_game_profile(&mut self, cart: &Cart, to: Option<Profile>) {
+        let result = self.profiles.set_game(self.root.as_deref(), cart, to);
+        self.profile_written(result);
+    }
+
+    fn profile_written(&mut self, result: std::io::Result<()>) {
+        self.card_writes.wrote("picture profile", &result);
+        if let Err(error) = result {
+            eprintln!("slot: picture profile: {error}");
+        }
     }
 
     fn write_game_screen(&mut self, cart: &Cart, settings: GameScreen) {
@@ -2884,7 +2989,8 @@ impl App {
         if !self.palette_live {
             hidden.push(QuickRow::Palette);
         }
-        if no_bezel {
+        let framed = self.seated_cart().is_some_and(|cart| self.profile_of(cart).bezel(&[]).is_some());
+        if no_bezel || framed {
             hidden.push(QuickRow::Bezel);
         }
         if self.overlay_entries(self.playing_platform()).is_empty() {
@@ -3096,18 +3202,24 @@ impl App {
     pub fn quick_value(&self, row: QuickRow) -> Option<QuickValue> {
         if self.in_game_menu.is_some() {
             let settings = self.seated_cart().map(|cart| self.game_screens.get(cart)).unwrap_or_default();
-            if row == QuickRow::Shader && settings.shader.is_some() {
+            if row == QuickRow::Shader && self.seated_cart().is_some_and(|cart| self.over_console_shader(cart).is_some()) {
                 return self.quick_value(QuickRow::GameFilter);
             }
             if matches!(row, QuickRow::Scale | QuickRow::Stretch) && settings.framing.is_some() {
                 return self.quick_value(QuickRow::GameFraming);
             }
         }
+        if row == QuickRow::GameProfile {
+            return self.game_screen_cart().map(|cart| profile_value(self.profile_of(cart)));
+        }
+        if let Some(platform) = self.profile_row(row) {
+            return Some(profile_value(self.profiles.console(platform)));
+        }
         if matches!(row, QuickRow::GameFilter | QuickRow::GameFraming) {
             let cart = self.game_screen_cart()?;
             let settings = self.game_screens.get(cart);
             return Some(match row {
-                QuickRow::GameFilter => shader_value(self.game_shader_for(cart, settings.shader)),
+                QuickRow::GameFilter => shader_value(self.game_shader(cart)),
                 _ => match settings.framing.unwrap_or_else(|| self.inherited_framing(cart)) {
                     Framing::Fit => QuickValue::Fit,
                     Framing::Fill => QuickValue::FullScreen,
@@ -3342,6 +3454,7 @@ impl App {
             | QuickRow::KeptCopies
             | QuickRow::CheckGames
             | QuickRow::MysteryBox
+            | QuickRow::KidGames
             | QuickRow::System
             | QuickRow::ShelfPrev
             | QuickRow::ShelfNext
@@ -3363,6 +3476,11 @@ impl App {
             | QuickRow::PlayScreenThisGame
             | QuickRow::RestoreGameScreen
             | QuickRow::GameFilter
+            | QuickRow::GbaProfile
+            | QuickRow::GbcProfile
+            | QuickRow::GbProfile
+            | QuickRow::ConsoleProfile
+            | QuickRow::GameProfile
             | QuickRow::GameFraming
             | QuickRow::ConsoleShader
             | QuickRow::ConsoleScale
@@ -3777,9 +3895,10 @@ impl App {
     }
 
     fn kid_shelf_found(&self) -> Option<usize> {
+        let key = self.kid_shelf_key();
         (0..self.shelves.len()).find(|&at| {
             let (rack, shelf) = &self.shelves[at];
-            *rack != Rack::AllGames && !shelf.carts.is_empty() && self.rack_key(*rack) == self.state.kid_shelf
+            *rack != Rack::AllGames && !shelf.carts.is_empty() && self.rack_key(*rack) == key
         })
     }
 
@@ -3909,7 +4028,11 @@ impl App {
     }
 
     pub fn kid_shelf_choices(&self) -> Vec<String> {
-        std::iter::once(slot_store::KID_SHELF_ALL.to_string())
+        // The parent's list stands once, as itself.
+        let list = collection_key(slot_store::KID_GAMES);
+        [slot_store::KID_SHELF_ALL, slot_store::KID_SHELF_PICKED]
+            .map(String::from)
+            .into_iter()
             .chain(
                 self.shelves
                     .iter()
@@ -3917,12 +4040,16 @@ impl App {
                         !matches!(r, Rack::Of(Platform::Gbav) | Rack::AllGames)
                             && !s.carts.is_empty()
                     })
-                    .map(|(r, _)| self.rack_key(*r)),
+                    .map(|(r, _)| self.rack_key(*r))
+                    .filter(|key| !key.eq_ignore_ascii_case(&list) || *key == self.state.kid_shelf),
             )
             .collect()
     }
 
     pub fn kid_shelf_text(&self) -> String {
+        if self.kid_picked() {
+            return slot_store::KID_GAMES.into();
+        }
         if self.kid_shelf_gone() {
             return "Gone".into();
         }
@@ -3957,13 +4084,11 @@ impl App {
         let n = choices.len();
         let at = choices
             .iter()
-            .position(|c| *c == self.state.kid_shelf)
-            .unwrap_or(0);
+            .position(|c| *c == self.state.kid_shelf);
         self.state.kid_shelf = choices[match right {
             // From a shelf that is gone, to the first choice.
-            true if gone => 0,
-            true => (at + 1) % n,
-            false => (at + n - 1) % n,
+            true => at.map_or(0, |at| (at + 1) % n),
+            false => (at.unwrap_or(0) + n - 1) % n,
         }]
         .clone();
         if gone {
@@ -4098,6 +4223,19 @@ impl App {
             .unwrap_or(BezelPick::None)
     }
 
+    /// The frame around the game being played: its profile's, else the one its console has.
+    pub fn shown_bezel(&self, platform: Platform) -> BezelPick {
+        if platform.is_console() {
+            return BezelPick::None;
+        }
+        self.seated_cart()
+            .map(|cart| self.profile_of(cart))
+            // The choices are files of the card: read only for a profile that brings a frame.
+            .filter(|profile| profile.bezel(&[]).is_some())
+            .and_then(|profile| profile.bezel(&self.bezel_choices(platform)))
+            .unwrap_or_else(|| self.resolved_bezel(platform))
+    }
+
     pub fn overlay_frame(&self) -> (u32, u32) {
         match slot_gfx::fills(self.panel) {
             true => slot_gfx::panel_pixels(self.panel),
@@ -4208,7 +4346,7 @@ impl App {
     }
 
     pub fn sp_frame(&self) -> bool {
-        self.resolved_bezel(self.playing_platform()) == BezelPick::Ags102
+        self.shown_bezel(self.playing_platform()) == BezelPick::Ags102
             && !self.game_layout().panel
     }
 
@@ -4218,7 +4356,7 @@ impl App {
         }
         let layout = self.game_layout();
         matches!(
-            self.resolved_bezel(self.playing_platform()),
+            self.shown_bezel(self.playing_platform()),
             BezelPick::File(_)
         ) && self.shown_game_bezel().is_some()
             && !layout.panel
@@ -4250,7 +4388,7 @@ impl App {
         if self.picture_fills() || self.table_panel() {
             return None;
         }
-        if self.resolved_bezel(self.playing_platform()) == BezelPick::Default
+        if self.shown_bezel(self.playing_platform()) == BezelPick::Default
             && self.bezel_art().is_none()
         {
             return None;
@@ -4610,6 +4748,9 @@ impl App {
         if self.state.kid_mode != KidMode::OneShelf {
             hidden.push(QuickRow::KidShelf);
         }
+        if self.state.kid_mode != KidMode::OneShelf || !self.kid_picked() {
+            hidden.push(QuickRow::KidGames);
+        }
         // The music player has a screen of its own.
         if self.on_music() {
             hidden.push(QuickRow::ShelfView);
@@ -4628,6 +4769,7 @@ impl App {
         if !self.framed_panel() {
             hidden.push(QuickRow::GbaBezel);
         }
+        self.hide_profile_rows(&mut hidden);
         for (row, platform) in [
             (QuickRow::GbaOverlay, Platform::Gba),
             (QuickRow::GbOverlay, Platform::Gb),
@@ -6174,7 +6316,7 @@ impl App {
 
     pub fn screen_shader(&self) -> Shader {
         if let Some(cart) = self.seated_cart() {
-            return self.game_shader_for(cart, self.game_screens.get(cart).shader);
+            return self.game_shader(cart);
         }
         self.default_shader(self.playing_platform())
     }
@@ -6754,7 +6896,12 @@ impl App {
     }
 
     fn invite_seat(&self, stem: &str, platform: Platform) -> Option<crate::editing::Seat> {
+        // With games picked for them, the child joins with one of these or not at all.
+        let theirs = self.kid_only_picked();
         let holds = |at: usize| {
+            if theirs && at != self.kid_shelf_at() {
+                return None;
+            }
             self.shelves[at]
                 .1
                 .carts
@@ -7211,6 +7358,7 @@ impl App {
         let (mut ask, mut found) = (None, None);
         for heard in fresh {
             match self.looked.get(&heard.advert.session) {
+                Some(Some(stem)) if self.kid_only_picked() && self.invite_seat(stem, heard.advert.platform).is_none() => {}
                 Some(Some(stem)) => {
                     found = Some((heard.clone(), stem.clone()));
                     break;
@@ -7763,6 +7911,9 @@ impl App {
         if row == QuickRow::GameNotes && self.notes.is_some() {
             return self.notes_input(action);
         }
+        if row == QuickRow::KidGames && self.kid_games.is_some() {
+            return self.kid_games_input(action);
+        }
         if row == QuickRow::Finished && self.collection_list.is_some() {
             return self.collections_input(action);
         }
@@ -7801,7 +7952,7 @@ impl App {
             Action::GbaDown(Btn::B) | Action::QuickMenu => {
                 let parent = match row {
                     QuickRow::ChooseFrench | QuickRow::ChooseEnglish => return,
-                    QuickRow::ConsoleShader | QuickRow::ConsoleScale => Some(self.screen_console),
+                    QuickRow::ConsoleProfile | QuickRow::ConsoleShader | QuickRow::ConsoleScale => Some(self.screen_console),
                     _ => row.parent(),
                 };
                 self.phase = match parent {
@@ -8173,7 +8324,7 @@ impl App {
 
     fn open_in_game_row(&mut self, row: QuickRow) {
         match row {
-            QuickRow::GameFilter | QuickRow::GameFraming | QuickRow::RestoreGameScreen => {
+            QuickRow::GameFilter | QuickRow::GameFraming | QuickRow::GameProfile | QuickRow::RestoreGameScreen => {
                 self.change_game_screen(row, true);
                 if row == QuickRow::RestoreGameScreen {
                     self.in_game_menu = Some(QuickRow::GameFilter);
@@ -8256,7 +8407,7 @@ impl App {
 
     fn open_quick_row(&mut self, row: QuickRow) {
         match row {
-            QuickRow::GameFilter | QuickRow::GameFraming | QuickRow::RestoreGameScreen => {
+            QuickRow::GameFilter | QuickRow::GameFraming | QuickRow::GameProfile | QuickRow::RestoreGameScreen => {
                 self.change_game_screen(row, true);
                 if row == QuickRow::RestoreGameScreen {
                     self.phase = Phase::QuickMenu { row: QuickRow::GameFilter };
@@ -8277,9 +8428,10 @@ impl App {
             QuickRow::ScreenNes | QuickRow::ScreenSnes | QuickRow::ScreenMd
             | QuickRow::ScreenSms | QuickRow::ScreenGg | QuickRow::ScreenPs1 | QuickRow::ScreenDc | QuickRow::ScreenPsp | QuickRow::ScreenNeoGeo => {
                 self.screen_console = row;
-                self.phase = Phase::QuickMenu { row: QuickRow::ConsoleShader };
+                let page = QuickRow::ConsoleProfile.shown(&self.hidden_rows());
+                self.phase = Phase::QuickMenu { row: page[0] };
             }
-            QuickRow::ConsoleShader | QuickRow::ConsoleScale => self.change_setting(row, true),
+            QuickRow::ConsoleProfile | QuickRow::ConsoleShader | QuickRow::ConsoleScale => self.change_setting(row, true),
             QuickRow::Search => self.open_search(""),
             QuickRow::GameNotes => self.open_notes(self.selected_cart().cloned()),
             QuickRow::ShelfDescription => self.open_description(true),
@@ -8288,6 +8440,7 @@ impl App {
             QuickRow::KeptCopies => self.open_copies(),
             QuickRow::CheckGames => self.open_check(),
             QuickRow::MysteryBox => self.open_mystery(),
+            QuickRow::KidGames => self.open_kid_games(),
             QuickRow::Server | QuickRow::Romm | QuickRow::FetchArt | QuickRow::ReplaceArt
                 if !self.wifi_up() =>
             {
@@ -8422,6 +8575,9 @@ impl App {
             | QuickRow::GbaColourCorrection
             | QuickRow::GbColourCorrection
             | QuickRow::GbcColourCorrection
+            | QuickRow::GbaProfile
+            | QuickRow::GbcProfile
+            | QuickRow::GbProfile
             | QuickRow::GbaShader
             | QuickRow::GbShader
             | QuickRow::GbcShader
@@ -8538,13 +8694,18 @@ impl App {
     }
 
     fn change_setting(&mut self, row: QuickRow, right: bool) {
-        if matches!(row, QuickRow::GameFilter | QuickRow::GameFraming) {
+        if matches!(row, QuickRow::GameFilter | QuickRow::GameFraming | QuickRow::GameProfile) {
             return self.change_game_screen(row, right);
+        }
+        if let Some(platform) = self.profile_row(row) {
+            let to = self.profiles.console(platform).step(self.profile_choices(platform), right);
+            let result = self.profiles.set_console(self.root.as_deref(), platform, to);
+            return self.profile_written(result);
         }
         if self.in_game_menu.is_some() {
             let settings = self.seated_cart().map(|cart| self.game_screens.get(cart)).unwrap_or_default();
             match row {
-                QuickRow::Shader if settings.shader.is_some() => return self.change_game_screen(QuickRow::GameFilter, right),
+                QuickRow::Shader if self.seated_cart().is_some_and(|cart| self.over_console_shader(cart).is_some()) => return self.change_game_screen(QuickRow::GameFilter, right),
                 QuickRow::Scale | QuickRow::Stretch if settings.framing.is_some() => {
                     return self.change_game_screen(QuickRow::GameFraming, right);
                 }
@@ -8919,6 +9080,7 @@ impl App {
             | QuickRow::KeptCopies
             | QuickRow::CheckGames
             | QuickRow::MysteryBox
+            | QuickRow::KidGames
             | QuickRow::System
             | QuickRow::ShelfPrev
             | QuickRow::ShelfNext
@@ -9021,6 +9183,11 @@ impl App {
             | QuickRow::GameFilter
             | QuickRow::GameFraming
             | QuickRow::RestoreGameScreen
+            | QuickRow::GbaProfile
+            | QuickRow::GbcProfile
+            | QuickRow::GbProfile
+            | QuickRow::ConsoleProfile
+            | QuickRow::GameProfile
             | QuickRow::Server => return,
             #[cfg(feature = "nds")]
             QuickRow::FetchBoxArt => return,
@@ -9069,7 +9236,11 @@ impl App {
         if !matches!(self.phase, Phase::Inserting { .. } | Phase::Playing { .. }) {
             return;
         }
-        if self.seated_cart().is_some_and(|cart| self.game_screens.get(cart).shader.is_some()) && !self.kid_locked() {
+        if self.seated_cart().is_some_and(|cart| self.over_console_shader(cart).is_some()) {
+            // The console's own filter is not the one on the screen: it stays as it is.
+            if self.kid_locked() {
+                return;
+            }
             self.change_game_screen(QuickRow::GameFilter, right);
             self.hud.toast(shader_toast(self.screen_shader()), self.now());
             return;
@@ -9295,6 +9466,22 @@ impl App {
 
     pub fn blue_light(&self) -> u8 {
         self.state.blue_light
+    }
+
+    /// Blue light, saturation and contrast as the screen shows them: a game's profile adds its
+    /// own while the game is on it.
+    pub fn picture_grade(&self) -> (u8, u8, u8) {
+        let own = (self.state.blue_light, self.state.saturation, self.state.contrast);
+        let shown = match self.phase {
+            Phase::Playing { .. } | Phase::Polaroids { .. } => true,
+            // Its screen still goes dark, or already lights up.
+            Phase::Ejecting { .. } => self.screen > 0.0,
+            _ => self.powering_up(),
+        };
+        match self.seated_cart().filter(|_| shown) {
+            Some(cart) => self.profile_of(cart).grade(own),
+            None => own,
+        }
     }
 
     pub fn saturation(&self) -> u8 {
@@ -9815,6 +10002,7 @@ impl App {
         self.notes_tick();
         self.status_tick();
         self.collections_tick();
+        self.kid_games_tick();
         self.booklet_tick();
         // It goes with the menu, whatever took it away.
         if self.in_game_menu.is_none() && !matches!(self.phase, Phase::QuickMenu { .. }) {
@@ -10941,8 +11129,9 @@ impl App {
                     );
                 }
             }
-            Phase::QuickMenu { row: QuickRow::Finished } => {
+            Phase::QuickMenu { row } if *row == QuickRow::Finished || self.kid_games.is_some() => {
                 match self.collection_list {
+                    _ if self.kid_games.is_some() => self.draw_kid_games(self.menu_ground(), out),
                     Some(_) => self.draw_collections(self.menu_ground(), out),
                     None => self.draw_status_list(self.menu_ground(), out),
                 }
@@ -11659,6 +11848,9 @@ impl App {
                 self.draw_side_legend(write, true, y, out);
             }
             return;
+        }
+        if row == QuickRow::KidGames && self.kid_games.is_some() {
+            return self.draw_kid_games_legends(back, y, out);
         }
         if row == QuickRow::Finished && self.collection_list.is_some() {
             return self.draw_collection_legends(back, y, out);
@@ -15679,6 +15871,7 @@ impl App {
                 shortcuts: &mut self.shortcuts,
                 carousel: &mut self.carousel,
                 screens: &mut self.game_screens,
+                profiles: &mut self.profiles,
             };
             crate::bag_reload::read_again(root, memory)
         });
@@ -15792,6 +15985,9 @@ impl App {
         }
         if let Some(screens) = GameScreens::reload(root) {
             self.game_screens = screens;
+        }
+        if let Some(profiles) = Profiles::reload(root) {
+            self.profiles = profiles;
         }
         self.follow_page_collections();
         self.mark_hearts();
@@ -19803,6 +19999,16 @@ fn shader_toast(shader: Shader) -> Toast {
     }
 }
 
+fn profile_value(profile: Profile) -> QuickValue {
+    match profile {
+        Profile::Off => QuickValue::Off,
+        Profile::Handheld => QuickValue::ProfileHandheld,
+        Profile::LivingRoom => QuickValue::ProfileLivingRoom,
+        Profile::Vivid => QuickValue::ProfileVivid,
+        Profile::Evening => QuickValue::ProfileEvening,
+    }
+}
+
 fn shader_value(shader: Shader) -> QuickValue {
     match shader {
         Shader::Off => QuickValue::Off,
@@ -20013,6 +20219,8 @@ fn ui_lang(language: Language) -> slot_ui::i18n::Lang {
     }
 }
 
+#[path = "kid_games.rs"]
+mod kid_games;
 #[path = "shelf_collections.rs"]
 mod shelf_collections;
 #[path = "shelf_order.rs"]
