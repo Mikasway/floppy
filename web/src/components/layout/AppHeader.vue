@@ -39,7 +39,7 @@ function goHome() {
         class="justify-self-start rounded-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         @click="goHome"
       >
-        <Wordmark class="text-[22px]" />
+        <Wordmark class="block h-[42px] w-[132px]" />
       </button>
       <nav class="order-last col-span-2 min-[880px]:order-none min-[880px]:col-span-1 flex gap-0.5 overflow-x-auto">
         <RouterLink

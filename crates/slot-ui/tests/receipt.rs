@@ -51,9 +51,9 @@ fn same_input_gives_same_pixels() {
 }
 
 #[test]
-fn qr_starts_forty_down() {
+fn qr_starts_twenty_eight_down() {
     let f = receipt_face(&modules(URL), &text(None, "192.168.1.42"));
-    assert_eq!(ink_rows(&f)[0], 40);
+    assert_eq!(ink_rows(&f)[0], 28);
 }
 
 #[test]

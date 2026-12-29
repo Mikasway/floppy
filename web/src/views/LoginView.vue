@@ -179,7 +179,7 @@ function onDigitPaste(event: ClipboardEvent) {
   <div class="flex min-h-screen items-center justify-center p-4">
     <Card class="w-full max-w-sm space-y-6">
       <div class="space-y-3 text-center">
-        <Wordmark class="text-5xl" />
+        <Wordmark stacked class="mx-auto h-[124px] w-[164px]" />
         <template v-if="!checking">
           <div v-if="problem" class="space-y-1 pt-2 text-balance" role="alert">
             <p class="text-lg font-bold text-destructive">{{ $t(LOGIN_TEXTS[problem].what) }}</p>
