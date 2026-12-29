@@ -95,6 +95,9 @@ impl Face {
     }
 }
 
+/// How long a game is in front before what its case holds is drawn.
+const REST_S: f32 = 0.25;
+
 pub struct Shelf {
     pub carts: Vec<Cart>,
     pub index: usize,
@@ -122,6 +125,8 @@ pub struct Shelf {
     glide: Option<usize>,
     /// How many games at the start are there for what was played, whatever their letter.
     played: usize,
+    /// How long the game in front has been there, in seconds.
+    rested: f32,
 }
 
 impl Shelf {
@@ -150,6 +155,7 @@ impl Shelf {
             lead: 0.0,
             glide: None,
             played: 0,
+            rested: 0.0,
         }
     }
 
@@ -369,10 +375,10 @@ impl Shelf {
         self.faces.get(i).copied().flatten().is_none_or(|f| f.outdated.is_some())
     }
 
-    /// The game in front is in a CD case and the row is there, or nearly: what the case holds is
-    /// only for the slot, and big, so one game has it at a time.
+    /// The game in front is in a CD case and the player stays on it: what the case holds is only for
+    /// the slot, and big, so one game has it at a time and none does while they look through them.
     pub fn opens_case(&self, i: usize) -> bool {
-        i == self.index && self.drift().abs() < 0.3 && self.carts.get(i).is_some_and(|c| in_case(c.platform))
+        i == self.index && self.rested >= REST_S && self.drift().abs() < 0.3 && self.carts.get(i).is_some_and(|c| in_case(c.platform))
     }
 
     pub fn holds_inside(&self, i: usize) -> bool {
@@ -694,6 +700,7 @@ impl Shelf {
         if (self.scroll - target).abs() < ARRIVED {
             self.glide = None;
         }
+        self.rested = if self.drift().abs() < 0.3 { self.rested + dt } else { 0.0 };
     }
 
     pub fn draw(

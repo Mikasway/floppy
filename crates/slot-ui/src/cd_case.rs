@@ -294,14 +294,24 @@ pub fn case_face(cart: &Cart, art: Option<Vec<u8>>) -> CartFace {
     case_shut(cart.platform, art, &label_text(cart))
 }
 
+/// A console's case with nothing in its sleeve, made once.
+fn empty_case(skin: &'static Skin) -> &'static CartFace {
+    static MADE: [OnceLock<CartFace>; 3] = [const { OnceLock::new() }; 3];
+    let at = [&PC, &PS1, &DC].iter().position(|s| s.format == skin.format).unwrap_or(0);
+    MADE[at].get_or_init(|| {
+        let mut face = plastic(skin.frame, skin.edge);
+        rect(&mut face, (2, 3, 14, CASE_H - 6), skin.spine);
+        for y in (8..CASE_H - 8).step_by(4) {
+            rect(&mut face, (4, y, 10, 1), skin.ridge);
+        }
+        rect(&mut face, (SLEEVE_X, SLEEVE_Y, SLEEVE, SLEEVE), SLEEVE_INK);
+        face
+    })
+}
+
 fn case_shut(platform: Platform, art: Option<Vec<u8>>, title: &str) -> CartFace {
     let skin = skin(platform);
-    let mut face = plastic(skin.frame, skin.edge);
-    rect(&mut face, (2, 3, 14, CASE_H - 6), skin.spine);
-    for y in (8..CASE_H - 8).step_by(4) {
-        rect(&mut face, (4, y, 10, 1), skin.ridge);
-    }
-    rect(&mut face, (SLEEVE_X, SLEEVE_Y, SLEEVE, SLEEVE), SLEEVE_INK);
+    let mut face = CartFace { w: CASE_W, h: CASE_H, rgba: empty_case(skin).rgba.clone() };
     let (x, y, w, h) = CASE_WELL;
     let printed = match disc_case(platform) {
         true => (FRONT, FRONT),

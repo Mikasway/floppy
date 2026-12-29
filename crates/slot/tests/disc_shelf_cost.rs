@@ -103,8 +103,11 @@ fn picture(path: &Path, seed: u32, alpha: bool) {
 fn settle(faces: &mut CartFaces, app: &mut App, gfx: &mut Compositor, inside: bool) {
     let by = Instant::now() + Duration::from_secs(60);
     let mut quiet = 0;
-    while quiet < 3 {
-        app.update(1.0 / 60.0);
+    let mut last = Instant::now();
+    while quiet < 3 || (inside && app.shelf().behind(app.selected_stem().unwrap())[0].is_none()) {
+        // At its own pace: a player who looks through the shelf rests on no game.
+        app.update(last.elapsed().as_secs_f32());
+        last = Instant::now();
         faces.sync(app, gfx);
         quiet = if app.face_wants().iter().all(|w| w.opens && !inside) { quiet + 1 } else { 0 };
         assert!(Instant::now() < by, "a picture never lands");
