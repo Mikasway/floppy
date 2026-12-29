@@ -517,7 +517,7 @@ mod tests {
         let games = d.path().join("Games/PS1");
         std::fs::create_dir_all(&games).unwrap();
         (0..9).for_each(|n| std::fs::write(games.join(format!("G{n}.iso")), [0; 0x9000]).unwrap());
-        ["System", "Config"].map(|dir| std::fs::create_dir_all(d.path().join(dir)).unwrap());
+        ["System", "Config"].iter().for_each(|dir| std::fs::create_dir_all(d.path().join(dir)).unwrap());
         slot_store::write_slot_state(d.path(), &slot_store::SlotState { clock_set: true, ..Default::default() }).unwrap();
         let mut app = App::boot(d.path());
         assert!(app.face_wants().iter().all(|w| !w.opens));
