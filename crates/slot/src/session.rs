@@ -406,6 +406,7 @@ impl Session {
         }
         if let Some(emu) = &self.emu {
             emu.set_preemptive(self.app.preemptive_frames());
+            self.app.set_eased(emu.eased());
             if let Some(offered) = emu.take_option_cheats() {
                 self.app.adopt_option_cheats(&offered);
             }
@@ -801,6 +802,9 @@ impl Session {
         self.app.set_resume_unread(resume_unread || loaded.switched);
         emu.set_volume(self.app.output_volume());
         emu.set_driven(self.driven);
+        if self.reloading {
+            emu.set_eased(self.app.eased());
+        }
         emu.set_fixed_present(self.fixed_present);
         self.app.set_snapshot(Box::new(emu.snapshot()));
         // The same game loaded again for a link is still the same session.

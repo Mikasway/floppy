@@ -77,6 +77,7 @@ pub mod kid;
 pub mod silent_start;
 pub mod kid_prompt;
 pub mod prompt_faces;
+pub mod keeping_up;
 pub mod label_cache;
 pub mod last_copy;
 pub mod latency;

@@ -71,6 +71,8 @@
 - Ambience in Settings → Shelf: four colors for the menus besides the original ones, a volume for the cartridge and printer sounds, a volume for button clicks on the shelf and in the menus (off until you turn it up), and Silent Start, which keeps the console silent when it is turned on until you press a volume key or unmute. PSP games played in PPSSPP keep their own sound. slot starts again once you leave Menu Colors. High Contrast keeps its black background. Nothing changes until you set it.
 - The sun of the Boktai games is gone, with its Sunlight Up and Sunlight Down shortcuts: a cheat does it. Your other shortcuts stay as they are.
 - The paper behind the labels, the Retro Game Corps boot screen, the circuit boards and Gamebit's Boot Logo page now show the FLOPPY mark instead of the old name.
+- When a game can't keep up with Preemptive Frames on, slot lowers it by itself, one frame at a time, and says so once. If recording for Rewind is what slows the game, slot stops it and says so too. Both last until you eject the game, and your settings stay as you chose them.
+- Rewind records with one copy less, and no longer makes the game wait when it falls behind.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 

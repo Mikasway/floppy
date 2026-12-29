@@ -660,6 +660,9 @@ msgstr "Garder"
 msgid "Keyboard Help"
 msgstr "Aide du clavier"
 
+msgid "Kid Games"
+msgstr "Jeux de l'enfant"
+
 msgid "Kid Mode"
 msgstr "Mode enfant"
 
@@ -1304,6 +1307,15 @@ msgstr "Un parent débloque le mode enfant"
 
 msgid "and picks another shelf"
 msgstr "et choisit une autre étagère"
+
+msgid "No games chosen yet"
+msgstr "Aucun jeu choisi"
+
+msgid "and picks them in Settings"
+msgstr "et les choisit dans les réglages"
+
+msgid "Choose Games"
+msgstr "Choisir les jeux"
 
 msgid "Keep one shelf visible"
 msgstr "Gardez une étagère visible"
@@ -2390,3 +2402,12 @@ msgstr "Hardcore au départ"
 
 msgid "Hardcore: no resume"
 msgstr "Hardcore : sans reprise"
+
+msgid "Preemptive Frames lowered"
+msgstr "Images préemptives réduites"
+
+msgid "Rewind turned off"
+msgstr "Retour arrière coupé"
+
+msgid "Too heavy for this game"
+msgstr "Trop lourd pour ce jeu"

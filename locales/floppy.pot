@@ -660,6 +660,9 @@ msgstr ""
 msgid "Keyboard Help"
 msgstr ""
 
+msgid "Kid Games"
+msgstr ""
+
 msgid "Kid Mode"
 msgstr ""
 
@@ -1303,6 +1306,15 @@ msgid "A parent unlocks Kid Mode"
 msgstr ""
 
 msgid "and picks another shelf"
+msgstr ""
+
+msgid "No games chosen yet"
+msgstr ""
+
+msgid "and picks them in Settings"
+msgstr ""
+
+msgid "Choose Games"
 msgstr ""
 
 msgid "Keep one shelf visible"
@@ -2388,4 +2400,13 @@ msgid "Hardcore next game"
 msgstr ""
 
 msgid "Hardcore: no resume"
+msgstr ""
+
+msgid "Preemptive Frames lowered"
+msgstr ""
+
+msgid "Rewind turned off"
+msgstr ""
+
+msgid "Too heavy for this game"
 msgstr ""

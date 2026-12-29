@@ -747,6 +747,9 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Hardcore: blocked", "Hardcore : refusé"),
     ("Hardcore next game", "Hardcore au départ"),
     ("Hardcore: no resume", "Hardcore : sans reprise"),
+    ("Preemptive Frames lowered", "Images préemptives réduites"),
+    ("Rewind turned off", "Retour arrière coupé"),
+    ("Too heavy for this game", "Trop lourd pour ce jeu"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[
