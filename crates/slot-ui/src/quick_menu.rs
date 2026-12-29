@@ -215,10 +215,11 @@ pub enum QuickRow {
     GameBox,
     GameDescription,
     ShelfDescription,
+    MysteryBox,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 195 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 196 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -416,6 +417,7 @@ impl QuickRow {
         QuickRow::GameBox,
         QuickRow::GameDescription,
         QuickRow::ShelfDescription,
+        QuickRow::MysteryBox,
     ];
 
     pub const MAIN: [QuickRow; 7] = [
@@ -429,7 +431,7 @@ impl QuickRow {
     ];
 
     /// The Shelf page, in the order its rows show.
-    pub const GENERAL: [QuickRow; 12] = [
+    pub const GENERAL: [QuickRow; 13] = [
         QuickRow::Theme,
         QuickRow::PixelMode,
         QuickRow::Wallpaper,
@@ -438,6 +440,7 @@ impl QuickRow {
         QuickRow::SortBy,
         QuickRow::ShelfView,
         QuickRow::Recents,
+        QuickRow::MysteryBox,
         QuickRow::ShowTitles,
         QuickRow::Accessibility,
         QuickRow::KidMode,
@@ -799,6 +802,7 @@ impl QuickRow {
             | QuickRow::ShelfMode
             | QuickRow::SortBy
             | QuickRow::ShelfView
+            | QuickRow::MysteryBox
             | QuickRow::ShowTitles
             | QuickRow::Accessibility
             | QuickRow::KidMode
@@ -1015,6 +1019,7 @@ impl QuickRow {
             QuickRow::Theme => "Theme",
             QuickRow::Wallpaper => "Wallpaper",
             QuickRow::Recents => "Recents",
+            QuickRow::MysteryBox => "Mystery Box",
             QuickRow::ShelfMode => "Shelf Mode",
             QuickRow::SortBy => "Sort By",
             QuickRow::ShelfView => "Shelf View",
@@ -1234,6 +1239,7 @@ impl QuickRow {
                 | QuickRow::Search
                 | QuickRow::KeptCopies
                 | QuickRow::CheckGames
+                | QuickRow::MysteryBox
                 | QuickRow::General
                 | QuickRow::Accessibility
                 | QuickRow::System

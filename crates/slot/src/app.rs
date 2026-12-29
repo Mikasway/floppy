@@ -1058,6 +1058,8 @@ pub struct App {
     romm_carts: Option<Vec<Cart>>,
     romm_gifts: Vec<(Platform, String)>,
     gifts: crate::romm::Gifts,
+    mystery: mystery::Mystery,
+    mystery_faces: [Vec<(TexId, u32, u32)>; 2],
     unwrap_scene: Option<UnwrapScene>,
     unwrap_tex: Option<UnwrapTextures>,
     romm_note: Option<String>,
@@ -1310,6 +1312,8 @@ impl App {
             romm_carts: None,
             romm_gifts: Vec::new(),
             gifts: crate::romm::Gifts::default(),
+            mystery: mystery::Mystery::default(),
+            mystery_faces: Default::default(),
             unwrap_scene: None,
             unwrap_tex: None,
             romm_note: None,
@@ -3315,6 +3319,7 @@ impl App {
             | QuickRow::Search
             | QuickRow::KeptCopies
             | QuickRow::CheckGames
+            | QuickRow::MysteryBox
             | QuickRow::System
             | QuickRow::ShelfPrev
             | QuickRow::ShelfNext
@@ -3823,6 +3828,7 @@ impl App {
         self.game_menu_open()
             || self.in_game_menu.is_some()
             || self.repair_prompt
+            || self.mystery_asks()
             || self.shutting_down()
             || self.invite.is_some()
     }
@@ -5496,10 +5502,12 @@ impl App {
         let overlaid = self.game_menu_open()
             || self.in_game_menu().is_some()
             || self.repair_prompt()
+            || self.mystery_asks()
             || self.shutting_down();
         let shelf = matches!(self.phase, Phase::Shelf)
             && self.core_picker.is_none()
             && !self.repair_prompt
+            && !self.mystery_shown()
             && self.save_question.is_none()
             && self.reset_prompt.is_none()
             && self.studio.is_none()
@@ -6905,6 +6913,7 @@ impl App {
             && !self.link_active()
             && self.starting.is_none()
             && self.game_menu.is_none()
+            && !self.mystery_shown()
             && !self.shutting_down()
             && !self.relaunching()
     }
@@ -7421,6 +7430,9 @@ impl App {
                 _ => {}
             }
             return;
+        }
+        if self.mystery_shown() {
+            return self.mystery_input(action);
         }
         if self.save_question.is_some() {
             return self.save_question_input(action);
@@ -8193,6 +8205,7 @@ impl App {
             QuickRow::GameBox => self.open_box(),
             QuickRow::KeptCopies => self.open_copies(),
             QuickRow::CheckGames => self.open_check(),
+            QuickRow::MysteryBox => self.open_mystery(),
             QuickRow::Server | QuickRow::Romm | QuickRow::FetchArt | QuickRow::ReplaceArt
                 if !self.wifi_up() =>
             {
@@ -8804,6 +8817,7 @@ impl App {
             | QuickRow::Search
             | QuickRow::KeptCopies
             | QuickRow::CheckGames
+            | QuickRow::MysteryBox
             | QuickRow::System
             | QuickRow::ShelfPrev
             | QuickRow::ShelfNext
@@ -9694,6 +9708,7 @@ impl App {
 
     fn timers(&mut self) {
         self.step_habits();
+        self.step_mystery();
         self.step_server();
         self.achievements_tick();
         self.notes_tick();
@@ -10546,6 +10561,7 @@ impl App {
             || self.studio.is_some()
             || self.update.is_some()
             || self.repair_prompt
+            || self.mystery_shown()
             || self.kid_prompt.is_some()
             || self.save_question.is_some()
             || self.reset_prompt.is_some()
@@ -10696,6 +10712,9 @@ impl App {
         }
         if self.repair_prompt {
             return self.draw_prompt(&self.repair_faces, out);
+        }
+        if self.mystery_shown() {
+            return self.draw_mystery_screen(out);
         }
         if self.kid_prompt.is_some() {
             return self.draw_prompt(&self.kid_faces, out);
@@ -12485,8 +12504,11 @@ impl App {
     /// needs, a file its .cue or .m3u names, a .chd that is not one. A few file lookups, timed
     /// in the log; nothing is written.
     fn launch_blocked(&self, at: usize) -> Option<slot_ui::LaunchNotice> {
+        self.cart_blocked(self.shelf().carts.get(at)?)
+    }
+
+    fn cart_blocked(&self, cart: &Cart) -> Option<slot_ui::LaunchNotice> {
         let root = self.root.as_ref()?;
-        let cart = self.shelf().carts.get(at)?;
         let began = std::time::Instant::now();
         let core = crate::core::installed(root, cart.core(root, self.gb_core()));
         let rom = match cart.rom.is_absolute() {
@@ -15561,6 +15583,7 @@ impl App {
     fn idle_on_shelf(&self) -> bool {
         self.on_shelf()
             && self.save_question.is_none()
+            && !self.mystery_shown()
             && self.server.is_none()
             && self.update.is_none()
             && self.game_menu.is_none()
@@ -19830,6 +19853,9 @@ mod shelf_order;
 
 #[path = "shelf_view.rs"]
 mod shelf_view;
+
+#[path = "mystery.rs"]
+pub mod mystery;
 
 #[cfg(test)]
 #[path = "search_wall_checks.rs"]
