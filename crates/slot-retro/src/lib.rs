@@ -5,6 +5,7 @@ macro_rules! eprintln {
     }};
 }
 
+mod card_file;
 mod core;
 mod dsperate;
 mod ffi;
