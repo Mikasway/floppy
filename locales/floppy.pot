@@ -477,7 +477,7 @@ msgstr ""
 msgid "Fetching Art"
 msgstr ""
 
-msgid "Crystal"
+msgid "Case"
 msgstr ""
 
 msgid "Fetching Box Art"
@@ -502,6 +502,9 @@ msgid "Filter: Sharp"
 msgstr ""
 
 msgid "Filter: Smooth"
+msgstr ""
+
+msgid "Gloss"
 msgstr ""
 
 msgid "Finish"
@@ -1751,6 +1754,18 @@ msgid "This patch is too big"
 msgstr ""
 
 msgid "The game it makes won't fit in memory"
+msgstr ""
+
+msgid "A patch can be 32 MB at most"
+msgstr ""
+
+msgid "Free some space for the game it makes"
+msgstr ""
+
+msgid "This game can't be made"
+msgstr ""
+
+msgid "The card can't be written"
 msgstr ""
 
 #. template

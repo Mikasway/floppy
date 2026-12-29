@@ -416,11 +416,11 @@ impl Studio {
     }
 
     fn step_finish(&mut self, forward: bool) {
-        const ORDER: [ShellFinish; 3] =
-            [ShellFinish::Solid, ShellFinish::Clear, ShellFinish::Glitter];
+        const ORDER: [ShellFinish; 4] =
+            [ShellFinish::Solid, ShellFinish::Clear, ShellFinish::Glitter, ShellFinish::Gloss];
         let current = self.current_shell();
         let at = ORDER.iter().position(|f| *f == current.finish).unwrap_or(0);
-        let next = if forward { at + 1 } else { at + 2 } % 3;
+        let next = if forward { at + 1 } else { at + ORDER.len() - 1 } % ORDER.len();
         self.shell = Some(ShellChoice {
             finish: ORDER[next],
             ..current
@@ -485,6 +485,7 @@ impl Studio {
                     at: self.chip_in_use(Target::Shell),
                 }
             }
+            (Btn::X, Row::Color | Row::Finish | Row::Shape) => self.shell = None,
             (Btn::A, Row::LabelColor) => {
                 self.screen = Screen::Chips {
                     target: Target::Label,
@@ -716,6 +717,12 @@ impl Studio {
     pub fn legends(&self) -> Vec<Legend> {
         match self.screen {
             Screen::List { .. } => match self.row() {
+                Some(Row::Finish | Row::Shape) if self.shell.is_some() => {
+                    vec![Legend::Back, Legend::Reset, Legend::Change]
+                }
+                Some(Row::Color) if self.shell.is_some() => {
+                    vec![Legend::Back, Legend::Reset, Legend::Open]
+                }
                 Some(Row::Finish | Row::Shape) => vec![Legend::Back, Legend::Change],
                 _ => vec![Legend::Back, Legend::Open],
             },

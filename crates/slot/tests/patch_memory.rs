@@ -63,11 +63,34 @@ fn a_patched_game_takes_two_copies_and_a_lie_takes_none() {
         };
         let out = d.path().join("out");
         let peak = peak_of(|| {
-            playable(d.path(), &cart, &out).unwrap();
+            playable(d.path(), &cart, &out, &Default::default()).unwrap();
         });
         println!("{file}: peak for a 32 MiB game: {} KiB", peak / 1024);
         assert!(std::fs::read(out.join("Big [FR].gba")).unwrap() == game, "{file}");
         assert!(peak < 2 * GAME + MIB, "{file}: {peak}");
+    }
+
+    // A Neo Geo game is made on the card: neither it nor its original is ever in memory.
+    for (file, small) in [
+        ("FR.bps", patches::bps_keeping(&rom, &game, 4)),
+        ("FR.ups", patches::ups(&rom, &game)),
+        ("FR.ips", patches::ips(0, b"abcd", None)),
+    ] {
+        let d = tempfile::tempdir().unwrap();
+        patches::put(d.path(), "Games/NEOGEO/Big.neo", &rom);
+        patches::put(d.path(), &format!("Patches/NEOGEO/Big/{file}"), &small);
+        let cart = scan(d.path()).unwrap().remove(0);
+        let cart = Cart {
+            stem: "Big [FR]".into(),
+            ..cart
+        };
+        let mut made = None;
+        let peak = peak_of(|| {
+            made = playable(d.path(), &cart, &d.path().join("out"), &Default::default()).ok();
+        });
+        println!("{file}: peak on the card: {} KiB", peak / 1024);
+        assert!(std::fs::read(made.unwrap()).unwrap() == game, "{file}");
+        assert!(peak < 4 * MIB, "{file}: {peak}");
     }
 
     // A game said to be huge, by a patch whose own sum is right.

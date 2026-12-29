@@ -108,7 +108,7 @@ pub fn folder_gb_shell(cart: &Cart) -> Option<GbShell> {
 
 pub fn folder_is_clear(cart: &Cart) -> bool {
     cart.shell
-        .is_some_and(|c| c.finish != slot_store::ShellFinish::Solid)
+        .is_some_and(|c| matches!(c.finish, slot_store::ShellFinish::Clear | slot_store::ShellFinish::Glitter))
 }
 
 pub fn shelf_shape(cart: &Cart) -> (Option<GbShell>, bool) {
@@ -464,7 +464,7 @@ pub fn label_size(cart: &Cart) -> (u32, u32) {
 
 pub fn bare_face(cart: &Cart) -> CartFace {
     let s = spec(shape_of(cart));
-    let mut face = shell_face_of(&s, &shell_for(cart), true);
+    let mut face = shell_face_of(&s, cart, true);
     clip_to_silhouette(&s, &mut face);
     face
 }
@@ -475,7 +475,7 @@ pub fn text_label(cart: &Cart, colour: [u8; 3]) -> Vec<u8> {
 
 fn hand_parts(s: &Spec, cart: &Cart) -> Option<(CartFace, crate::hand::Written)> {
     let font = crate::hand::hand_font()?;
-    let face = shell_face_of(s, &shell_for(cart), true);
+    let face = shell_face_of(s, cart, true);
     let (lx, ly, lw, lh) = s.label;
     let c = (((ly + lh / 2) * s.w + lx + lw / 2) * 4) as usize;
     let recess = [face.rgba[c], face.rgba[c + 1], face.rgba[c + 2]];
@@ -597,7 +597,7 @@ pub fn cart_face_fitted(cart: &Cart, art: Option<Vec<u8>>) -> (CartFace, bool) {
             return (face, fits);
         }
     }
-    let mut face = shell_face(&s, &shell_for(cart));
+    let mut face = shell_face_of(&s, cart, false);
     if let Mould::Home(m) = s.mould {
         if let Some(decal) = m.decal() {
             paste_over(&mut face.rgba, decal);
@@ -840,11 +840,9 @@ fn overlay(base: u8, colour: u8) -> u8 {
     out.clamp(0, 255) as u8
 }
 
-fn shell_face(s: &Spec, shell: &Shell) -> CartFace {
-    shell_face_of(s, shell, false)
-}
-
-fn shell_face_of(s: &Spec, shell: &Shell, bare: bool) -> CartFace {
+fn shell_face_of(s: &Spec, cart: &Cart, bare: bool) -> CartFace {
+    let shell = shell_for(cart);
+    let glossy = cart.shell.is_some_and(|choice| choice.finish == slot_store::ShellFinish::Gloss);
     let clear = shell.finish != Finish::Solid;
     let src = bitmaps::shell_asset(s.mould, clear);
     assert_eq!(
@@ -867,6 +865,13 @@ fn shell_face_of(s: &Spec, shell: &Shell, bare: bool) -> CartFace {
                 for c in 0..3 {
                     rgba[i + c] = overlay(rgba[i + c], shell.colour[c]);
                 }
+            }
+            if !on_label && rgba[i + 3] != 0 && glossy {
+                let nx = x as f32 / s.w as f32;
+                let ny = y as f32 / s.h as f32;
+                let band = (1.0 - (ny + 0.42 * nx - 0.37).abs() / 0.09).clamp(0.0, 1.0);
+                let body = [rgba[i], rgba[i + 1], rgba[i + 2]];
+                rgba[i..i + 3].copy_from_slice(&lerp(body, [242, 249, 255], (band * 125.0) as u32, 255));
             }
             // The asset's own alpha is kept: its transparent corners and sides hold stray RGB
             // (often white), and only the alpha stops that being drawn.

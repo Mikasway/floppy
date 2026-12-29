@@ -477,8 +477,8 @@ msgstr "Récupérer les images"
 msgid "Fetching Art"
 msgstr "Récupération des images"
 
-msgid "Crystal"
-msgstr "Cristal"
+msgid "Case"
+msgstr "Étui"
 
 msgid "Fetching Box Art"
 msgstr "Récupération des jaquettes"
@@ -503,6 +503,9 @@ msgstr "Filtre : Net"
 
 msgid "Filter: Smooth"
 msgstr "Filtre : Lisse"
+
+msgid "Gloss"
+msgstr "Reflets"
 
 msgid "Finish"
 msgstr "Finition"
@@ -1752,6 +1755,18 @@ msgstr "Ce patch est trop gros"
 
 msgid "The game it makes won't fit in memory"
 msgstr "Le jeu obtenu ne tient pas en mémoire"
+
+msgid "A patch can be 32 MB at most"
+msgstr "Un patch pèse 32 Mo au plus"
+
+msgid "Free some space for the game it makes"
+msgstr "Libérez de la place pour le jeu obtenu"
+
+msgid "This game can't be made"
+msgstr "Ce jeu ne peut pas être créé"
+
+msgid "The card can't be written"
+msgstr "La carte refuse l'écriture"
 
 #. template
 msgid "Put it in {}"
