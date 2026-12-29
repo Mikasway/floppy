@@ -15,6 +15,7 @@ use crate::link_state;
 use crate::persist::Snapshot;
 use crate::resample::Resampler;
 use crate::save_backup;
+use crate::keeping_up::{self, Cut, KeepingUp, Work};
 use crate::rewind::{RewindThread, REWIND_BYTES};
 
 const PRESENT: Duration = Duration::from_nanos(16_666_667);
@@ -139,6 +140,8 @@ struct Shared {
     option_cheats: Mutex<Option<OptionCheats>>,
     /// Preemptive Frames asked for this game: 0 off, 1 or 2.
     preempt: AtomicU8,
+    /// What was cut for the game to keep up: `keeping_up::REACTIVE`, `keeping_up::REWIND`.
+    eased: AtomicU8,
     clock: Mutex<Clock>,
     clocked: Condvar,
 }
@@ -251,6 +254,7 @@ impl EmuHandle {
             requested: AtomicBool::new(false),
             option_cheats: Mutex::new(None),
             preempt: AtomicU8::new(0),
+            eased: AtomicU8::new(0),
             clock: Mutex::new(Clock::default()),
             clocked: Condvar::new(),
         });
@@ -305,6 +309,12 @@ impl EmuHandle {
     /// alone (never over a link), and dropped for good if the core refuses a state.
     pub fn set_preemptive(&self, frames: u8) {
         self.shared.preempt.store(frames, Ordering::Relaxed);
+    }
+
+    /// What slot gave up for this game to keep up, until it ends: `keeping_up::REACTIVE` and
+    /// `keeping_up::REWIND`. The player's settings are left as they are.
+    pub fn eased(&self) -> u8 {
+        self.shared.eased.load(Ordering::Relaxed)
     }
 
     /// The cheats the core offers as its own options (FinalBurn Neo), once, after it loaded.
@@ -781,6 +791,9 @@ impl Worker {
         let mut ff = (0u32, 0u32, Duration::ZERO, Instant::now());
         let mut owed = 0u32;
         let mut preempt = crate::preempt::Preempt::default();
+        let mut keeping = KeepingUp::default();
+        let mut most_preempt = crate::preempt::MAX_FRAMES;
+        let mut recordable = true;
         while !self.shared.stop.load(Ordering::Relaxed) {
             for cmd in self.cmds.try_iter() {
                 // A state loaded, a reset or new cheats: the game's timeline jumps, and a
@@ -860,10 +873,14 @@ impl Worker {
             }
             let input = ButtonMask(self.shared.input.load(Ordering::Relaxed));
             let alone = cable.is_none() && transport.is_none() && self.player.is_none();
-            preempt.set_frames(match speed == Speed::Normal && !rewinding && alone {
-                true => usize::from(self.shared.preempt.load(Ordering::Relaxed)),
+            let judged = speed == Speed::Normal && !rewinding && alone;
+            preempt.set_frames(match judged {
+                true => usize::from(self.shared.preempt.load(Ordering::Relaxed)).min(most_preempt),
                 false => 0,
             });
+            if !judged {
+                keeping.forget();
+            }
             core.set_touch(unpack_touch(self.shared.touch.load(Ordering::Relaxed)));
             core.set_lid(self.shared.lid.load(Ordering::Relaxed));
             let sticks = self.shared.sticks.load(Ordering::Relaxed);
@@ -919,6 +936,7 @@ impl Worker {
                 let budget = one + PRESENT * (span - 1);
                 let began = Instant::now();
                 let mut ran = 0u32;
+                let mut work = Work::default();
                 let (mut skipped, mut drawn) = (None::<Duration>, Duration::ZERO);
                 let raw = input;
                 loop {
@@ -970,7 +988,9 @@ impl Worker {
                         }
                         None => {
                             if preempt.frames() > 0 {
+                                let helped = Instant::now();
                                 preempt.before_frame(core.as_mut(), raw, phase);
+                                work.reactive += helped.elapsed();
                                 core.set_frame_skip(!last);
                             }
                             core.run_frame(input)
@@ -1035,17 +1055,45 @@ impl Worker {
                 if transport.is_some()
                     || speed == Speed::Fast
                     || !self.shared.recording.load(Ordering::Relaxed)
+                    || !recordable
                 {
                     since_snapshot = 0;
                 }
                 if since_snapshot >= every {
                     since_snapshot = 0;
+                    let helped = Instant::now();
                     if let Ok(state) = core.serialize() {
                         every = snapshot_every(state.len());
-                        rewind.push(state);
+                        rewind.offer(state);
                         self.shared
                             .rewind_fill
                             .store(rewind.fill(), Ordering::Relaxed);
+                    }
+                    work.rewind = helped.elapsed();
+                }
+                if judged {
+                    work.all = began.elapsed();
+                    let budget = Duration::from_nanos(self.shared.present_ns.load(Ordering::Relaxed));
+                    // Several frames in one go are the screen being caught up: each has its share.
+                    let each = Work {
+                        all: work.all / ran,
+                        reactive: work.reactive / ran,
+                        rewind: work.rewind / ran,
+                    };
+                    match keeping.frame(budget, each) {
+                        Some(Cut::Reactive) => {
+                            most_preempt = preempt.frames().saturating_sub(1);
+                            self.shared.eased.fetch_or(keeping_up::REACTIVE, Ordering::Relaxed);
+                            eprintln!("slot: emu: too slow, {most_preempt} preemptive frames at most for this game: {each:?}");
+                        }
+                        Some(Cut::Rewind) => {
+                            recordable = false;
+                            rewind.clear();
+                            self.shared.rewind_fill.store(0, Ordering::Relaxed);
+                            self.shared.eased.fetch_or(keeping_up::REWIND, Ordering::Relaxed);
+                            eprintln!("slot: emu: too slow, no rewind for this game: {each:?}");
+                        }
+                        None => {}
                     }
                 }
 

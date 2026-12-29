@@ -774,6 +774,8 @@ pub struct App {
     refusal: Option<Refusal>,
     refused_from: Option<f32>,
     launch_notice: Option<slot_ui::LaunchNotice>,
+    /// What slot gave up for this game to keep up (`keeping_up`).
+    eased: u8,
     alert_face: Option<TexId>,
     shutdown_faces: Vec<(TexId, u32, u32)>,
     repair_faces: Vec<(TexId, u32, u32)>,
@@ -1463,6 +1465,7 @@ impl App {
             refusal: None,
             refused_from: None,
             launch_notice: None,
+            eased: 0,
             alert_face: None,
             shutdown_faces: Vec::new(),
             repair_faces: Vec::new(),
@@ -6128,8 +6131,21 @@ impl App {
     pub fn may_rewind(&self) -> bool {
         self.permits(crate::hardcore::Aid::Rewind)
             && self.rewind_on()
+            && self.eased & crate::keeping_up::REWIND == 0
             && !matches!(self.playing_platform(), Platform::Ps1 | Platform::Dc | Platform::Psp)
             && !self.link_active()
+    }
+
+    /// What slot gave up for the game playing to keep up, each said once. No setting changes.
+    pub fn set_eased(&mut self, eased: u8) {
+        let new = eased & !self.eased;
+        self.eased = eased;
+        if new & crate::keeping_up::REACTIVE != 0 {
+            self.hud.toast(Toast::ReactiveEased, self.now());
+        }
+        if new & crate::keeping_up::REWIND != 0 {
+            self.hud.toast(Toast::RewindStopped, self.now());
+        }
     }
 
     pub fn records_rewind(&self) -> bool {

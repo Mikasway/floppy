@@ -102,12 +102,16 @@ pub enum Toast {
     HardcoreBlocked,
     HardcoreNext,
     HardcoreFresh,
+    /// The game could not keep up: Preemptive Frames was lowered until it ends.
+    ReactiveEased,
+    /// The game could not keep up: nothing is recorded for Rewind until it ends.
+    RewindStopped,
     Palette(GbColors),
     Duplicate(QuickRow),
 }
 
 impl Toast {
-    const FIXED: [Toast; 90] = [
+    const FIXED: [Toast; 92] = [
         Toast::StateSaved,
         Toast::StateLoaded,
         Toast::StateLoadedNoWayBack,
@@ -198,6 +202,8 @@ impl Toast {
         Toast::HardcoreBlocked,
         Toast::HardcoreNext,
         Toast::HardcoreFresh,
+        Toast::ReactiveEased,
+        Toast::RewindStopped,
     ];
 
     pub fn all() -> Vec<Toast> {
@@ -251,6 +257,7 @@ impl Toast {
             Toast::Duplicate(_) | Toast::KidUnlocked | Toast::OnlyCopy | Toast::DescriptionClosed => {
                 WARNING_HOLD_MS
             },
+            Toast::ReactiveEased | Toast::RewindStopped => WARNING_HOLD_MS,
             Toast::TintOff | Toast::TintLow | Toast::TintMedium | Toast::TintHigh => TINT_HOLD_MS,
             _ => crate::hud::HUD_MS,
         }
@@ -275,6 +282,7 @@ impl Toast {
             }
             Toast::DescriptionClosed => Some("Too long or unreadable"),
             Toast::OnlyCopy => Some("Do it again to go on anyway"),
+            Toast::ReactiveEased | Toast::RewindStopped => Some("Too heavy for this game"),
             _ => None,
         }
     }
@@ -388,6 +396,8 @@ impl Toast {
             Toast::HardcoreBlocked => "Hardcore: blocked",
             Toast::HardcoreNext => "Hardcore next game",
             Toast::HardcoreFresh => "Hardcore: no resume",
+            Toast::ReactiveEased => "Preemptive Frames lowered",
+            Toast::RewindStopped => "Rewind turned off",
             Toast::Palette(p) => p.label(),
             Toast::Duplicate(_) => "",
         }
