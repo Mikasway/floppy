@@ -836,7 +836,9 @@ pub fn to_shelf(a: &mut App, want: &str) {
                 }
             }
         }
-        through(a, Btn::R1);
+        let opened = a.shelf_key() == "favorites" || a.shelf_key().starts_with("collection/");
+        let back = opened && a.edit().is_none() && !a.kid_locked();
+        through(a, if back { Btn::B } else { Btn::R1 });
     }
     panic!("never reached {want}, but {}", a.shelf_key());
 }
@@ -846,8 +848,11 @@ pub fn open_tile(a: &mut App, want: &str) -> bool {
     use slot_input::Btn;
     for _ in 0..80 {
         let tile = a.wall_view().and_then(|w| w.tiles.into_iter().find(|t| t.picked));
-        let key = tile.map(|t| (format!("collection/{}", t.name), t.name));
-        if key.is_some_and(|(key, name)| key == want || name == want || (want == "favorites" && name == "Favorites")) {
+        let key = |t: &slot::app::collection_wall::WallTileView| match t.kind {
+            slot_ui::WallKind::Favorites => "favorites".to_string(),
+            _ => format!("collection/{}", t.name),
+        };
+        if tile.is_some_and(|t| key(&t) == want || t.name == want) {
             through(a, Btn::A);
             return true;
         }

@@ -136,6 +136,7 @@ fn collections_mode_with_no_collection_says_so() {
     let favorites = vec![Recent { platform: Platform::Gba, stem: "Golden Sun (France)".into() }];
     write_slot_state(d.path(), &SlotState { favorites, ..state.clone() }).unwrap();
     let mut a = App::boot(d.path());
+    common::to_shelf(&mut a, "favorites");
     assert_eq!(a.shelf_stems(), ["Golden Sun (France)"], "on Favorites, beside the collection");
     hold(&mut a, Btn::Select, 800);
     through(&mut a, Btn::Select);
@@ -143,7 +144,7 @@ fn collections_mode_with_no_collection_says_so() {
     assert_eq!(a.collection_said().map(|(_, said)| said), Some("Games hidden"));
     through(&mut a, Btn::B);
     assert!(a.shelf_stems().is_empty(), "still there: {:?}", a.shelf_stems());
-    assert_eq!(a.empty_shelf(), Some(EmptyShelf::NoCollections));
+    assert!(a.empty_shelf().is_none() && a.wall_view().is_some(), "the emptied collection is still on the wall");
 
     let d = tmp_root_with_carts(&["Apotris"]);
     write_slot_state(d.path(), &state).unwrap();
@@ -162,6 +163,7 @@ fn a_collection_keeps_its_game_when_it_is_the_last_shelf() {
     let favorites = vec![Recent { platform: Platform::Gba, stem: "Golden Sun (France)".into() }];
     write_slot_state(d.path(), &SlotState { clock_set: true, favorites, ..SlotState::default() }).unwrap();
     let mut a = App::boot(d.path());
+    common::to_shelf(&mut a, "favorites");
     assert_eq!(a.shelf_stems(), ["Golden Sun (France)"], "on Favorites");
     hold(&mut a, Btn::Select, 800);
     through(&mut a, Btn::Select);

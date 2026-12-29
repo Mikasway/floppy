@@ -5264,7 +5264,9 @@ impl App {
     }
 
     pub fn shelf_platform_name(&self) -> Option<&str> {
-        self.next_shelf(1)?;
+        if !self.wall_there() {
+            self.next_shelf(1)?;
+        }
         Some(self.rack_name(self.shelves[self.shelf_at].0))
     }
 

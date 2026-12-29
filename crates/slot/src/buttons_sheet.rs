@@ -70,7 +70,7 @@ fn words(does: Does, home_console: bool) -> Option<&'static str> {
         Does::DrawGame => "Random Game",
         Does::OpenCollection => "Open",
         Does::CollectionPage => "Options",
-        Does::BackToWall => "Collections",
+        Does::BackToWall => "Back",
         Does::PreviousLetter => "Previous Letter",
         Does::NextLetter => "Next Letter",
         Does::ChooseCore => "Emulator",

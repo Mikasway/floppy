@@ -102,7 +102,7 @@ fn open_shelf_mode(a: &mut App) {
 fn flip_shelf_mode(a: &mut App) {
     open_shelf_mode(a);
     press(a, Btn::Right);
-    for _ in 0..3 {
+    for _ in 0..2 {
         press(a, Btn::B);
     }
 }
@@ -181,14 +181,14 @@ fn a_reboot_on_a_collection_comes_back_to_it() {
 }
 
 #[test]
-fn with_no_favorites_the_wall_has_the_collections_alone() {
+fn with_no_favorites_the_wall_still_has_their_place() {
     let d = card();
     let mut a = boot_with(d.path(), SlotState::default());
     let seen = row(&mut a);
     assert!(seen.iter().any(|n| n == "Collections"), "{seen:?}");
     go_to(&mut a, "Collections");
     let tiles: Vec<String> = a.wall_view().unwrap().tiles.into_iter().map(|t| t.name).collect();
-    assert_eq!(tiles, ["Castlevania", "Golden Sun", "New Collection"]);
+    assert_eq!(tiles, ["Favorites", "Castlevania", "Golden Sun", "New Collection"]);
     go_to(&mut a, "Castlevania");
     press(&mut a, Btn::R2);
     assert_eq!(a.shelf_platform_name(), Some("Golden Sun"));
@@ -197,12 +197,12 @@ fn with_no_favorites_the_wall_has_the_collections_alone() {
 }
 
 #[test]
-fn unfavoriting_the_last_game_keeps_the_view_on_the_stack() {
+fn unfavoriting_the_last_game_goes_back_to_the_wall() {
     let d = card();
     let mut a = boot_with(d.path(), one_favorite());
     go_to(&mut a, "Favorites");
     press(&mut a, Btn::Y);
-    assert_eq!(a.shelf_platform_name(), Some("Castlevania"));
+    assert_eq!(a.shelf_platform_name(), Some("Collections"));
 }
 
 #[test]
@@ -294,7 +294,7 @@ fn changing_shelf_mode_keeps_the_shelf_when_it_still_exists() {
     flip_shelf_mode(&mut a);
     go_to(&mut a, "Game Boy");
     flip_shelf_mode(&mut a);
-    assert_eq!(a.shelf_platform_name(), Some("Favorites"));
+    assert_eq!(a.shelf_platform_name(), Some("Collections"));
 }
 
 #[test]
@@ -312,7 +312,8 @@ fn leaving_collections_mode_on_favorites_keeps_the_stack_on_favorites() {
     assert_eq!(a.shelf_platform_name(), Some("Favorites"));
     press(&mut a, Btn::R1);
     press(&mut a, Btn::L1);
-    assert_eq!(a.shelf_platform_name(), Some("Favorites"));
+    press(&mut a, Btn::A);
+    assert_eq!(a.shelf_platform_name(), Some("Favorites"), "the tile it was left on");
 }
 
 #[test]
@@ -342,7 +343,7 @@ fn collections_mode_never_boots_onto_a_hidden_system_shelf() {
             ..collections_mode(one_favorite())
         },
     );
-    assert_eq!(a.shelf_platform_name(), Some("Favorites"));
+    assert_eq!(a.shelf_platform_name(), Some("Collections"));
 }
 
 #[test]
@@ -358,7 +359,7 @@ fn b_in_collections_mode_ends_the_edit_on_a_collection() {
     assert!(a.edit().is_none());
     assert!(
         a.shelf_platform_name()
-            .is_some_and(|n| ["Favorites", "Castlevania", "Golden Sun"].contains(&n)),
+            .is_some_and(|n| ["Collections", "Favorites", "Castlevania", "Golden Sun"].contains(&n)),
         "landed on {:?}",
         a.shelf_platform_name()
     );

@@ -129,6 +129,8 @@ fn any_shelf(recents: bool, list: bool) -> Here {
         recents,
         collection: false,
         moves: false,
+        wall: false,
+        under_wall: false,
         resume_insert: true,
         draws: true,
         music: None,

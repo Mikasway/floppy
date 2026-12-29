@@ -176,7 +176,7 @@ fn a_opens_and_b_comes_back_to_the_same_tile() {
     press(&mut a, Btn::A);
     assert_eq!(a.shelf_key(), "collection/Mix");
     assert_eq!(a.shelf_stems(), ["Catrap", "Charlie"]);
-    assert_eq!(a.phase(), &slot::app::Phase::Shelf, "the press that opens starts no game");
+    assert!(matches!(a.phase(), slot::app::Phase::Shelf), "the press that opens starts no game");
     press(&mut a, Btn::B);
     assert_eq!((a.shelf_key().as_str(), picked(&a).as_str()), (WALL, "Mix"));
     press(&mut a, Btn::B);
@@ -434,13 +434,8 @@ fn leaving_the_keyboard_makes_nothing() {
     to_wall(&mut a);
     pick(&mut a, "New Collection");
     press(&mut a, Btn::A);
-    for _ in 0..3 {
-        if a.keyboard().is_some() {
-            press(&mut a, Btn::Select);
-            a.apply(Action::QuickMenu);
-            press(&mut a, Btn::B);
-        }
-    }
+    assert!(a.keyboard().is_some());
+    press(&mut a, Btn::Y);
     settle(&mut a);
     assert!(a.keyboard().is_none() && a.tick_list_view().is_none());
     assert_eq!(a.shelf_key(), WALL);

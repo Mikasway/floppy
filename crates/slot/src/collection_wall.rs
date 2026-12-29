@@ -58,7 +58,7 @@ impl WallTileView {
             (WallKind::New, _) => String::new(),
             (_, 0) => slot_ui::i18n::tr("Empty").into_owned(),
             (_, 1) => slot_ui::i18n::tr("1 game").into_owned(),
-            (_, n) => slot_ui::i18n::tr("{n} games").replace("{n}", &n.to_string()),
+            (_, n) => slot_ui::i18n::tr(&format!("{n} games")).into_owned(),
         };
         WallFront {
             kind: self.kind,

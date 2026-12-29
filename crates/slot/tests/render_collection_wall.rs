@@ -157,9 +157,16 @@ fn check(lang: Lang, light: bool, width: u32) {
     let size = (a.canvas().w as u32, a.canvas().h as u32);
     let mut r = Raster::new();
     dress(&mut a, &mut r, size, true);
+    if light {
+        let faces = [slot_ui::slot_back_light_pixel(), slot_ui::slot_front_light_pixel()];
+        let [back, front] = faces.map(|p| r.tex(slot_ui::SLOT_W, slot_ui::SLOT_H, p.to_vec()));
+        a.set_slot_faces(back, front);
+    }
     let mut s =
         Scene { a, r, wall: Default::default(), carts: HashMap::new(), tag };
     assert_eq!(s.a.shelf_key(), "collections");
+    let words: Vec<String> = s.a.wall_view().unwrap().tiles.iter().map(|t| t.front().games).collect();
+    assert_eq!(words[0], if fr { "7 jeux" } else { "7 games" });
     let mut all = vec![s.shot("1-mur")];
     s.pick("Pokémon");
     all.push(s.shot("2-encart-choisi"));

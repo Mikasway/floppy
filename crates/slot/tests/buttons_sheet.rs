@@ -384,6 +384,7 @@ fn the_rows_of_the_shelf_say_every_line_once() {
     let mut a = shelf_in(d.path(), SlotState {
         shelf_mode: slot_store::ShelfMode::Collections,
         shelf: Some("collection/Mix".into()),
+        shelf_cart: Some(Recent { platform: Platform::Gba, stem: "Birch".into() }),
         ..Default::default()
     });
     assert_eq!(a.shelf_key(), "collection/Mix");
@@ -455,6 +456,8 @@ fn full_shelf(keys: &CarouselKeys, list: bool) -> (Vec<Line>, Vec<Row>) {
         resume_insert: true,
         draws: true,
         moves: false,
+        wall: false,
+        under_wall: false,
         music: None,
     });
     let lines = buttons_here(&table.entries(), &shelf, None);

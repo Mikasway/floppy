@@ -318,7 +318,9 @@ fn with_collections_alone_the_favorites_still_follow() {
     put_played(d.path(), "9 1 gba/Fusion\n");
     let favorites = vec![game(Platform::Gba, "Apotris"), game(Platform::Gba, "Fusion")];
     let state = SlotState { favorites, shelf_mode: ShelfMode::Collections, ..sorted(ShelfSort::LastPlayed) };
-    assert_eq!(boot_with(d.path(), state).shelf_stems(), ["Fusion", "Apotris"]);
+    let mut a = boot_with(d.path(), state);
+    go_to(&mut a, "Favorites");
+    assert_eq!(a.shelf_stems(), ["Fusion", "Apotris"]);
 }
 
 #[test]

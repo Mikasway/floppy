@@ -100,7 +100,7 @@ fn a_card_left_on_a_shelf_that_is_gone_starts_on_one_that_is_there() {
             let mut a = boot_with(d.path(), state);
             let before = kept(d.path());
             assert!(matches!(a.phase(), Phase::Shelf), "{key}");
-            assert!(!a.shelf_stems().is_empty(), "{key} {mode:?}: on {}", a.shelf_key());
+            assert!(!a.shelf_stems().is_empty() || a.wall_view().is_some(), "{key} {mode:?}: on {}", a.shelf_key());
             let walls = walls(&mut a);
             assert!(!walls.iter().any(|k| RETIRED.contains(&k.as_str())), "{key} {mode:?}: {walls:?}");
             assert!(walls.contains(&"collection/Mario".to_string()), "{key} {mode:?}: {walls:?}");
@@ -203,8 +203,8 @@ fn a_parent_unlocks_from_the_empty_shelf_and_picks_another() {
         a.unlock_kid_mode();
         a.update(1.0);
         assert!(!a.kid_locked());
-        // The first shelf of the wall, as ever: here the one collection behind Favorites.
-        assert_eq!((a.shelf_key().as_str(), a.shelf_stems().len()), ("collection/Mario", 2));
+        // The first shelf of the row, as ever: here the wall, for the one collection.
+        assert_eq!(a.shelf_key(), "collections");
 
         a.apply(Action::QuickMenu);
         let mut path = vec![QuickRow::KidShelf];
