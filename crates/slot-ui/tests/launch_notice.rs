@@ -1,5 +1,4 @@
-//! The notice of a game that cannot start. Language and pixel mode are the process's: every
-//! test here takes the lock and sets both.
+//! The notice of a game that cannot start. Every test takes the lock before setting the language.
 
 use std::sync::{Mutex, MutexGuard};
 
@@ -8,8 +7,8 @@ use slot_store::Blocker;
 use slot_ui::i18n::{set_lang, Lang};
 
 use slot_ui::{
-    launch_notice_box, launch_notice_face, launch_notice_ink_width, launch_notice_lines,
-    launch_notice_rect, CartFace, Hud, LaunchNotice, ALARM_BAND_H, NOTICE_HOLD_MS, NOTICE_W,
+    draw_message_frame, launch_notice_box, launch_notice_face, launch_notice_ink_width, launch_notice_lines,
+    launch_notice_rect, CartFace, Hud, LaunchNotice, ALARM_BAND_H, FRAME_BORDER, FRAME_SIDE, NOTICE_HOLD_MS, NOTICE_W,
 };
 
 static MODE: Mutex<()> = Mutex::new(());
@@ -81,7 +80,7 @@ fn ink_columns(face: &CartFace, rows: std::ops::Range<u32>) -> Option<(u32, u32)
 
 #[test]
 fn each_kind_says_what_is_missing_and_where_it_goes() {
-    let _mode = mode(Lang::En, false);
+    let _mode = mode(Lang::En);
     assert_eq!(LaunchNotice::of(&[]), None);
     let said = |b: &[Blocker]| {
         let n = LaunchNotice::of(b).unwrap();
@@ -120,7 +119,7 @@ fn each_kind_says_what_is_missing_and_where_it_goes() {
 
 #[test]
 fn the_notice_is_drawn_in_french_too() {
-    let _mode = mode(Lang::Fr, false);
+    let _mode = mode(Lang::Fr);
     let lines = |b: &[Blocker]| launch_notice_lines(&LaunchNotice::of(b).unwrap());
     assert_eq!(
         lines(&[bios(&["neogeo.zip", "aes.zip"], "BIOS/")]),
@@ -173,7 +172,7 @@ fn every_line_stays_inside_the_band_in_both_languages() {
 
 #[test]
 fn a_game_the_card_cannot_save_says_what_to_do() {
-    let _mode = mode(Lang::Fr, false);
+    let _mode = mode(Lang::Fr);
     assert_eq!(
         launch_notice_lines(&LaunchNotice::card_full("Lumines")),
         ["SAUVEGARDE IMPOSSIBLE", "LUMINES", "LIBÉREZ DE LA PLACE OU RECOMMENCEZ"]
@@ -200,7 +199,7 @@ fn a_long_name_is_cut_before_its_extension_and_the_words_stay_whole() {
 
 #[test]
 fn the_hud_shows_it_in_the_middle_of_both_screens_then_lets_go() {
-    let _mode = mode(Lang::Fr, false);
+    let _mode = mode(Lang::Fr);
     let tex = TexId::from_raw(7);
     for canvas in [Canvas::FRAMED, WIDE] {
         let mut hud = Hud::new();
@@ -213,22 +212,19 @@ fn the_hud_shows_it_in_the_middle_of_both_screens_then_lets_go() {
         hud.draw(canvas, 1_100, &mut out);
         let (x, y, w, h) = launch_notice_rect(canvas);
         let band_top = (canvas.h - ALARM_BAND_H) / 2.0;
-        assert_eq!(
-            out,
-            vec![
-                Draw::Rect {
-                    x: 0.0,
-                    y: band_top,
-                    w: canvas.w,
-                    h: ALARM_BAND_H,
-                    colour: [0.0, 0.0, 0.0, 0.86],
-                },
-                Draw::Tex { x, y, w, h, tex, alpha: 1.0 },
-            ]
+        let frame_w = w + 2.0 * (FRAME_SIDE - FRAME_BORDER);
+        let mut expected = Vec::new();
+        draw_message_frame(
+            (canvas.centred(frame_w), band_top, frame_w, ALARM_BAND_H),
+            None,
+            1.0,
+            &mut expected,
         );
+        expected.push(Draw::Tex { x, y, w, h, tex, alpha: 1.0 });
+        assert_eq!(out, expected);
         assert_eq!(x + w / 2.0, canvas.w / 2.0, "off centre");
         // The ink, not the face, is what sits in the middle of the band: as far from its top
-        // as from its bottom, in both styles.
+        // as from its bottom.
 
         let face = launch_notice_face(&LaunchNotice::of(&[cue("Rayman (Track 2).bin")]).unwrap());
         let lit = |row: u32| (0..face.w).any(|x| face.rgba[((row * face.w + x) * 4 + 3) as usize] > 0x80);

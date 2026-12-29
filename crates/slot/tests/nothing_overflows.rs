@@ -55,7 +55,6 @@ thread_local! {
 struct Look {
     w: u32,
     lang: Lang,
-    pixel: bool,
 }
 
 /// Runs `check` in every look, and fails with all it found wrong.
@@ -65,8 +64,7 @@ fn in_every_look(check: impl Fn(Look) -> Vec<String>) {
     let mut wrong = Vec::new();
     for w in [640, 720] {
         for lang in [Lang::Fr, Lang::En] {
-            let pixel = true;
-            let look = Look { w, lang, pixel };
+            let look = Look { w, lang };
             set_lang(lang);
             wrong.extend(check(look).into_iter().map(|e| format!("{look:?}: {e}")));
         }

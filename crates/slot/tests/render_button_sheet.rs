@@ -179,7 +179,7 @@ fn on_music(look: Look) -> Console {
 
 /// A card with one game, and what slot keeps on it.
 fn card(look: Look, platform: Platform, keys: ShortcutKeys) -> (tempfile::TempDir, SlotState) {
-    let Look { lang, pixel, .. } = look;
+    let Look { lang, pixel: _, .. } = look;
     let d = tmp_root_with_carts(&[]);
     let ext = if platform == Platform::Ps1 { "iso" } else { platform.extensions()[0] };
     let rom = d.path().join(format!("Games/{}/Jeu.{ext}", platform.dir_name()));

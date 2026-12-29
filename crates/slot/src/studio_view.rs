@@ -267,7 +267,6 @@ fn list(s: &Studio, row: usize, left: f32, right: f32, out: &mut Vec<Item>) {
     const SQUARE: f32 = 8.0;
     let mid = whole((left + right) / 2.0);
     let rows = s.rows();
-    let name_scale = 1.0;
     let height = |r: &Row| {
         if row_choice(s, *r).is_some() {
             INLINE_H
@@ -296,7 +295,7 @@ fn list(s: &Studio, row: usize, left: f32, right: f32, out: &mut Vec<Item>) {
             x: mid,
             y: y + 8.0,
             alpha,
-            scale: name_scale,
+            scale: 1.0,
         });
         if let Some((value, at)) = row_choice(s, *r) {
             out.push(text(
