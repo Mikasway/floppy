@@ -2837,6 +2837,11 @@ impl App {
             let Some(platform) = self.profile_row(row) else {
                 continue;
             };
+            // The console page opened last keeps its console: only asked about while it matters.
+            let near = |at: QuickRow| at.screen_console().is_some() || at.page() == QuickRow::SCREEN_CONSOLE;
+            if row == QuickRow::ConsoleProfile && !self.quick_menu().is_some_and(near) {
+                continue;
+            }
             if self.profile_choices(platform).len() < 2 {
                 hidden.push(row);
                 continue;
@@ -4202,7 +4207,10 @@ impl App {
             return BezelPick::None;
         }
         self.seated_cart()
-            .and_then(|cart| self.profile_of(cart).bezel(&self.bezel_choices(platform)))
+            .map(|cart| self.profile_of(cart))
+            // The choices are files of the card: read only for a profile that brings a frame.
+            .filter(|profile| profile.bezel(&[]).is_some())
+            .and_then(|profile| profile.bezel(&self.bezel_choices(platform)))
             .unwrap_or_else(|| self.resolved_bezel(platform))
     }
 
@@ -9158,7 +9166,11 @@ impl App {
         if !matches!(self.phase, Phase::Inserting { .. } | Phase::Playing { .. }) {
             return;
         }
-        if self.seated_cart().is_some_and(|cart| self.over_console_shader(cart).is_some()) && !self.kid_locked() {
+        if self.seated_cart().is_some_and(|cart| self.over_console_shader(cart).is_some()) {
+            // The console's own filter is not the one on the screen: it stays as it is.
+            if self.kid_locked() {
+                return;
+            }
             self.change_game_screen(QuickRow::GameFilter, right);
             self.hud.toast(shader_toast(self.screen_shader()), self.now());
             return;
@@ -9390,11 +9402,15 @@ impl App {
     /// own while the game is on it.
     pub fn picture_grade(&self) -> (u8, u8, u8) {
         let own = (self.state.blue_light, self.state.saturation, self.state.contrast);
-        match self.phase {
-            Phase::Playing { .. } | Phase::Polaroids { .. } => {
-                self.seated_cart().map_or(own, |cart| self.profile_of(cart).grade(own))
-            }
-            _ => own,
+        let shown = match self.phase {
+            Phase::Playing { .. } | Phase::Polaroids { .. } => true,
+            // Its screen still goes dark, or already lights up.
+            Phase::Ejecting { .. } => self.screen > 0.0,
+            _ => self.powering_up(),
+        };
+        match self.seated_cart().filter(|_| shown) {
+            Some(cart) => self.profile_of(cart).grade(own),
+            None => own,
         }
     }
 

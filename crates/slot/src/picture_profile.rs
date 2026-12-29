@@ -11,6 +11,9 @@ use slot_store::{BezelPick, Cart, Platform, Shader, BLUE_LIGHT_MAX, CONTRAST_MAX
 /// which no game has.
 pub(crate) const FILE: &str = "Config/picture_profiles.json";
 
+/// Where a file that does not read goes when another is written in its place.
+const ASIDE: &str = "Config/picture_profiles.unread.json";
+
 const MAX_FILE: u64 = 4 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -160,6 +163,11 @@ impl Profiles {
             return Ok(());
         }
         if let Some(root) = root {
+            // One that does not read was taken for none: it is put aside, not written over.
+            if Self::reload(root).is_none() {
+                eprintln!("slot: picture profile: {FILE} does not read, kept as {ASIDE}");
+                std::fs::rename(root.join(FILE), root.join(ASIDE))?;
+            }
             let body = serde_json::to_vec_pretty(&updated).map_err(io::Error::other)?;
             slot_store::atomic_write(&root.join(FILE), &body)?;
         }
@@ -212,6 +220,18 @@ mod tests {
         assert_eq!(pick(&[none.clone(), plain.clone(), sp.clone()]), Some(plain));
         assert_eq!(pick(&[none.clone(), sp.clone()]), Some(sp));
         assert_eq!(pick(std::slice::from_ref(&none)), Some(none));
+    }
+
+    #[test]
+    fn a_file_that_does_not_read_is_kept_aside() {
+        let card = tempfile::tempdir().unwrap();
+        std::fs::create_dir(card.path().join("Config")).unwrap();
+        let broken = r#"{"GBA":{"Alpha":3}}"#;
+        std::fs::write(card.path().join(FILE), broken).unwrap();
+        let mut profiles = Profiles::load(card.path());
+        profiles.set_console(Some(card.path()), Platform::Snes, Profile::Evening).unwrap();
+        assert_eq!(std::fs::read_to_string(card.path().join(ASIDE)).unwrap(), broken);
+        assert_eq!(Profiles::load(card.path()).console(Platform::Snes), Profile::Evening);
     }
 
     #[test]

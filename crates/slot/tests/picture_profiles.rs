@@ -12,7 +12,7 @@ use picture::{dress_with_pages, save_png, shoot};
 use raster::Raster;
 use slot::app::App;
 use slot_input::{Action, Btn};
-use slot_store::{BezelPick, Platform, Shader};
+use slot_store::{BezelPick, KidMode, Platform, Shader, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
 use slot_ui::text::set_pixel;
 use slot_ui::{QuickRow, QuickValue};
@@ -66,10 +66,26 @@ fn set(card: &TempDir, json: &str) {
 #[test]
 fn with_no_profile_the_picture_is_the_one_the_settings_make() {
     let card = tmp_root_with_gb_carts(&["Alpha"]);
-    let app = app_playing_in(card.path(), "Alpha");
-    assert_eq!(app.screen_shader(), Shader::Simpletex);
-    assert_eq!(app.shown_bezel(Platform::Gb), app.resolved_bezel(Platform::Gb));
-    assert_eq!(app.picture_grade(), (app.blue_light(), app.saturation(), app.contrast()));
+    let state = SlotState {
+        cart: Some("Alpha".into()),
+        clock_set: true,
+        bezel_gb: BezelPick::Default,
+        shader_gb: Shader::Shimmerless,
+        blue_light: 1,
+        saturation: 2,
+        contrast: 3,
+        ..SlotState::default()
+    };
+    slot_store::write_slot_state(card.path(), &state).unwrap();
+    let mut app = App::boot(card.path());
+    app.on_core_ready();
+    for _ in 0..120 {
+        app.update(1.0 / 60.0);
+    }
+    assert!(app.seated_cart().is_some());
+    assert_eq!(app.screen_shader(), Shader::Shimmerless);
+    assert_eq!(app.shown_bezel(Platform::Gb), BezelPick::Default);
+    assert_eq!(app.picture_grade(), (1, 2, 3));
     assert!(!card.path().join(FILE).exists());
 }
 
@@ -137,6 +153,51 @@ fn a_filter_chosen_for_the_game_wins_over_the_profile() {
     assert_eq!(state.console_picture(Platform::Snes).0, Shader::Sharp);
 }
 
+/// The filter on the screen is the profile's: a child's shortcut would change one nobody sees.
+#[test]
+fn a_child_s_shortcut_leaves_the_console_s_filter_under_a_profile() {
+    let card = with_snes();
+    set(&card, r#"{"SNES":{"":"living_room"}}"#);
+    let state = SlotState {
+        cart: Some("Alpha".into()),
+        clock_set: true,
+        kid_mode: KidMode::Shelves,
+        ..SlotState::default()
+    };
+    slot_store::write_slot_state(card.path(), &state).unwrap();
+    let mut app = App::boot(card.path());
+    app.on_core_ready();
+    for _ in 0..120 {
+        app.update(1.0 / 60.0);
+    }
+    assert_eq!(app.screen_shader(), Shader::OldTvMedium);
+    app.apply(Action::ShaderNext);
+    app.flush_state();
+    assert_eq!(app.screen_shader(), Shader::OldTvMedium);
+    let state = slot_store::read_slot_state(card.path());
+    assert_eq!(state.console_picture(Platform::Snes).0, Shader::Sharp);
+}
+
+/// The light does not jump while the game's screen goes dark, and is off the shelf after.
+#[test]
+fn the_colours_stay_until_the_screen_of_the_game_is_dark() {
+    let card = with_snes();
+    set(&card, r#"{"SNES":{"":"evening"}}"#);
+    let mut app = app_playing_in(card.path(), "Alpha");
+    app.apply(Action::Eject);
+    let mut dark = false;
+    for _ in 0..240 {
+        if app.seated_cart().is_some() && app.screen_power() > 0.0 {
+            assert_eq!(app.picture_grade(), (5, 0, 0));
+        } else {
+            assert_eq!(app.picture_grade(), (0, 0, 0));
+            dark = true;
+        }
+        app.update(1.0 / 60.0);
+    }
+    assert!(dark);
+}
+
 #[test]
 fn a_console_page_hides_the_filter_its_profile_replaces() {
     let card = with_snes();
@@ -166,6 +227,7 @@ fn a_console_page_hides_the_filter_its_profile_replaces() {
 #[test]
 fn a_psp_game_played_outside_has_no_profile() {
     let card = with_snes();
+    set(&card, r#"{"PSP":{"":"handheld"}}"#);
     let games = card.path().join("Games/PSP");
     std::fs::create_dir_all(&games).unwrap();
     std::fs::write(games.join("Gamma.iso"), b"fixture").unwrap();
@@ -174,10 +236,21 @@ fn a_psp_game_played_outside_has_no_profile() {
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(file, b"x").unwrap();
     }
+    let state = SlotState { clock_set: true, ..SlotState::default() };
+    slot_store::write_slot_state(card.path(), &state).unwrap();
     let mut app = App::boot(card.path());
     for _ in 0..240 {
         app.update(1.0 / 60.0);
     }
+    for _ in 0..20 {
+        if app.selected_cart().is_some_and(|cart| cart.platform == Platform::Psp) {
+            break;
+        }
+        app.apply(Action::NextShelf);
+    }
+    assert_eq!(app.selected_stem(), Some("Gamma"));
+    assert_eq!(app.quick_value(QuickRow::GameProfile), Some(QuickValue::Off));
+    assert!(app.hidden_rows().contains(&QuickRow::GameProfile));
     app.apply(Action::QuickMenu);
     for row in [QuickRow::Screen, QuickRow::ScreenPsp] {
         reach(&mut app, row, |a| a.quick_menu(), |a| press(a, Btn::Down));
@@ -208,6 +281,7 @@ fn the_game_page_draws_every_profile() {
                 });
                 app.set_faces(carts.collect());
                 game_row(&mut app, QuickRow::GameProfile);
+                let mut before = Vec::new();
                 for name in ["living-room", "vivid", "evening", "off"] {
                     press(&mut app, Btn::Right);
                     for _ in 0..25 {
@@ -216,9 +290,11 @@ fn the_game_page_draws_every_profile() {
                     let mut draw = Vec::new();
                     app.draw(&mut draw);
                     let image = shoot(&mut raster, &draw, size);
+                    assert_ne!(image, before, "{name} does not show");
                     let lang = if lang == Lang::Fr { "fr" } else { "en" };
                     let style = if pixel { "pixel" } else { "normal" };
                     save_png(&image, size, &format!("profile-{name}-{style}-{lang}-{width}"));
+                    before = image;
                 }
                 std::fs::remove_file(card.path().join(FILE)).unwrap();
             }
