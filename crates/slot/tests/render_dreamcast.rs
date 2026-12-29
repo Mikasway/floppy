@@ -25,6 +25,9 @@ fn put(root: &std::path::Path, path: &str, bytes: &[u8]) {
     std::fs::write(path, bytes).unwrap();
 }
 
+/// The end of a DiscJuggler image: its version, and where its header is.
+const CDI: &[u8] = b"image\x06\x00\x00\x80\x05\x00\x00\x00";
+
 /// An orange disc, as the pictures fetched are: whole, see-through around.
 fn disc_png() -> Vec<u8> {
     let side = 512u32;
@@ -48,8 +51,8 @@ fn the_dreamcast_has_its_shelf_of_discs_and_asks_for_its_bios() {
     for (pixel, lang) in [(false, Lang::Fr), (false, Lang::En), (true, Lang::Fr), (true, Lang::En)] {
         let d = tmp_root_with_carts(&["Zzz"]);
         assert!(!slot_store::scan(d.path()).unwrap().iter().any(|c| c.platform == Platform::Dc));
-        put(d.path(), "Games/DC/Meteor Garden (Europe).cdi", b"x");
-        put(d.path(), "Games/DC/Night Harbour (Europe).cdi", b"x");
+        put(d.path(), "Games/DC/Meteor Garden (Europe).cdi", CDI);
+        put(d.path(), "Games/DC/Night Harbour (Europe).cdi", CDI);
         put(d.path(), "Labels/DC/Meteor Garden (Europe).png", &disc_png());
         let state = SlotState {
             clock_set: true,

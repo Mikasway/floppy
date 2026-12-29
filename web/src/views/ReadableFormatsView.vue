@@ -3,7 +3,7 @@ import { onMounted, ref } from 'vue'
 import { request } from '@/api/client'
 
 interface BiosRequirement {
-  condition: 'fds' | 'geolith' | 'fbneo'
+  condition: 'fds' | 'geolith' | 'fbneo' | 'nodosumi'
   anyOf: string[]
   folder: string
   present: string[]

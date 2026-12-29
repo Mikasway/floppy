@@ -673,6 +673,17 @@ impl Session {
                     }
                     (false, false) => rom,
                 };
+                #[cfg(target_os = "linux")]
+                let rom = match core {
+                    slot_store::Core::Nodosumi => {
+                        let system = std::path::Path::new(crate::dreamcast::SYSTEM);
+                        crate::dreamcast::playable(&rom, system).unwrap_or_else(|e| {
+                            eprintln!("slot: could not prepare {}: {e}", rom.display());
+                            rom
+                        })
+                    }
+                    _ => rom,
+                };
                 launch("rom ready");
                 let palette = crate::core::palette_for(chosen, platform, &rom, player);
                 let mut opened = open_core(&root, core, platform, serial, colour, palette, player);

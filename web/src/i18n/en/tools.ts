@@ -9,6 +9,7 @@ export default {
     fds: "BIOS for Famicom Disk System (.fds)",
     geolith: "BIOS for Geolith",
     fbneo: "BIOS for FinalBurn Neo when a Neo Geo set needs an external BIOS",
+    nodosumi: "BIOS for Dreamcast",
     present: "Present on the card",
     missing: "Missing on the card. Place one of these files in {folder}: {files}.",
   },
