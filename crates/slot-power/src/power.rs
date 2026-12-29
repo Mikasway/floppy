@@ -87,6 +87,16 @@ impl Power {
         self.platform.now()
     }
 
+    /// The lid is closed on something still at work: the screen goes off, the console stays on.
+    pub fn close_awake(&mut self) {
+        self.closed = true;
+        self.platform.set_backlight(0);
+    }
+
+    pub fn sleep(&mut self) {
+        self.platform.sleep();
+    }
+
     pub fn set_clock(&mut self, secs: i64) {
         self.platform.set_clock(secs);
     }

@@ -52,7 +52,7 @@ impl App {
                 | Phase::NetworkScan { .. }
                 | Phase::NetworkPage { .. }
                 | Phase::RommPair
-        );
+        ) || (self.under_lid.on() && matches!(self.phase(), Phase::Doze { .. }));
         calm && !self.shutting_down() && !self.relaunching() && !self.server_open() && !self.kid_one_shelf()
     }
 
@@ -64,10 +64,12 @@ impl App {
     pub fn music_heard(&mut self, heard: Heard) {
         let now = self.now();
         let card_in = self.card_is_in();
+        self.hears_under_lid(&heard);
         self.music.heard(heard, now, card_in);
     }
 
     pub(crate) fn tick_music(&mut self, dt: f32) {
+        self.tick_under_lid();
         if !self.music_may_play() {
             self.music.rest();
         }

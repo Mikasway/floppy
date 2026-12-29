@@ -10,6 +10,7 @@ mod on_wall;
 mod scene;
 mod screen;
 pub mod stream;
+pub mod under_lid;
 pub mod wav;
 
 use std::path::{Path, PathBuf};

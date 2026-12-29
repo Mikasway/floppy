@@ -250,6 +250,8 @@ MUSIQUE
   reculent ou avancent de 10 secondes, L1/R1 changent de piste, Haut/Bas règlent le volume,
   X lecture aléatoire, Y répétition (non, tout, 1 piste). START rouvre le lecteur.
   La musique continue dans les réglages et s'arrête quand un jeu démarre.
+  Capot fermé, elle continue écran éteint ; quand elle finit, la console s'éteint après le
+  délai habituel. En pause ou sans musique, rien ne change.
   Seuls les fichiers .wav sont lus pour l'instant ; les autres sont listés et répondent
   "Fichier illisible".
 
