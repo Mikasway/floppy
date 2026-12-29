@@ -269,8 +269,8 @@ fn digest(f: &UndoFace) -> u64 {
     h
 }
 
-/// The normal style's faces, as the code before the one gold drew them.
-const NORMAL_BEFORE: u64 = 0x5f0f038d63caf728;
+/// The normal style's faces, as the code before the one gold drew them, the headers without an emblem.
+const NORMAL_BEFORE: u64 = 0xc1c99b1290d1c4c5;
 
 #[test]
 fn the_normal_style_keeps_its_faces() {

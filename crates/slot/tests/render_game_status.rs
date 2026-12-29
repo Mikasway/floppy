@@ -15,10 +15,10 @@ use raster::Raster;
 use slot::app::App;
 use slot::screen::Screen;
 use slot_input::{Action, Btn};
-use slot_store::{write_slot_state, GameStatus, GameStatuses, KidMode, Language, Platform, SlotState};
+use slot_store::{write_slot_state, GameStatus, GameStatuses, KidMode, Language, Platform, Recent, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
 use slot_ui::text::set_pixel;
-use slot_ui::{cart_face, check_box_face, clock_legend_faces, footer_ink, QuickRow};
+use slot_ui::{cart_face, check_box_face, check_face, clock_legend_faces, footer_ink, QuickRow};
 
 fn press(a: &mut App, btn: Btn) {
     a.apply(Action::GbaDown(btn));
@@ -93,6 +93,15 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     }
     press(&mut a, Btn::A);
     all.push(shot(&mut a, &mut r, "6-shelf-menu"));
+    drop(a);
+
+    // Finished, the one status with a mark on the cart.
+    let done = SlotState { finished: vec![Recent { platform: Platform::Gba, stem: "Emerald".into() }], ..state.clone() };
+    write_slot_state(d.path(), &done).unwrap();
+    let mut a = ready(App::boot(d.path()), &mut r);
+    let (tex, w, h) = up(&mut r, check_face(slot_ui::CHECK_SCALE));
+    a.set_check_face(tex, w, h);
+    all.push(shot(&mut a, &mut r, "8-shelf-finished"));
     drop(a);
 
     let kid = SlotState { kid_mode: KidMode::OneShelf, kid_shelf: "series/Mario".into(), ..state.clone() };
