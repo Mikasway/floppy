@@ -179,7 +179,7 @@ fn an_undo_refused_after_a_wait_is_still_said() {
     a.update(3.0);
     a.undo(a.now());
     a.update(SLOW);
-    assert!(a.toast().is_some() || a.refusal_active(a.now()));
+    assert_eq!(a.toast(), Some(Toast::StateProtected));
 }
 
 fn watched(a: &mut App) -> Loaded {
