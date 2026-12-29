@@ -320,25 +320,21 @@ fn gb_spacing_is_even_around_the_stickers() {
 
 #[test]
 fn open_rows_are_names_and_inline_rows_carry_a_value_and_dots() {
-    let s = Studio::new(cart(Platform::Gb), true);
-    let items = view(&s, 720.0).items;
-    let t = texts(&items);
-    for name in [
-        "Label Printer",
-        "Shell Color",
-        "Finish",
-        "Shape",
-        "Solid",
-        "Automatic",
-    ] {
-        assert!(t.contains(&name.to_string()), "{name}: {t:?}");
-    }
-    assert_eq!(t.len(), 6, "{t:?}");
-    let dots = items
-        .iter()
-        .filter(|i| matches!(i, Item::Dot { .. }))
-        .count();
-    assert_eq!(dots, 6);
+    let mut studio = Studio::new(cart(Platform::Gb), true);
+    let initial = view(&studio, 720.0).items;
+    assert_eq!(
+        texts(&initial),
+        ["Label Printer", "Shell Color", "Finish", "Solid", "Shape", "Automatic"]
+    );
+    assert_eq!(initial.iter().filter(|item| matches!(item, Item::Dot { .. })).count(), 7);
+
+    to_row(&mut studio, Row::Finish);
+    studio.press(Btn::Left);
+    let reflective = view(&studio, 720.0).items;
+    assert_eq!(
+        texts(&reflective),
+        ["Label Printer", "Shell Color", "Finish", "Gloss", "Shape", "Automatic"]
+    );
 }
 
 #[test]
@@ -360,14 +356,20 @@ fn the_list_centers_beside_the_cart() {
         }
     }
     assert!(((top + low) / 2.0 - 211.0).abs() <= 10.0, "{top} {low}");
-    let dots: Vec<f32> = items
-        .iter()
-        .filter_map(|i| match i {
-            Item::Dot { x, size, .. } => Some(x + size / 2.0),
-            _ => None,
-        })
-        .collect();
-    assert!((dots[1] - mid).abs() < 0.5, "{dots:?}");
+    let mut rows: Vec<(f32, Vec<f32>)> = Vec::new();
+    for item in &items {
+        if let Item::Dot { x, y, size, .. } = item {
+            if rows.last().is_none_or(|(row_y, _)| row_y != y) {
+                rows.push((*y, Vec::new()));
+            }
+            rows.last_mut().unwrap().1.push(x + size / 2.0);
+        }
+    }
+    assert_eq!(rows.iter().map(|(_, dots)| dots.len()).collect::<Vec<_>>(), [4, 3]);
+    for (_, dots) in rows {
+        let centre = (dots.first().unwrap() + dots.last().unwrap()) / 2.0;
+        assert!((centre - mid).abs() < 0.5, "{dots:?}");
+    }
 }
 
 #[test]
