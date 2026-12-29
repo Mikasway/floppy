@@ -36,6 +36,8 @@ pub enum QuickRow {
     ShelfTv,
     KidMode,
     KidShelf,
+    /// The list of the games the parent picks for the child.
+    KidGames,
     WallpaperTint,
     GbcShader,
     GbcColourCorrection,
@@ -226,7 +228,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 203 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 204 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -250,6 +252,7 @@ impl QuickRow {
         QuickRow::ShelfTv,
         QuickRow::KidMode,
         QuickRow::KidShelf,
+        QuickRow::KidGames,
         QuickRow::WallpaperTint,
         QuickRow::GbcShader,
         QuickRow::GbcColourCorrection,
@@ -445,7 +448,7 @@ impl QuickRow {
     ];
 
     /// The Shelf page, in the order its rows show.
-    pub const GENERAL: [QuickRow; 15] = [
+    pub const GENERAL: [QuickRow; 16] = [
         QuickRow::Theme,
         QuickRow::PixelMode,
         QuickRow::Wallpaper,
@@ -461,6 +464,7 @@ impl QuickRow {
         QuickRow::Accessibility,
         QuickRow::KidMode,
         QuickRow::KidShelf,
+        QuickRow::KidGames,
     ];
 
     pub const ACCESSIBILITY: [QuickRow; 3] = [
@@ -837,7 +841,8 @@ impl QuickRow {
             | QuickRow::ShelfTv
             | QuickRow::Accessibility
             | QuickRow::KidMode
-            | QuickRow::KidShelf => &QuickRow::GENERAL,
+            | QuickRow::KidShelf
+            | QuickRow::KidGames => &QuickRow::GENERAL,
             QuickRow::LargeText | QuickRow::HighContrast | QuickRow::ReducedMotion => &QuickRow::ACCESSIBILITY,
             QuickRow::Wifi
             | QuickRow::DateTime
@@ -1102,6 +1107,7 @@ impl QuickRow {
             QuickRow::LidOff => "Lid Power Off",
             QuickRow::KidMode => "Kid Mode",
             QuickRow::KidShelf => "Kid Shelf",
+            QuickRow::KidGames => "Choose Games",
             QuickRow::FetchArt => "Fetch Missing Art",
             QuickRow::ReplaceArt => "Replace All Art",
             #[cfg(feature = "nds")]
@@ -1278,6 +1284,7 @@ impl QuickRow {
                 | QuickRow::KeptCopies
                 | QuickRow::CheckGames
                 | QuickRow::MysteryBox
+                | QuickRow::KidGames
                 | QuickRow::General
                 | QuickRow::Accessibility
                 | QuickRow::System
