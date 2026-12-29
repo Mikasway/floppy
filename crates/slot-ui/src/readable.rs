@@ -95,11 +95,10 @@ mod tests {
     }
 
     #[test]
-    fn words_grow_as_far_as_their_room_and_never_shrink() {
+    fn words_grow_in_whole_steps_and_never_shrink() {
         set(Readable { large: true, ..Readable::default() });
-        assert_eq!(scale(100.0, 40.0, 500.0, 60.0), 1.25);
-        let between = scale(100.0, 40.0, 110.0, 60.0);
-        assert!(between > 1.09 && 100.0 * between <= 110.0);
+        assert_eq!(scale(100.0, 40.0, 500.0, 60.0), 1.5);
+        assert_eq!(scale(100.0, 40.0, 110.0, 60.0), 1.0);
         assert_eq!(scale(100.0, 40.0, 80.0, 60.0), 1.0);
     }
 }

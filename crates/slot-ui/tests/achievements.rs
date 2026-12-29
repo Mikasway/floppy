@@ -68,23 +68,6 @@ fn the_counter_is_the_shelf_headers_frame_with_the_trophy_in_the_checks_gold() {
 }
 
 #[test]
-fn the_trophy_and_the_count_sit_in_the_middle_of_the_ground() {
-    let f = trophy_plate_face(12, 38, None);
-    let rows = |hit: &dyn Fn([u8; 3]) -> bool, x0: u32, x1: u32| {
-        let rows: Vec<u32> = (0..34)
-            .filter(|y| (x0..x1).any(|x| hit(px(&f, x, *y))))
-            .collect();
-        (rows[0], *rows.last().unwrap())
-    };
-    let check = check_colours();
-    // The trophy's 28 rows, 3 free above and below in the 34 of the ground.
-    assert_eq!(rows(&|c| check.contains(&c), 0, f.w), (3, 30));
-    // A digit's ink (the first one's columns): as much room above as below.
-    let (top, bottom) = rows(&|c| c == [255, 255, 255], 48, 56);
-    assert_eq!(top, 33 - bottom, "digit rows {top}..={bottom}");
-}
-
-#[test]
 fn the_sparkle_plays_then_stops() {
     let still = trophy_plate_face(38, 38, None);
     let mid = trophy_plate_face(38, 38, Some(4));

@@ -64,20 +64,20 @@ fn larger_words_grow_in_the_lists_without_touching_each_other() {
     assert!(len < few && len >= 4);
     assert!(net_row_top(CANVAS, 12, 6, start) >= 0.0);
     let (name, value) = (of(&out, 62), of(&out, 64));
-    assert_eq!((name.2, name.3), (of(&small, 62).2 * 1.25, 50.0));
-    assert_eq!(value.3, 50.0);
+    assert_eq!((name.2, name.3), (of(&small, 62).2 * 1.5, 60.0));
+    assert_eq!(value.3, 60.0);
     assert!(name.0 + name.2 < value.0 + value.2 / 2.0);
     let under = of(&out, 71);
     assert!(name.1 + name.3 <= under.1, "{name:?} {under:?}");
 }
 
 #[test]
-fn a_name_too_long_to_grow_whole_grows_as_far_as_it_can() {
+fn a_name_too_long_to_grow_whole_keeps_its_original_size() {
     let _turn = turn();
     set(LARGE);
     let out = drawn(&[line(0, 500, LabelCuts::default(), false)], 0, 0);
     let name = of(&out, 2);
-    assert!(name.3 > 40.0 && name.3 < 50.0, "{name:?}");
+    assert_eq!(name.3, 40.0, "{name:?}");
 }
 
 #[test]

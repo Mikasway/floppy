@@ -324,7 +324,7 @@ fn open_rows_are_names_and_inline_rows_carry_a_value_and_dots() {
     let initial = view(&studio, 720.0).items;
     assert_eq!(
         texts(&initial),
-        ["Label Printer", "Label Color", "Shell Color", "Finish", "Solid", "Shape", "Automatic"]
+        ["Label Printer", "Shell Color", "Finish", "Solid", "Shape", "Automatic"]
     );
     assert_eq!(initial.iter().filter(|item| matches!(item, Item::Rect { w: 8.0, h: 8.0, .. })).count(), 7);
 
@@ -333,7 +333,7 @@ fn open_rows_are_names_and_inline_rows_carry_a_value_and_dots() {
     let reflective = view(&studio, 720.0).items;
     assert_eq!(
         texts(&reflective),
-        ["Label Printer", "Label Color", "Shell Color", "Finish", "Gloss", "Shape", "Automatic"]
+        ["Label Printer", "Shell Color", "Finish", "Gloss", "Shape", "Automatic"]
     );
 }
 
@@ -341,7 +341,7 @@ fn open_rows_are_names_and_inline_rows_carry_a_value_and_dots() {
 fn the_list_centers_beside_the_cart() {
     let s = Studio::new(cart(Platform::Gb), true);
     let l = layout(720.0, Platform::Gb);
-    let mid = (l.edge + 720.0) / 2.0;
+    let mid = ((l.edge + 720.0) / 2.0).round();
     let items = view(&s, 720.0).items;
     let (mut top, mut low) = (f32::MAX, f32::MIN);
     for i in &items {

@@ -186,7 +186,7 @@ mod tests {
         assert!(at.iter().all(|x| x == &at[0]), "{at:?}");
         assert!(w - MENU_PAD <= 640 - 2 * 4, "the words end at {w}");
         // Longer still, beside a short word: the longest would go past the edge if it followed.
-        rows.push(row(Some("SELECT"), "L2", Some("Maintenu"), "Menu"));
+        rows.push(row(Some("SELECT"), "L2", Some("Maintenu longtemps"), "Menu"));
         let faces = button_sheet_faces(&rows, canvas);
         assert!(faces[0].w - MENU_PAD <= 640 - 2 * 4, "the words end at {}", faces[0].w);
         let at = &starts(&rows, canvas)[0];

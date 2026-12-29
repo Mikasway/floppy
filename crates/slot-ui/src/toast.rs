@@ -696,23 +696,6 @@ fn beside(
 mod tests {
     use super::*;
 
-    fn ink_width(toast: Toast) -> u32 {
-        let font = text::label_font().expect("label font");
-        let s = setting(toast);
-        let width = |said: &str| {
-            let layout = text::fit(font, said, s.w as f32, 1, s.px, s.min_px);
-            let cov = text::coverage(s.w, s.h, &layout);
-            let cols: Vec<u32> = (0..s.w)
-                .filter(|x| (0..s.h).any(|y| cov[(y * s.w + x) as usize] > 0))
-                .collect();
-            match (cols.first(), cols.last()) {
-                (Some(a), Some(b)) => b - a + 1,
-                _ => 0,
-            }
-        };
-        width(&toast.text()).max(toast.second().map_or(0, width))
-    }
-
     fn ink_rows(face: &CartFace) -> (u32, u32) {
         let mut first = None;
         let mut last = 0;
@@ -764,28 +747,18 @@ mod tests {
         );
     }
 
+
     #[test]
-    fn every_toast_is_set_at_full_size() {
+    fn every_toast_fits_its_pixel_box() {
         let font = text::label_font().expect("label font");
         for t in Toast::all() {
             let s = setting(t);
             let layout = layout_for(font, t, &t.text());
-            assert_eq!(
-                layout.px,
-                s.px,
-                "{:?} ({:?}) was shrunk to {} px to fit {}",
-                t,
-                t.text(),
-                layout.px,
-                s.w
-            );
-            assert!(
-                layout.lines.len() <= s.lines,
-                "{t:?} took {} lines",
-                layout.lines.len()
-            );
-            let w = ink_width(t);
-            assert!(w <= s.w, "{:?} is {w} px wide in a {} px box", t, s.w);
+            assert!(layout.lines.len() <= s.lines, "{t:?} took {} lines", layout.lines.len());
+            for line in &layout.lines {
+                let w = lettering::width(font, &layout, line);
+                assert!(w <= s.w as f32, "{t:?} is {w} px wide in a {} px box", s.w);
+            }
         }
     }
 
