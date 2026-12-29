@@ -397,7 +397,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 29 décembre 2026**
 
-✅ **31 faits**, dans la prochaine version · 🔨 **17 en cours** · 📝 **29 à venir**
+✅ **31 faits**, dans la prochaine version · 🔨 **18 en cours** · 📝 **28 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 5 · 🔨 2</summary>
@@ -483,15 +483,15 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>Image, son et confort</b> · 🔨 6 · 📝 3</summary>
+<summary><b>Image, son et confort</b> · 🔨 7 · 📝 2</summary>
 
 - 🔨 **Plus facile à lire.** Gros caractères, contraste renforcé et animations réduites.<br>*Déjà là :* texte agrandi, contraste renforcé et animations réduites, sur tous les écrans repérés. *Reste :* les essais sur console et sur écran carré.
 - 🔨 **Des profils d’image.** Grille d’écran, couleurs, lumière du soir et cadre, pour une console ou pour un seul jeu.<br>*Déjà là :* quatre profils au choix : Portable, Salon, Vif et Soir. *Reste :* l’essai sur console : rendu et fluidité.
 - 🔨 **Vieux téléviseur et pixels transparents.** Deux nouveaux rendus d’image, à choisir en pause, avec trois forces.<br>*Déjà là :* « Vieille télé » et « Pixels clairs » se choisissent en pause sur les consoles de salon, en trois forces chacun. *Reste :* vérifier l’image et la fluidité sur la console.
+- 🔨 **Tes thèmes et tes cadres.** Déposer tes couleurs et tes cadres depuis la page web.
 - 🔨 **Choisir l’ambiance.** Couleurs, bruits de cartouche et musique d’étagère, chacun avec son volume.<br>*Déjà là :* quatre ambiances de couleurs, le volume des bruits et le démarrage silencieux. *Reste :* la musique d’étagère.
 - 🔨 **Un écran de veille « télé ».** Au repos, l’étagère devient une petite télé muette, sans vider la batterie.<br>*Déjà là :* la petite télé, éteinte par défaut dans les réglages. *Reste :* mesurer la batterie sur console.
 - 🔨 **Écouter ta musique.** Un lecteur de musique en cassettes pixel : les morceaux de ta carte, même capot fermé.<br>*Déjà là :* une étagère « Musique » : une cassette par album, la liste des pistes, et un écran de lecture où la cassette tourne et les barres suivent le son (avance, recul, volume, aléatoire, répétition) ; les fichiers .wav, .mp3, .flac, .ogg et .m4a jouent. *Reste :* la musique capot fermé, et l’essai des formats sur la console.
-- 📝 **Tes thèmes et tes cadres.** Déposer tes couleurs et tes cadres depuis la page web.
 - 📝 **Un aperçu avant de jouer.** Une courte vidéo ou quelques images dans la fiche du jeu.
 - 📝 **Floppy dans d’autres langues.** En plus du français et de l’anglais, selon les demandes.
 
