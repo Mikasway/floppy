@@ -152,6 +152,8 @@ fn every_line_stays_inside_the_band_in_both_styles_and_both_languages() {
             LaunchNotice::patch_other_version(patch),
             LaunchNotice::patch_damaged(patch),
             LaunchNotice::patch_too_big(patch),
+            LaunchNotice::patch_card_full(patch),
+            LaunchNotice::patch_card_locked(patch),
             LaunchNotice::card_full(patch),
             LaunchNotice::card_locked(patch),
         ]) {

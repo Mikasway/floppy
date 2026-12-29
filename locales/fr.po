@@ -1747,6 +1747,15 @@ msgstr "Ce patch est trop gros"
 msgid "The game it makes won't fit in memory"
 msgstr "Le jeu obtenu ne tient pas en mémoire"
 
+msgid "Free some space for the game it makes"
+msgstr "Libérez de la place pour le jeu obtenu"
+
+msgid "This game can't be made"
+msgstr "Ce jeu ne peut pas être créé"
+
+msgid "The card can't be written"
+msgstr "La carte refuse l'écriture"
+
 #. template
 msgid "Put it in {}"
 msgstr "À mettre dans {}"

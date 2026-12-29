@@ -1,15 +1,16 @@
 //! The game a patched cartridge plays, made in memory from the original and its patch, then
 //! left in the temporary folder for the core, as a ROM taken out of a .zip is. The card is only
-//! read. When it cannot be made, the original is never played in its place.
+//! read, but for a console whose games are too heavy for the memory ([`super::on_card`]). When it cannot be made, the original is never played in its place.
 
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
 use slot_store::{archive, plain_file, Blocker, Cart, Platform};
 use slot_ui::LaunchNotice;
 
 use super::bps::{self, Refusal, MAX_GAME};
-use super::{header, ips, shelf, ups};
+use super::{header, ips, on_card, shelf, ups};
 
 /// The heaviest patch that is read.
 const MAX_PATCH: u64 = 32 * 1024 * 1024;
@@ -66,8 +67,14 @@ fn made(platform: Platform, rom: &[u8], patch: &[u8]) -> Result<Vec<u8>, Refusal
     }
 }
 
-/// The file to hand the core for `cart`, a patched cartridge, or what to say instead.
-pub fn playable(root: &Path, cart: &Cart, dir: &Path) -> Result<PathBuf, LaunchNotice> {
+/// The file to hand the core for `cart`, a patched cartridge, or what to say instead. A game
+/// that takes a while is given up once `stop` is set.
+pub fn playable(
+    root: &Path,
+    cart: &Cart,
+    dir: &Path,
+    stop: &AtomicBool,
+) -> Result<PathBuf, LaunchNotice> {
     let Some(path) = shelf::patch_of(root, cart) else {
         eprintln!("slot: patch: the patch of {} is gone", cart.stem);
         return Err(unreadable(cart.stem.clone()));
@@ -79,6 +86,10 @@ pub fn playable(root: &Path, cart: &Cart, dir: &Path) -> Result<PathBuf, LaunchN
             Refusal::Damaged => LaunchNotice::patch_damaged(&said),
             Refusal::OtherVersion => LaunchNotice::patch_other_version(&said),
             Refusal::TooBig => LaunchNotice::patch_too_big(&said),
+            Refusal::CardFull => LaunchNotice::patch_card_full(&said),
+            Refusal::CardLocked => LaunchNotice::patch_card_locked(&said),
+            // Nobody waits for it any more.
+            Refusal::Unreadable | Refusal::Stopped => unreadable(file_name(&cart.rom)),
         }
     };
     if std::fs::metadata(&path).is_ok_and(|m| m.len() > MAX_PATCH) {
@@ -88,6 +99,9 @@ pub fn playable(root: &Path, cart: &Cart, dir: &Path) -> Result<PathBuf, LaunchN
         eprintln!("slot: patch: {}: {e}", path.display());
         unreadable(said.clone())
     })?;
+    if on_card::takes(cart.platform) {
+        return on_card::playable(root, cart, &patch, stop).map_err(refused);
+    }
     let (rom, ext) = original(&cart.rom)
         .map_err(|e| {
             eprintln!("slot: patch: {}: {e}", cart.rom.display());

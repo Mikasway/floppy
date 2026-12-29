@@ -1747,6 +1747,15 @@ msgstr ""
 msgid "The game it makes won't fit in memory"
 msgstr ""
 
+msgid "Free some space for the game it makes"
+msgstr ""
+
+msgid "This game can't be made"
+msgstr ""
+
+msgid "The card can't be written"
+msgstr ""
+
 #. template
 msgid "Put it in {}"
 msgstr ""

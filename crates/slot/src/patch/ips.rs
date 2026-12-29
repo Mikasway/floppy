@@ -13,13 +13,13 @@ const END: &[u8] = b"EOF";
 /// The most a patch may write in all: eight of its bytes can write 65,535, at one place.
 const MOST_WRITTEN: usize = 4 * MAX_GAME;
 
-enum Fill<'a> {
+pub enum Fill<'a> {
     Bytes(&'a [u8]),
     Run(usize, u8),
 }
 
 impl Fill<'_> {
-    fn len(&self) -> usize {
+    pub fn len(&self) -> usize {
         match self {
             Fill::Bytes(bytes) => bytes.len(),
             Fill::Run(len, _) => *len,
@@ -33,7 +33,7 @@ fn number(bytes: &[u8]) -> usize {
 }
 
 /// The records of `patch` in order, each with its place, and the size it cuts the game to.
-fn read<'a>(
+pub fn read<'a>(
     patch: &'a [u8],
     mut each: impl FnMut(usize, Fill<'a>) -> Result<(), Refusal>,
 ) -> Result<Option<usize>, Refusal> {
@@ -58,14 +58,10 @@ fn read<'a>(
     }
 }
 
-/// The game `patch` makes of `rom`.
-pub fn apply(rom: &[u8], patch: &[u8]) -> Result<Vec<u8>, Refusal> {
-    if rom.len() > MAX_GAME {
-        return Err(TooBig);
-    }
-    // Read whole before anything is written. A place and a length are 5 bytes: the game can not
-    // pass 17 MB, or its original.
-    let (mut size, mut written) = (rom.len(), 0usize);
+/// The size `patch`, read whole, makes a game of `size`, before the cut it then says, if any.
+/// A place and a length are 5 bytes: the game can not pass 17 MB, or its original.
+pub fn measured(size: usize, patch: &[u8]) -> Result<(usize, Option<usize>), Refusal> {
+    let (mut size, mut written) = (size, 0usize);
     let cut = read(patch, |at, fill| {
         size = size.max(at + fill.len());
         written += fill.len();
@@ -74,6 +70,16 @@ pub fn apply(rom: &[u8], patch: &[u8]) -> Result<Vec<u8>, Refusal> {
             false => Ok(()),
         }
     })?;
+    Ok((size, cut))
+}
+
+/// The game `patch` makes of `rom`.
+pub fn apply(rom: &[u8], patch: &[u8]) -> Result<Vec<u8>, Refusal> {
+    if rom.len() > MAX_GAME {
+        return Err(TooBig);
+    }
+    // Read whole before anything is written.
+    let (size, cut) = measured(rom.len(), patch)?;
     let mut out = Vec::new();
     out.try_reserve_exact(size).map_err(|_| TooBig)?;
     out.extend_from_slice(rom);

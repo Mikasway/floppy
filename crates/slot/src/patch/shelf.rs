@@ -126,12 +126,24 @@ fn patched(folder: &Path, original: &str) -> Vec<(String, PathBuf)> {
     out
 }
 
-/// Whether the game `stem` has patches, found by that name.
-pub fn has_patches(root: &Path, platform: Platform, stem: &str) -> bool {
-    platform.takes_zip()
-        && folders(root, platform)
-            .get(&folded(stem))
-            .is_some_and(|folder| !patched(folder, stem).is_empty())
+/// The consoles whose core takes one cartridge ROM: a disc or a port has no single file for a
+/// patch to be made against.
+fn has_cartridges(platform: Platform) -> bool {
+    platform.takes_zip() || super::on_card::takes(platform)
+}
+
+/// Whether a patch can be made against the file of `cart`: a romset is several.
+fn takes_patches(cart: &Cart) -> bool {
+    has_cartridges(cart.platform)
+        && (cart.platform.takes_zip() || !slot_store::archive::is_zip(&cart.rom))
+}
+
+/// Whether `cart`, a game of the card, has patches, found by its name.
+pub fn has_patches(root: &Path, cart: &Cart) -> bool {
+    takes_patches(cart)
+        && folders(root, cart.platform)
+            .get(&folded(&cart.stem))
+            .is_some_and(|folder| !patched(folder, &cart.stem).is_empty())
 }
 
 /// The patch of a patched cartridge, looked for again on the card.
@@ -142,12 +154,10 @@ pub fn patch_of(root: &Path, cart: &Cart) -> Option<PathBuf> {
     found.find(|(stem, _)| *stem == cart.stem).map(|(_, path)| path)
 }
 
-/// `carts`, as [`slot_store::scan`] read them, and the cartridges their patches add. Only the
-/// consoles whose core takes one cartridge ROM: a disc, a romset or a port has no single file
-/// for a patch to be made against.
+/// `carts`, as [`slot_store::scan`] read them, and the cartridges their patches add.
 pub fn with_patches(root: &Path, mut carts: Vec<Cart>) -> Vec<Cart> {
     let mut added = Vec::new();
-    for platform in Platform::ALL.iter().copied().filter(|p| p.takes_zip()) {
+    for platform in Platform::ALL.iter().copied().filter(|p| has_cartridges(*p)) {
         let folders = folders(root, platform);
         if folders.is_empty() {
             continue;
@@ -155,7 +165,7 @@ pub fn with_patches(root: &Path, mut carts: Vec<Cart>) -> Vec<Cart> {
         let here = || carts.iter().filter(|c| c.platform == platform);
         // A game already there by that name keeps it, and its saves.
         let mut taken: HashSet<String> = here().map(|c| folded(&c.stem)).collect();
-        for cart in here() {
+        for cart in here().filter(|c| takes_patches(c)) {
             let Some(folder) = folders.get(&folded(&cart.stem)) else {
                 continue;
             };
