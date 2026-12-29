@@ -137,6 +137,47 @@ grep -q "^Up = 1-19" "$keys" || fail "the player's mapping was lost"
 sed -i '/^Save State/d' "$keys"
 play
 grep -q "^Save State" "$keys" && fail "a shortcut the player took out came back"
+# They follow the shortcuts picked in Floppy, on a card mapped long ago too, and at every change.
+setup
+mkdir -p "$CARD/Config" "$CARD/Saves/PSP/SYSTEM"
+keys="$CARD/Saves/PSP/SYSTEM/controls.ini"
+mark="$CARD/Saves/PSP/SYSTEM/slot-shortcuts"
+picked() { printf 'save_state=%s\r\nload_state=%s\nfast_forward=%s\n' "$1" "$2" "$3" > "$CARD/Config/shortcuts.txt"; }
+has() { grep -qx "$1" "$keys" || fail "$2: expected '$1' in $(cat "$keys")"; }
+echo "slot's shortcuts, mapped once: SELECT+R1, SELECT+L1, R2" > "$mark"
+printf '\357\273\277[ControlMapping]\nLoad State = 10-196:10-193\nSave State = 10-196:10-192\nUp = 1-19\nFast-forward = 1-61,10-4010\n' > "$keys"
+picked select+l1 select+r1 r2
+play
+has "Save State = 10-196:10-193" "a card mapped long ago still saves on SELECT+R1"
+has "Load State = 10-196:10-192" "a card mapped long ago still loads on SELECT+L1"
+has "Fast-forward = 1-61,10-4010" "an unchanged shortcut moved"
+has "Up = 1-19" "a game button was lost"
+[ "$(grep -c . "$keys")" = 5 ] || fail "controls.ini gained or lost lines: $(cat "$keys")"
+cp "$keys" "$TMP/keys.before"
+play
+cmp -s "$TMP/keys.before" "$keys" || fail "a second launch changed controls.ini"
+# A key the player changed or took out in PPSSPP stays; a key added next to Floppy's stays too.
+sed -i -e 's/^Save State = .*/Save State = 10-107/' -e '/^Load State/d' -e 's/^Fast-forward = .*/Fast-forward = 1-61,10-4010,10-106/' "$keys"
+picked select+r1 "L1 + Select" start+l2
+play
+has "Save State = 10-107" "the player's own key was replaced"
+grep -q "^Load State" "$keys" && fail "a shortcut the player took out came back after a change in Floppy"
+has "Fast-forward = 1-61,10-197:10-4008,10-106" "R2 did not become START+L2"
+# None, and what PPSSPP cannot hold (MENU opens its menu): Floppy's key goes, the player's stays.
+picked none menu+x none
+play
+has "Fast-forward = 1-61,10-106" "a shortcut turned off in Floppy still works"
+picked none none r2
+play
+has "Fast-forward = 1-61,10-106,10-4010" "a shortcut turned on again in Floppy did not come back"
+# A new card takes them at once; an unknown button keeps the default, as in Floppy.
+setup
+mkdir -p "$CARD/Config"
+picked l1+select nonsense none
+play
+has "Save State = 10-196:10-193" "a new card does not follow Floppy's shortcuts"
+has "Load State = 10-196:10-193" "an unreadable shortcut lost its default"
+grep -q "^Fast-forward" "$keys" && fail "a shortcut that is off was mapped"
 # The undo buttons PPSSPP's French left in English.
 setup
 mkdir -p "$CARD/System/PPSSPP/assets/lang"

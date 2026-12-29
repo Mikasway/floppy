@@ -281,7 +281,8 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
   démarrer, Floppy repasse les jeux PSP sur son cœur intégré. Les sauvegardes et
   les réglages de PPSSPP sont dans `Saves/PSP` (`SAVEDATA`, `SYSTEM/ppsspp.ini`), les mêmes que
   ceux du cœur : une mise à jour n'y touche pas. En jeu, on retrouve les raccourcis de Floppy
-  (SELECT + R1 / L1 pour sauvegarder / charger un état, R2 maintenu pour l'avance rapide) et le
+  (SELECT + R1 / L1 pour sauvegarder / charger un état, R2 maintenu pour l'avance rapide, ou les
+  touches choisies dans Floppy) et le
   filtre choisi dans Floppy ; **MENU** ouvre le même menu que sur les autres consoles : *Reprendre*,
   *Sauvegarder*, *Charger*, *Plus* (les réglages de PPSSPP, aux couleurs de Floppy) et *Éjecter*, qui
   ramène à l'étagère. Chaque emplacement montre sa date et son image, et un état n'est jamais écrasé

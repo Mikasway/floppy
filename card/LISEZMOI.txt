@@ -163,7 +163,8 @@ PSP : PPSSPP (INCLUS)
   prend la langue de Floppy à chaque lancement, et les jeux en plusieurs langues aussi, sauf
   si tu en fixes une autre dans PPSSPP (langue du jeu).
   En jeu : SELECT + R1 sauvegarde un état, SELECT + L1 le recharge, R2 maintenu = avance
-  rapide. Le filtre choisi dans Floppy (LCD 1x, LCD PSP) s'applique aussi dans PPSSPP.
+  rapide, ou les touches choisies dans les réglages de Floppy. Une touche changée dans PPSSPP
+  reste comme elle est. Le filtre choisi dans Floppy (LCD 1x, LCD PSP) s'applique aussi dans PPSSPP.
   Sauvegardes et réglages : Saves/PSP (SAVEDATA, SYSTEM/ppsspp.ini, SYSTEM/controls.ini),
   les mêmes que ceux du cœur de secours ; une mise à jour n'y touche pas.
   Carte pleine (moins de 1 Mo libre) ou bloquée : Floppy le dit avant un jeu PSP ou un
