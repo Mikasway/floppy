@@ -47,7 +47,7 @@ pub fn read(from: &mut (impl Read + Seek), start: u64) -> Result<FlacHead> {
 }
 
 /// Comments of a damaged block are those before the damage.
-fn comments(from: &mut (impl Read + Seek), start: u64, size: u64) -> Result<About> {
+pub(super) fn comments(from: &mut (impl Read + Seek), start: u64, size: u64) -> Result<About> {
     let (mut at, end, mut about) = (start, start + size, About::default());
     let mut number = |at: u64| -> Result<Option<u32>> {
         let mut n = [0; 4];

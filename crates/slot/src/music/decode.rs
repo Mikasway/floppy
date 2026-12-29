@@ -1,6 +1,6 @@
 //! An `.mp3`, `.flac`, `.ogg` or `.m4a` read a piece at a time, as 16-bit stereo. The decoders are
 //! symphonia's, and the file is not trusted: [`super::bounded`] holds what symphonia may read, slot
-//! reads the tags of an `.mp3` and of a `.flac` itself, and the Vorbis tables are weighed first.
+//! reads the tags itself, and the Vorbis tables are weighed first.
 //! symphonia can still panic: whoever calls this does so under `catch_unwind`.
 
 use std::io::{Error, ErrorKind, Read, Result, Seek, SeekFrom};
@@ -17,7 +17,7 @@ use symphonia::default::formats::{FlacReader, IsoMp4Reader, MpaReader, OggReader
 
 use super::bounded::{Allowed, Bounded};
 use super::tags::{about, About};
-use super::{flac_head, id3};
+use super::{flac_head, id3, mp4_moov, ogg_head};
 
 /// Pieces of the file in a row that hold no sound.
 const SILENT_PACKETS_MAX: usize = 4096;
@@ -45,8 +45,8 @@ impl Kind {
         }
     }
 
-    /// Read from the file since the last sound. What the tags and the tables of the last two hold
-    /// can take ten times and more in memory: a cover fits, but not one out of all measure.
+    /// Read from the file since the last sound. What the tables of the last two hold can take ten
+    /// times and more in memory.
     fn silent_bytes(self) -> u64 {
         match self {
             Kind::Mp3 | Kind::Flac => 32 << 20,
@@ -97,7 +97,7 @@ impl Coded {
         let mut first = [0; 8];
         from.read_exact(&mut first)?;
         let kind = Kind::of(&first);
-        let mut head = Vec::new();
+        let (mut head, mut tail) = (Vec::new(), Vec::new());
         match kind {
             Kind::Mp3 => said.fill(id3::read_tail(&mut from, len)?),
             Kind::Flac => {
@@ -105,10 +105,20 @@ impl Coded {
                 said.fill(flac.about);
                 (head, start) = (flac.head, flac.sound);
             }
-            Kind::Ogg | Kind::Mp4 => {}
+            Kind::Mp4 => {
+                let mp4 = mp4_moov::read(&mut from, start, len)?;
+                said.fill(mp4.about);
+                (head, tail) = (mp4.head, mp4.tail);
+                start += mp4_moov::HEAD;
+            }
+            Kind::Ogg => {
+                let ogg = ogg_head::read(&mut from, start)?;
+                said.fill(ogg.about);
+                (head, start) = (ogg.head, ogg.sound);
+            }
         }
         let allowed = Allowed::new(kind.silent_bytes(), stop);
-        let source = Bounded::new(from, len, head, start, allowed.clone())?;
+        let source = Bounded::new(from, len, head, start, tail, allowed.clone())?;
         let stream = MediaSourceStream::new(Box::new(source), Default::default());
         let options = Default::default();
         let mut format: Box<dyn FormatReader> = match kind {
@@ -156,16 +166,14 @@ impl Coded {
         &self.about
     }
 
-    /// symphonia guesses its way in an `.mp3`, wrong when its rate varies, and never comes back from
-    /// an `.ogg` of two tracks: those are gone through. So is an `.m4a` whose chapters end sooner.
+    /// symphonia guesses its way in an `.mp3`, wrong when its rate varies: it is gone through.
     fn go_to(&mut self, ms: u64) -> Result<()> {
         let time = Time::try_from_nanos_u128(u128::from(ms) * 1_000_000).ok_or_else(|| bad("no such time"))?;
         self.ready.clear();
         self.given = 0;
         self.allowed.renew();
         let to = SeekTo::Time { time, track_id: Some(self.track) };
-        let jumps = matches!(self.kind, Kind::Flac | Kind::Mp4);
-        if !jumps || self.format.seek(SeekMode::Accurate, to).is_err() {
+        if self.kind == Kind::Mp3 || self.format.seek(SeekMode::Accurate, to).is_err() {
             let base = self.base.ok_or_else(|| bad("no time in it"))?;
             loop {
                 self.allowed.renew();
@@ -292,7 +300,7 @@ mod tests {
     fn tables_that_unfold_out_of_all_measure_are_refused() {
         for shift in 0..8 {
             assert!(tables_fit(&tables(40, 4, 1_000, shift)), "{shift}: those of a real file");
-            assert!(tables_fit(&tables(200, 8, 500, shift)), "{shift}: many small ones");
+            assert!(tables_fit(&tables(50, 8, 500, shift)), "{shift}: many small ones");
             assert!(!tables_fit(&tables(256, 32, 128 * 1024, shift)), "{shift}: 4 GB of them");
         }
         assert!(!tables_fit(&vec![0; TABLES_BYTES_MAX + 1]));

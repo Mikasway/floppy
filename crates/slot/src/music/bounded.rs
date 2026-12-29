@@ -12,6 +12,8 @@ pub struct Bounded<R> {
     /// What stands in place of the file's own beginning, which goes on from `start`.
     head: Vec<u8>,
     start: u64,
+    /// And what is added to its end.
+    tail: Vec<u8>,
     len: u64,
     at: u64,
     allowed: Arc<Allowed>,
@@ -51,19 +53,21 @@ impl Allowed {
 }
 
 impl<R: Read + Seek> Bounded<R> {
-    /// `file_len` bytes of `from`, `head` in place of those before `start`.
-    pub fn new(mut from: R, file_len: u64, head: Vec<u8>, start: u64, allowed: Arc<Allowed>) -> Result<Bounded<R>> {
+    /// `file_len` bytes of `from`, `head` in place of those before `start`, then `tail`.
+    pub fn new(mut from: R, file_len: u64, head: Vec<u8>, start: u64, tail: Vec<u8>, allowed: Arc<Allowed>) -> Result<Bounded<R>> {
         from.seek(SeekFrom::Start(start))?;
-        let len = head.len() as u64 + file_len.saturating_sub(start);
-        Ok(Bounded { from, head, start, len, at: 0, allowed })
+        let len = head.len() as u64 + file_len.saturating_sub(start) + tail.len() as u64;
+        Ok(Bounded { from, head, start, tail, len, at: 0, allowed })
     }
 }
 
 impl<R: Read> Read for Bounded<R> {
     fn read(&mut self, buf: &mut [u8]) -> Result<usize> {
-        let got = match self.head.get(self.at as usize..).filter(|head| !head.is_empty()) {
-            Some(mut head) => head.read(buf)?,
-            None => self.from.read(buf)?,
+        let tail = self.len - self.tail.len() as u64;
+        let got = match self.at {
+            at if at < self.head.len() as u64 => (&self.head[at as usize..]).read(buf)?,
+            at if at < tail => self.from.by_ref().take(tail - at).read(buf)?,
+            at => self.tail.get((at - tail) as usize..).unwrap_or_default().read(buf)?,
         };
         self.at += got as u64;
         self.allowed.spend(got)
@@ -103,17 +107,17 @@ mod tests {
     fn file(each: u64, stop: &Arc<AtomicBool>) -> (Bounded<Cursor<Vec<u8>>>, Arc<Allowed>) {
         let allowed = Allowed::new(each, stop.clone());
         let bytes = (0..100).collect::<Vec<u8>>();
-        (Bounded::new(Cursor::new(bytes), 100, b"head".to_vec(), 90, allowed.clone()).unwrap(), allowed)
+        (Bounded::new(Cursor::new(bytes), 100, b"head".to_vec(), 90, b"tail".to_vec(), allowed.clone()).unwrap(), allowed)
     }
 
     #[test]
     fn the_head_stands_before_the_rest_of_the_file() {
         let (mut f, _) = file(1_000, &Arc::default());
-        assert_eq!(f.byte_len(), Some(14));
+        assert_eq!(f.byte_len(), Some(18));
         let mut all = Vec::new();
         f.read_to_end(&mut all).unwrap();
-        assert_eq!(all, [b"head".as_slice(), &(90..100).collect::<Vec<u8>>()].concat());
-        for (to, at, left) in [(SeekFrom::Start(2), 2, 12), (SeekFrom::End(-3), 11, 3), (SeekFrom::Start(4), 4, 10), (SeekFrom::Start(50), 50, 0)] {
+        assert_eq!(all, [b"head".as_slice(), &(90..100).collect::<Vec<u8>>(), b"tail"].concat());
+        for (to, at, left) in [(SeekFrom::Start(2), 2, 16), (SeekFrom::End(-3), 15, 3), (SeekFrom::Start(4), 4, 14), (SeekFrom::End(-6), 12, 6), (SeekFrom::Start(50), 50, 0)] {
             assert_eq!(f.seek(to).unwrap(), at);
             let mut rest = Vec::new();
             f.read_to_end(&mut rest).unwrap();

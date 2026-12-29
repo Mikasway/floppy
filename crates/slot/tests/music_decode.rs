@@ -105,7 +105,7 @@ fn mp3s_put_one_after_the_other_are_heard_to_the_end() {
     assert!(sound.len() / 2 > 2 * 66_150, "{}", sound.len() / 2);
 }
 
-/// symphonia never comes back from the first, and gives up on the second.
+/// symphonia alone never comes back from the first, and gives up on the second.
 #[test]
 fn a_file_of_several_tracks_goes_to_a_time() {
     for name in ["two-tracks.ogg", "two-tracks.m4a"] {
@@ -190,10 +190,31 @@ fn what_holds_too_much_before_a_sound_is_refused() {
     covered.resize(10 + size, 0);
     covered.extend(file("mp3"));
     assert_eq!(all(covered).unwrap(), all(file("mp3")).unwrap());
-    // One of 20 MB in an `.m4a`.
-    let m4a = file("m4a");
-    let tags = sized(b"free", &vec![0; 20 << 20]);
-    assert!(all([sized(b"moov", &tags), m4a].concat()).is_err());
+}
+
+/// An `.m4a` of about 1 MB that symphonia alone takes gigabytes for: a long name said again for
+/// each value of a tag, and every fragment counted for every track.
+#[test]
+fn an_m4a_can_not_swell() {
+    let good = file("m4a");
+    let at = good.windows(4).position(|w| w == b"moov").unwrap() - 4;
+    let size = u32::from_be_bytes(good[at..at + 4].try_into().unwrap()) as usize;
+    let moov = |more: &[u8]| sized(b"moov", &[&good[at + 8..at + size], more].concat());
+    let made = |moov: Vec<u8>, last: &[u8]| {
+        // Its place is left as it was, for the sound to keep its own.
+        let mut file = good.clone();
+        file[at + 4..at + 8].copy_from_slice(b"free");
+        [file, moov, last.to_vec()].concat()
+    };
+    let values = sized(b"data", &[0; 9]).repeat(1_000);
+    let tag = [sized(b"mean", &[0; 5]), sized(b"name", &vec![b'a'; 1 << 20]), values].concat();
+    let list = sized(b"ilst", &sized(b"----", &tag));
+    let tagged = sized(b"udta", &sized(b"meta", &[&[0; 4], list.as_slice()].concat()));
+    let fragments = sized(b"moof", &sized(b"mfhd", &[0; 8])).repeat(20_000);
+    let fragmented = [sized(b"trak", &[]).repeat(900), sized(b"mvex", &sized(b"trex", &[0; 24]).repeat(900))].concat();
+    let sound = all(good.clone()).unwrap();
+    assert_eq!(all(made(moov(&tagged), b"")).unwrap(), sound);
+    assert_eq!(all(made(moov(&fragmented), &fragments)).unwrap(), sound);
 }
 
 #[test]

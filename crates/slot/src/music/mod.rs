@@ -9,6 +9,8 @@ mod flac_head;
 mod id3;
 pub mod levels;
 pub mod library;
+mod mp4_moov;
+mod ogg_head;
 pub mod playlist;
 mod on_wall;
 mod scene;
@@ -225,13 +227,14 @@ impl Music {
         self.restart(playing);
     }
 
-    /// Back or forward in the track, playing if it was. Its last second is as far as it goes.
+    /// Back or forward in the track, playing if it was. Its last second is as far as it goes,
+    /// or where it is: the length of an `.mp3` can be guessed too short.
     fn seek(&mut self, by_ms: i64) {
         let end = self.track_length().map_or(u64::MAX, |ms| ms.saturating_sub(1_000));
         let Some(loaded) = &mut self.loaded else {
             return;
         };
-        loaded.ms = loaded.ms.saturating_add_signed(by_ms).min(end);
+        loaded.ms = loaded.ms.saturating_add_signed(by_ms).min(end.max(loaded.ms));
         loaded.live = false;
         if loaded.playing {
             self.play();
