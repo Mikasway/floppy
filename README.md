@@ -207,6 +207,8 @@ appuie sur **SELECT** pour passer en **Visibilité**.
   PS1 sur un second cœur, avance rapide réelle.
 - 🖼️ **Filtres d'image** : Net, Brut, Lisse, Lignes, CRT, LCD 1x et LCD PSP, plein écran ou format
   d'origine. LCD 1x et LCD PSP marchent sur toutes les consoles, Game Boy, GBA et PSP comprises.
+- 🌙 **Profils d'image** : Portable, Salon, Vif ou Soir règlent d'un coup le filtre, les couleurs, la
+  lumière du soir et le cadre, pour une console ou pour un seul jeu. Sans profil, rien ne change.
 - 👾 **Mode pixel** : police pixel partout, six fonds d'écran pixel art et quatre écrans de
   démarrage, ou le logo d'origine de la console.
 - 🇫🇷 **En français**, ou en anglais au choix, jusque dans le menu pause de PPSSPP.

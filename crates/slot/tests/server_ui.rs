@@ -822,6 +822,10 @@ const FILTER: Setting = ("game_screen.json", r#"{"GBA":{"Emerald":["dot",""]}}"#
     let own = filter_on(a, stem);
     own != filter_on(a, "Fusion")
 });
+const PROFILE: Setting = ("picture_profiles.json", r#"{"GBA":{"Emerald":"evening"}}"#, |_, a, stem| {
+    filter_on(a, stem);
+    a.quick_value(QuickRow::GameProfile) == Some(slot_ui::QuickValue::ProfileEvening)
+});
 const CORE: Setting = ("selected_core.txt", "GBA/Emerald = gpsp\n", |d, _, stem| {
     let mgba = slot_store::Core::Mgba;
     slot_store::core_for_platform(d.path(), stem, Platform::Gba, mgba) == slot_store::Core::Gpsp
@@ -930,6 +934,7 @@ fn renamed_a_hidden_game_stays_hidden() {
 #[test]
 fn renamed_a_game_keeps_its_filter() {
     follows(FILTER, RENAME_EMERALD, "a game renamed by the page keeps its own filter");
+    follows(PROFILE, RENAME_EMERALD, "a game renamed by the page keeps its own profile");
 }
 
 #[test]
@@ -970,6 +975,7 @@ fn purged_a_hidden_game_does_not_hide_the_next_of_its_name() {
 #[test]
 fn purged_a_game_leaves_no_filter_to_the_next_of_its_name() {
     goes_away(FILTER, "a new game does not take the filter of a deleted one of that name");
+    goes_away(PROFILE, "a new game does not take the profile of a deleted one of that name");
 }
 
 #[test]
@@ -1329,6 +1335,7 @@ fn a_bag_unpacked_by_the_page_outlives_its_closing() {
         ("Config/video_mode.txt", "Emerald = stretch\n"),
         ("Config/cart_shell.txt", "Not On This Card = rounded 3366aa clear\n"),
         ("Config/game_screen.json", "{\"GBA\":{\"Emerald\":[\"grid\",\"fill\"]}}"),
+        ("Config/picture_profiles.json", "{\"GBA\":{\"Emerald\":\"evening\"}}"),
         ("Config/guides.txt", "GBA/Emerald.txt = 1 2 3 1\n"),
         ("Labels/cart_shell.txt", "Not On This Card = rounded 3366aa clear\n"),
     ];
