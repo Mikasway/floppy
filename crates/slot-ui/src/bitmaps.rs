@@ -344,6 +344,11 @@ enum PixelSlotLayer {
 /// Mouth of the V3 slot on its two-pixel grid: first and last inside columns.
 const PIXEL_MOUTH: (i32, i32) = (118, 241);
 
+/// The flat colour of the bar, on both sides of the slot.
+pub(crate) fn slot_bar_colour(light: bool) -> [u8; 3] {
+    if light { [0xa8, 0xaa, 0xaa] } else { [0x24, 0x24, 0x29] }
+}
+
 /// The plain V3 slot, of no console: the closed bar the printer stands on, and PPSSPP's menu
 /// (`cores/ppsspp/floppy/export.rs`). Every other bar has its console's (`console_slot`).
 fn pixel_slot(light: bool, layer: PixelSlotLayer) -> Vec<u8> {
@@ -351,10 +356,11 @@ fn pixel_slot(light: bool, layer: PixelSlotLayer) -> Vec<u8> {
     const SCOOP_INSETS: [i32; 7] = [0, 1, 2, 4, 7, 11, 16];
     const EDGE: [u8; 3] = [0x12, 0x11, 0x16];
     const WALL: [u8; 3] = [0x4e, 0x59, 0x55];
-    let (bar, highlight, trim) = if light {
-        ([0xa8, 0xaa, 0xaa], [0xc9, 0xcc, 0xcc], [0xbc, 0xbe, 0xbe])
+    let bar = slot_bar_colour(light);
+    let (highlight, trim) = if light {
+        ([0xc9, 0xcc, 0xcc], [0xbc, 0xbe, 0xbe])
     } else {
-        ([0x24, 0x24, 0x29], [0x71, 0x76, 0x79], [0x4d, 0x4d, 0x57])
+        ([0x71, 0x76, 0x79], [0x4d, 0x4d, 0x57])
     };
     let inside = |x: i32, y: i32| match y {
         1..=12 => (left..=right).contains(&x),

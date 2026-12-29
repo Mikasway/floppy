@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use slot_store::Platform;
 use slot_ui::{
-    decode_png_bytes, draw_empty_slot, seated_box, Canvas, ConsoleSlot, HomeMould, OUT_H, OUT_W, SLOT_H, SLOT_W,
+    decode_png_bytes, draw_bar_legends, draw_empty_slot, footer_ink, picking_legend_faces, quick_legend_faces, seated_box, Canvas, ConsoleSlot, HomeMould, UndoFace, OUT_H, OUT_W, SLOT_H, SLOT_W,
 };
 
 #[allow(dead_code)]
@@ -82,5 +82,35 @@ fn every_cart_goes_in_its_consoles_mouth() {
                 }
             }
         }
+    }
+}
+
+/// On a 640 screen the longest legends reach the widest slots: nothing of a slot shows round them.
+#[test]
+fn the_longest_legends_stand_on_the_bar_and_not_on_the_slot() {
+    let canvas = Canvas { w: 640.0, h: 480.0 };
+    for light in [false, true] {
+        let [leave, _, _, visibility, ..] = picking_legend_faces(footer_ink(light));
+        let [.., reset] = quick_legend_faces(footer_ink(light));
+        let looks: HashSet<_> = ConsoleSlot::ALL
+            .iter()
+            .map(|slot| {
+                let mut r = Raster::new();
+                let faces = slot.faces(light).map(|face| r.tex(SLOT_W, SLOT_H, face));
+                let mut out = Vec::new();
+                draw_empty_slot(canvas, Some(faces.into()), &mut out);
+                for (right, row) in [(false, vec![&leave, &reset]), (true, vec![&visibility])] {
+                    let up = |f: &&UndoFace| ((r.tex(f.w, f.h, f.rgba.clone()), f.w), 1.0);
+                    let row: Vec<_> = row.iter().map(up).collect();
+                    draw_bar_legends(canvas, light, &row, right, canvas.h - SLOT_H as f32, &mut out);
+                }
+                r.draw(&out);
+                let px = r.rgba8();
+                // Both sides up to the words' inner ends, under the bar's top lines.
+                let row = |y: usize| [(0..184), (460..640)].into_iter().flatten().map(move |x| y * OUT_W as usize + x);
+                (436..476).flat_map(row).flat_map(|i| px[i * 4..i * 4 + 3].to_vec()).collect::<Vec<u8>>()
+            })
+            .collect();
+        assert_eq!(looks.len(), 1, "light {light}: a slot shows under a legend");
     }
 }

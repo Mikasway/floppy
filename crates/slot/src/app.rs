@@ -12160,7 +12160,7 @@ impl App {
     ) {
         for (side, legends) in [(false, left), (true, right)] {
             let legends: Vec<_> = legends.iter().map(|l| (*l, alpha)).collect();
-            slot_ui::draw_legends(self.canvas(), &legends, side, y, out);
+            slot_ui::draw_bar_legends(self.canvas(), self.light(), &legends, side, y, out);
         }
     }
 
@@ -12213,7 +12213,7 @@ impl App {
         // Nothing to check on a card with no game.
         let check = (if front_checked { untick } else { tick }, dim_unless(!shelf.carts.is_empty()));
         let side = |legends: &[_], right, out: &mut Vec<Draw>| {
-            slot_ui::draw_legends(self.canvas(), legends, right, self.legend_y(), out);
+            slot_ui::draw_bar_legends(self.canvas(), self.light(), legends, right, self.legend_y(), out);
         };
         if self.editing_visibility {
             let hidden = |game: &Recent| self.visibility.game_hidden(game.platform, &game.stem);
@@ -12270,7 +12270,7 @@ impl App {
     }
 
     fn draw_side_legend(&self, face: (TexId, u32), right: bool, y: f32, out: &mut Vec<Draw>) {
-        slot_ui::draw_legends(self.canvas(), &[(face, 1.0)], right, y, out);
+        slot_ui::draw_bar_legends(self.canvas(), self.light(), &[(face, 1.0)], right, y, out);
     }
 
     fn chrome(&self, stem: &str, dim: f32, out: &mut Vec<Draw>) {
