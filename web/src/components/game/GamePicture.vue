@@ -29,7 +29,7 @@ watch(() => [props.game.rom, props.picture], async () => {
       </template>
       <template v-else>{{ $t('pictures.none') }}</template>
     </p>
-    <Button variant="outline" @click="choosing = true">{{ $t('pictures.choose') }}</Button>
+    <Button variant="outline" @click="choosing = true">{{ $t(all && !all.current ? 'pictures.chooseFirst' : 'pictures.choose') }}</Button>
     <PicturesDialog v-if="choosing" :game="game" :name="name" @changed="emit('changed')" @close="choosing = false" />
   </section>
 </template>

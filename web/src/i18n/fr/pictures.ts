@@ -5,6 +5,7 @@ export default {
   unknown: 'inconnue',
   none: 'Pas encore d\'image',
   choose: 'Choisir une autre image',
+  chooseFirst: 'Choisir une image',
   dialogTitle: 'Image de {name}',
   now: 'Image actuelle',
   others: 'Chercher ailleurs',

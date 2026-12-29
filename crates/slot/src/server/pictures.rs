@@ -20,7 +20,7 @@ use crate::update::UpdateFail;
 
 /// Pictures found and not taken yet.
 const FOUND: &str = "Cache/art/choice";
-/// Past this many files, those of the games looked at before go.
+/// Past this many files, the oldest go.
 const FOUND_MAX: usize = 40;
 /// Copies the page is told of. The others stay on the card.
 const SHOWN: usize = 10;
@@ -58,8 +58,10 @@ fn described(root: &Path, picture: &[u8]) -> Value {
 }
 
 fn told(root: &Path, cart: &Cart) -> Value {
-    let current = cart.label.as_deref().and_then(|label| make::read_art(label).ok());
-    let current = current.map(|label| described(root, &label));
+    // One that does not read is there all the same.
+    let unread = || json!({ "id": "", "source": null, "region": null });
+    let current = cart.label.as_deref().map(make::read_art);
+    let current = current.map(|label| label.map_or_else(|_| unread(), |label| described(root, &label)));
     let mut previous: Vec<Value> = Vec::new();
     for copy in kept::of(root, cart) {
         let Some(one) = make::read_art(&copy).ok().map(|label| described(root, &label)) else {
@@ -110,12 +112,22 @@ fn look(root: &Path, cart: &Cart, from: &str, find: Find) -> Result<Reply, Refus
         .map_err(|_| Refused::new(502, "art server unavailable"))?
         .ok_or_else(|| Refused::new(404, "no label found"))?;
     let dir = root.join(FOUND);
-    if fs::read_dir(&dir).is_ok_and(|files| files.count() >= FOUND_MAX) {
-        let _ = fs::remove_dir_all(&dir);
-    }
+    drop_oldest(&dir);
     let path = dir.join(format!("{}.png", source::id(&picture)));
     make::write_replacing(&path, &picture).map_err(|e| transfer::write_failed(&e))?;
     Ok(Reply::json(described(root, &picture)))
+}
+
+fn drop_oldest(dir: &Path) {
+    let files = fs::read_dir(dir).into_iter().flatten().flatten();
+    let mut files: Vec<_> = files
+        .map(|f| (f.metadata().and_then(|m| m.modified()).ok(), f.path()))
+        .collect();
+    files.sort();
+    let over = files.len().saturating_sub(FOUND_MAX);
+    for (_, path) in &files[..over] {
+        let _ = fs::remove_file(path);
+    }
 }
 
 fn take(root: &Path, cart: &Cart, id: &str, measure: Measure) -> Result<(), Refused> {

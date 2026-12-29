@@ -37,6 +37,32 @@ pub fn find(
     if !sources(cart).contains(&from) {
         return Ok(None);
     }
+    let failed = std::cell::RefCell::new(None);
+    let noticed = |url: &str| {
+        fetch(url).inspect_err(|e| {
+            if *e != UpdateFail::Download {
+                *failed.borrow_mut() = Some(e.clone());
+            }
+        })
+    };
+    let label = ask(root, cart, from, index, &noticed)?;
+    match (label, failed.into_inner()) {
+        // A server that refused may have it.
+        (None, Some(e)) => Err(e),
+        (label, _) => Ok(label),
+    }
+}
+
+fn ask(
+    root: &Path,
+    cart: &Cart,
+    from: Source,
+    index: &dyn Fn() -> Result<ArtIndex, UpdateFail>,
+    fetch: &dyn Fn(&str) -> Result<Vec<u8>, UpdateFail>,
+) -> Result<Option<Vec<u8>>, UpdateFail> {
+    if from == Source::Floppy {
+        floppy_set::ask_again(cart.platform);
+    }
     match from {
         Source::Floppy => match floppy_set::label(root, cart, &mut |url| fetch(url))? {
             // Not asked is not the same as not there.
@@ -133,8 +159,15 @@ mod tests {
             find(d.path(), &cart, Source::Floppy, &no_index, fetch)
         };
         assert!(ask(&|_| Err(UpdateFail::Offline)).is_err());
-        drop(_alone);
-        let _alone = floppy_set::alone_with_the_set();
-        assert_eq!(ask(&|_| Ok(b"{}".to_vec())), Ok(None));
+        // Asked again at once, the picture refused by a busy server, then truly not there.
+        let set = br#"{"Alpha":{"support-texture":"files/ab/a.png"}}"#;
+        let with = |e: UpdateFail| {
+            move |url: &str| match url.ends_with("PSP.json") {
+                true => Ok(set.to_vec()),
+                false => Err(e.clone()),
+            }
+        };
+        assert_eq!(ask(&with(UpdateFail::Bad)), Err(UpdateFail::Bad));
+        assert_eq!(ask(&with(UpdateFail::Download)), Ok(None));
     }
 }

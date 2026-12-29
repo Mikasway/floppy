@@ -145,3 +145,30 @@ fn every_console_names_the_sources_it_has_and_a_port_none() {
     assert_eq!(of(Platform::NeoGeo, "mslug.zip"), json!(["floppy-art"]));
     assert_eq!(of(Platform::Port, "Alpha.port"), json!([]));
 }
+
+#[test]
+fn the_pictures_of_the_game_looked_at_outlive_the_old_ones() {
+    let d = card("GBA", "Alpha.gba");
+    let dir = d.path().join(FOUND);
+    fs::create_dir_all(&dir).unwrap();
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    for n in 0..FOUND_MAX + 5 {
+        let file = fs::File::create(dir.join(format!("{n}.png"))).unwrap();
+        file.set_modified(old).unwrap();
+    }
+    let post = |query: &[(&str, &str)], find: Find| ask(d.path(), Platform::Gba, "POST", query, find);
+    let first = post(&[("find", "slot")], &|_, _| Ok(Some(png_of(OTHER)))).1;
+    assert_eq!(post(&[("find", "floppy-art")], &|_, _| Ok(Some(png_of(PLAYER)))).0, 200);
+    assert!(fs::read_dir(&dir).unwrap().count() <= FOUND_MAX + 1);
+    assert_eq!(post(&[("use", first["id"].as_str().unwrap())], &offline).0, 200);
+}
+
+#[test]
+fn a_label_that_does_not_read_is_there_and_of_unknown_origin() {
+    let d = card("GBA", "Alpha.gba");
+    put(d.path(), LABEL, b"");
+    fs::File::options().write(true).open(d.path().join(LABEL)).unwrap()
+        .set_len(slot_ui::MAX_PICTURE_BYTES + 1).unwrap();
+    let told = ask(d.path(), Platform::Gba, "GET", &[], &offline).1;
+    assert_eq!(told["current"], json!({ "id": "", "source": null, "region": null }));
+}

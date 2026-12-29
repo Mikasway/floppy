@@ -141,6 +141,12 @@ pub(crate) fn alone_with_the_set() -> std::sync::MutexGuard<'static, ()> {
     guard
 }
 
+/// The player asks: a set that did not answer a moment ago is asked again.
+pub fn ask_again(platform: Platform) {
+    let mut loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());
+    loaded.retain(|(s, l)| Some(*s) != system(platform) || l.index.is_some());
+}
+
 /// Whether the last ask gave the system's index, or a copy of it was kept.
 pub fn reached(platform: Platform) -> bool {
     let loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());

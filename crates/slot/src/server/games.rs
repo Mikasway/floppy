@@ -793,6 +793,7 @@ fn rename(root: &Path, cart: &Cart, name: &str) -> Result<(), Refused> {
     };
     refs::carry(root, cart.platform, &cart.stem, &new_stem, guide_move);
     forget_gift(root, cart.platform, &cart.stem, Some(&new_stem));
+    crate::art::kept::follow(root, cart.platform, &cart.stem, &new_stem);
     super::carts::forget(root, cart.platform, &cart.stem);
     Ok(())
 }

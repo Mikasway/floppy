@@ -92,12 +92,18 @@ fn line_of<'a>(notes: &'a str, id: &str) -> Option<(&'a str, &'a str)> {
     })
 }
 
+/// A byte spoilt by a power loss costs its own line, not the others.
+fn read(root: &Path) -> String {
+    let bytes = std::fs::read(root.join(NOTES)).unwrap_or_default();
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
 /// Notes where `picture` was taken. One that cannot be noted is only unknown later.
 pub fn note(root: &Path, picture: &[u8], source: Source, region: Option<&str>) {
     let (id, region) = (id(picture), region.unwrap_or_default());
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let path = root.join(NOTES);
-    let notes = std::fs::read_to_string(&path).unwrap_or_default();
+    let notes = read(root);
     if line_of(&notes, &id) == Some((source.name(), region)) || !root.is_dir() {
         return;
     }
@@ -114,7 +120,7 @@ pub fn note(root: &Path, picture: &[u8], source: Source, region: Option<&str>) {
 
 /// Where `picture` comes from, None when nothing says it.
 pub fn of(root: &Path, picture: &[u8]) -> Option<Origin> {
-    let notes = std::fs::read_to_string(root.join(NOTES)).unwrap_or_default();
+    let notes = read(root);
     if let Some((source, region)) = line_of(&notes, &id(picture)) {
         return Some(Origin {
             source: Source::parse(source)?,
@@ -156,7 +162,7 @@ mod tests {
         let file = d.path().join(NOTES);
         let text = std::fs::read_to_string(&file).unwrap();
         assert_eq!(text.lines().count(), 1);
-        std::fs::write(&file, format!("{text}0123\tflop")).unwrap();
+        std::fs::write(&file, [text.as_bytes(), b"0123\tflop\xff"].concat()).unwrap();
         note(d.path(), b"b", Source::LaunchBox, Some("jp"));
         assert_eq!(of(d.path(), b"b").unwrap().source, Source::LaunchBox);
         assert_eq!(of(d.path(), b"a").unwrap().source, Source::Slot);

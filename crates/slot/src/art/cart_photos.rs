@@ -255,6 +255,7 @@ pub fn fetch_label(
     cart: &Cart,
     spec: &CartPhoto,
     index: &PhotoIndex,
+    replace: bool,
     fetch: &dyn Fn(&str) -> Result<Vec<u8>, UpdateFail>,
 ) -> Cut {
     let label = match cut_label(root, cart, spec, index, fetch) {
@@ -262,14 +263,10 @@ pub fn fetch_label(
         Ok(None) => return Cut::NoMatch,
         Err(e) => return Cut::Lost(e),
     };
-    let dir = root.join("Labels").join(cart.platform.dir_name());
-    let path = dir.join(format!("{}.png", cart.stem));
-    if std::fs::create_dir_all(&dir).is_err()
-        || super::make::write_replacing(&path, &label).is_err()
-    {
-        return Cut::Lost(UpdateFail::Space);
+    match super::kept::write(root, cart, &label, replace) {
+        Ok(_) => Cut::Saved(super::make::label_path(root, cart)),
+        Err(_) => Cut::Lost(UpdateFail::Space),
     }
-    Cut::Saved(path)
 }
 
 /// The first good cut of the game's pictures in the spec's list, as a PNG: none when the game

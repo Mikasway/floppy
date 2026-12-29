@@ -241,15 +241,7 @@ fn one_cart(
         Err(e) => return Outcome::Lost(e),
     };
     let made_in = began.elapsed();
-    let written = made.map(|png| match replace {
-        true => kept::before_replacing(root, &cart)
-            .and_then(|()| make::write_replacing(&path, &png))
-            .map(|_| {
-                covers::retire_old_label(&cart, &path);
-                true
-            }),
-        false => make::write_new(&path, &png),
-    });
+    let written = made.map(|png| kept::write(root, &cart, &png, replace));
     eprintln!(
         "slot: art: {} download {} ms, hash and make {} ms, write {} ms",
         cart.stem,
@@ -878,9 +870,7 @@ fn console_covers(
         if cancelled() {
             break;
         }
-        let blocked = blocked::is_blocked(cart.platform, &cart.stem);
-        // Nothing is replaced when what the player put there cannot be copied first.
-        if blocked || replace && kept::before_replacing(root, cart).is_err() {
+        if blocked::is_blocked(cart.platform, &cart.stem) {
             missed.push(cart.stem.clone());
             let _ = tx.send(ArtEvent::Missed {
                 stem: cart.stem.clone(),
@@ -892,11 +882,7 @@ fn console_covers(
         match floppy_set::label(root, cart, &mut asked) {
             Ok(Some(png)) => {
                 let path = make::label_path(root, cart);
-                let made = path.parent().map(std::fs::create_dir_all);
-                if matches!(made, Some(Ok(()))) && make::write_replacing(&path, &png).is_ok() {
-                    if replace {
-                        covers::retire_old_label(cart, &path);
-                    }
+                if kept::write(root, cart, &png, replace).is_ok() {
                     *landed += 1;
                     let _ = tx.send(ArtEvent::Landed {
                         stem: cart.stem.clone(),
@@ -922,11 +908,8 @@ fn console_covers(
                 .find(|(i, _)| *i == spec.index)
                 .expect("loaded")
                 .1;
-            match cart_photos::fetch_label(root, cart, spec, index, &fetch) {
+            match cart_photos::fetch_label(root, cart, spec, index, replace, &fetch) {
                 cart_photos::Cut::Saved(path) => {
-                    if replace {
-                        covers::retire_old_label(cart, &path);
-                    }
                     *landed += 1;
                     let _ = tx.send(ArtEvent::Landed {
                         stem: cart.stem.clone(),
@@ -968,14 +951,11 @@ fn console_covers(
             .find(|(p, _)| *p == cart.platform)
             .and_then(|(_, n)| n.as_deref());
         let got = match names {
-            Some(names) => covers::fetch_one(root, cart, names, &fetch),
+            Some(names) => covers::fetch_one(root, cart, names, replace, &fetch),
             None => covers::Got::Missed,
         };
         match got {
             covers::Got::Landed(path) => {
-                if replace {
-                    covers::retire_old_label(cart, &path);
-                }
                 *landed += 1;
                 let _ = tx.send(ArtEvent::Landed {
                     stem: cart.stem.clone(),
@@ -1258,7 +1238,9 @@ pub fn find_label(root: &Path, cart: &Cart, from: Source) -> Result<Option<Vec<u
     }
     let agent = update::agent(update::DOWNLOAD_TIMEOUT);
     let index = || load_index(root, &mut get_index);
-    super::choices::find(root, cart, from, &index, &|url| fetch_art(&agent, url))
+    // A server that refuses is not one without the picture.
+    let fetch = |url: &str| fetch_or(&agent, url, UpdateFail::Bad);
+    super::choices::find(root, cart, from, &index, &fetch)
 }
 
 pub fn fetch_label(root: &Path, cart: &Cart) -> Result<bool, UpdateFail> {
@@ -1274,13 +1256,7 @@ pub fn fetch_label(root: &Path, cart: &Cart) -> Result<bool, UpdateFail> {
         return Ok(false);
     };
     let path = make::label_path(root, cart);
-    {
-        let _one = crate::save_backup::exclusive();
-        if path.is_file() {
-            kept::keep(root, &path).map_err(|_| UpdateFail::Space)?;
-        }
-        make::write_replacing(&path, &png).map_err(|_| UpdateFail::Bad)?;
-    }
+    kept::write(root, cart, &png, true).map_err(|_| UpdateFail::Space)?;
     let mut labeled = cart.clone();
     labeled.label = Some(path);
     let _ = std::fs::remove_file(crate::label_cache::cache_path(root, &labeled));
@@ -1309,9 +1285,15 @@ fn body_fail(e: &std::io::Error, lost: UpdateFail) -> UpdateFail {
 }
 
 fn fetch_art(agent: &ureq::Agent, url: &str) -> Result<Vec<u8>, UpdateFail> {
+    fetch_or(agent, url, UpdateFail::Download)
+}
+
+/// `refused` is what an answer other than "not found" counts as.
+fn fetch_or(agent: &ureq::Agent, url: &str, refused: UpdateFail) -> Result<Vec<u8>, UpdateFail> {
     let response = match agent.get(url).call() {
         Ok(r) => r,
-        Err(ureq::Error::StatusCode(_)) => return Err(UpdateFail::Download),
+        Err(ureq::Error::StatusCode(404 | 410)) => return Err(UpdateFail::Download),
+        Err(ureq::Error::StatusCode(_)) => return Err(refused),
         Err(e) => return Err(update::request_fail(&e)),
     };
     let mut body = Vec::new();
