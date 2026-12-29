@@ -397,7 +397,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 29 décembre 2026**
 
-✅ **30 faits**, dans la prochaine version · 🔨 **14 en cours** · 📝 **33 à venir**
+✅ **32 faits**, dans la prochaine version · 🔨 **15 en cours** · 📝 **30 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 5 · 🔨 2</summary>
@@ -458,14 +458,14 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>Boîtes, disques et étiquettes</b> · ✅ 4 · 🔨 1 · 📝 1</summary>
+<summary><b>Boîtes, disques et étiquettes</b> · ✅ 5 · 🔨 1</summary>
 
 - ✅ **Retourner la boîte.** Voir la tranche, le dos et le livret d’un jeu.
 - ✅ **Un dos de boîte vivant.** Ton équipe, tes badges et ton temps de jeu, lus dans ta sauvegarde. Pour commencer : Pokémon Rouge, Bleu, Jaune, Or et Argent, en version anglaise.
 - ✅ **Un boîtier PlayStation transparent.** Un boîtier cristal avec sa charnière et une jaquette plus grande.
 - ✅ **Personnaliser la cartouche.** Teinte, plastique transparent, paillettes et reflets, avec retour à l’original.
+- ✅ **Plus de choix pour les images.** Choisir d’où vient l’image d’un jeu, avec sa région. Tes choix à la main sont gardés.
 - 🔨 **Des disques à leur vraie taille.** Le disque PlayStation et l’UMD gardent leur taille en entrant dans la fente.<br>*Déjà là :* les deux tailles sont en place. *Reste :* à essayer sur la console.
-- 📝 **Plus de choix pour les images.** Choisir d’où vient l’image d’un jeu, avec sa région. Tes choix à la main sont gardés.
 
 </details>
 
@@ -483,15 +483,15 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>Image, son et confort</b> · 🔨 5 · 📝 4</summary>
+<summary><b>Image, son et confort</b> · ✅ 1 · 🔨 5 · 📝 3</summary>
 
+- ✅ **Choisir l’ambiance.** Couleurs, bruits de cartouche et musique d’étagère, chacun avec son volume.
 - 🔨 **Plus facile à lire.** Gros caractères, contraste renforcé et animations réduites.<br>*Déjà là :* texte agrandi, contraste renforcé et animations réduites, sur tous les écrans repérés. *Reste :* les essais sur console et sur écran carré.
 - 🔨 **Des profils d’image.** Grille d’écran, couleurs, lumière du soir et cadre, pour une console ou pour un seul jeu.<br>*Déjà là :* quatre profils au choix : Portable, Salon, Vif et Soir. *Reste :* l’essai sur console : rendu et fluidité.
 - 🔨 **Vieux téléviseur et pixels transparents.** Deux nouveaux rendus d’image, à choisir en pause, avec trois forces.<br>*Déjà là :* « Vieille télé » et « Pixels clairs » se choisissent en pause sur les consoles de salon, en trois forces chacun. *Reste :* vérifier l’image et la fluidité sur la console.
 - 🔨 **Un écran de veille « télé ».** Au repos, l’étagère devient une petite télé muette, sans vider la batterie.<br>*Déjà là :* la petite télé, éteinte par défaut dans les réglages. *Reste :* mesurer la batterie sur console.
 - 🔨 **Écouter ta musique.** Un lecteur de musique en cassettes pixel : les morceaux de ta carte, même capot fermé.<br>*Déjà là :* une étagère « Musique » : une cassette par album, la liste des pistes, et un écran de lecture où la cassette tourne et les barres suivent le son (avance, recul, volume, aléatoire, répétition) ; les fichiers .wav, .mp3, .flac, .ogg et .m4a jouent. *Reste :* la musique capot fermé, et l’essai des formats sur la console.
 - 📝 **Tes thèmes et tes cadres.** Déposer tes couleurs et tes cadres depuis la page web.
-- 📝 **Choisir l’ambiance.** Couleurs, bruits de cartouche et musique d’étagère, chacun avec son volume.
 - 📝 **Un aperçu avant de jouer.** Une courte vidéo ou quelques images dans la fiche du jeu.
 - 📝 **Floppy dans d’autres langues.** En plus du français et de l’anglais, selon les demandes.
 
@@ -511,12 +511,12 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 
 </details>
 
-<details>
-<summary><b>La console et ses accessoires</b> · ✅ 2 · 📝 11</summary>
+<details open>
+<summary><b>La console et ses accessoires</b> · ✅ 2 · 🔨 1 · 📝 10</summary>
 
 - ✅ **Un rapport pour demander de l’aide.** Il se télécharge depuis la page web, sans mot de passe ni nom de compte.
 - ✅ **Un mode enfant plus précis.** Le parent coche les jeux autorisés un par un, et les réglages sont protégés.
-- 📝 **Un premier démarrage plus simple.** Langue, heure, Wi-Fi et ajout de jeux, étape par étape.
+- 🔨 **Un premier démarrage plus simple.** Langue, heure, Wi-Fi et ajout de jeux, étape par étape.<br>*Déjà là :* le Wi-Fi et l’ajout de jeux sont proposés après l’heure. *Reste :* l’essai complet sur console.
 - 📝 **Veille et reprise sûres.** Fermer le capot, rouvrir et reprendre, vérifié modèle par modèle.
 - 📝 **Une veille qui se rattrape.** Si la veille se bloque, l’écran, le son et le Wi-Fi reviennent tout seuls.
 - 📝 **Démarrage et batterie.** Mesurer les deux, puis allumer plus vite et tenir plus longtemps.
