@@ -443,7 +443,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <details open>
 <summary><b>Pendant la partie</b> · ✅ 4 · 🔨 6 · 📝 1</summary>
 
-- ✅ **Le même menu en jeu partout.** Reprendre, Sauvegarder, Charger, Plus et Éjecter, toujours à la même place. Sur PSP, le menu de Floppy est une option à activer.
+- ✅ **Le même menu en jeu partout.** Reprendre, Sauvegarder, Charger, Plus et Éjecter, toujours à la même place. Sur PSP aussi, avec la date et l’image de chaque sauvegarde.
 - ✅ **Notes et livrets.** Écrire une note sur un jeu et lire son livret en images, page par page, sans quitter la partie.
 - ✅ **Plus d’ancienne image au lancement.** Un jeu qui charge ne montre jamais l’image du jeu précédent.
 - ✅ **Voir les commandes à la demande.** Les boutons utiles de chaque écran et les raccourcis du jeu, quand tu les demandes.
