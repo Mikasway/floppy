@@ -318,7 +318,7 @@ pub fn booklet_case_legends(light: bool, crystal: bool) -> [UndoFace; 2] {
     let close = with_hint(button_face(ButtonLegend::Y), "Close", ink, true);
     let help = with_hint(button_face(ButtonLegend::Menu), "Help", ink, false);
     let help = if crystal {
-        let change = with_hint(button_face(ButtonLegend::X), "Crystal", ink, false);
+        let change = with_hint(button_face(ButtonLegend::X), "Case", ink, false);
         let gap = 8;
         let w = change.w + gap + help.w;
         let h = change.h.max(help.h);

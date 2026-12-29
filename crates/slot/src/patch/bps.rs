@@ -2,7 +2,9 @@
 //! they make. The patch comes from anywhere: nothing it says is believed before it is checked,
 //! and nothing is allocated past [`MAX_GAME`].
 
-/// The most an original or the game made of it may weigh: twice the biggest GBA cartridge.
+use super::stream::{copy, Made, Original};
+
+/// The most an original or the game made of it may weigh in memory: twice the biggest GBA cartridge.
 pub const MAX_GAME: usize = 64 * 1024 * 1024;
 
 const MAGIC: &[u8] = b"BPS1";
@@ -13,8 +15,16 @@ pub enum Refusal {
     Damaged,
     /// Sound, but made for other bytes than this original's.
     OtherVersion,
-    /// The original or the game made is past [`MAX_GAME`], or the memory is not there.
+    /// The original or the game made is past the bound, or the memory is not there.
     TooBig,
+    /// The original stopped being read half way.
+    Unreadable,
+    /// The card has no room for the game made.
+    CardFull,
+    /// The card does not take the game made.
+    CardLocked,
+    /// The player took the cartridge out before the game was made.
+    Stopped,
 }
 
 use Refusal::{Damaged, OtherVersion, TooBig};
@@ -60,10 +70,6 @@ impl<'a> Reader<'a> {
     }
 }
 
-fn slice(bytes: &[u8], at: usize, len: usize) -> Result<&[u8], Refusal> {
-    bytes.get(at..at.checked_add(len).ok_or(Damaged)?).ok_or(Damaged)
-}
-
 /// `bytes` before a CRC-32 kept at their end, and that sum.
 pub(super) fn summed(bytes: &[u8]) -> Result<(&[u8], u32), Refusal> {
     let (before, sum) = bytes.split_last_chunk().ok_or(Damaged)?;
@@ -71,8 +77,19 @@ pub(super) fn summed(bytes: &[u8]) -> Result<(&[u8], u32), Refusal> {
 }
 
 /// The game `patch` makes of `rom`, checked against the sums the patch carries.
-pub fn apply(rom: &[u8], patch: &[u8]) -> Result<Vec<u8>, Refusal> {
-    if rom.len() > MAX_GAME {
+pub fn apply(mut rom: &[u8], patch: &[u8]) -> Result<Vec<u8>, Refusal> {
+    let mut out = Vec::new();
+    make(&mut rom, patch, &mut out)?;
+    Ok(out)
+}
+
+/// The same from and to anywhere. What is in `out` is the game only once this is `Ok`.
+pub fn make<M: Made>(
+    rom: &mut impl Original,
+    patch: &[u8],
+    out: &mut M,
+) -> Result<(), Refusal> {
+    if rom.size() > M::MOST {
         return Err(TooBig);
     }
     let (body, own_sum) = summed(patch)?;
@@ -86,18 +103,17 @@ pub fn apply(rom: &[u8], patch: &[u8]) -> Result<Vec<u8>, Refusal> {
     let target = patch.number()?;
     let metadata = patch.length()?;
     patch.take(metadata)?;
-    if source != rom.len() as u64 || crc32fast::hash(rom) != source_sum {
+    if source != rom.size() as u64 || rom.sum()? != source_sum {
         return Err(OtherVersion);
     }
-    if target > MAX_GAME as u64 {
+    if target > M::MOST as u64 {
         return Err(TooBig);
     }
     let target = target as usize;
     if target == 0 {
         return Err(Damaged);
     }
-    let mut out = Vec::new();
-    out.try_reserve_exact(target).map_err(|_| TooBig)?;
+    out.reserve(target)?;
     // Where the last copy from the original, and from the game being made, stopped.
     let (mut in_rom, mut in_out) = (0usize, 0usize);
     // Every command writes a byte at least, and never past `target`: the loop ends.
@@ -105,35 +121,29 @@ pub fn apply(rom: &[u8], patch: &[u8]) -> Result<Vec<u8>, Refusal> {
         let command = patch.number()?;
         let len = usize::try_from(command >> 2).map_err(|_| Damaged)?;
         let len = len.checked_add(1).ok_or(Damaged)?;
-        if len > target - out.len() {
+        if len > target - out.size() {
             return Err(Damaged);
         }
         match command & 3 {
-            0 => out.extend_from_slice(slice(rom, out.len(), len)?),
-            1 => out.extend_from_slice(patch.take(len)?),
+            0 => copy(rom, out.size(), len, out)?,
+            1 => out.push(patch.take(len)?)?,
             2 => {
                 let from = patch.moved(in_rom)?;
-                out.extend_from_slice(slice(rom, from, len)?);
+                copy(rom, from, len, out)?;
                 in_rom = from + len;
             }
             _ => {
                 let from = patch.moved(in_out)?;
-                if from >= out.len() {
+                if from >= out.size() {
                     return Err(Damaged);
                 }
-                // The copy may run into what it writes itself: whatever is there repeats.
-                let mut left = len;
-                while left > 0 {
-                    let step = left.min(out.len() - from);
-                    out.extend_from_within(from..from + step);
-                    left -= step;
-                }
+                out.repeat(from, len)?;
                 in_out = from + len;
             }
         }
     }
-    match out.len() == target && crc32fast::hash(&out) == target_sum {
-        true => Ok(out),
+    match out.size() == target && out.sum() == target_sum {
+        true => Ok(()),
         false => Err(Damaged),
     }
 }

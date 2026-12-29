@@ -106,6 +106,8 @@ fn check(case: &str, lang: Lang, pixel: bool, light: bool, w: u32) {
     set_lang(lang);
     match case {
         "before-full" => a.say_launch_notice(LaunchNotice::card_full("Lumines")),
+        "patch-full" => a.say_launch_notice(LaunchNotice::patch_card_full("FR v1.0.bps")),
+        "patch-locked" => a.say_launch_notice(LaunchNotice::patch_card_locked("FR v1.0.bps")),
         "after-cut" => after_cut(&mut a, d.path()),
         "before-locked-long" => a.say_launch_notice(LaunchNotice::card_locked(LONG)),
         _ => {}
@@ -154,7 +156,16 @@ fn check(case: &str, lang: Lang, pixel: bool, light: bool, w: u32) {
 #[test]
 fn what_is_said_of_a_card_that_refuses_fits_the_screen() {
     let _alone = common::core_lock();
-    for case in ["before-full", "before-locked-long", "after-full", "after-locked-long", "after-empty", "after-cut"] {
+    for case in [
+        "before-full",
+        "before-locked-long",
+        "patch-full",
+        "patch-locked",
+        "after-full",
+        "after-locked-long",
+        "after-empty",
+        "after-cut",
+    ] {
         for lang in [Lang::Fr, Lang::En] {
             for pixel in [false, true] {
                 for (light, w) in [(false, 640), (true, 640), (false, 720), (true, 720)] {
