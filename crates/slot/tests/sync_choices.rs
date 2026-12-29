@@ -619,3 +619,55 @@ fn a_name_spelled_two_ways_loses_no_note() {
         }
     }
 }
+
+/// A status given while a sync runs is of now: the date of the lists read before is not its own.
+#[test]
+fn a_status_given_meanwhile_keeps_its_date() {
+    let (a, b) = pair();
+    b.write_ago(STATUS, "try gba/Alpha\n", 9000);
+    let (to, from) = connected();
+    std::thread::scope(|s| {
+        let answered = s.spawn(|| session::answer(from, b.root(), &b.conf, false));
+        let mut hand = Hand::calling(to, &a);
+        assert!(hand.ask("CHOICES").ends_with(STATUS));
+        assert_eq!(hand.line(), "END");
+        b.write(STATUS, "hold gba/Alpha\n");
+        assert_eq!(hand.put(STATUS, "try gba/Alpha\ntry gb/Tetris\n"), "OK");
+        hand.say("BYE");
+        answered.join().unwrap().unwrap();
+    });
+    assert!(b.read(STATUS).unwrap().contains("hold gba/Alpha\n"));
+    let date = std::fs::metadata(b.root().join(STATUS)).unwrap().modified().unwrap();
+    assert!(date.elapsed().unwrap_or_default() < Duration::from_secs(600), "the date went back");
+}
+
+/// Past the bound of files, one that is not taken is not agreed either.
+#[test]
+fn a_file_past_the_bound_is_not_agreed() {
+    let (a, b) = pair();
+    let dir = a.root().join("Notes/GBA");
+    std::fs::create_dir_all(&dir).unwrap();
+    for n in 0..10_000 {
+        std::fs::write(dir.join(format!("{n}.txt")), "").unwrap();
+    }
+    b.write("Notes/GB/Zeta.txt", "b\n");
+    let (to, from) = connected();
+    let heard = std::thread::scope(|s| {
+        let other = s.spawn(|| {
+            let mut hand = Hand::called(from, &b);
+            let sha = slot::sync::files::sha(b"b\n");
+            loop {
+                let line = hand.line();
+                match line.split(' ').next().unwrap() {
+                    "LIST" => hand.say("END"),
+                    "BASE" => hand.say("OK"),
+                    "CHOICES" => hand.say(&format!("{sha} 1 2 Notes/GB/Zeta.txt\nEND")),
+                    _ => return line,
+                }
+            }
+        });
+        let _ = session::call(to, a.root(), &a.conf, &b.conf.id);
+        other.join().unwrap()
+    });
+    assert_eq!(heard, "CHOICE DROP Notes/GB/Zeta.txt");
+}

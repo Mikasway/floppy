@@ -207,6 +207,8 @@ fn change(
     if loses {
         files::keep_aside(root, path)?;
     }
+    // What the player wrote since the lists were read is later than they say.
+    let mtime = std::fs::metadata(root.join(path)).map_or(0, |m| files::mtime_of(&m)).max(mtime);
     put(root, path, &now)?;
     // Never later than now: a date of another console would win for ever.
     let at = UNIX_EPOCH.checked_add(Duration::from_secs(mtime));
@@ -239,7 +241,7 @@ pub(super) fn call(
 ) -> Result<(), Failure> {
     let mine = scan(root);
     wire.say("CHOICES")?;
-    let mut comes = 0;
+    let (mut comes, mut too_many) = (0, Vec::new());
     let mut theirs = Manifest::new();
     let mut listed = 0;
     loop {
@@ -261,6 +263,7 @@ pub(super) fn call(
         if !mine.contains_key(&path) && !theirs.contains_key(&path) {
             comes += 1;
             if mine.len() + comes > FILES_MAX {
+                too_many.push(path);
                 continue;
             }
         }
@@ -275,6 +278,9 @@ pub(super) fn call(
     };
     let (left, paths): (Vec<&String>, Vec<&String>) = paths.into_iter().partition(|p| not_read(p));
     // Before any other word: the sync may stop at any answer.
+    for path in &too_many {
+        drop_it(wire, root, peer, path, "too many files here")?;
+    }
     for path in left {
         drop_it(wire, root, peer, path, "a console cannot read it")?;
     }
