@@ -20,6 +20,7 @@ const router = createRouter({
     { path: '/tools/readable-formats', name: 'readable-formats', component: () => import('@/views/ReadableFormatsView.vue') },
     { path: '/tools/year-review', name: 'year-review', component: () => import('@/views/YearReviewView.vue') },
     { path: '/tools/game-batch', name: 'game-batch', component: () => import('@/views/BatchGamesView.vue') },
+    { path: '/tools/game-pictures', name: 'game-pictures', component: () => import('@/views/GamePicturesView.vue') },
     { path: '/tools/files', name: 'tools-files', component: FileManagerView },
     { path: '/tools/boot-logo', name: 'boot-logo', component: () => import('@/views/BootLogoView.vue') },
     { path: '/platform/GBAV', redirect: '/platform/GBA/video' },
