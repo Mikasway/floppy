@@ -250,8 +250,10 @@ MUSIQUE
   reculent ou avancent de 10 secondes, L1/R1 changent de piste, Haut/Bas règlent le volume,
   X lecture aléatoire, Y répétition (non, tout, 1 piste). START rouvre le lecteur.
   La musique continue dans les réglages et s'arrête quand un jeu démarre.
-  Seuls les fichiers .wav sont lus pour l'instant ; les autres sont listés et répondent
-  "Fichier illisible".
+  Formats lus : .mp3, .flac, .ogg (Vorbis), .m4a (AAC-LC) et .wav. Le titre écrit dans le
+  fichier s'affiche s'il existe, sinon le nom du fichier. Opus, WMA et .m4a sans perte (ALAC)
+  ou en fragments (audio de YouTube brut) ne sont pas lus : un fichier
+  listé mais illisible répond "Fichier illisible".
 
 LANGUE
   L'interface est en français par défaut. Réglages > Système > Langue : Français / English

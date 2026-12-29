@@ -107,7 +107,7 @@ impl Scan<'_> {
             let Ok((entry, kind)) = entry.and_then(|e| e.file_type().map(|k| (e, k))) else {
                 continue;
             };
-            let name: String = entry.file_name().to_string_lossy().nfc().collect();
+            let name = composed(&entry.file_name().to_string_lossy());
             if name.starts_with('.') {
                 continue;
             }
@@ -149,6 +149,11 @@ impl Scan<'_> {
             false => Err(io::ErrorKind::Interrupted.into()),
         }
     }
+}
+
+/// A letter and its accent in one: a Mac writes them apart, and they would be drawn apart.
+pub fn composed(text: &str) -> String {
+    text.nfc().collect()
 }
 
 fn is_track(name: &str) -> bool {
