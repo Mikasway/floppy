@@ -5,8 +5,8 @@
 use super::bps::{
     summed, Reader,
     Refusal::{self, Damaged, OtherVersion, TooBig},
-    MAX_GAME,
 };
+use super::stream::{copy_up_to, Made, Original};
 
 const MAGIC: &[u8] = b"UPS1";
 
@@ -33,8 +33,19 @@ pub fn is_whole(patch: &[u8]) -> bool {
 }
 
 /// The game `patch` makes of `rom`, checked against the sums the patch carries.
-pub fn apply(rom: &[u8], patch: &[u8]) -> Result<Vec<u8>, Refusal> {
-    if rom.len() > MAX_GAME {
+pub fn apply(mut rom: &[u8], patch: &[u8]) -> Result<Vec<u8>, Refusal> {
+    let mut out = Vec::new();
+    make(&mut rom, patch, &mut out)?;
+    Ok(out)
+}
+
+/// The same from and to anywhere. What is in `out` is the game only once this is `Ok`.
+pub fn make<M: Made>(
+    rom: &mut impl Original,
+    patch: &[u8],
+    out: &mut M,
+) -> Result<(), Refusal> {
+    if rom.size() > M::MOST {
         return Err(TooBig);
     }
     let (body, own_sum) = summed(patch)?;
@@ -46,23 +57,20 @@ pub fn apply(rom: &[u8], patch: &[u8]) -> Result<Vec<u8>, Refusal> {
     let mut patch = Reader(body.strip_prefix(MAGIC).ok_or(Damaged)?);
     let source = patch.number()?;
     let target = patch.number()?;
-    if source != rom.len() as u64 || crc32fast::hash(rom) != source_sum {
+    if source != rom.size() as u64 || rom.sum()? != source_sum {
         return Err(OtherVersion);
     }
-    if target > MAX_GAME as u64 {
+    if target > M::MOST as u64 {
         return Err(TooBig);
     }
     let target = target as usize;
     if target == 0 {
         return Err(Damaged);
     }
-    let mut out = Vec::new();
-    out.try_reserve_exact(target).map_err(|_| TooBig)?;
-    out.extend_from_slice(&rom[..rom.len().min(target)]);
-    out.resize(target, 0);
+    out.reserve(target)?;
     // The shorter game is read as ending in zeros: changes may be told up to the end of the
     // longer one, and are for nothing past the end of the game made.
-    let end = rom.len().max(target);
+    let end = rom.size().max(target);
     let mut at = 0usize;
     // Every turn reads a byte of the patch at least: the loops end.
     while !patch.0.is_empty() {
@@ -73,8 +81,13 @@ pub fn apply(rom: &[u8], patch: &[u8]) -> Result<Vec<u8>, Refusal> {
             if at > end || at == end && change != 0 {
                 return Err(Damaged);
             }
-            if let Some(byte) = out.get_mut(at) {
-                *byte ^= change;
+            if change != 0 && at < target {
+                copy_up_to(rom, at, out)?;
+                let was = match at < rom.size() {
+                    true => rom.piece(at, 1)?[0],
+                    false => 0,
+                };
+                out.push(&[was ^ change])?;
             }
             at += 1;
             if change == 0 {
@@ -82,14 +95,16 @@ pub fn apply(rom: &[u8], patch: &[u8]) -> Result<Vec<u8>, Refusal> {
             }
         }
     }
-    match crc32fast::hash(&out) == target_sum {
-        true => Ok(out),
+    copy_up_to(rom, target, out)?;
+    match out.sum() == target_sum {
+        true => Ok(()),
         false => Err(Damaged),
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::bps::MAX_GAME;
     use super::*;
 
     fn number(mut value: u64) -> Vec<u8> {

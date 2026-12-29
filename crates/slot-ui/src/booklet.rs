@@ -62,6 +62,7 @@ pub struct Booklet {
     of_box: bool,
     pub crystal_available: bool,
     crystal: bool,
+    pub(crate) save_report: Option<slot_store::BoxSave>,
     pages: usize,
     page: usize,
     zoom: u32,
@@ -86,6 +87,7 @@ impl Booklet {
             of_box: false,
             crystal_available: false,
             crystal: false,
+            save_report: None,
             pages,
             page: page.min(pages.saturating_sub(1)),
             zoom: 1,
@@ -100,6 +102,15 @@ impl Booklet {
     /// The box of a game, with its pictures or instructions when it has none.
     pub fn of_box(sides: usize) -> Self {
         Booklet { of_box: true, ..Booklet::new(sides, 0) }
+    }
+
+    pub fn add_save_report(&mut self, report: slot_store::BoxSave) {
+        self.pages += usize::from(self.save_report.is_none());
+        self.save_report = Some(report);
+    }
+
+    pub fn save_report_face(&self) -> Option<UndoFace> {
+        self.save_report.as_ref().map(crate::save_summary::face)
     }
 
     pub fn use_crystal_case(&mut self, available: bool) {
@@ -318,7 +329,7 @@ pub fn booklet_case_legends(light: bool, crystal: bool) -> [UndoFace; 2] {
     let close = with_hint(button_face(ButtonLegend::Y), "Close", ink, true);
     let help = with_hint(button_face(ButtonLegend::Menu), "Help", ink, false);
     let help = if crystal {
-        let change = with_hint(button_face(ButtonLegend::X), "Crystal", ink, false);
+        let change = with_hint(button_face(ButtonLegend::X), "Case", ink, false);
         let gap = 8;
         let w = change.w + gap + help.w;
         let h = change.h.max(help.h);

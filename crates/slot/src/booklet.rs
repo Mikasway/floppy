@@ -301,6 +301,21 @@ impl BookletSync {
         // Opened again since the last frame, it has none of what the one before was given.
         let crystal = booklet.crystal_available;
         let anew = booklet.face() == PageFace::Coming && (!self.waiting || pages.is_empty());
+        if of_box && wants.page == pages.len() && (anew || self.asked != Some(wants)) {
+            if let Some(face) = booklet.save_report_face() {
+                self.reader = None;
+                self.waiting = false;
+                self.asked = Some(wants);
+                let labels = self.faces(of_box, crystal, pictures);
+                let count_face = self.put(pictures, 0, &menu_detail_face(&count));
+                let page = self.put(pictures, 9, &face);
+                app.set_booklet_faces(labels);
+                app.set_booklet_count(count_face);
+                app.set_booklet_page(PageFace::Picture(page));
+                self.count = count;
+                return;
+            }
+        }
         let Some(page) = pages.get(wants.page).cloned() else {
             if anew {
                 app.set_booklet_faces(self.faces(of_box, crystal, pictures));

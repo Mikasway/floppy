@@ -341,7 +341,7 @@ fn a_bag_leaves_the_games_picked_for_the_child() {
         (KidMode::OneShelf, "\u{212A}id Games", "gba/Alpha\n"),
         (KidMode::Off, "kid games", "gba/Alpha\ngba/Beta\n"),
     ] {
-        let (d, s) = card(&[("Collections/Kid Games.txt", b"gba/Alpha\n")]);
+        let (d, s) = card(&[("Collections/Kid Games.txt", b"gba/Alpha\n"), ("Config/visibility.txt", b"")]);
         write_slot_state(d.path(), &SlotState { kid_mode, kid_shelf: "picked".into(), ..SlotState::default() }).unwrap();
         let (status, seen) = call(&s, "POST /api/bag", &zip_of(&[MANIFEST, (&format!("Collections/{theirs}.txt"), b"gba/Beta\n")]));
         assert_eq!(status, 200, "{seen}");

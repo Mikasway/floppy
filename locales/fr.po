@@ -477,6 +477,9 @@ msgstr "Récupérer les images"
 msgid "Fetching Art"
 msgstr "Récupération des images"
 
+msgid "Case"
+msgstr "Étui"
+
 msgid "Fetching Box Art"
 msgstr "Récupération des jaquettes"
 
@@ -501,6 +504,9 @@ msgstr "Filtre : Net"
 msgid "Filter: Smooth"
 msgstr "Filtre : Lisse"
 
+msgid "Gloss"
+msgstr "Reflets"
+
 msgid "Finish"
 msgstr "Finition"
 
@@ -524,6 +530,12 @@ msgstr "Jeu redémarré"
 
 msgid "Game title"
 msgstr "Titre du jeu"
+
+msgid "Year Review"
+msgstr "Bilan annuel"
+
+msgid "Idle TV"
+msgstr "Télé au repos"
 
 msgid "Game Titles"
 msgstr "Titres des jeux"
@@ -1747,6 +1759,18 @@ msgstr "Ce patch est trop gros"
 msgid "The game it makes won't fit in memory"
 msgstr "Le jeu obtenu ne tient pas en mémoire"
 
+msgid "A patch can be 32 MB at most"
+msgstr "Un patch pèse 32 Mo au plus"
+
+msgid "Free some space for the game it makes"
+msgstr "Libérez de la place pour le jeu obtenu"
+
+msgid "This game can't be made"
+msgstr "Ce jeu ne peut pas être créé"
+
+msgid "The card can't be written"
+msgstr "La carte refuse l'écriture"
+
 #. template
 msgid "Put it in {}"
 msgstr "À mettre dans {}"
@@ -1989,6 +2013,24 @@ msgstr "Page illisible"
 msgid "Box"
 msgstr "Boîte"
 
+msgid "Save Progress"
+msgstr "Progression"
+
+msgid "Badges"
+msgstr "Badges"
+
+msgid "Team"
+msgstr "Équipe"
+
+msgid "Pokémon"
+msgstr "Pokémon"
+
+msgid "Level"
+msgstr "Niv."
+
+msgid "Egg"
+msgstr "Œuf"
+
 msgid "Box Help"
 msgstr "Aide de la boîte"
 
@@ -2018,6 +2060,12 @@ msgstr "Déjà sur la carte"
 
 msgid "Sync waits for the card"
 msgstr "La synchro attend la carte"
+
+msgid "Description not opened"
+msgstr "Description non ouverte"
+
+msgid "Too long or unreadable"
+msgstr "Trop longue ou illisible"
 
 msgid "A game is not saved"
 msgstr "Partie non sauvegardée"

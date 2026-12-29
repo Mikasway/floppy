@@ -1178,6 +1178,7 @@ pub struct App {
     has_booklet: bool,
     /// Whether the game in front had one as the shelf's menu opened.
     shelf_has_booklet: bool,
+    idle_tv: crate::idle_tv::IdleTv,
     has_description: bool,
     shelf_has_description: bool,
     /// The booklet open over the in-game menu, or from the shelf's, with its pages and their
@@ -1423,6 +1424,7 @@ impl App {
             has_guide: false,
             has_booklet: false,
             shelf_has_booklet: false,
+            idle_tv: crate::idle_tv::IdleTv::default(),
             has_description: false,
             shelf_has_description: false,
             booklet: None,
@@ -3208,6 +3210,8 @@ impl App {
             QuickRow::LargeText => Some(QuickValue::flag(self.state.large_text)),
             QuickRow::HighContrast => Some(QuickValue::flag(self.state.high_contrast)),
             QuickRow::ReducedMotion => Some(QuickValue::flag(self.state.reduced_motion)),
+            QuickRow::YearReview => Some(QuickValue::flag(self.habits.review.enabled())),
+            QuickRow::ShelfTv => Some(QuickValue::flag(self.state.shelf_tv)),
             QuickRow::ShowTitles => Some(if self.state.show_titles {
                 QuickValue::Show
             } else {
@@ -3860,8 +3864,13 @@ impl App {
         let on_screen = matches!(self.phase, Phase::Playing { .. }) && !self.held();
         let mut clock = std::mem::take(&mut self.habits.clock);
         let game = self.seated_cart().filter(|_| on_screen);
-        clock.tick(now, game.map(|c| (c.platform, c.stem.as_str())));
+        let platform = game.map(|c| c.platform);
+        let elapsed = clock.tick_time(now, game.map(|c| (c.platform, c.stem.as_str())));
         self.habits.clock = clock;
+        if let Some(platform) = platform.filter(|_| self.state.clock_set && !elapsed.is_zero()) {
+            let at = self.utc_secs();
+            self.habits.review.record(platform, at, elapsed);
+        }
     }
 
     /// The game on the screen is not to go on: a menu, a question, or the console going off.
@@ -7391,6 +7400,24 @@ impl App {
     }
 
     pub fn apply(&mut self, action: Action) {
+        let now = self.now();
+        let eligible = self.idle_tv_eligible();
+        if self.idle_tv.wake(now)
+            && eligible
+            && !matches!(
+                action,
+                Action::LidClose
+                    | Action::LidOpen
+                    | Action::PowerPress
+                    | Action::PowerTap
+                    | Action::PowerHold
+                    | Action::PowerOff
+                    | Action::BrightnessUp
+                    | Action::BrightnessDown
+            )
+        {
+            return;
+        }
         self.track_held_dir(action);
         // Any press puts the notice of a game that cannot start away; a release does not, and
         // so not the release of the press that asked for the game.
@@ -8427,6 +8454,8 @@ impl App {
             | QuickRow::SortBy
             | QuickRow::ShelfView
             | QuickRow::ShowTitles
+            | QuickRow::YearReview
+            | QuickRow::ShelfTv
             | QuickRow::LargeText
             | QuickRow::HighContrast
             | QuickRow::ReducedMotion
@@ -8705,6 +8734,18 @@ impl App {
         if row == QuickRow::KidShelf {
             return self.step_kid_shelf(right);
         }
+        if row == QuickRow::YearReview {
+            if let Some(root) = &self.root {
+                let written = self.habits.toggle_review(root);
+                self.card_writes.wrote("year-review.txt", &written);
+            }
+            return;
+        }
+        if row == QuickRow::ShelfTv {
+            self.state.shelf_tv = !self.state.shelf_tv;
+            self.persist();
+            return;
+        }
         if row == QuickRow::ShowTitles {
             self.state.show_titles = !self.state.show_titles;
             self.persist();
@@ -8844,6 +8885,8 @@ impl App {
             | QuickRow::SortBy
             | QuickRow::ShelfView
             | QuickRow::ShowTitles
+            | QuickRow::YearReview
+            | QuickRow::ShelfTv
             | QuickRow::LargeText
             | QuickRow::HighContrast
             | QuickRow::ReducedMotion
@@ -9853,6 +9896,9 @@ impl App {
         }
         self.retry_saves();
         self.start_for_bag(self.idle_on_shelf());
+        let now = self.now();
+        let tv_eligible = self.idle_tv_eligible();
+        self.idle_tv.update(now, tv_eligible);
         self.read_unread_again();
         let (all, now) = (self.held_states.all_failing(&self.held_saves), self.now());
         self.failing_names.tick(&all, now);
@@ -10121,9 +10167,18 @@ impl App {
 
     /// Marks a game finished, or takes the mark off; whether the card took it.
     fn turn_finished(&mut self, platform: Platform, stem: &str) -> bool {
-        self.state.toggle_finished(platform, stem);
+        let marked = self.state.toggle_finished(platform, stem);
         self.mark_hearts();
-        self.persist()
+        let kept = self.persist();
+        if kept && self.habits.review.enabled() {
+            if let Some(root) = &self.root {
+                let game = Recent { platform, stem: stem.to_owned() };
+                let year = if marked && self.state.clock_set { slot_store::review_year(self.utc_secs()) } else { None };
+                let written = slot_store::AnnualReview::write_finish(root, game, year);
+                self.card_writes.wrote("year-review.txt", &written);
+            }
+        }
+        kept
     }
 
     /// The list goes with the game or its menu, whatever took them away.
@@ -10763,6 +10818,15 @@ impl App {
     }
 
     fn draw_app_screen(&self, below: bool, out: &mut Vec<Draw>) {
+        if let Some(frame) = self
+            .idle_tv
+            .frame(self.now())
+            .filter(|_| !below && self.idle_tv_eligible())
+        {
+            let frame = if self.state.reduced_motion { 0 } else { frame };
+            crate::idle_tv::draw(self.canvas(), frame, slot_ui::text::pixel(), out);
+            return;
+        }
         if self.shutting_down() {
             out.push(Draw::Rect {
                 x: 0.0,
@@ -15676,6 +15740,14 @@ impl App {
         }
     }
 
+    fn idle_tv_eligible(&self) -> bool {
+        self.state.shelf_tv
+            && self.idle_on_shelf()
+            && self.invite.is_none()
+            && self.input_context() == slot_input::Context::Shelf
+            && !self.shutting_down()
+    }
+
     /// Nothing open over the shelf that a new start would lose.
     fn idle_on_shelf(&self) -> bool {
         self.on_shelf()
@@ -18661,6 +18733,9 @@ impl App {
         let sides = self.box_of(Some(cart));
         let mut box_view = slot_ui::Booklet::of_box(sides.len());
         box_view.use_crystal_case(cart.platform == Platform::Ps1 && !sides.is_empty());
+        if let Some(report) = self.root.as_ref().and_then(|root| slot_store::BoxSave::read(root, cart)) {
+            box_view.add_save_report(report);
+        }
         self.booklet = Some((box_view, sides, None));
     }
 

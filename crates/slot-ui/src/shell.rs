@@ -123,7 +123,7 @@ fn gba_code(cart: &Cart) -> String {
 fn chosen_shell(cart: &Cart) -> Option<Shell> {
     let choice = cart.shell?;
     let finish = match choice.finish {
-        ShellFinish::Solid => Finish::Solid,
+        ShellFinish::Solid | ShellFinish::Gloss => Finish::Solid,
         ShellFinish::Clear => Finish::Translucent,
         ShellFinish::Glitter => Finish::Glitter,
     };

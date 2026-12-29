@@ -247,6 +247,7 @@ fn row_choice(s: &Studio, row: Row) -> Option<(&'static str, usize)> {
             ShellFinish::Solid => ("Solid", 0),
             ShellFinish::Clear => (clear_finish(), 1),
             ShellFinish::Glitter => ("Glitter", 2),
+            ShellFinish::Gloss => ("Gloss", 3),
         }),
         Row::Shape => Some(match shell.outline {
             Outline::Auto => ("Automatic", 0),
@@ -320,15 +321,16 @@ fn list(s: &Studio, row: usize, left: f32, right: f32, out: &mut Vec<Item>) {
                 y + 46.0,
                 value_alpha,
             ));
-            let left = mid - DOT / 2.0 - DOT_STEP;
-            for dot in 0..3 {
+            let dots = if *r == Row::Finish { 4 } else { 3 };
+            let left = mid - DOT / 2.0 - DOT_STEP * (dots - 1) as f32 / 2.0;
+            for dot in 0..dots {
                 if pixel {
                     let color = match (chosen && dot == at).then(|| slot_ui::gold_ink([0xff; 3])) {
                         Some([r, g, b]) => [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, 1.0],
                         None => [1.0, 1.0, 1.0, if dot == at { 1.0 } else { 0.25 }],
                     };
                     out.push(Item::Rect {
-                        x: mid + (dot as f32 - 1.0) * DOT_STEP - SQUARE / 2.0,
+                        x: mid + (dot as f32 - (dots - 1) as f32 / 2.0) * DOT_STEP - SQUARE / 2.0,
                         y: y + 79.0,
                         w: SQUARE,
                         h: SQUARE,

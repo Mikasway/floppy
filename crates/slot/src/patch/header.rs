@@ -42,6 +42,10 @@ fn good(platform: Platform, rom: &[u8], skip: usize) -> Option<bool> {
             let pair = rom.get(skip + at..skip + at + 4);
             pair.is_some_and(|p| p[0] ^ p[2] == 0xff && p[1] ^ p[3] == 0xff)
         }),
+        Platform::NeoGeo => holds(0, b"NEO\x01"),
+        // The sum of the logo every cartridge carries.
+        #[cfg(feature = "nds")]
+        Platform::Nds => holds(0x15c, &[0x56, 0xcf]),
         _ => return None,
     })
 }
@@ -94,6 +98,9 @@ mod tests {
             (Platform::Nes, with(0, b"NES\x1a"), 3),
             (Platform::Md, with(0x100, b"SEGA"), 0x100),
             (Platform::Md, with(0x101, b"SEGA"), 0x104),
+            (Platform::NeoGeo, with(0, b"NEO\x01"), 3),
+            #[cfg(feature = "nds")]
+            (Platform::Nds, with(0x15c, &[0x56, 0xcf]), 0x15d),
             (Platform::Snes, snes(0x8000, 0x7fdc), 0x7fdd),
             (Platform::Snes, snes(0x10000, 0xffdc), 0xffde),
             (Platform::Snes, snes(0x8200, 0x81dc), 0x81dc),

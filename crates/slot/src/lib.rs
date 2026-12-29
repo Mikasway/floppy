@@ -9,6 +9,7 @@ pub mod achievement_faces;
 pub mod achievements;
 pub mod alarm_face;
 pub mod app;
+mod idle_tv;
 #[cfg(target_os = "linux")]
 pub mod watchdog;
 pub mod art;
@@ -104,6 +105,7 @@ pub mod panel_turn;
 pub mod patch;
 pub mod persist;
 pub mod play_clock;
+mod review_clock;
 pub mod port_handoff;
 pub mod port_volume;
 pub mod preempt;
