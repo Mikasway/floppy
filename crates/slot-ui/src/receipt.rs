@@ -9,7 +9,8 @@ const TOP_PAD: usize = 28;
 /// Six pixels leave the QR code the four blank modules it needs on each side of the sheet.
 const MODULE: usize = 6;
 const FIT_W: f32 = 204.0;
-const MIN_PX: f32 = 8.0;
+const HOST_PX: f32 = 26.0;
+const MIN_PX: f32 = 12.0;
 const STOP_Y: usize = 368;
 const STOP_LIGHT: f32 = 0.62;
 const STOP_DARK: f32 = 0.5;
@@ -86,20 +87,27 @@ struct Line {
     gap: usize,
 }
 
-/// The largest size up to `px` the line fits at: whole pixels of the pixel font, which has no
-/// half sizes.
-fn fitted(font: &fontdue::Font, text: &str, px: f32) -> f32 {
-    let step = if text::pixel() { text::PIXEL_EM } else { 0.5 };
-    let mut px = text::whole_px(px);
-    while px - step >= MIN_PX && text::line_width(font, text, px, 0.0) > FIT_W {
-        px -= step;
+/// The largest size up to `px` the line fits at, if any, and how many times its rows are drawn.
+/// The pixel font's next size down is half as large: such a line keeps its height, as ticket
+/// printers do.
+fn fitted(text: &str, px: f32) -> Option<(f32, usize)> {
+    let font = text::label_font()?;
+    let fits = |px| text::line_width(font, text, px, 0.0) <= FIT_W;
+    if text::pixel() {
+        let (whole, native) = (text::whole_px(px), text::PIXEL_EM);
+        return match fits(whole) {
+            true => Some((whole, 1)),
+            false => fits(native).then_some((native, (whole / native) as usize)),
+        };
     }
-    px
-}
-
-fn fits(line: &str) -> bool {
-    text::label_font()
-        .is_none_or(|font| text::line_width(font, &line.to_uppercase(), MIN_PX, 0.0) <= FIT_W)
+    let mut px = px;
+    while !fits(px) {
+        px -= 0.5;
+        if px < MIN_PX {
+            return None;
+        }
+    }
+    Some((px, 1))
 }
 
 /// The lines in full ink, each glyph on whole pixels: this is read, and typed into a browser.
@@ -110,27 +118,32 @@ fn type_ink(lines: &[Line], top: usize) -> Vec<f32> {
     };
     let mut y = top as f32;
     for line in lines {
-        let px = fitted(font, &line.text, line.px);
+        let (px, tall) = fitted(&line.text, line.px).unwrap_or((text::whole_px(MIN_PX), 1));
         let Some(vm) = font.horizontal_line_metrics(px) else {
             continue;
         };
-        let base = y + vm.ascent;
-        let mut pen = (PW as f32 - text::line_width(font, &line.text, px, 0.0)) / 2.0;
+        let base = y + vm.ascent * tall as f32;
+        let wide = |apart| text::line_width(font, &line.text, px, apart);
+        // Tall letters are narrow: whole pixels between them, as many as the line has room for.
+        let spread = [3.0, 2.0, 1.0].into_iter().find(|by| wide(*by) <= FIT_W);
+        let apart = spread.filter(|_| tall > 1).unwrap_or(0.0);
+        let mut pen = (PW as f32 - wide(apart)) / 2.0;
         for ch in line.text.chars() {
             let (m, cov) = text::glyph(font, ch, px);
             let gx = (pen + m.xmin as f32).round() as i32;
-            let gy = (base - (m.height as f32 + m.ymin as f32)).round() as i32;
-            for r in 0..m.height {
+            let up = (m.height as f32 + m.ymin as f32) * tall as f32;
+            let gy = (base - up).round() as i32;
+            for r in 0..m.height * tall {
                 for c in 0..m.width {
                     let (dx, dy) = (gx + c as i32, gy + r as i32);
                     if dx < 0 || dy < 0 || dx >= PW as i32 || dy >= CUT as i32 {
                         continue;
                     }
                     let at = dy as usize * PW + dx as usize;
-                    out[at] = out[at].max(cov[r * m.width + c] as f32 / 255.0);
+                    out[at] = out[at].max(cov[r / tall * m.width + c] as f32 / 255.0);
                 }
             }
-            pen += m.advance_width;
+            pen += m.advance_width + apart;
         }
         y += line.gap as f32;
     }
@@ -220,20 +233,21 @@ pub fn receipt_face(modules: &[Vec<bool>], text: &ReceiptText) -> UndoFace {
     let side = stamp_code(&mut ink, modules);
     let mut lines = vec![Line {
         text: crate::i18n::tr("SCAN OR GO TO").into_owned(),
-        px: 16.0,
-        gap: 24,
+        px: 13.0,
+        gap: 22,
     }];
-    if let Some(host) = text.host.as_ref().filter(|h| fits(h)) {
+    let host = text.host.as_ref().map(|h| h.to_uppercase());
+    if let Some(host) = host.filter(|h| fitted(h, HOST_PX).is_some()) {
         lines.push(Line {
-            text: host.to_uppercase(),
-            px: 26.0,
-            gap: 30,
+            text: host,
+            px: HOST_PX,
+            gap: 29,
         });
     }
     lines.push(Line {
         text: text.ip.to_uppercase(),
         px: 24.0,
-        gap: 36,
+        gap: 34,
     });
     lines.push(Line {
         text: format!("PIN {}", text.pin),
@@ -241,7 +255,7 @@ pub fn receipt_face(modules: &[Vec<bool>], text: &ReceiptText) -> UndoFace {
         gap: 0,
     });
     // Without a name the lines share the room it leaves.
-    let top = TOP_PAD + side + if lines.len() == 3 { 28 } else { 14 };
+    let top = TOP_PAD + side + if lines.len() == 3 { 30 } else { 20 };
     for (ink, typed) in ink.iter_mut().zip(type_ink(&lines, top)) {
         *ink = ink.max(typed);
     }
