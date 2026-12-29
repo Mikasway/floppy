@@ -9,6 +9,7 @@ use slot_store::{
 };
 
 use crate::game_screen::GameScreens;
+use crate::picture_profile::Profiles;
 use crate::server::{applied, clear_applied, keep_card_keys};
 
 /// What the application holds of the files a bag may replace. The others are read from the card
@@ -22,6 +23,7 @@ pub(crate) struct Memory<'a> {
     pub shortcuts: &'a mut ShortcutKeys,
     pub carousel: &'a mut CarouselKeys,
     pub screens: &'a mut GameScreens,
+    pub profiles: &'a mut Profiles,
 }
 
 /// True when `slot.state` changed: part of it (language, letters, zone, cores) is only taken up
@@ -53,6 +55,7 @@ pub(crate) fn read_again(root: &Path, memory: Memory) -> bool {
     *memory.shortcuts = read_shortcuts(root);
     *memory.carousel = read_carousel(root);
     *memory.screens = GameScreens::load(root);
+    *memory.profiles = Profiles::load(root);
     clear_applied(root);
     changed
 }
@@ -87,6 +90,7 @@ mod tests {
             "Config/visibility.txt" => "game=gba/Alpha\n",
             "Config/controls.txt" | "Config/shortcuts.txt" | "Config/carousel.txt" => "",
             "Config/game_screen.json" => r#"{"GBA":{"Alpha":["grid","fill"]}}"#,
+            "Config/picture_profiles.json" => r#"{"GBA":{"Alpha":"evening"}}"#,
             // Read from the card each time.
             "Config/selected_core.txt" | "Config/video_mode.txt" | "Config/guides.txt" => "",
             // Read when the page closes, bag or not.
@@ -113,6 +117,7 @@ mod tests {
         let mut shortcuts = ShortcutKeys::default();
         let mut carousel = CarouselKeys::default();
         let mut screens = GameScreens::default();
+        let mut profiles = Profiles::default();
 
         for name in BAG_CONFIG_FILES {
             std::fs::write(root.join(name), text(name)).unwrap();
@@ -153,6 +158,7 @@ mod tests {
                     shortcuts: &mut shortcuts,
                     carousel: &mut carousel,
                     screens: &mut screens,
+                    profiles: &mut profiles,
                 },
             );
             (changed, visibility.game_hidden(Platform::Gba, "Alpha"))
@@ -187,6 +193,7 @@ mod tests {
         assert_eq!(shortcuts, other_shortcuts);
         assert_eq!(carousel, other_carousel);
         assert!(screens.get(&cart).shader.is_some());
+        assert!(profiles.own(&cart).is_some());
         assert_eq!(collections.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Mix"]);
     }
 }
