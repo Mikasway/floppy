@@ -91,6 +91,7 @@ enum Cmd {
     Load(Vec<u8>),
     Save(Sender<Vec<u8>>),
     Sav(Sender<Option<Vec<u8>>>),
+    Both(Sender<(Vec<u8>, Option<Vec<u8>>)>),
     Thumb(Sender<Option<Vec<u8>>>),
     BeginLink(u16, Box<dyn LinkChannel>),
     EndLink,
@@ -546,6 +547,12 @@ impl Snapshot for EmuSnapshot {
         let (tx, rx) = channel();
         request(&self.cmds, &self.shared, Cmd::Sav(tx)).then_some(())?;
         answer(rx, "save ram").flatten()
+    }
+
+    fn state_and_save(&self) -> Option<(Vec<u8>, Option<Vec<u8>>)> {
+        let (tx, rx) = channel();
+        request(&self.cmds, &self.shared, Cmd::Both(tx)).then_some(())?;
+        answer(rx, "state")
     }
 
     fn thumb(&self) -> Option<Vec<u8>> {
@@ -1182,6 +1189,15 @@ impl Worker {
                     }
                 }
                 Err(e) => eprintln!("slot: refresh: {e}"),
+            },
+            // No frame between the two, and the state first: it is what stops a core that runs
+            // ahead on a thread of its own.
+            Cmd::Both(reply) => match core.serialize() {
+                Ok(state) => {
+                    let sav = core.save_ram();
+                    let _ = reply.send((self.for_card(state), sav));
+                }
+                Err(e) => eprintln!("slot: {e}"),
             },
             Cmd::Sav(reply) => {
                 let _ = reply.send(core.save_ram());

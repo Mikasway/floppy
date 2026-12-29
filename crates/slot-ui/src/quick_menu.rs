@@ -173,6 +173,7 @@ pub enum QuickRow {
     ScreenSms,
     ScreenGg,
     ScreenPs1,
+    ScreenDc,
     ScreenPsp,
     ScreenNeoGeo,
     ConsoleShader,
@@ -190,7 +191,6 @@ pub enum QuickRow {
     RaAccount,
     RaSignIn,
     RaSignOut,
-    AutoCollections,
     Search,
     Save,
     Load,
@@ -379,6 +379,7 @@ impl QuickRow {
         QuickRow::ScreenSms,
         QuickRow::ScreenGg,
         QuickRow::ScreenPs1,
+        QuickRow::ScreenDc,
         QuickRow::ScreenPsp,
         QuickRow::ScreenNeoGeo,
         QuickRow::ConsoleShader,
@@ -396,7 +397,6 @@ impl QuickRow {
         QuickRow::RaAccount,
         QuickRow::RaSignIn,
         QuickRow::RaSignOut,
-        QuickRow::AutoCollections,
         QuickRow::Search,
         QuickRow::Save,
         QuickRow::Load,
@@ -429,13 +429,12 @@ impl QuickRow {
     ];
 
     /// The Shelf page, in the order its rows show.
-    pub const GENERAL: [QuickRow; 13] = [
+    pub const GENERAL: [QuickRow; 12] = [
         QuickRow::Theme,
         QuickRow::PixelMode,
         QuickRow::Wallpaper,
         QuickRow::WallpaperTint,
         QuickRow::ShelfMode,
-        QuickRow::AutoCollections,
         QuickRow::SortBy,
         QuickRow::ShelfView,
         QuickRow::Recents,
@@ -585,7 +584,7 @@ impl QuickRow {
         QuickRow::ScSunlightUp,
     ];
 
-    pub const SCREEN: [QuickRow; 13] = [
+    pub const SCREEN: [QuickRow; 14] = [
         QuickRow::ScreenGeneral,
         QuickRow::ScreenGba,
         QuickRow::ScreenGbc,
@@ -596,6 +595,7 @@ impl QuickRow {
         QuickRow::ScreenSms,
         QuickRow::ScreenGg,
         QuickRow::ScreenPs1,
+        QuickRow::ScreenDc,
         QuickRow::ScreenPsp,
         QuickRow::ScreenNeoGeo,
         QuickRow::ScreenThisGame,
@@ -612,6 +612,7 @@ impl QuickRow {
             QuickRow::ScreenSms => Platform::Sms,
             QuickRow::ScreenGg => Platform::Gg,
             QuickRow::ScreenPs1 => Platform::Ps1,
+            QuickRow::ScreenDc => Platform::Dc,
             QuickRow::ScreenPsp => Platform::Psp,
             QuickRow::ScreenNeoGeo => Platform::NeoGeo,
             _ => return None,
@@ -796,7 +797,6 @@ impl QuickRow {
             | QuickRow::PixelMode
             | QuickRow::Recents
             | QuickRow::ShelfMode
-            | QuickRow::AutoCollections
             | QuickRow::SortBy
             | QuickRow::ShelfView
             | QuickRow::ShowTitles
@@ -1016,7 +1016,6 @@ impl QuickRow {
             QuickRow::Wallpaper => "Wallpaper",
             QuickRow::Recents => "Recents",
             QuickRow::ShelfMode => "Shelf Mode",
-            QuickRow::AutoCollections => "Auto Collections",
             QuickRow::SortBy => "Sort By",
             QuickRow::ShelfView => "Shelf View",
             QuickRow::ShowTitles => "Game Titles",
@@ -1142,6 +1141,7 @@ impl QuickRow {
             QuickRow::ScreenSms => "Master System",
             QuickRow::ScreenGg => "Game Gear",
             QuickRow::ScreenPs1 => "PlayStation",
+            QuickRow::ScreenDc => "Dreamcast",
             QuickRow::ScreenPsp => "PSP",
             QuickRow::ScreenNeoGeo => "Neo Geo",
             QuickRow::ConsoleShader => "Shader",
@@ -1274,9 +1274,9 @@ impl QuickRow {
                 | QuickRow::ScreenSms
                 | QuickRow::ScreenGg
                 | QuickRow::ScreenPs1
+                | QuickRow::ScreenDc
                 | QuickRow::ScreenPsp
                 | QuickRow::ScreenNeoGeo
-                | QuickRow::AutoCollections
         )
     }
 
@@ -1418,6 +1418,12 @@ pub enum QuickValue {
     Crt,
     Lcd1x,
     Lcd1xPsp,
+    OldTvLow,
+    OldTvMedium,
+    OldTvHigh,
+    ClearPixelsLow,
+    ClearPixelsMedium,
+    ClearPixelsHigh,
     French,
     English,
     Snes9x2005,
@@ -1443,7 +1449,7 @@ pub enum QuickValue {
 }
 
 impl QuickValue {
-    pub const ALL: [QuickValue; 86] = [
+    pub const ALL: [QuickValue; 92] = [
         QuickValue::Speed1_5,
         QuickValue::Speed2,
         QuickValue::Speed3,
@@ -1508,6 +1514,12 @@ impl QuickValue {
         QuickValue::Crt,
         QuickValue::Lcd1x,
         QuickValue::Lcd1xPsp,
+        QuickValue::OldTvLow,
+        QuickValue::OldTvMedium,
+        QuickValue::OldTvHigh,
+        QuickValue::ClearPixelsLow,
+        QuickValue::ClearPixelsMedium,
+        QuickValue::ClearPixelsHigh,
         QuickValue::French,
         QuickValue::English,
         QuickValue::Snes9x2005,
@@ -1585,6 +1597,12 @@ impl QuickValue {
             QuickValue::Crt => "CRT",
             QuickValue::Lcd1x => "LCD 1x",
             QuickValue::Lcd1xPsp => "LCD PSP",
+            QuickValue::OldTvLow => "Old TV 1",
+            QuickValue::OldTvMedium => "Old TV 2",
+            QuickValue::OldTvHigh => "Old TV 3",
+            QuickValue::ClearPixelsLow => "Clear pixels 1",
+            QuickValue::ClearPixelsMedium => "Clear pixels 2",
+            QuickValue::ClearPixelsHigh => "Clear pixels 3",
             QuickValue::French => "Français",
             QuickValue::English => "English",
             QuickValue::Snes9x2005 => "Snes9x 2005",
@@ -1747,7 +1765,7 @@ fn label_line(font: &fontdue::Font, s: &str, px: f32) -> text::Layout {
     let tracking = text::tracking_for(px);
     let width = |line: &str| text::line_width(font, line, px, tracking);
     text::Layout {
-        lines: vec![crate::series_header::cut_to(&whole, OUT_W as f32, width)],
+        lines: vec![crate::shelf_header::cut_to(&whole, OUT_W as f32, width)],
         px,
         tracking,
         lettering: None,

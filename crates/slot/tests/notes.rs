@@ -390,7 +390,8 @@ fn every_console_has_its_notes() {
         let tag = platform.dir_name();
         let game = d.path().join(format!("Games/{tag}/Jeu.{ext}"));
         std::fs::create_dir_all(game.parent().unwrap()).unwrap();
-        std::fs::write(game, vec![0u8; 0x200]).unwrap();
+        std::fs::write(&game, vec![0u8; 0x200]).unwrap();
+        common::ready_dreamcast(d.path(), &game);
         std::fs::create_dir_all(d.path().join("BIOS")).unwrap();
         std::fs::write(d.path().join("BIOS/neogeo.zip"), b"zip").unwrap();
         let mut a = app_playing_in(d.path(), "Jeu");

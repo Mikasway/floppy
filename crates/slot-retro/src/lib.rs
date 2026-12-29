@@ -5,9 +5,11 @@ macro_rules! eprintln {
     }};
 }
 
+mod card_file;
 mod core;
 mod dsperate;
 mod ffi;
+mod gpu_frames;
 mod hardware;
 mod libretro;
 mod link;
@@ -16,6 +18,7 @@ pub mod rtc;
 mod rumble;
 
 pub use core::{
+    gpu_give_back, gpu_pool, gpu_publish, gpu_reclaim, gpu_take, gpu_trash,
     hires_active, hires_clear, hires_latest, hires_publish, hires_set_used, hires_swap, hires_used,
     mask_for,
     AvInfo, ButtonMask, CoreError, RetroCore, GBA_H, GBA_W,
@@ -26,6 +29,7 @@ pub use ffi::{
     NETPACKET_UNSEQUENCED,
 };
 pub use libretro::{core_loaded, LibretroCore};
+pub use gpu_frames::GpuFrame;
 pub use hardware::HardwareTarget;
 pub use link::{Link, LinkChannel, LoopbackLink};
 pub use mock::MockCore;

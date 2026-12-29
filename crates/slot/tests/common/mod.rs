@@ -159,6 +159,20 @@ pub fn mostly_lit(frame: &[u8]) -> bool {
     lit * 2 > (slot_retro::GBA_W * slot_retro::GBA_H) as usize
 }
 
+/// Gives a Dreamcast `game` just written what it needs to start: the BIOS, and what its file must
+/// hold (a sheet of three tracks, or the end of a .cdi). Any other console's is left alone.
+pub fn ready_dreamcast(root: &Path, game: &Path) {
+    let body: &[u8] = match game.extension().and_then(|e| e.to_str()) {
+        Some("gdi") => b"3\n1 0 4 2352 t.raw 0\n2 600 0 2352 t.raw 0\n3 45000 4 2352 t.raw 0\n",
+        Some("cdi") => b"image\x06\x00\x00\x80\x05\x00\x00\x00",
+        _ => return,
+    };
+    std::fs::write(game, body).unwrap();
+    std::fs::write(game.with_file_name("t.raw"), b"track").unwrap();
+    std::fs::create_dir_all(root.join("BIOS/dc")).unwrap();
+    std::fs::write(root.join("BIOS/dc/boot.bin"), b"bios").unwrap();
+}
+
 pub fn gba_rom() -> Vec<u8> {
     const CODE: [u32; 15] = [
         0xe3a00404, 0xe3a01c04, 0xe3811003, 0xe5801000, 0xe3a02406, 0xe3a03000, 0xe1d040b6,

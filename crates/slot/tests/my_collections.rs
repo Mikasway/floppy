@@ -11,7 +11,7 @@ use slot_store::{
     write_slot_state, KidMode, Platform, Recent, ShelfMode, SlotState, WallpaperPick,
     COLLECTIONS_MAX, COLLECTION_BYTES_MAX, COLLECTION_LETTERS,
 };
-use slot_ui::Toast;
+use slot_ui::{QuickRow, Toast};
 use tempfile::TempDir;
 
 fn put(root: &Path, file: &str, text: impl AsRef<[u8]>) {
@@ -362,26 +362,23 @@ fn a_hidden_game_keeps_its_place() {
     assert_eq!(a.shelf_stems(), ["Bravo", "Alpha", "Charlie"]);
 }
 
+/// Named as a shelf slot once made, or as one of its own, a collection is a collection like another.
 #[test]
 fn a_collection_comes_after_favorites_by_name_and_mixes_with_no_shelf_of_the_same_name() {
-    let d = tmp_root_with_carts(&["Golden Sun (France)", "Golden Sun - L'Age Perdu (France)", "Alpha"]);
-    put(d.path(), "Config/series.txt", "Golden Sun\nFinished Games\n");
-    for (name, body) in [("Golden Sun", "gba/Alpha\n"), ("Completed", "gba/Alpha\n"), ("Favorites", "gba/Golden Sun (France)\n")] {
+    let d = tmp_root_with_carts(&["Super Mario Advance", "Mario Kart", "Alpha"]);
+    for (name, body) in [("Mario", "gba/Alpha\n"), ("Completed", "gba/Alpha\n"), ("Favorites", "gba/Mario Kart\n")] {
         put(d.path(), &format!("Collections/{name}.txt"), body);
     }
-    for name in ["Golden Sun", "Finished Games", "Favorites"] {
+    for name in ["Mario", "Finished Games", "Favorites"] {
         put(d.path(), &format!("Wallpapers/Collections/{name}.png"), "png");
     }
     let state = SlotState { finished: vec![game("Alpha")], wallpaper: WallpaperPick::None, ..row_of_collections() };
     let mut a = boot_with(d.path(), state);
     go_to(&mut a, "favorites");
-    let wall = ["favorites", "collection/Completed", "collection/Favorites", "collection/Golden Sun", "auto/finished", "series/Golden Sun"];
-    assert_eq!(keys(&mut a, Btn::R1), wall);
+    assert_eq!(keys(&mut a, Btn::R1), ["favorites", "collection/Completed", "collection/Favorites", "collection/Mario"]);
     let behind = [
-        ("collection/Golden Sun", None),
-        ("series/Golden Sun", Some("Collections/Golden Sun.png")),
+        ("collection/Mario", Some("Collections/Mario.png")),
         ("collection/Completed", None),
-        ("auto/finished", Some("Collections/Finished Games.png")),
         ("collection/Favorites", Some("Collections/Favorites.png")),
         ("favorites", None),
     ];
@@ -389,9 +386,10 @@ fn a_collection_comes_after_favorites_by_name_and_mixes_with_no_shelf_of_the_sam
         go_to(&mut a, shelf);
         assert_eq!(a.shown_wallpaper().as_deref(), picture, "{shelf}");
     }
-    go_to(&mut a, "collection/Golden Sun");
+    go_to(&mut a, "collection/Mario");
     assert_eq!(a.shelf_stems(), ["Alpha"]);
-    assert!(a.series_header_view().unwrap().1.is_none(), "the emblem is the series'");
+    a.flush_state();
+    assert_eq!(text(d.path(), "Mario"), "gba/Alpha\n");
 }
 
 #[test]
@@ -439,6 +437,57 @@ fn a_child_sees_the_same_wall_and_has_no_list() {
         a.unlock_kid_mode();
         assert!(walls(&mut a).contains(&"collection/Mix".to_string()));
     }
+}
+
+#[test]
+fn a_parent_who_locks_from_a_collection_leaves_the_child_elsewhere() {
+    let d = card();
+    put(d.path(), "Collections/Mix.txt", "gba/Bravo\n");
+    let mut a = boot_with(d.path(), row_of_collections());
+    go_to(&mut a, "collection/Mix");
+    a.apply(Action::QuickMenu);
+    let mut path = vec![QuickRow::KidMode];
+    while let Some(parent) = path.last().and_then(|r| r.parent()) {
+        path.push(parent);
+    }
+    for (depth, row) in path.into_iter().rev().enumerate() {
+        if depth > 0 {
+            press(&mut a, Btn::A);
+        }
+        common::reach(&mut a, row, |a| a.quick_menu(), |a| press(a, Btn::Down));
+    }
+    press(&mut a, Btn::Left);
+    assert_eq!(a.kid_prompt(), Some(KidMode::Shelves));
+    press(&mut a, Btn::A);
+    while a.quick_menu().is_some() {
+        press(&mut a, Btn::B);
+    }
+    settle(&mut a);
+    assert!(a.kid_locked());
+    assert_eq!(keys(&mut a, Btn::R1), ["favorites"]);
+}
+
+/// The shelves are held by place while games are picked: what a rescan brings waits for the end.
+#[test]
+fn a_rescan_during_an_edit_waits_and_b_comes_back_to_the_same_shelf() {
+    let d = card();
+    put(d.path(), "Collections/Mix.txt", "gba/Bravo\ngba/Delta\n");
+    let mut a = boot_with(d.path(), SlotState { favorites: vec![game("Alpha")], ..SlotState::default() });
+    go_to(&mut a, "gba");
+    common::hold(&mut a, Btn::Select, slot_input::SELECT_HOLD_MS + 200);
+    assert!(a.edit().is_some(), "selecting is open");
+    let rom = d.path().join("Games").join(Platform::Gba.dir_name()).join("Delta.gba");
+    std::fs::write(rom, vec![0u8; 0x100]).unwrap();
+    a.queue_rescan(slot_store::scan(d.path()).unwrap());
+    settle(&mut a);
+    press(&mut a, Btn::B);
+    settle(&mut a);
+    assert!(a.edit().is_none());
+    assert_eq!(a.shelf_key(), "gba");
+    settle(&mut a);
+    go_to(&mut a, "favorites");
+    common::through(&mut a, Btn::R2);
+    assert_eq!((a.shelf_key().as_str(), a.shelf_stems()), ("collection/Mix", vec!["Bravo", "Delta"]));
 }
 
 #[test]

@@ -255,6 +255,40 @@ impl Snapshot for SavingSnapshot {
     fn load(&self, _state: Vec<u8>) {}
 }
 
+/// A game that writes its save between the two questions.
+struct WritingSnapshot;
+
+impl Snapshot for WritingSnapshot {
+    fn state(&self) -> Option<Vec<u8>> {
+        Some(vec![3u8; 64])
+    }
+
+    fn save_ram(&self) -> Option<Vec<u8>> {
+        Some(vec![1u8; 64])
+    }
+
+    fn state_and_save(&self) -> Option<(Vec<u8>, Option<Vec<u8>>)> {
+        Some((vec![3u8; 64], Some(vec![2u8; 64])))
+    }
+
+    fn thumb(&self) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn load(&self, _state: Vec<u8>) {}
+}
+
+#[test]
+fn the_save_written_is_the_one_of_the_resume_states_own_instant() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let mut a = app_playing_in(d.path(), "Emerald");
+    a.set_snapshot(Box::new(WritingSnapshot));
+    a.on_battery(at(3, Charge::Discharging));
+    assert!(a.powering_off());
+    let sav = persist::read_sav(d.path(), Platform::Gba, "Emerald").unwrap();
+    assert_eq!(sav, Some(vec![2u8; 64]));
+}
+
 fn at(percent: u8, charge: Charge) -> Battery {
     Battery { percent, charge }
 }

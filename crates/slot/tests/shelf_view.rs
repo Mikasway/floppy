@@ -239,7 +239,7 @@ fn a_row_says_the_region_and_on_a_shelf_of_several_consoles_the_console() {
     let gba = [("Amber", "USA"), ("Apple", "Europe, Rev 1"), ("Birch", ""), ("Cedar", ""), ("Dune", "")];
     assert_eq!(rows(&a), pairs(&gba));
     assert_eq!(a.list_rows(1, 2), a.list_rows(0, 9)[1..3]);
-    assert_eq!(a.series_header_view().map(|v| v.0).as_deref(), Some("Game Boy Advance"));
+    assert_eq!(a.shelf_header_view().as_deref(), Some("Game Boy Advance"));
     go_to(&mut a, "favorites");
     let favorites = [
         ("Apple", "Game Boy Advance \u{b7} Europe, Rev 1"),

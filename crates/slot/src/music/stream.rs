@@ -3,8 +3,7 @@
 //! the track waits when nothing drains the ring.
 
 use std::collections::VecDeque;
-use std::fs::File;
-use std::io::{self, BufReader};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError, SyncSender};
@@ -13,7 +12,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use super::levels::{Bars, Levels};
-use super::wav::Wav;
+use super::source::Source;
 use crate::audio::{volume, Ring, OUTPUT_HZ};
 use crate::resample::Resampler;
 
@@ -39,7 +38,7 @@ enum Step {
 
 #[derive(Default)]
 struct Shared {
-    stop: AtomicBool,
+    stop: Arc<AtomicBool>,
     paused: AtomicBool,
     volume: AtomicU8,
     /// Milliseconds given to the ring, from the start of the track.
@@ -68,9 +67,10 @@ impl Stream {
         let (tx, rx) = sync_channel(AHEAD);
         let path = path.to_path_buf();
         // Not waited for: a card that hangs would hold the screen. It ends with its channel.
+        let stop = shared.stop.clone();
         std::thread::Builder::new()
             .name("slot-music-read".into())
-            .spawn(move || read_ahead(path, from_ms, &tx))?;
+            .spawn(move || read_ahead(path, from_ms, stop, &tx))?;
         let (told, out) = (shared.clone(), ring.clone());
         let feeder = std::thread::Builder::new()
             .name("slot-music".into())
@@ -117,8 +117,8 @@ impl Drop for Stream {
     }
 }
 
-fn read_ahead(path: PathBuf, from_ms: u64, tx: &SyncSender<Step>) {
-    let read = std::panic::catch_unwind(|| read_file(&path, from_ms, tx));
+fn read_ahead(path: PathBuf, from_ms: u64, stop: Arc<AtomicBool>, tx: &SyncSender<Step>) {
+    let read = std::panic::catch_unwind(|| read_file(&path, from_ms, stop, tx));
     let end = match read {
         Ok(Ok(())) => End::Done,
         Ok(Err(e)) => {
@@ -131,28 +131,18 @@ fn read_ahead(path: PathBuf, from_ms: u64, tx: &SyncSender<Step>) {
     let _ = tx.send(Step::End(end));
 }
 
-fn read_file(path: &Path, from_ms: u64, tx: &SyncSender<Step>) -> io::Result<()> {
-    let mut wav = open(path)?;
-    wav.seek(from_ms)?;
-    if tx.send(Step::Open(wav.rate())).is_err() {
+fn read_file(path: &Path, from_ms: u64, stop: Arc<AtomicBool>, tx: &SyncSender<Step>) -> io::Result<()> {
+    let mut source = Source::open(path, from_ms, stop)?;
+    if tx.send(Step::Open(source.rate())).is_err() {
         return Ok(());
     }
     loop {
         let mut sound = Vec::new();
-        wav.read((wav.rate() / STEPS) as usize, &mut sound)?;
+        source.read((source.rate() / STEPS) as usize, &mut sound)?;
         if sound.is_empty() || tx.send(Step::Sound(sound)).is_err() {
             return Ok(());
         }
     }
-}
-
-fn open(path: &Path) -> io::Result<Wav<BufReader<File>>> {
-    Wav::open(BufReader::new(slot_store::plain_file::open(path)?))
-}
-
-/// How long the track is, `None` when it can't be read.
-pub fn length_ms(path: &Path) -> Option<u64> {
-    std::panic::catch_unwind(|| open(path).ok().map(|wav| wav.ms())).ok().flatten()
 }
 
 fn feed(rx: &Receiver<Step>, shared: &Shared, ring: &Ring, from_ms: u64) {

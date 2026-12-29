@@ -136,10 +136,11 @@ pub(super) fn kept_len(root: &Path, id: &str) -> u64 {
     std::fs::metadata(part_of(root, id)).map_or(0, |m| m.len())
 }
 
-/// A PlayStation cue or m3u only names the files the game is in.
+/// A cue, a gdi or an m3u only names the files the game is in.
 fn names_others(platform: Platform, name: &str) -> bool {
     let ext = Path::new(name).extension().unwrap_or_default();
-    platform == Platform::Ps1 && ["cue", "m3u"].iter().any(|e| ext.eq_ignore_ascii_case(e))
+    matches!(platform, Platform::Ps1 | Platform::Dc)
+        && ["cue", "gdi", "m3u"].iter().any(|e| ext.eq_ignore_ascii_case(e))
 }
 
 /// `name`, or for an EBOOT.PBP, as many PSP and PlayStation games are called, that of the `game`
