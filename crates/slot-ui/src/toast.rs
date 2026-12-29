@@ -99,12 +99,15 @@ pub enum Toast {
     StateProtected,
     StateUnprotected,
     ProtectedFull,
+    HardcoreBlocked,
+    HardcoreNext,
+    HardcoreFresh,
     Palette(GbColors),
     Duplicate(QuickRow),
 }
 
 impl Toast {
-    const FIXED: [Toast; 87] = [
+    const FIXED: [Toast; 90] = [
         Toast::StateSaved,
         Toast::StateLoaded,
         Toast::StateLoadedNoWayBack,
@@ -192,6 +195,9 @@ impl Toast {
         Toast::FilterClearPixelsLow,
         Toast::FilterClearPixelsMedium,
         Toast::FilterClearPixelsHigh,
+        Toast::HardcoreBlocked,
+        Toast::HardcoreNext,
+        Toast::HardcoreFresh,
     ];
 
     pub fn all() -> Vec<Toast> {
@@ -379,6 +385,9 @@ impl Toast {
             Toast::StateProtected => "State protected",
             Toast::StateUnprotected => "Protection removed",
             Toast::ProtectedFull => "10 protected states at most",
+            Toast::HardcoreBlocked => "Hardcore: blocked",
+            Toast::HardcoreNext => "Hardcore next game",
+            Toast::HardcoreFresh => "Hardcore: no resume",
             Toast::Palette(p) => p.label(),
             Toast::Duplicate(_) => "",
         }

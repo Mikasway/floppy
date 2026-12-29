@@ -227,7 +227,7 @@ fn a_linked_game_cannot_load_nor_open_what_stops_it() {
 fn more_opens_on_its_first_lit_row_and_b_comes_back_to_it() {
     let (_d, mut a) = playing();
     open_more(&mut a);
-    assert_eq!(walk(&mut a, Btn::Down), [QuickRow::Finished, QuickRow::Settings, QuickRow::Notes]);
+    assert_eq!(walk(&mut a, Btn::Down), [QuickRow::Finished, QuickRow::Settings, QuickRow::Notes, QuickRow::GameHardcore]);
     let shown = [
         QuickRow::States,
         QuickRow::Finished,
@@ -235,6 +235,7 @@ fn more_opens_on_its_first_lit_row_and_b_comes_back_to_it() {
         QuickRow::Guide,
         QuickRow::Notes,
         QuickRow::Cheats,
+        QuickRow::GameHardcore,
     ];
     assert_eq!(QuickRow::States.shown(&a.in_game_hidden()), shown, "the rows that are off left");
     press(&mut a, Btn::B);

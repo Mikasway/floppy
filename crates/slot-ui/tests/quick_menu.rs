@@ -560,7 +560,8 @@ fn the_in_game_pages_hold_their_rows_in_order() {
             QuickRow::Cheats,
             QuickRow::Disc,
             QuickRow::Screenshots,
-            QuickRow::Achievements
+            QuickRow::Achievements,
+            QuickRow::GameHardcore
         ]
     );
     assert_eq!(
