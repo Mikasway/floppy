@@ -94,7 +94,7 @@ const DS_LABEL: (u32, u32, u32, u32) = (DS_LABEL_X, DS_LABEL_Y, DS_LABEL_W, DS_L
 
 pub fn folder_gb_shell(cart: &Cart) -> Option<GbShell> {
     match cart.platform {
-        Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => None,
+        Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => None,
         #[cfg(feature = "nds")]
         Platform::Nds => None,
         Platform::Gb | Platform::Gbc => Some(match cart.shell.map(|c| c.outline) {
@@ -119,7 +119,7 @@ pub fn shelf_shape(cart: &Cart) -> (Option<GbShell>, bool) {
     let shell = crate::shell::indexed_shell(cart);
     let outline = cart.shell.map(|c| c.outline);
     let shape = match (cart.platform, outline) {
-        (Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port, _) => None,
+        (Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port, _) => None,
         #[cfg(feature = "nds")]
         (Platform::Nds, _) => None,
         (_, Some(Outline::Notched)) => Some(GbShell::Notched),
@@ -136,7 +136,7 @@ pub fn shelf_shape(cart: &Cart) -> (Option<GbShell>, bool) {
 
 pub fn gb_shell_of(cart: &Cart) -> Option<GbShell> {
     match cart.platform {
-        Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => None,
+        Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => None,
         #[cfg(feature = "nds")]
         Platform::Nds => None,
         Platform::Gb | Platform::Gbc => Some(match cart.shell.map(|c| c.outline) {
@@ -166,7 +166,7 @@ pub fn label_rect(shell: Option<GbShell>) -> (f32, f32, f32, f32) {
 
 fn shape_of(cart: &Cart) -> Shape {
     match cart.platform {
-        Platform::Ps1 => return Shape::Disc,
+        Platform::Ps1 | Platform::Dc => return Shape::Disc,
         Platform::Psp => return Shape::Umd,
         Platform::Port => return Shape::Case,
         _ => {}
@@ -273,7 +273,7 @@ pub fn seated_box(platform: Platform) -> (u32, u32) {
             SEATED_H,
         ),
         Platform::Gb | Platform::Gbc => (SEATED_W, GB_SEATED_H),
-        Platform::Ps1 | Platform::Psp => cart_box(platform),
+        Platform::Ps1 | Platform::Dc | Platform::Psp => cart_box(platform),
         // Its CD alone goes in.
         Platform::Port => (cd_case::CD, cd_case::CD),
         // Seated as a Game Boy pak is: its width to 240, its height in proportion.
@@ -296,7 +296,7 @@ pub fn cart_box(platform: Platform) -> (u32, u32) {
         #[cfg(feature = "nds")]
         Platform::Nds => Shape::Ds,
         Platform::Gb | Platform::Gbc => Shape::Gb(GbShell::Notched),
-        Platform::Ps1 => Shape::Disc,
+        Platform::Ps1 | Platform::Dc => Shape::Disc,
         Platform::Psp => Shape::Umd,
         Platform::Port => Shape::Case,
         p => Shape::Home(HomeMould::default_for(p).unwrap_or(HomeMould::Nes)),
@@ -346,7 +346,7 @@ pub fn label_art_from(cart: &Cart, path: &std::path::Path, w: u32, h: u32) -> Op
         }
         return art::cover_rgba(&src, sw, sh, w, h);
     }
-    if cart.platform == Platform::Ps1 {
+    if matches!(cart.platform, Platform::Ps1 | Platform::Dc) {
         let (src, sw, sh) = art::decode(path)?;
         return crate::lanczos::cover_lanczos(&src, sw, sh, w, h);
     }
@@ -419,7 +419,7 @@ pub fn board_interior(cart: &Cart) -> CartFace {
     let own = cart.platform == Platform::Nds;
     #[cfg(not(feature = "nds"))]
     let own = false;
-    if !own && !matches!(cart.platform, Platform::Ps1 | Platform::Psp) {
+    if !own && !matches!(cart.platform, Platform::Ps1 | Platform::Dc | Platform::Psp) {
         let colour = shell_for(cart).colour;
         for px in rgba.chunks_exact_mut(4).filter(|px| px[3] > 0) {
             for c in 0..3 {
@@ -491,7 +491,7 @@ fn ink_rgba(colour: [u8; 3], coverage: &[u8]) -> Vec<u8> {
 }
 
 fn handwritten(s: &Spec, cart: &Cart) -> Option<CartFace> {
-    if matches!(cart.platform, Platform::Ps1 | Platform::Psp | Platform::Port) {
+    if matches!(cart.platform, Platform::Ps1 | Platform::Dc | Platform::Psp | Platform::Port) {
         return None;
     }
     #[cfg(feature = "nds")]
@@ -505,7 +505,7 @@ fn handwritten(s: &Spec, cart: &Cart) -> Option<CartFace> {
 }
 
 pub fn writes_by_hand(cart: &Cart) -> bool {
-    if matches!(cart.platform, Platform::Ps1 | Platform::Psp | Platform::Port) {
+    if matches!(cart.platform, Platform::Ps1 | Platform::Dc | Platform::Psp | Platform::Port) {
         return false;
     }
     #[cfg(feature = "nds")]
@@ -525,7 +525,7 @@ pub struct HandReveal {
 
 pub fn hand_reveal(cart: &Cart, frames: u32) -> Option<HandReveal> {
     let s = spec(shape_of(cart));
-    if matches!(cart.platform, Platform::Ps1 | Platform::Psp | Platform::Port) {
+    if matches!(cart.platform, Platform::Ps1 | Platform::Dc | Platform::Psp | Platform::Port) {
         return None;
     }
     #[cfg(feature = "nds")]
@@ -556,7 +556,7 @@ pub fn cart_face_with(cart: &Cart, art: Option<Vec<u8>>) -> CartFace {
 pub fn cart_face_fitted(cart: &Cart, art: Option<Vec<u8>>) -> (CartFace, bool) {
     // These have a single shape.
     match cart.platform {
-        Platform::Ps1 => return (console::disc_face(cart, art), true),
+        Platform::Ps1 | Platform::Dc => return (console::disc_face(cart, art), true),
         Platform::Port => return (cd_case::case_face(cart, art), true),
         Platform::Psp => {
             // A UMD with a photo of itself shows that photo, cut to the UMD's silhouette.

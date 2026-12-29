@@ -27,6 +27,7 @@ pub fn system(platform: Platform) -> Option<&'static str> {
         Platform::Nes => Some("Nintendo - Nintendo Entertainment System"),
         Platform::Snes => Some("Nintendo - Super Nintendo Entertainment System"),
         Platform::Ps1 => Some("Sony - PlayStation"),
+        Platform::Dc => Some("Sega - Dreamcast"),
         Platform::Psp => Some("Sony - PlayStation Portable"),
         Platform::Md => Some("Sega - Mega Drive - Genesis"),
         Platform::Sms => Some("Sega - Master System - Mark III"),

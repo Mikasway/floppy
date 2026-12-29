@@ -173,6 +173,7 @@ pub enum QuickRow {
     ScreenSms,
     ScreenGg,
     ScreenPs1,
+    ScreenDc,
     ScreenPsp,
     ScreenNeoGeo,
     ConsoleShader,
@@ -217,7 +218,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 194 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 195 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -378,6 +379,7 @@ impl QuickRow {
         QuickRow::ScreenSms,
         QuickRow::ScreenGg,
         QuickRow::ScreenPs1,
+        QuickRow::ScreenDc,
         QuickRow::ScreenPsp,
         QuickRow::ScreenNeoGeo,
         QuickRow::ConsoleShader,
@@ -582,7 +584,7 @@ impl QuickRow {
         QuickRow::ScSunlightUp,
     ];
 
-    pub const SCREEN: [QuickRow; 13] = [
+    pub const SCREEN: [QuickRow; 14] = [
         QuickRow::ScreenGeneral,
         QuickRow::ScreenGba,
         QuickRow::ScreenGbc,
@@ -593,6 +595,7 @@ impl QuickRow {
         QuickRow::ScreenSms,
         QuickRow::ScreenGg,
         QuickRow::ScreenPs1,
+        QuickRow::ScreenDc,
         QuickRow::ScreenPsp,
         QuickRow::ScreenNeoGeo,
         QuickRow::ScreenThisGame,
@@ -609,6 +612,7 @@ impl QuickRow {
             QuickRow::ScreenSms => Platform::Sms,
             QuickRow::ScreenGg => Platform::Gg,
             QuickRow::ScreenPs1 => Platform::Ps1,
+            QuickRow::ScreenDc => Platform::Dc,
             QuickRow::ScreenPsp => Platform::Psp,
             QuickRow::ScreenNeoGeo => Platform::NeoGeo,
             _ => return None,
@@ -1137,6 +1141,7 @@ impl QuickRow {
             QuickRow::ScreenSms => "Master System",
             QuickRow::ScreenGg => "Game Gear",
             QuickRow::ScreenPs1 => "PlayStation",
+            QuickRow::ScreenDc => "Dreamcast",
             QuickRow::ScreenPsp => "PSP",
             QuickRow::ScreenNeoGeo => "Neo Geo",
             QuickRow::ConsoleShader => "Shader",
@@ -1269,6 +1274,7 @@ impl QuickRow {
                 | QuickRow::ScreenSms
                 | QuickRow::ScreenGg
                 | QuickRow::ScreenPs1
+                | QuickRow::ScreenDc
                 | QuickRow::ScreenPsp
                 | QuickRow::ScreenNeoGeo
         )

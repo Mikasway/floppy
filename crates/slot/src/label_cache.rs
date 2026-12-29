@@ -191,7 +191,7 @@ fn remove_cached_label(src: &Path) {
         let mut file = stem.to_os_string();
         file.push(name);
         failed = failed.or(remove_cache_file(&dir.join(&file)));
-        if platform == Platform::Ps1 {
+        if matches!(platform, Platform::Ps1 | Platform::Dc) {
             failed = failed.or(remove_cache_file(&dir.join(LANCZOS_DIR).join(&file)));
         }
         if platform == Platform::Psp {
@@ -386,7 +386,7 @@ pub fn cache_path(root: &Path, cart: &Cart) -> PathBuf {
     // in it, and each is cached again once.
     let dir = root.join(DIR).join(cart.platform.dir_name());
     let dir = match cart.platform {
-        Platform::Ps1 => dir.join(LANCZOS_DIR),
+        Platform::Ps1 | Platform::Dc => dir.join(LANCZOS_DIR),
         Platform::Psp => dir.join(UMD_DIR),
         _ => dir,
     };
@@ -402,7 +402,7 @@ fn cache_name(root: &Path, cart: &Cart) -> String {
 /// Where a PlayStation disc print was cached block-averaged, before Lanczos3, and a PSP game's
 /// picture before a cut-out disc was cached as the UMD's whole face.
 fn cached_before(root: &Path, cart: &Cart) -> Option<PathBuf> {
-    matches!(cart.platform, Platform::Ps1 | Platform::Psp).then(|| {
+    matches!(cart.platform, Platform::Ps1 | Platform::Dc | Platform::Psp).then(|| {
         root.join(DIR)
             .join(cart.platform.dir_name())
             .join(format!("{}.{EXT}", cart.stem))

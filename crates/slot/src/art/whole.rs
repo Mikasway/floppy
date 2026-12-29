@@ -23,7 +23,7 @@ pub fn whole_label(picture: &[u8], cart: &Cart) -> Option<Vec<u8>> {
         ..cart.clone()
     });
     let (lw, lh) = (lw * SCALE, lh * SCALE);
-    let (aw, ah) = fitted((w, h), (lw, lh), cart.platform == Platform::Ps1);
+    let (aw, ah) = fitted((w, h), (lw, lh), matches!(cart.platform, Platform::Ps1 | Platform::Dc));
     let art = slot_ui::cover_lanczos(&art, w, h, aw, ah)?;
     let mut label = ground.repeat((lw * lh) as usize);
     let (x0, y0) = ((lw - aw) / 2, (lh - ah) / 2);

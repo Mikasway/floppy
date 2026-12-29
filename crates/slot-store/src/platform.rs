@@ -8,6 +8,7 @@ pub enum Platform {
     Gbc,
     Gbav,
     Ps1,
+    Dc,
     Snes,
     Nes,
     Psp,
@@ -22,12 +23,13 @@ pub enum Platform {
 }
 
 impl Platform {
-    pub const CONSOLE_VIDEO: [Platform; 8] = [
+    pub const CONSOLE_VIDEO: [Platform; 9] = [
         Self::Nes, Self::Snes, Self::Md, Self::Sms, Self::Gg, Self::Ps1, Self::Psp, Self::NeoGeo,
+        Self::Dc,
     ];
 
     #[cfg(not(feature = "nds"))]
-    pub const ALL: [Platform; 13] = [
+    pub const ALL: [Platform; 14] = [
         Platform::Gba,
         Platform::Gbav,
         Platform::Gbc,
@@ -38,12 +40,13 @@ impl Platform {
         Platform::Snes,
         Platform::Md,
         Platform::Ps1,
+        Platform::Dc,
         Platform::Psp,
         Platform::NeoGeo,
         Platform::Port,
     ];
     #[cfg(feature = "nds")]
-    pub const ALL: [Platform; 14] = [
+    pub const ALL: [Platform; 15] = [
         Platform::Nds,
         Platform::Gba,
         Platform::Gbav,
@@ -55,6 +58,7 @@ impl Platform {
         Platform::Snes,
         Platform::Md,
         Platform::Ps1,
+        Platform::Dc,
         Platform::Psp,
         Platform::NeoGeo,
         Platform::Port,
@@ -67,6 +71,7 @@ impl Platform {
             Platform::Gbc => "Game Boy Color",
             Platform::Gbav => "Game Boy Advance Video",
             Platform::Ps1 => "PlayStation",
+            Platform::Dc => "Dreamcast",
             Platform::Snes => "Super Nintendo",
             Platform::Nes => "Nintendo Entertainment System",
             Platform::Psp => "PlayStation Portable",
@@ -87,6 +92,7 @@ impl Platform {
             Platform::Gbc => "GBC",
             Platform::Gbav => "GBAV",
             Platform::Ps1 => "PS1",
+            Platform::Dc => "DC",
             Platform::Snes => "SNES",
             Platform::Nes => "NES",
             Platform::Psp => "PSP",
@@ -112,6 +118,7 @@ impl Platform {
             Platform::Gba | Platform::Gbav => &["gba"],
             Platform::Gb | Platform::Gbc => &["gb", "gbc"],
             Platform::Ps1 => &["cue", "chd", "m3u", "pbp", "iso"],
+            Platform::Dc => &["gdi", "chd", "cdi", "cue", "m3u"],
             Platform::Snes => &["sfc", "smc", "swc", "fig"],
             Platform::Nes => &["nes", "fds", "unf", "unif"],
             Platform::Psp => &["iso", "cso", "pbp", "chd"],
@@ -131,6 +138,7 @@ impl Platform {
             Platform::Gb | Platform::Gbc => (160, 144),
             // Drawn at the core's own size by the video pass; this is the fitted 240x160 copy.
             Platform::Ps1
+            | Platform::Dc
             | Platform::Snes
             | Platform::Nes
             | Platform::Psp
@@ -150,6 +158,7 @@ impl Platform {
         matches!(
             self,
             Platform::Ps1
+                | Platform::Dc
                 | Platform::Snes
                 | Platform::Nes
                 | Platform::Psp
@@ -165,7 +174,7 @@ impl Platform {
     /// for every game, and a Neo Geo .zip is a romset, not an archive around one ROM.
     pub fn takes_zip(self) -> bool {
         match self {
-            Platform::Ps1 | Platform::Psp | Platform::NeoGeo | Platform::Port => false,
+            Platform::Ps1 | Platform::Dc | Platform::Psp | Platform::NeoGeo | Platform::Port => false,
             #[cfg(feature = "nds")]
             Platform::Nds => false,
             _ => true,

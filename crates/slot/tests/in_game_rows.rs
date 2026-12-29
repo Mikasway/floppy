@@ -97,7 +97,8 @@ fn the_first_page_is_the_same_five_rows_on_every_console_and_never_scrolls() {
         let ext = if platform == Platform::Ps1 { "iso" } else { platform.extensions()[0] };
         let game = d.path().join(format!("Games/{}/Jeu.{ext}", platform.dir_name()));
         std::fs::create_dir_all(game.parent().unwrap()).unwrap();
-        std::fs::write(game, vec![0u8; 0x200]).unwrap();
+        std::fs::write(&game, vec![0u8; 0x200]).unwrap();
+        common::ready_dreamcast(d.path(), &game);
         std::fs::create_dir_all(d.path().join("BIOS")).unwrap();
         std::fs::write(d.path().join("BIOS/neogeo.zip"), b"zip").unwrap();
         let mut a = app_playing_in(d.path(), "Jeu");

@@ -4,6 +4,7 @@ import { consoleOf as savesConsoleOf } from '@/lib/oldCard/folders'
 const OTHERS = new Map(Object.entries({
   nds: 'NDS', ds: 'NDS', 'nintendo ds': 'NDS',
   neogeo: 'NEOGEO', 'neo geo': 'NEOGEO',
+  dc: 'DC', dreamcast: 'DC', 'sega dreamcast': 'DC', 'sega - dreamcast': 'DC',
   ports: 'PORTS',
 }))
 

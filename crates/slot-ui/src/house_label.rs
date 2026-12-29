@@ -23,7 +23,7 @@ pub fn size(platform: Platform) -> (u32, u32) {
         Platform::Gba | Platform::Gbav => (W, H),
         #[cfg(feature = "nds")]
         Platform::Nds => (DS_W, DS_H),
-        Platform::Ps1 => (GB_W, GB_W),
+        Platform::Ps1 | Platform::Dc => (GB_W, GB_W),
         // 4:3, as the front of its CD case.
         Platform::Port => (GB_W, 768),
         Platform::Snes => (W, H),

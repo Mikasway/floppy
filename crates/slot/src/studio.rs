@@ -127,7 +127,7 @@ fn writable(cart: &Cart) -> bool {
         return false;
     }
     // A disc or a UMD is printed, not written on.
-    !matches!(cart.platform, Platform::Ps1 | Platform::Psp)
+    !matches!(cart.platform, Platform::Ps1 | Platform::Dc | Platform::Psp)
 }
 
 impl Studio {
