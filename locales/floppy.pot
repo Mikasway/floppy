@@ -2024,6 +2024,12 @@ msgstr ""
 msgid "Sync waits for the card"
 msgstr ""
 
+msgid "Description not opened"
+msgstr ""
+
+msgid "Too long or unreadable"
+msgstr ""
+
 msgid "A game is not saved"
 msgstr ""
 
