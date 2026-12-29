@@ -13,13 +13,13 @@ const END: &[u8] = b"EOF";
 /// The most a patch may write in all: eight of its bytes can write 65,535, at one place.
 const MOST_WRITTEN: usize = 4 * MAX_GAME;
 
-pub enum Fill<'a> {
+pub(super) enum Fill<'a> {
     Bytes(&'a [u8]),
     Run(usize, u8),
 }
 
 impl Fill<'_> {
-    pub fn len(&self) -> usize {
+    pub(super) fn len(&self) -> usize {
         match self {
             Fill::Bytes(bytes) => bytes.len(),
             Fill::Run(len, _) => *len,
@@ -33,7 +33,7 @@ fn number(bytes: &[u8]) -> usize {
 }
 
 /// The records of `patch` in order, each with its place, and the size it cuts the game to.
-pub fn read<'a>(
+pub(super) fn read<'a>(
     patch: &'a [u8],
     mut each: impl FnMut(usize, Fill<'a>) -> Result<(), Refusal>,
 ) -> Result<Option<usize>, Refusal> {
@@ -60,7 +60,7 @@ pub fn read<'a>(
 
 /// The size `patch`, read whole, makes a game of `size`, before the cut it then says, if any.
 /// A place and a length are 5 bytes: the game can not pass 17 MB, or its original.
-pub fn measured(size: usize, patch: &[u8]) -> Result<(usize, Option<usize>), Refusal> {
+pub(super) fn measured(size: usize, patch: &[u8]) -> Result<(usize, Option<usize>), Refusal> {
     let (mut size, mut written) = (size, 0usize);
     let cut = read(patch, |at, fill| {
         size = size.max(at + fill.len());
