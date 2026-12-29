@@ -18520,7 +18520,9 @@ impl App {
                 .refused_resume(root, self.platform, self.core, stem);
         }
         let hung = sav.is_none() && began.elapsed() >= crate::emu::ANSWER_WAIT;
-        let resume = match resume && self.permits(crate::hardcore::Aid::LoadState) {
+        let resume = match resume {
+            // Keep the old resume playable only while the normal save has not advanced.
+            _ if !self.permits(crate::hardcore::Aid::LoadState) => Resume::Missing,
             false => Resume::Keep,
             true if hung => Resume::Missing,
             // The one on the card is the one this core refused: it stays.

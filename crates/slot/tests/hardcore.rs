@@ -131,3 +131,91 @@ fn the_achievements_page_explains_local_hardcore() {
         }
     }
 }
+#[test]
+fn hardcore_ejection_sets_aside_the_resume_after_a_new_save() {
+    check_hardcore_resume(true, true);
+}
+
+#[test]
+fn hardcore_ejection_preserves_the_resume_when_the_save_is_unchanged() {
+    check_hardcore_resume(false, true);
+}
+
+#[test]
+fn hardcore_minute_save_sets_aside_the_resume_without_ejection() {
+    check_hardcore_resume(true, false);
+}
+
+fn check_hardcore_resume(changed: bool, eject: bool) {
+    use slot::persist;
+    use slot_store::{Core, Platform, StateRing};
+
+    let dir = tmp_root_with_carts(&["Sample"]);
+    let root = dir.path();
+    let platform = Platform::Gba;
+    let core = Core::Mgba;
+    let old_save = vec![3; 128];
+    let new_save = if changed {
+        vec![7; 128]
+    } else {
+        old_save.clone()
+    };
+    let old_resume = vec![5; 128];
+    let ring = StateRing::new(root, platform, core, "Sample");
+    persist::write_sav(root, platform, "Sample", &old_save).unwrap();
+    ring.write_resume(&old_resume).unwrap();
+
+    let mut state = SlotState {
+        clock_set: true,
+        resume_insert: true,
+        resume_power_on: true,
+        ra_hardcore: true,
+        ..SlotState::default()
+    };
+    write_slot_state(root, &state).unwrap();
+    let mut app = App::boot(root);
+    app.apply(Action::Insert);
+    assert!(app.starting_clean());
+    app.saw_save(Some(&old_save));
+    app.set_snapshot(Box::new(common::StubSnapshot {
+        state: vec![9; 128],
+        sav: Some(new_save.clone()),
+        thumb: None,
+        loaded: Default::default(),
+    }));
+    app.on_core_ready();
+    for _ in 0..120 {
+        app.update(1.0 / 60.0);
+    }
+    assert!(matches!(app.phase(), Phase::Playing { .. }));
+    if eject {
+        app.apply(Action::Eject);
+    } else {
+        app.tick_ms(60_000);
+    }
+    app.settle_saves();
+    assert!(!app.card_alarm());
+    drop(app);
+
+    assert_eq!(
+        persist::read_sav(root, platform, "Sample").unwrap(),
+        Some(new_save)
+    );
+    state.ra_hardcore = false;
+    state.cart = Some("Sample".into());
+    state.cart_platform = Some(platform);
+    write_slot_state(root, &state).unwrap();
+    let restarted = App::boot(root);
+    assert!(matches!(restarted.phase(), Phase::Inserting { .. }));
+    assert!(!restarted.starting_clean());
+    assert!(!restarted.resume_outdated(platform, core, "Sample"));
+    let resumed = restarted.resume_read(persist::read_resume(root, platform, core, "Sample"));
+    assert_eq!(resumed, Some((!changed).then(|| old_resume.clone())));
+
+    let aside = root.join("States/GBA/mgba/Sample/resume-before.state");
+    if changed {
+        assert_eq!(std::fs::read(aside).unwrap(), old_resume);
+    } else {
+        assert!(!aside.exists());
+    }
+}
