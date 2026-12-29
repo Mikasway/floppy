@@ -83,10 +83,10 @@ struct CheatList {
     focused_since: Millis,
 }
 
-/// PPSSPP plays the PSP's games outside slot, and the DS core keeps no cheats.
+/// PPSSPP plays the PSP's games outside slot, and the Dreamcast's and the DS's cores keep no cheats.
 fn cheats_run_on(platform: Platform) -> bool {
     match platform {
-        Platform::Psp => false,
+        Platform::Psp | Platform::Dc => false,
         #[cfg(feature = "nds")]
         Platform::Nds => false,
         _ => true,
@@ -2893,7 +2893,7 @@ impl App {
                     hidden.push(row);
                 }
             }
-            if matches!(self.playing_platform(), Platform::Ps1 | Platform::Psp) {
+            if matches!(self.playing_platform(), Platform::Ps1 | Platform::Dc | Platform::Psp) {
                 hidden.push(QuickRow::Rewind);
             }
         }
@@ -3329,6 +3329,7 @@ impl App {
             | QuickRow::ScreenSms
             | QuickRow::ScreenGg
             | QuickRow::ScreenPs1
+            | QuickRow::ScreenDc
             | QuickRow::ScreenPsp
             | QuickRow::ScreenNeoGeo
             | QuickRow::ScreenThisGame
@@ -4005,7 +4006,7 @@ impl App {
 
     fn bezel_pick(&mut self, platform: Platform) -> &mut BezelPick {
         match platform {
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => {
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => {
                 &mut self.state.bezel_gba
             }
             #[cfg(feature = "nds")]
@@ -4021,7 +4022,7 @@ impl App {
             return BezelPick::None;
         }
         let pick = match platform {
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => &self.state.bezel_gba,
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => &self.state.bezel_gba,
             #[cfg(feature = "nds")]
             Platform::Nds => &self.state.bezel_gba,
             Platform::Gb => &self.state.bezel_gb,
@@ -4077,7 +4078,7 @@ impl App {
 
     fn overlay_pick(&mut self, platform: Platform) -> &mut Option<String> {
         match platform {
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => {
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => {
                 &mut self.state.overlay_gba
             }
             #[cfg(feature = "nds")]
@@ -4092,7 +4093,7 @@ impl App {
             return None;
         }
         let pick = match platform {
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => &self.state.overlay_gba,
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => &self.state.overlay_gba,
             #[cfg(feature = "nds")]
             Platform::Nds => &self.state.overlay_nds,
             Platform::Gb => &self.state.overlay_gb,
@@ -5088,7 +5089,7 @@ impl App {
 
     fn scale_of(&self, platform: Platform) -> Scale {
         match platform {
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => self.state.scale_gba,
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => self.state.scale_gba,
             #[cfg(feature = "nds")]
             Platform::Nds => self.state.scale_gba,
             Platform::Gb => self.state.scale_gb,
@@ -5100,7 +5101,7 @@ impl App {
         match platform {
             Platform::Gb => self.state.stretch_gb,
             Platform::Gbc => self.state.stretch_gbc,
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => Stretch::Classic,
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => Stretch::Classic,
             #[cfg(feature = "nds")]
             Platform::Nds => Stretch::Classic,
         }
@@ -5241,7 +5242,7 @@ impl App {
             (at + n - 1) % n
         }];
         match platform {
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => {
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => {
                 self.state.scale_gba = to
             }
             #[cfg(feature = "nds")]
@@ -5850,9 +5851,10 @@ impl App {
         }
     }
 
-    /// While a PlayStation game plays, L2 and R2 are its own buttons.
+    /// While a PlayStation or Dreamcast game plays, L2 and R2 are its own buttons.
     pub fn console_triggers(&self) -> bool {
-        matches!(self.phase, Phase::Playing { .. }) && self.playing_platform() == Platform::Ps1
+        matches!(self.phase, Phase::Playing { .. })
+            && matches!(self.playing_platform(), Platform::Ps1 | Platform::Dc)
     }
 
     /// The rewind setting for what is playing: the home consoles keep their own.
@@ -5877,13 +5879,13 @@ impl App {
 
     pub fn may_rewind(&self) -> bool {
         self.rewind_on()
-            && !matches!(self.playing_platform(), Platform::Ps1 | Platform::Psp)
+            && !matches!(self.playing_platform(), Platform::Ps1 | Platform::Dc | Platform::Psp)
             && !self.link_active()
     }
 
     pub fn records_rewind(&self) -> bool {
         // A PlayStation state is megabytes: a ring of them every few frames is too much to keep.
-        if matches!(self.playing_platform(), Platform::Ps1 | Platform::Psp) {
+        if matches!(self.playing_platform(), Platform::Ps1 | Platform::Dc | Platform::Psp) {
             return false;
         }
         #[cfg(feature = "nds")]
@@ -6117,7 +6119,7 @@ impl App {
             Platform::Nds => Shader::Off,
             Platform::Gb => self.state.shader_gb,
             Platform::Gbc => self.state.shader_gbc,
-            platform @ (Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp
+            platform @ (Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp
             | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port) => self.state.console_picture(platform).0,
         }
     }
@@ -6223,7 +6225,7 @@ impl App {
             Platform::Nds => false,
             Platform::Gb => self.state.colour_correction_gb,
             Platform::Gbc => self.state.colour_correction_gbc,
-            Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => false,
+            Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => false,
         }
     }
 
@@ -6234,7 +6236,7 @@ impl App {
             Platform::Nds => Blending::Off,
             Platform::Gb => self.state.blending_gb,
             Platform::Gbc => self.state.blending_gbc,
-            Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => Blending::Off,
+            Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => Blending::Off,
         }
     }
 
@@ -6475,7 +6477,7 @@ impl App {
     /// enough to keep every frame. The disc consoles' are not.
     pub fn preempts(core: Core) -> bool {
         match core {
-            Core::Pcsx | Core::Ppsspp => false,
+            Core::Pcsx | Core::Nodosumi | Core::Ppsspp => false,
             #[cfg(feature = "nds")]
             Core::Dsperate | Core::MelonDs => false,
             _ => true,
@@ -8179,7 +8181,7 @@ impl App {
                 }
             }
             QuickRow::ScreenNes | QuickRow::ScreenSnes | QuickRow::ScreenMd
-            | QuickRow::ScreenSms | QuickRow::ScreenGg | QuickRow::ScreenPs1 | QuickRow::ScreenPsp | QuickRow::ScreenNeoGeo => {
+            | QuickRow::ScreenSms | QuickRow::ScreenGg | QuickRow::ScreenPs1 | QuickRow::ScreenDc | QuickRow::ScreenPsp | QuickRow::ScreenNeoGeo => {
                 self.screen_console = row;
                 self.phase = Phase::QuickMenu { row: QuickRow::ConsoleShader };
             }
@@ -8816,6 +8818,7 @@ impl App {
             | QuickRow::ScreenSms
             | QuickRow::ScreenGg
             | QuickRow::ScreenPs1
+            | QuickRow::ScreenDc
             | QuickRow::ScreenPsp
             | QuickRow::ScreenNeoGeo
             | QuickRow::ConsoleShader
@@ -8964,7 +8967,7 @@ impl App {
             Platform::Nds => (&mut self.state.shader_gba, gba_shaders),
             Platform::Gb => (&mut self.state.shader_gb, &Shader::GB[..]),
             Platform::Gbc => (&mut self.state.shader_gbc, &Shader::GB[..]),
-            Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => {
+            Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => {
                 let shader = self.state.console_picture(platform).0.step(&Shader::CONSOLE, right);
                 self.state.set_console_shader(platform, shader);
                 self.persist();
@@ -9041,7 +9044,7 @@ impl App {
                 Platform::Nds => QuickRow::GbaColourCorrection,
                 Platform::Gb => QuickRow::GbColourCorrection,
                 Platform::Gbc => QuickRow::GbcColourCorrection,
-                Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => QuickRow::GbaColourCorrection,
+                Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => QuickRow::GbaColourCorrection,
             };
             self.change_setting(row, true);
             let said = match self.colour_correction() {
@@ -15146,7 +15149,7 @@ impl App {
                     slot_ui::GBC_LABEL_H,
                 ],
             ),
-            Platform::Ps1 => (1.0, [0, 0, slot_ui::DISC_W, slot_ui::DISC_H]),
+            Platform::Ps1 | Platform::Dc => (1.0, [0, 0, slot_ui::DISC_W, slot_ui::DISC_H]),
             Platform::Port => (1.0, slot_ui::CASE_WELL.into()),
             Platform::Psp => (
                 1.0,
@@ -18050,7 +18053,7 @@ impl App {
         };
         // The save first: a state taken after it is never older than it.
         let began = std::time::Instant::now();
-        let sav = trusted_sav(snapshot.as_ref(), verb);
+        let mut sav = trusted_sav(snapshot.as_ref(), verb);
         // Left where they are without a save to write: nothing goes over the card's then.
         if sav.is_some() {
             let saves = snapshot.displaced();
@@ -18069,7 +18072,7 @@ impl App {
                 eprintln!("slot: {verb}: the core refused the resume it was given, not overwriting the saved one");
                 Resume::Keep
             }
-            true => match snapshot.state() {
+            true => match snapshot.state_and_save() {
                 None => {
                     eprintln!("slot: {verb}: the core gave up no state");
                     Resume::Missing
@@ -18079,7 +18082,14 @@ impl App {
                     eprintln!("slot: {verb}: the core changed games, not overwriting the saved resume");
                     Resume::Keep
                 }
-                Some(state) => Resume::Write(state),
+                Some((state, with_it)) => {
+                    // A Dreamcast state does not hold the memory card: with one of another
+                    // instant, a game resumed as it saved would leave its file broken.
+                    if with_it.is_some() && snapshot.save_ram_trusted() {
+                        sav = with_it;
+                    }
+                    Resume::Write(state)
+                }
             },
         };
         Some(Job {
@@ -19693,7 +19703,7 @@ struct OverlayScan {
 
 pub fn overlay_slot(platform: Platform) -> usize {
     match platform {
-        Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => 0,
+        Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => 0,
         Platform::Gb => 1,
         Platform::Gbc => 2,
         #[cfg(feature = "nds")]
@@ -19703,7 +19713,7 @@ pub fn overlay_slot(platform: Platform) -> usize {
 
 fn bezel_slot(platform: Platform) -> usize {
     match platform {
-        Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => 0,
+        Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => 0,
         #[cfg(feature = "nds")]
         Platform::Nds => 0,
         Platform::Gb => 1,

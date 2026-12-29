@@ -3,11 +3,11 @@
     python tools/boards/make_boards.py [name ...]   (all of them when none is named)
 
 Writes, 360 x 212 like assets/board.png, drawn at x2 and shrunk, Pillow only, from scratch:
-- assets/ps1_board.png, assets/psp_board.png: the console's mainboard, for a disc or a UMD;
+- assets/{ps1,dc,psp}_board.png: the console's mainboard, for a disc or a UMD;
 - assets/{nes,snes,md,sms,gg,neogeo,nds}_board.png: the cart's own board, its edge fingers at the
   bottom (the DS game card's: near square, centred, its contacts flush along the bottom edge; the
   NES's: 312 x 352, at its cart's own upright shape);
-- assets/{ps1,psp,nes,snes,md,sms,gg,neogeo,nds}_interior.png: what the board lies in, shown round it as the
+- assets/{ps1,dc,psp,nes,snes,md,sms,gg,neogeo,nds}_interior.png: what the board lies in, shown round it as the
   GBA's back shell is: the console's open housing for a disc or a UMD, the cart's back shell
   (neutral grey, slot blends the cart's colour into it) for a cart.
 
@@ -450,6 +450,80 @@ def ps1():
         d.rectangle(sc((48, 120, 58, 134)), fill=(236, 232, 220, 255))
 
     housing(ROOT / "assets/ps1_interior.png", outer, (186, 186, 184), shape, inner=inner,
+            bosses=holes, extra=parts)
+
+
+def dc():
+    # As the Dreamcast opens: the white bottom shell, its green mainboard, the four orange ringed
+    # controller ports along the front (the top here), the power supply down the left, the modem's
+    # and the AV connectors at the back.
+    b = Board(1998, (36, 112, 84), (24, 88, 66), (60, 140, 108), (236, 240, 236))
+
+    def shape(md):
+        md.rounded_rectangle(sc((56, 26, 352, 192)), radius=4 * S, fill=255)
+
+    b.outline(shape)
+    holes = ((66, 182), (342, 182), (342, 38))
+    for x, y in holes:
+        b.hole(x, y, 3.5)
+
+    b.bus(132, 58, 146, 72, 6)
+    b.bus(132, 120, 196, 132, 5)
+    b.bus(190, 60, 206, 56, 4)
+    b.bus(276, 70, 284, 96, 4, horizontal=False)
+    for x in range(150, 190, 6):
+        b.run([(x, 100), (x, 140), (x + 4, 146)], 1.0)
+    b.run([(70, 150), (120, 150), (128, 158)])
+
+    # The title chip: the CPU. The graphics chip under its heat spreader, the memories, the sound.
+    b.qfp(ROM, (22, 24, 28))
+    b.bga((146, 48, 190, 92), (34, 36, 40), die=(150, 154, 160))
+    b.tsop((206, 46, 238, 72))
+    b.tsop((244, 46, 276, 72))
+    for x0, y0 in ((286, 50), (318, 50), (286, 92), (318, 92)):
+        b.tsop((x0, y0, x0 + 24, y0 + 34))
+    b.qfp((290, 142, 326, 176), (26, 26, 30))
+    b.crystal(70, 158)
+    for x, y, r in ((76, 144, 3), (136, 168, 5), (190, 176, 4), (282, 176, 4)):
+        b.can(x, y, r, (40, 40, 46))
+    b.zif((100, 182, 132, 190))
+    b.zif((236, 182, 276, 190))
+    b.text(84, 172, "VA1", 9, anchor="ls")
+    b.sprinkle((196, 84, 284, 98), 6)
+    b.sprinkle((140, 104, 196, 140), 10)
+    b.sprinkle((196, 164, 290, 180), 8)
+    silk_logo(b)
+    b.finish(ROOT / "assets/dc_board.png")
+
+    def outer(md):
+        md.rounded_rectangle(sc((1, 1, 359, 211)), radius=18 * S, fill=255)
+
+    def inner(md):
+        md.rounded_rectangle(sc((7, 24, 353, 200)), radius=12 * S, fill=255)
+
+    def parts(d, base):
+        for x0 in (66, 138, 210, 282):
+            d.rounded_rectangle(sc((x0, 4, x0 + 50, 22)), radius=6 * S, fill=(120, 122, 126, 255))
+            d.rounded_rectangle(sc((x0 + 5, 7, x0 + 45, 19)), radius=4 * S, fill=(30, 30, 34, 255))
+            for i in range(5):
+                x = x0 + 13 + i * 6
+                d.rectangle(sc((x - 1, 11, x + 1, 15)), fill=(200, 170, 80, 255))
+        d.rectangle(sc((92, 194, 176, 209)), fill=(110, 112, 118, 255), outline=(80, 82, 88, 255), width=S)
+        d.rectangle(sc((220, 194, 262, 209)), fill=(26, 26, 30, 255))
+        d.rectangle(sc((276, 194, 312, 209)), fill=(26, 26, 30, 255))
+        d.rounded_rectangle(sc((11, 30, 52, 194)), radius=2 * S, fill=(196, 170, 104, 255),
+                            outline=(140, 116, 60, 255), width=S)
+        d.ellipse(sc((15, 36, 47, 68)), fill=(30, 30, 34, 255))
+        d.ellipse(sc((20, 41, 42, 63)), fill=(176, 178, 184, 255))
+        d.rectangle(sc((15, 78, 48, 112)), fill=(214, 178, 70, 255), outline=(120, 96, 30, 255), width=S)
+        d.rectangle(sc((20, 122, 43, 158)), fill=(170, 172, 178, 255))
+        for x in range(23, 43, 4):
+            d.line(sc((x, 122, x, 158)), fill=(110, 112, 118, 255), width=S)
+        for x, y, r in ((20, 172, 5), (36, 174, 6), (24, 186, 4)):
+            d.ellipse(sc((x - r, y - r, x + r, y + r)), fill=(36, 60, 140, 255))
+            d.ellipse(sc((x - r * 0.6, y - r * 0.6, x + r * 0.6, y + r * 0.6)), fill=(170, 172, 178, 255))
+
+    housing(ROOT / "assets/dc_interior.png", outer, (222, 222, 218), shape, inner=inner,
             bosses=holes, extra=parts)
 
 
@@ -1060,7 +1134,7 @@ def nds():
 if __name__ == "__main__":
     import sys
 
-    every = [ps1, psp, nes, snes, md, sms, gg, neogeo, nds]
+    every = [ps1, dc, psp, nes, snes, md, sms, gg, neogeo, nds]
     named = sys.argv[1:]
     for make in every:
         if not named or make.__name__ in named:

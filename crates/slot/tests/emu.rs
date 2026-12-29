@@ -485,6 +485,9 @@ fn battery_save_ram_reaches_the_core_and_comes_back() {
         .save_ram()
         .expect("the core reported no save ram");
     assert_eq!(got, sav);
+    let (state, with_it) = emu.snapshot().state_and_save().expect("no state");
+    assert!(!state.is_empty());
+    assert_eq!(with_it, Some(sav), "the save of the state's own instant");
 }
 
 #[test]
