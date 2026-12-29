@@ -309,7 +309,9 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::GameDescription,
             QuickRow::ShelfDescription,
             QuickRow::MysteryBox,
-            QuickRow::Ambience
+            QuickRow::Ambience,
+            QuickRow::GameControls,
+            QuickRow::RestoreLocalControls,
         ]
     );
     for page in [
