@@ -33,7 +33,10 @@ pub struct VideoPass {
     u_scale: gl::types::GLint,
     u_mode: gl::types::GLint,
     u_frac: gl::types::GLint,
+    u_tex: gl::types::GLint,
     frame: (u32, u32),
+    /// A hardware core's texture, exactly the size of its frame, drawn instead of `tex`.
+    shared: Option<u32>,
 }
 
 /// What the video pass needs to know about where it draws.
@@ -52,7 +55,7 @@ impl VideoPass {
     pub fn new() -> Result<Self, GfxError> {
         let prog = crate::shaders::program(RECT_VERT, VIDEO_FRAG)?;
         let tex = crate::gl::texture(TEX, TEX, gl::LINEAR, gl::CLAMP_TO_EDGE, gl::BGRA, None);
-        let (u_rect, u_bright, u_frame, u_scale, u_mode, u_frac);
+        let (u_rect, u_bright, u_frame, u_scale, u_mode, u_frac, u_tex);
         unsafe {
             gl::UseProgram(prog);
             gl::Uniform1i(crate::gl::uniform_location(prog, "u_game"), 0);
@@ -61,11 +64,7 @@ impl VideoPass {
                 OUT_W as f32,
                 OUT_H as f32,
             );
-            gl::Uniform2f(
-                crate::gl::uniform_location(prog, "u_tex"),
-                TEX as f32,
-                TEX as f32,
-            );
+            u_tex = crate::gl::uniform_location(prog, "u_tex");
             u_rect = crate::gl::uniform_location(prog, "u_rect");
             u_bright = crate::gl::uniform_location(prog, "u_bright");
             u_frame = crate::gl::uniform_location(prog, "u_frame");
@@ -82,7 +81,9 @@ impl VideoPass {
             u_scale,
             u_mode,
             u_frac,
+            u_tex,
             frame: (0, 0),
+            shared: None,
         })
     }
 
@@ -110,6 +111,13 @@ impl VideoPass {
             );
         }
         self.frame = (w, h);
+        self.shared = None;
+    }
+
+    /// Draws this texture from now on, until the next `upload` or `share`.
+    pub fn share(&mut self, w: u32, h: u32, texture: u32) {
+        self.frame = (w, h);
+        self.shared = Some(texture);
     }
 
     pub fn draw(&self, quad: &Quad, at: &VideoPlace) {
@@ -133,16 +141,21 @@ impl VideoPass {
         };
         let scale_x = frac_x * px_w / self.frame.0 as f32;
         let scale_y = frac_y * px_h / self.frame.1 as f32;
+        let (texture, (tex_w, tex_h)) = match self.shared {
+            Some(texture) => (texture, self.frame),
+            None => (self.tex, (TEX, TEX)),
+        };
         unsafe {
             gl::UseProgram(self.prog);
             gl::Uniform4f(self.u_rect, x, y, w, h);
             gl::Uniform1f(self.u_bright, at.bright);
+            gl::Uniform2f(self.u_tex, tex_w as f32, tex_h as f32);
             gl::Uniform2f(self.u_frame, self.frame.0 as f32, self.frame.1 as f32);
             gl::Uniform2f(self.u_scale, scale_x, scale_y);
             gl::Uniform1f(self.u_mode, at.filter.mode());
             gl::Uniform2f(self.u_frac, frac_x, frac_y);
             gl::ActiveTexture(gl::TEXTURE0);
-            gl::BindTexture(gl::TEXTURE_2D, self.tex);
+            gl::BindTexture(gl::TEXTURE_2D, texture);
         }
         quad.draw();
     }
