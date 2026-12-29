@@ -13,6 +13,12 @@ pub fn notes(base: Option<&str>, mine: Option<&str>, theirs: Option<&str>) -> St
         Ok(text) => return text.to_string(),
         Err(both) => both,
     };
+    if base.is_none() {
+        // One text has all of the other: nothing to add to it, nor to its shape.
+        if let Some(all) = [(mine, theirs), (theirs, mine)].into_iter().find(|(a, b)| holds(a, b)) {
+            return all.0.to_string();
+        }
+    }
     let base = base.unwrap_or("");
     let [in_b, in_m, in_t] =
         [base, mine, theirs].map(|text| text.lines().map(bare).collect::<HashSet<&str>>());
@@ -73,6 +79,13 @@ fn one_side<'a>(
     }
 }
 
+/// Whether `text` has every line of `had`, those that come back and the empty ones included, in
+/// the same order.
+pub fn holds(text: &str, had: &str) -> bool {
+    let mut lines = text.lines().map(bare);
+    had.lines().map(bare).all(|l| lines.any(|there| there == l))
+}
+
 fn bare(line: &str) -> &str {
     line.trim_start_matches('\u{feff}').trim()
 }
@@ -111,6 +124,14 @@ mod tests {
         assert_eq!(notes(None, Some(mine), Some("new\n")), "new\none\r\n\r\n---\r\ntwo\r\n---");
         // Unchanged there: not a byte moves.
         assert_eq!(notes(Some("x\n"), Some(mine), Some("x\n")), mine);
+    }
+
+    #[test]
+    fn a_text_holds_another_line_for_line() {
+        assert!(holds("new\r\na\n\nb\na\n", "\u{feff}a\n\nb\na"));
+        for less in ["a\nb\n", "a\na\n", "b\na\na\n", ""] {
+            assert!(!holds(less, "a\nb\na\n"), "{less:?}");
+        }
     }
 
     #[test]

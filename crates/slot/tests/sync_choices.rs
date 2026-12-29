@@ -229,6 +229,11 @@ impl Hand {
         self.line()
     }
 
+    fn put(&mut self, path: &str, body: &str) -> String {
+        let _ = write!(self.w, "CHOICE PUT {} 1 {path}\n{body}", body.len());
+        self.line()
+    }
+
     /// Calls as `caller`, up to the first request.
     fn calling(stream: TcpStream, caller: &Console) -> Hand {
         let mut hand = Hand::new(stream);
@@ -363,15 +368,15 @@ fn a_path_that_is_no_note_is_refused() {
         }
     });
     for path in paths {
-        served(&|hand| assert_eq!(hand.ask(&format!("CHOICE PUT 3 {path}\nbad")), "NO", "{path:?}"));
+        // It closes on what it did not read: the NO may not arrive.
+        served(&|hand| assert!(["NO", ""].contains(&&*hand.put(path, "bad")), "{path:?}"));
     }
     // Too big, said before it is sent; no text.
-    let huge = format!("CHOICE PUT {} {NOTE}", NOTES_MAX + 1);
+    let huge = format!("CHOICE PUT {} 1 {NOTE}", NOTES_MAX + 1);
     served(&|hand| assert_eq!(hand.ask(&huge), "NO"));
     served(&|hand| {
-        hand.w.write_all(format!("CHOICE PUT 2 {NOTE}\nÿ").as_bytes()).unwrap();
-        assert_eq!(hand.line(), "OK", "two bytes of UTF-8");
-        hand.w.write_all(format!("CHOICE PUT 2 {NOTE}\n").as_bytes()).unwrap();
+        assert_eq!(hand.put(NOTE, "\u{ff}"), "OK", "two bytes of UTF-8");
+        hand.w.write_all(format!("CHOICE PUT 2 1 {NOTE}\n").as_bytes()).unwrap();
         hand.w.write_all(b"\xe9\n").unwrap();
         assert_eq!(hand.line(), "NO");
     });
@@ -436,7 +441,7 @@ fn a_note_written_meanwhile_is_kept() {
         assert!(hand.ask("CHOICES").ends_with(NOTE));
         assert_eq!(hand.line(), "END");
         slot_store::add_note(&b.root().join(NOTE), "meanwhile").unwrap();
-        assert_eq!(hand.ask(&format!("CHOICE PUT 4 {NOTE}\nnew\n")), "OK");
+        assert_eq!(hand.put(NOTE, "new\n"), "OK");
         assert_eq!(hand.ask("CHOICE BASE"), "OK");
         hand.say("BYE");
         answered.join().unwrap().unwrap();
@@ -447,4 +452,170 @@ fn a_note_written_meanwhile_is_kept() {
     }
     // Not what both have: not noted as agreed.
     assert!(!b.root().join(format!("{BASES}/{}/choices/{NOTE}", a.conf.id)).exists());
+}
+
+/// Filled then emptied, over and over: the copies kept have a bound.
+#[test]
+fn emptied_over_and_over_does_not_fill_the_card() {
+    let (a, b) = pair();
+    b.write(NOTE, "0\n");
+    let (to, from) = connected();
+    std::thread::scope(|s| {
+        let answered = s.spawn(|| session::answer(from, b.root(), &b.conf, false));
+        let mut hand = Hand::calling(to, &a);
+        assert!(hand.ask("CHOICES").ends_with(NOTE));
+        assert_eq!(hand.line(), "END");
+        for n in 10..40 {
+            assert_eq!(hand.put(NOTE, ""), "OK");
+            assert_eq!(hand.put(NOTE, &format!("{n}\n")), "OK");
+        }
+        hand.say("BYE");
+        answered.join().unwrap().unwrap();
+    });
+    let kept = b.copies(NOTE).len();
+    assert!((1..=11).contains(&kept), "{kept} copies");
+}
+
+#[test]
+fn another_console_does_not_fill_the_card_with_files() {
+    let (a, b) = pair();
+    let dir = b.root().join("Notes/GBA");
+    std::fs::create_dir_all(&dir).unwrap();
+    for n in 0..9_999 {
+        std::fs::write(dir.join(format!("{n}.txt")), "").unwrap();
+    }
+    let (to, from) = connected();
+    std::thread::scope(|s| {
+        let answered = s.spawn(|| session::answer(from, b.root(), &b.conf, false));
+        let mut hand = Hand::calling(to, &a);
+        hand.r.get_ref().set_read_timeout(Some(Duration::from_secs(60))).unwrap();
+        assert_eq!(hand.put("Notes/GB/last.txt", "a\n"), "OK");
+        assert_eq!(hand.put("Notes/GB/more.txt", "a\n"), "NO");
+        // One already there still passes.
+        assert_eq!(hand.put("Notes/GBA/1.txt", "a\n"), "OK");
+        hand.say("BYE");
+        answered.join().unwrap().unwrap();
+    });
+    assert!(!b.root().join("Notes/GB/more.txt").exists());
+}
+
+// ------------------------------------------------------------------ cut, repeated, by three
+
+/// The link drops once the other console has taken it. The player then goes back to what was
+/// there before: that is the last word, not what was agreed long ago.
+#[test]
+fn a_sync_cut_after_a_put_does_not_undo_what_the_player_does_next() {
+    let (a, b) = pair();
+    let (before, after) = ("try gba/Alpha\n", "playing gba/Alpha\n");
+    a.write_ago(STATUS, before, 900);
+    a.write(NOTE, "one\ntwo\n");
+    sync(&a, &b);
+    let (to, from) = connected();
+    std::thread::scope(|s| {
+        let answered = s.spawn(|| session::answer(from, b.root(), &b.conf, false));
+        let mut hand = Hand::calling(to, &a);
+        assert!(hand.ask("CHOICES").ends_with(STATUS));
+        while hand.line() != "END" {}
+        assert_eq!(hand.put(STATUS, after), "OK");
+        assert_eq!(hand.put(NOTE, "one\n"), "OK");
+        drop(hand);
+        assert!(answered.join().unwrap().is_err());
+    });
+    // A wrote its own before it sent them.
+    a.write_ago(STATUS, after, 600);
+    a.write(NOTE, "one\n");
+    b.write(STATUS, before);
+    b.write(NOTE, "one\ntwo\n");
+    sync(&b, &a);
+    for c in [&a, &b] {
+        assert_eq!(c.read(STATUS).unwrap(), before);
+        assert_eq!(c.read(NOTE).unwrap(), "one\ntwo\n");
+    }
+}
+
+/// The same, the caller being the one that was cut: the other goes away at the first PUT.
+#[test]
+fn a_caller_cut_keeps_no_old_word_on_what_was_agreed() {
+    let (a, b) = pair();
+    a.write(NOTE, "one\ntwo\n");
+    sync(&a, &b);
+    a.write(NOTE, "one\n");
+    let sha = slot::sync::files::sha(b"one\ntwo\n");
+    let (to, from) = connected();
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            let mut hand = Hand::called(from, &b);
+            loop {
+                let line = hand.line();
+                match line.split(' ').next().unwrap() {
+                    "LIST" => hand.say("END"),
+                    "BASE" => hand.say("OK"),
+                    "CHOICES" => hand.say(&format!("{sha} 1 8 {NOTE}\nEND")),
+                    _ if line.starts_with("CHOICE GET") => hand.say("DATA 8\none\ntwo"),
+                    _ => return,
+                }
+            }
+        });
+        assert!(session::call(to, a.root(), &a.conf, &b.conf.id).is_err());
+    });
+    assert!(!a.root().join(format!("{BASES}/{}/choices/{NOTE}", b.conf.id)).exists());
+}
+
+/// A guide written on a computer, with lines that come back and empty ones.
+#[test]
+fn lines_that_come_back_are_kept_or_copied() {
+    let guide = "Level 1\nkey\n\nLevel 2\nkey\n";
+    for a_calls in [true, false] {
+        // All of A's is in it already.
+        let (a, b) = pair();
+        a.write(NOTE, "key\n");
+        b.write(NOTE, guide);
+        let (caller, called) = if a_calls { (&a, &b) } else { (&b, &a) };
+        sync(caller, called);
+        assert_eq!((a.read(NOTE).unwrap(), b.read(NOTE).unwrap()), (guide.into(), guide.into()));
+
+        let (a, b) = pair();
+        a.write(NOTE, "key\nmine\n");
+        b.write(NOTE, guide);
+        let (caller, called) = if a_calls { (&a, &b) } else { (&b, &a) };
+        sync(caller, called);
+        let there = b.read(NOTE).unwrap();
+        assert!(there.contains("mine\n") && there.contains("Level 2\n"), "{there:?}");
+        assert!(there.contains(guide) || b.copies(NOTE) == [guide], "{there:?}");
+    }
+}
+
+/// What came from a third console is not what the player did here last.
+#[test]
+fn a_status_brought_by_another_console_does_not_make_the_file_newer() {
+    let (a, b) = pair();
+    let mut c = pair().0;
+    c.conf = SyncConf { id: "cccc0003".into(), ..a.conf.clone() };
+    b.write_ago(STATUS, "try gba/Alpha\n", 7000);
+    c.write_ago(STATUS, "hold gb/Tetris\n", 5000);
+    a.write_ago(STATUS, "playing gba/Alpha\n", 1000);
+    sync(&b, &c);
+    sync(&c, &b);
+    sync(&a, &b);
+    for card in [&a, &b] {
+        let text = card.read(STATUS).unwrap();
+        assert!(text.contains("playing gba/Alpha\n") && !text.contains("try"), "{text:?}");
+        assert!(text.contains("hold gb/Tetris\n"), "{text:?}");
+    }
+}
+
+/// The same game, its file spelled two ways, on a card that does not tell them apart.
+#[cfg(windows)]
+#[test]
+fn a_name_spelled_two_ways_loses_no_note() {
+    let (a, b) = pair();
+    a.write("Notes/GBA/Alpha.txt", "from A\n");
+    b.write("Notes/GBA/alpha.txt", "from B\n");
+    for (caller, called) in [(&a, &b), (&b, &a), (&a, &b)] {
+        sync(caller, called);
+        for c in [&a, &b] {
+            let text = c.read("Notes/GBA/Alpha.txt").unwrap();
+            assert!(text.contains("from A\n") && text.contains("from B\n"), "{text:?}");
+        }
+    }
 }

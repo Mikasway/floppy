@@ -4,7 +4,7 @@
 //! caller: CHOICES                         called: <sha> <mtime> <size> <path>... END
 //!                                         (an older console: NO, and none of this is said)
 //! caller: CHOICE GET <path>               called: DATA <size>\n<bytes>  or NONE
-//! caller: CHOICE PUT <size> <path>\n<bytes>    called: OK  or NO
+//! caller: CHOICE PUT <size> <mtime> <path>\n<bytes>    called: OK  or NO
 //! caller: CHOICE DROP <path>              called: OK   (both forget what was agreed for it)
 //! caller: CHOICE BASE                     called: OK   (both note what they agreed)
 //! ```
@@ -15,7 +15,10 @@
 //!
 //! `Notes/<system>/<game>.txt` and `Config/status.txt` are merged as [`choice_merge`] says. One
 //! that cannot be read, taken or held once merged is left as it is on both consoles, and stops
-//! nothing. Lines a sync takes away are first copied to `Backups/sync`.
+//! nothing. A text a sync does not keep whole is first copied to `Backups/sync`.
+//!
+//! What was agreed for one is forgotten before it changes, and noted again once both have it: a
+//! link that drops in between leaves nothing agreed, and the next sync takes no line away.
 
 use super::choice_merge;
 use super::files::{self, sha, Entry, Manifest, BACKUPS};
@@ -24,8 +27,11 @@ use slot_store::{GameStatuses, LIST_MAX, NOTES_DIR, NOTES_MAX};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Error, ErrorKind, Result as Io, Write};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const STATUS: &str = "Config/status.txt";
+/// Files a sync brings the card up to, no further: another console may name any number.
+const FILES_MAX: usize = 10_000;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum Kind {
@@ -126,32 +132,41 @@ fn base(root: &Path, peer: &str) -> PathBuf {
 
 fn forget(root: &Path, peer: &str, path: &str) -> Io<()> {
     named(path)?;
-    match std::fs::remove_file(base(root, peer).join(path)) {
-        Err(e) if e.kind() != ErrorKind::NotFound => Err(e),
-        _ => Ok(()),
+    let was = base(root, peer).join(path);
+    match std::fs::remove_file(&was) {
+        Ok(()) => {
+            slot_store::sync_dir(&was);
+            Ok(())
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
     }
 }
 
-/// Notes what both have, in place of what was noted before. One the player changed meanwhile is
-/// not what both have: nothing is noted, and the next sync keeps every line.
-fn note(root: &Path, peer: &str, agreed: &Agreed) -> Io<()> {
+/// Notes that both have the text of sha `both`. One the player changed meanwhile is not what both
+/// have, and one the card does not take is not noted either: the next sync keeps every line.
+fn agree(root: &Path, peer: &str, path: &str, both: &str) -> Io<()> {
     let base = base(root, peer);
-    let had = scan(&base);
-    let mut stays = BTreeSet::new();
-    for (path, both) in agreed {
-        if had.get(path).is_some_and(|e| e.sha == *both) {
-            stays.insert(path);
-            continue;
-        }
-        let Some(text) = text(root, path).ok().flatten() else {
-            continue;
-        };
-        if sha(text.as_bytes()) == *both {
-            put(&base, path, &text)?;
-            stays.insert(path);
-        }
+    if matches!(text(&base, path), Ok(Some(was)) if sha(was.as_bytes()) == both) {
+        return Ok(());
     }
-    for path in had.keys().filter(|path| !stays.contains(path)) {
+    let noted = match text(root, path) {
+        Ok(Some(text)) if sha(text.as_bytes()) == both => put(&base, path, &text),
+        _ => return forget(root, peer, path),
+    };
+    noted.or_else(|e| {
+        eprintln!("slot: sync: {path}: what was agreed is not noted: {e}");
+        forget(root, peer, path)
+    })
+}
+
+/// [`agree`] for all of them, in place of what was noted before.
+fn note(root: &Path, peer: &str, agreed: &Agreed) -> Io<()> {
+    for (path, both) in agreed {
+        agree(root, peer, path, both)?;
+    }
+    let had = scan(&base(root, peer));
+    for path in had.keys().filter(|path| !agreed.contains_key(*path)) {
         forget(root, peer, path)?;
     }
     Ok(())
@@ -169,10 +184,12 @@ fn put(root: &Path, path: &str, text: &str) -> Io<()> {
 }
 
 /// Reads the file and writes what `merge` makes of it in one hold: what the player writes
-/// meanwhile is before or after, never written over. The text then, and whether it changed.
+/// meanwhile is before or after, never written over. The file is then of `mtime`, when the player
+/// last wrote it on either console. The text then, and whether it changed.
 fn change(
     root: &Path,
     path: &str,
+    mtime: u64,
     merge: impl FnOnce(Kind, Option<&str>) -> String,
 ) -> Io<(String, bool)> {
     let kind = named(path)?;
@@ -186,13 +203,18 @@ fn change(
     if had.as_ref() == Some(&now) {
         return Ok((now, false));
     }
-    let stays: BTreeSet<&str> = now.lines().map(str::trim).collect();
-    let goes = |l: &str| !l.trim().is_empty() && !stays.contains(l.trim());
-    let loses = had.is_some_and(|had| had.trim_start_matches('\u{feff}').lines().any(goes));
+    let loses = had.is_some_and(|had| !choice_merge::holds(&now, &had));
     if loses {
         files::keep_aside(root, path)?;
     }
     put(root, path, &now)?;
+    // Never later than now: a date of another console would win for ever.
+    let at = UNIX_EPOCH.checked_add(Duration::from_secs(mtime));
+    if let Some(at) = at.filter(|at| mtime > 0 && *at < SystemTime::now()) {
+        if let Ok(file) = std::fs::File::options().write(true).open(root.join(path)) {
+            let _ = file.set_modified(at);
+        }
+    }
     if loses {
         crate::backup_purge::purge(root, BACKUPS, path);
     }
@@ -215,7 +237,9 @@ pub(super) fn call(
     peer: &str,
     out: &mut Outcome,
 ) -> Result<(), Failure> {
+    let mine = scan(root);
     wire.say("CHOICES")?;
+    let mut comes = 0;
     let mut theirs = Manifest::new();
     let mut listed = 0;
     loop {
@@ -231,11 +255,17 @@ pub(super) fn call(
         }
         let (path, e) = files::parse_manifest_line(&line).ok_or(Failure::Garbled)?;
         // One a newer console passes and this one does not know.
-        if kind(&path).is_some() {
-            theirs.insert(path, e);
+        if kind(&path).is_none() {
+            continue;
         }
+        if !mine.contains_key(&path) && !theirs.contains_key(&path) {
+            comes += 1;
+            if mine.len() + comes > FILES_MAX {
+                continue;
+            }
+        }
+        theirs.insert(path, e);
     }
-    let mine = scan(root);
     let mut agreed = Agreed::new();
     let paths: BTreeSet<&String> = mine.keys().chain(theirs.keys()).collect();
     let not_read = |path: &str| {
@@ -268,8 +298,11 @@ pub(super) fn call(
         };
         let there = there.as_deref();
         let was = text(&base(root, peer), path).ok().flatten();
+        let last = t.map_or(0, |e| e.mtime).max(m.map_or(0, |e| e.mtime));
         let newer = t.map(|e| e.mtime) > m.map(|e| e.mtime);
-        let done = change(root, path, |kind, mine| merged(kind, was.as_deref(), mine, there, newer));
+        // From here on, until both have it.
+        forget(root, peer, path)?;
+        let done = change(root, path, last, |kind, mine| merged(kind, was.as_deref(), mine, there, newer));
         let (now, changed) = match done {
             Ok(done) => done,
             Err(e) => {
@@ -282,7 +315,7 @@ pub(super) fn call(
             out.lists |= path == STATUS;
         }
         if there != Some(now.as_str()) {
-            wire.say(&format!("CHOICE PUT {} {path}", now.len()))?;
+            wire.say(&format!("CHOICE PUT {} {last} {path}", now.len()))?;
             wire.w.write_all(now.as_bytes())?;
             if wire.line()? != "OK" {
                 drop_it(wire, root, peer, path, "not taken there")?;
@@ -290,7 +323,9 @@ pub(super) fn call(
             }
             out.pushed += 1;
         }
-        agreed.insert(path.clone(), sha(now.as_bytes()));
+        let both = sha(now.as_bytes());
+        agree(root, peer, path, &both)?;
+        agreed.insert(path.clone(), both);
     }
     wire.say("CHOICE BASE")?;
     if wire.line()? != "OK" {
@@ -330,6 +365,8 @@ fn get(wire: &mut Wire, path: &str) -> Result<Option<String>, Failure> {
 #[derive(Default)]
 pub(super) struct Called {
     agreed: Agreed,
+    /// Files on the card, counted at the first one sent.
+    files: Option<usize>,
 }
 
 impl Called {
@@ -362,6 +399,8 @@ impl Called {
         match verb {
             "GET" => match text(root, rest) {
                 Ok(Some(text)) => {
+                    // It is about to change on one console.
+                    forget(root, peer, rest)?;
                     wire.say(&format!("DATA {}", text.len()))?;
                     wire.w.write_all(text.as_bytes())?;
                     self.agreed.insert(rest.to_string(), sha(text.as_bytes()));
@@ -369,8 +408,12 @@ impl Called {
                 _ => wire.say("NONE")?,
             },
             "PUT" => {
-                let (size, path) = rest.split_once(' ').ok_or(Failure::Garbled)?;
+                let mut w = rest.splitn(3, ' ');
+                let (Some(size), Some(mtime), Some(path)) = (w.next(), w.next(), w.next()) else {
+                    return Err(Failure::Garbled);
+                };
                 let size: u64 = size.parse().map_err(|_| Failure::Garbled)?;
+                let mtime: u64 = mtime.parse().map_err(|_| Failure::Garbled)?;
                 if kind(path).is_none_or(|k| size > max(k)) {
                     // What follows is not read: the session cannot go on.
                     wire.say("NO")?;
@@ -378,12 +421,23 @@ impl Called {
                 }
                 let bytes = wire.bytes(size)?;
                 let given = self.agreed.remove(path);
+                forget(root, peer, path)?;
+                let files = self.files.get_or_insert_with(|| scan(root).len());
+                if !root.join(path).exists() {
+                    if *files >= FILES_MAX {
+                        wire.say("NO")?;
+                        return Ok(());
+                    }
+                    *files += 1;
+                }
                 let taken = String::from_utf8(bytes)
                     .map_err(Error::other)
-                    .and_then(|text| take(root, path, given.as_deref(), &text).map(|c| (text, c)));
+                    .and_then(|text| take(root, path, given.as_deref(), &text, mtime).map(|c| (text, c)));
                 match taken {
                     Ok((text, changed)) => {
-                        self.agreed.insert(path.to_string(), sha(text.as_bytes()));
+                        let both = sha(text.as_bytes());
+                        agree(root, peer, path, &both)?;
+                        self.agreed.insert(path.to_string(), both);
                         if changed {
                             out.pulled += 1;
                             out.lists |= path == STATUS;
@@ -413,11 +467,10 @@ impl Called {
 
 /// Takes what the caller merged from the text it was `given`. What the player changed here since
 /// then stays, for the next sync to tell.
-fn take(root: &Path, path: &str, given: Option<&str>, theirs: &str) -> Io<bool> {
-    let done = change(root, path, |kind, mine| match mine {
-        Some(mine) if given != Some(sha(mine.as_bytes()).as_str()) => {
-            merged(kind, None, Some(mine), Some(theirs), false)
-        }
+fn take(root: &Path, path: &str, given: Option<&str>, theirs: &str, mtime: u64) -> Io<bool> {
+    let as_given = |mine: &str| given == Some(sha(mine.as_bytes()).as_str());
+    let done = change(root, path, mtime, |kind, mine| match mine {
+        Some(mine) if !as_given(mine) => merged(kind, None, Some(mine), Some(theirs), false),
         _ => theirs.to_string(),
     });
     done.map(|(_, changed)| changed)
