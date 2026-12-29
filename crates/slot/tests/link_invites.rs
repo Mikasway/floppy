@@ -436,13 +436,18 @@ fn a_card_does_not_outlive_the_game_on_the_childs_shelf() {
         remote.hear(common::heard_host(&d, "Emerald", 7, AP, -60));
         assert!(card_up(&mut app), "the card never opened");
         app.queue_rescan(emerald_moved(&d));
-        app.update(1.0 / 60.0);
+        // The rescan alone, before the invites are looked at again.
+        app.tick_ms(app.now());
         assert_eq!(app.shelf_stems(), ["Zzz"], "the rescan was not taken");
-        match pressed {
-            true => app.apply(Action::GbaDown(Btn::A)),
-            false => app.update(1.0 / 60.0),
+        assert!(app.invite_card().is_some() && app.joining_early().is_some(), "nothing left to accept");
+        if pressed {
+            app.apply(Action::GbaDown(Btn::A));
+            app.apply(Action::GbaUp(Btn::A));
+        } else {
+            app.update(1.0 / 60.0);
         }
         assert!(app.invite_card().is_none(), "pressed {pressed}: the card stayed");
+        assert_eq!(app.joining_early(), None, "pressed {pressed}: still joining the hotspot");
         idle(&mut app, 100);
         assert!(matches!(app.phase(), Phase::Shelf), "pressed {pressed}: {:?}", app.phase());
         assert!(!app.game_menu_open(), "pressed {pressed}: it went on to link");
@@ -921,14 +926,19 @@ fn accepting_from_the_shelf_starts_the_game() {
 }
 
 fn returns_to_favorites(mode: slot_store::KidMode) {
-    let d = common::tmp_root_with_carts(&["Aaa", "Emerald", "Zzz"]);
+    let d = common::tmp_root_with_carts(&["Aaa", "Bbb", "Emerald"]);
     common::write_hack_header(&d, "Emerald", "POKEMON EMER", "BPEE");
     let favorite = |stem: &str| slot_store::Recent {
         platform: Platform::Gba,
         stem: stem.into(),
     };
+    let mut favorites = vec![favorite("Aaa"), favorite("Bbb")];
+    if mode == slot_store::KidMode::OneShelf {
+        // Held to Favorites, the child is only invited to one of them.
+        favorites.push(favorite("Emerald"));
+    }
     let state = slot_store::SlotState {
-        favorites: vec![favorite("Aaa"), favorite("Zzz")],
+        favorites,
         kid_shelf: "favorites".into(),
         ..kid_slot(mode, None)
     };
@@ -953,7 +963,7 @@ fn returns_to_favorites(mode: slot_store::KidMode) {
     kid.s.app_mut().apply(Action::GbaDown(Btn::Right));
     kid.s.app_mut().apply(Action::GbaUp(Btn::Right));
     kid.until("the shelf never moved", |k| {
-        k.s.app().selected_stem() == Some("Zzz")
+        k.s.app().selected_stem() == Some("Bbb")
     });
     let far = host_far(port);
     kid.card_for(emerald_from(Core::Gpsp));
@@ -967,11 +977,11 @@ fn returns_to_favorites(mode: slot_store::KidMode) {
     kid.until("the cart never came out", |k| {
         matches!(k.s.app().phase(), Phase::Shelf)
     });
-    assert_eq!(kid.s.app().selected_stem(), Some("Zzz"));
+    assert_eq!(kid.s.app().selected_stem(), Some("Bbb"));
     kid.s.app_mut().apply(Action::GbaDown(Btn::Left));
     kid.s.app_mut().apply(Action::GbaUp(Btn::Left));
     kid.until("the shelf never moved back", |k| {
-        k.s.app().selected_stem() != Some("Zzz")
+        k.s.app().selected_stem() != Some("Bbb")
     });
     assert_eq!(
         kid.s.app().selected_stem(),
