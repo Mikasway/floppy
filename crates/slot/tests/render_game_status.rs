@@ -99,8 +99,9 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     let done = SlotState { finished: vec![Recent { platform: Platform::Gba, stem: "Emerald".into() }], ..state.clone() };
     write_slot_state(d.path(), &done).unwrap();
     let mut a = ready(App::boot(d.path()), &mut r);
-    let (tex, w, h) = up(&mut r, check_face(slot_ui::CHECK_SCALE));
-    a.set_check_face(tex, w, h);
+    let check = check_face(slot_ui::CHECK_SCALE);
+    let tex = r.tex(check.w, check.h, check.rgba);
+    a.set_check_face(tex, check.w, check.h);
     all.push(shot(&mut a, &mut r, "8-shelf-finished"));
     drop(a);
 
