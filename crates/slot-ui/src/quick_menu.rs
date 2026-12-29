@@ -198,6 +198,9 @@ pub enum QuickRow {
     RaAccount,
     RaSignIn,
     RaSignOut,
+    RaHardcore,
+    RaHardcoreInfo,
+    GameHardcore,
     Search,
     Save,
     Load,
@@ -231,7 +234,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 207 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 210 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -416,6 +419,9 @@ impl QuickRow {
         QuickRow::RaAccount,
         QuickRow::RaSignIn,
         QuickRow::RaSignOut,
+        QuickRow::RaHardcore,
+        QuickRow::RaHardcoreInfo,
+        QuickRow::GameHardcore,
         QuickRow::Search,
         QuickRow::Save,
         QuickRow::Load,
@@ -559,10 +565,12 @@ impl QuickRow {
     ];
 
     /// The RetroAchievements account: Sign In until signed in, then the account and Sign Out.
-    pub const RA: [QuickRow; 3] = [
+    pub const RA: [QuickRow; 5] = [
         QuickRow::RaAccount,
         QuickRow::RaSignIn,
         QuickRow::RaSignOut,
+        QuickRow::RaHardcore,
+        QuickRow::RaHardcoreInfo,
     ];
 
     pub const RA_SIGNED_IN: [QuickRow; 2] = [QuickRow::RaAccount, QuickRow::RaSignOut];
@@ -719,7 +727,7 @@ impl QuickRow {
     ];
 
     /// Behind More: the undo while there is one, the rows every game has, then those only some have.
-    pub const MORE: [QuickRow; 14] = [
+    pub const MORE: [QuickRow; 15] = [
         QuickRow::UndoSave,
         QuickRow::UndoLoad,
         QuickRow::UndoReset,
@@ -734,6 +742,7 @@ impl QuickRow {
         QuickRow::Disc,
         QuickRow::Screenshots,
         QuickRow::Achievements,
+        QuickRow::GameHardcore,
     ];
 
     /// The rows that stay in their place when they cannot be used, drawn hollow.
@@ -898,7 +907,7 @@ impl QuickRow {
             | QuickRow::RommStatus
             | QuickRow::RommPairedServer
             | QuickRow::RommDisconnect => &QuickRow::ROMM,
-            QuickRow::RaAccount | QuickRow::RaSignIn | QuickRow::RaSignOut => &QuickRow::RA,
+            QuickRow::RaAccount | QuickRow::RaSignIn | QuickRow::RaSignOut | QuickRow::RaHardcore | QuickRow::RaHardcoreInfo => &QuickRow::RA,
             QuickRow::ControlsShelf
             | QuickRow::ControlsCollections
             | QuickRow::Shortcuts
@@ -920,6 +929,7 @@ impl QuickRow {
             | QuickRow::GameDescription
             | QuickRow::Cheats
             | QuickRow::Achievements
+            | QuickRow::GameHardcore
             | QuickRow::Finished
             | QuickRow::Settings => &QuickRow::MORE,
             QuickRow::PlayScreen | QuickRow::PlayGameplay | QuickRow::PlayControls => {
@@ -1128,6 +1138,8 @@ impl QuickRow {
             QuickRow::RaAccount => "Account",
             QuickRow::RaSignIn => "Sign In",
             QuickRow::RaSignOut => "Sign Out",
+            QuickRow::RaHardcore | QuickRow::GameHardcore => "Local Hardcore",
+            QuickRow::RaHardcoreInfo => "Casual points only",
             QuickRow::LidOff => "Lid Power Off",
             QuickRow::KidMode => "Kid Mode",
             QuickRow::KidShelf => "Kid Shelf",

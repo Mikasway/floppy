@@ -9,6 +9,7 @@ pub mod achievement_faces;
 pub mod achievements;
 pub mod alarm_face;
 pub mod app;
+mod hardcore;
 mod idle_tv;
 #[cfg(target_os = "linux")]
 pub mod watchdog;

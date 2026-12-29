@@ -2374,3 +2374,18 @@ msgstr ""
 
 msgid "Show Code"
 msgstr ""
+
+msgid "Local Hardcore"
+msgstr ""
+
+msgid "Casual points only"
+msgstr ""
+
+msgid "Hardcore: blocked"
+msgstr ""
+
+msgid "Hardcore next game"
+msgstr ""
+
+msgid "Hardcore: no resume"
+msgstr ""

@@ -219,7 +219,6 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Join a Wi-Fi network first.", "Connectez-vous d'abord à un réseau Wi-Fi."),
     ("Keep", "Garder"),
     ("Keyboard Help", "Aide du clavier"),
-    ("Kid Games", "Jeux de l'enfant"),
     ("Kid Mode", "Mode enfant"),
     ("Kid Mode is off until restart", "Mode enfant désactivé jusqu'au redémarrage"),
     ("Kid Shelf", "Étagère enfant"),
@@ -435,9 +434,6 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("This shelf is gone", "Cette étagère n'existe plus"),
     ("A parent unlocks Kid Mode", "Un parent débloque le mode enfant"),
     ("and picks another shelf", "et choisit une autre étagère"),
-    ("No games chosen yet", "Aucun jeu choisi"),
-    ("and picks them in Settings", "et les choisit dans les réglages"),
-    ("Choose Games", "Choisir les jeux"),
     ("Keep one shelf visible", "Gardez une étagère visible"),
     ("Unsupported file type", "Type de fichier non pris en charge"),
     ("Updates are available", "Mises à jour disponibles"),
@@ -742,6 +738,11 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Scan a code with your phone.", "Scannez un code avec votre téléphone."),
     ("It must be on the same Wi-Fi.", "Il doit être sur le même Wi-Fi."),
     ("Show Code", "Voir le code"),
+    ("Local Hardcore", "Hardcore local"),
+    ("Casual points only", "Points en mode normal"),
+    ("Hardcore: blocked", "Hardcore : refusé"),
+    ("Hardcore next game", "Hardcore au départ"),
+    ("Hardcore: no resume", "Hardcore : sans reprise"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[

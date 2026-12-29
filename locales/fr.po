@@ -2375,3 +2375,18 @@ msgstr "Il doit être sur le même Wi-Fi."
 
 msgid "Show Code"
 msgstr "Voir le code"
+
+msgid "Local Hardcore"
+msgstr "Hardcore local"
+
+msgid "Casual points only"
+msgstr "Points en mode normal"
+
+msgid "Hardcore: blocked"
+msgstr "Hardcore : refusé"
+
+msgid "Hardcore next game"
+msgstr "Hardcore au départ"
+
+msgid "Hardcore: no resume"
+msgstr "Hardcore : sans reprise"
