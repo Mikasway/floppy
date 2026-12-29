@@ -53,7 +53,7 @@ export default {
     lastOnly: "Chaque jeu apparaît dans l’année de son dernier lancement enregistré.",
     empty: "Aucun lancement avec une date exploitable pour cette année.",
     omitted: "Certains lancements ont été écartés car leur date est manquante ou invalide.",
-    playTime: "Temps par console et jeux les plus joués",
+    playTime: 'Temps de jeu par console',
     finished: "Jeux terminés",
   },
   sdCard: 'Carte SD',

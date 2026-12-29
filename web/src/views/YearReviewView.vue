@@ -116,9 +116,9 @@ onMounted(async () => {
       <section class="space-y-3 rounded-xl border border-border bg-card p-4 sm:p-5">
         <h2 class="text-lg font-semibold">{{ $t('tools.yearReview.finished') }}</h2>
         <ul v-if="finished.length" class="divide-y divide-border">
-          <li v-for="row in finished" :key="JSON.stringify([row.platform, row.title])" class="py-2">
+          <li v-for="row in finished" :key="JSON.stringify([row.platform, row.title])" class="grid gap-1 py-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
             <span class="font-medium break-words">{{ row.title }}</span>
-            <span class="ml-2 text-sm text-muted-foreground">{{ row.platform }}</span>
+            <span class="text-sm text-muted-foreground">{{ row.platform }}</span>
           </li>
         </ul>
         <p v-else>{{ $t('tools.yearReview.noFinish') }}</p>
@@ -133,9 +133,9 @@ onMounted(async () => {
           </div>
         </dl>
         <ul v-if="review.unknownFinished?.length" class="divide-y divide-border">
-          <li v-for="row in review.unknownFinished" :key="JSON.stringify([row.platform, row.title])" class="py-2">
+          <li v-for="row in review.unknownFinished" :key="JSON.stringify([row.platform, row.title])" class="grid gap-1 py-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
             <span class="font-medium break-words">{{ row.title }}</span>
-            <span class="ml-2 text-sm text-muted-foreground">{{ row.platform }}</span>
+            <span class="text-sm text-muted-foreground">{{ row.platform }}</span>
           </li>
         </ul>
       </section>

@@ -53,7 +53,7 @@ export default {
     lastOnly: "Each game appears in the year of its last recorded launch.",
     empty: "No launches with a usable date for this year.",
     omitted: "Some launches have missing or invalid dates and were left out.",
-    playTime: "Time by console and most-played games",
+    playTime: 'Play time by console',
     finished: "Finished games",
   },
   sdCard: 'SD Card',
