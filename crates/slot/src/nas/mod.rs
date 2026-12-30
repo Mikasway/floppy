@@ -384,6 +384,7 @@ fn copy(
     let mut files = Vec::new();
     let mut visited = 0;
     collect(root, "Saves", &mut files, &mut visited, deadline, stop)?;
+    collect(root, "States", &mut files, &mut visited, deadline, stop)?;
     files.sort_unstable();
     hashes.retain(|name, _| files.binary_search(name).is_ok());
     let server = Dav::new(settings);
@@ -448,7 +449,9 @@ fn collect(
     match fs::symlink_metadata(&path) {
         Ok(meta) if meta.is_dir() => {}
         Ok(_) => return Ok(()),
-        Err(e) if e.kind() == io::ErrorKind::NotFound && name == "Saves" => return Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound && matches!(name, "Saves" | "States") => {
+            return Ok(())
+        }
         Err(_) => return Err(Fault::Card),
     }
     // On the device, enumerate the directory we opened with O_NOFOLLOW. Its card
@@ -486,11 +489,42 @@ fn collect(
         let kind = entry.file_type().map_err(|_| Fault::Card)?;
         if kind.is_dir() {
             collect(root, &child, out, visited, deadline, stop)?;
-        } else if kind.is_file() && crate::server::bag_save_path(&child) {
+        } else if kind.is_file() && (crate::server::bag_save_path(&child) || state_file(&child)) {
             out.push(child);
         }
     }
     Ok(())
+}
+
+fn state_file(name: &str) -> bool {
+    let path: Vec<_> = name.split('/').collect();
+    let ["States", console, core, game, file] = path[..] else {
+        return false;
+    };
+    let Some(platform) = slot_store::Platform::ALL
+        .into_iter()
+        .find(|p| p.dir_name() == console)
+    else {
+        return false;
+    };
+    if crate::server::card_name(game).is_err()
+        || !slot_store::Core::ALL
+            .into_iter()
+            .any(|c| c.as_str() == core && c.runs(platform))
+    {
+        return false;
+    }
+    let Some((stem, ext)) = file.rsplit_once('.') else {
+        return false;
+    };
+    if matches!(stem, "resume" | "resume-before" | "resume-refused") {
+        return ext == "state";
+    }
+    let stamp = stem
+        .strip_prefix("before-load_")
+        .or_else(|| stem.strip_prefix("session-start_"))
+        .unwrap_or(stem);
+    slot_store::is_stamp(stamp) && matches!(ext, "state" | "png" | "keep")
 }
 
 fn read_plain(root: &Path, rel: &Path, limit: u64) -> io::Result<Vec<u8>> {
@@ -568,6 +602,9 @@ mod tests {
             "Saves/RetroAchievements/account/auth.json",
             "Saves/PSP/SYSTEM/token",
             "Saves/PSP/SAVEDATA/game/data.bin",
+            "States/GBA/mgba/one/resume.state",
+            "States/GBA/mgba/one/2026-12-30_10-20-30.state",
+            "States/GBA/mgba/one/token.json",
         ] {
             let path = root.join(name);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -583,13 +620,24 @@ mod tests {
             &|| false,
         )
         .unwrap();
+        collect(
+            root,
+            "States",
+            &mut files,
+            &mut 0,
+            Instant::now() + Duration::from_secs(2),
+            &|| false,
+        )
+        .unwrap();
         files.sort();
         assert_eq!(
             files,
             [
                 "Saves/GB/one.sav",
                 "Saves/GB/one.state",
-                "Saves/PSP/SAVEDATA/game/data.bin"
+                "Saves/PSP/SAVEDATA/game/data.bin",
+                "States/GBA/mgba/one/2026-12-30_10-20-30.state",
+                "States/GBA/mgba/one/resume.state",
             ]
         );
     }
