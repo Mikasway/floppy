@@ -374,6 +374,9 @@ impl Session {
                     self.app.end_link();
                 }
                 Some(emu) => match self.app.link_player() {
+                    Some(player) if crate::two_players::shares(self.app.core()) => {
+                        emu.begin_shared(player, transport)
+                    }
                     Some(player) => emu.begin_cable(player, transport),
                     None => emu.begin_link(client_id, transport),
                 },
@@ -427,6 +430,8 @@ impl Session {
         if self.app.link_active() {
             if self.emu.as_ref().is_some_and(EmuHandle::bios_mismatch) {
                 self.bridge_link(|app| app.bios_mismatch());
+            } else if self.emu.as_ref().is_some_and(EmuHandle::split) {
+                self.bridge_link(|app| app.link_split());
             } else if self.emu.as_ref().is_some_and(EmuHandle::peer_ended) {
                 self.bridge_link(|app| app.peer_ended());
             } else if self.emu.as_ref().is_some_and(EmuHandle::link_lost) {
@@ -796,10 +801,12 @@ impl Session {
         if sav_unread {
             emu.refuse_save_ram();
         }
-        if resume_unread || loaded.switched {
+        // What is played until the joiner's own core is back is not kept either.
+        let borrowed = loaded.switched || crate::two_players::guest(self.app.core(), loaded.player);
+        if resume_unread || borrowed {
             emu.refuse_resume();
         }
-        self.app.set_resume_unread(resume_unread || loaded.switched);
+        self.app.set_resume_unread(resume_unread || borrowed);
         emu.set_volume(self.app.output_volume());
         emu.set_driven(self.driven);
         if self.reloading {

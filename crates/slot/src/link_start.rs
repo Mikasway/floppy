@@ -47,6 +47,8 @@ pub enum LinkFail {
     NobodyCame,
     PeerVanished,
     Cancelled,
+    OtherGame,
+    OtherCore,
 }
 
 impl LinkStep {
@@ -72,10 +74,12 @@ impl LinkStep {
 }
 
 impl LinkFail {
-    pub const SHOWN: [LinkFail; 3] = [
+    pub const SHOWN: [LinkFail; 5] = [
         LinkFail::Radio,
         LinkFail::NobodyCame,
         LinkFail::PeerVanished,
+        LinkFail::OtherGame,
+        LinkFail::OtherCore,
     ];
 
     pub fn shown(self) -> Option<usize> {
@@ -89,12 +93,15 @@ impl LinkFail {
             LinkFail::PeerVanished if kind == LinkKind::Wireless => "Lost the connection",
             LinkFail::PeerVanished => "The cable came loose",
             LinkFail::Cancelled => "Cancelled",
+            LinkFail::OtherGame => "Not the same game",
+            LinkFail::OtherCore => "Not the same emulator",
         }
     }
 
     pub fn hint(self) -> Option<&'static str> {
         match self {
             LinkFail::Radio => Some("Check logs"),
+            LinkFail::OtherCore => Some("Check versions and BIOS"),
             _ => None,
         }
     }

@@ -41,14 +41,16 @@ fn core_byte(core: Core) -> u8 {
         Core::Mgba => 1,
         Core::Gpsp => 2,
         Core::Gambatte => 3,
-        // No link play on a home console: 0 is no core a friend can match.
-        Core::Pcsx
-        | Core::Nodosumi
-        | Core::Snes9x
-        | Core::Snes9x2005
-        | Core::Fceumm
-        | Core::Ppsspp
-        | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo | Core::Nestopia => 0,
+        // Two players on one machine. A version from before them knows none of these and passes
+        // the advert by.
+        Core::Fceumm => 4,
+        Core::Nestopia => 5,
+        Core::Snes9x2005 => 6,
+        Core::Snes9x => 7,
+        Core::Geolith => 8,
+        Core::Fbneo => 9,
+        // No link play: 0 is no core a friend can match.
+        Core::Pcsx | Core::Nodosumi | Core::Ppsspp | Core::GenesisPlusGx => 0,
         #[cfg(feature = "nds")]
         Core::Dsperate | Core::MelonDs => 0,
     }
@@ -59,6 +61,12 @@ fn core_from(byte: u8) -> Option<Core> {
         1 => Some(Core::Mgba),
         2 => Some(Core::Gpsp),
         3 => Some(Core::Gambatte),
+        4 => Some(Core::Fceumm),
+        5 => Some(Core::Nestopia),
+        6 => Some(Core::Snes9x2005),
+        7 => Some(Core::Snes9x),
+        8 => Some(Core::Geolith),
+        9 => Some(Core::Fbneo),
         _ => None,
     }
 }
@@ -68,14 +76,15 @@ fn platform_byte(platform: Platform) -> u8 {
         Platform::Gb => 1,
         Platform::Gbc => 2,
         Platform::Gba | Platform::Gbav => 3,
+        Platform::Nes => 4,
+        Platform::Snes => 5,
+        Platform::NeoGeo => 6,
         Platform::Ps1
         | Platform::Dc
-        | Platform::Snes
-        | Platform::Nes
         | Platform::Psp
         | Platform::Md
         | Platform::Sms
-        | Platform::Gg | Platform::NeoGeo | Platform::Port => 0,
+        | Platform::Gg | Platform::Port => 0,
         #[cfg(feature = "nds")]
         Platform::Nds => 0,
     }
@@ -86,6 +95,9 @@ fn platform_from(byte: u8) -> Option<Platform> {
         1 => Some(Platform::Gb),
         2 => Some(Platform::Gbc),
         3 => Some(Platform::Gba),
+        4 => Some(Platform::Nes),
+        5 => Some(Platform::Snes),
+        6 => Some(Platform::NeoGeo),
         _ => None,
     }
 }
@@ -180,6 +192,24 @@ pub fn worth_a_look(a: &Advert, spot: &Spot, ignored: &HashSet<u16>, local_bios:
     }
 }
 
+/// Whether a host plays this very game here on a core or a version that cannot match: no use
+/// waiting for it.
+pub fn same_game_only(a: &Advert, spot: &Spot, local: u32) -> bool {
+    let Spot::Playing { platform, crc } = spot else {
+        return false;
+    };
+    crate::two_players::shares(a.core)
+        && *platform == a.platform
+        && *crc == a.game_crc
+        && a.bios_crc != local
+}
+
+/// Whether a host plays another game of this home console.
+pub fn other_game(a: &Advert, spot: &Spot) -> bool {
+    matches!(spot, Spot::Playing { platform, crc }
+        if crate::two_players::shares(a.core) && *platform == a.platform && *crc != a.game_crc)
+}
+
 pub fn best_host(
     heard: &HashMap<u16, Heard>,
     want: impl Fn(&Advert) -> bool,
@@ -242,6 +272,25 @@ mod tests {
         assert_eq!(&bytes[10..12], &[0xEF, 0xBE]);
         assert_eq!(bytes[30], 3);
         assert_eq!(decode(&bytes), Some(a));
+    }
+
+    #[test]
+    fn home_consoles_round_trip_on_codes_no_older_version_knows() {
+        for (platform, core) in [
+            (Platform::Nes, Core::Fceumm),
+            (Platform::Nes, Core::Nestopia),
+            (Platform::Snes, Core::Snes9x2005),
+            (Platform::Snes, Core::Snes9x),
+            (Platform::NeoGeo, Core::Geolith),
+            (Platform::NeoGeo, Core::Fbneo),
+        ] {
+            let a = Advert { platform, core, kind: LinkKind::Cable, ..sample() };
+            let bytes = encode(&a);
+            assert_eq!(decode(&bytes), Some(a));
+            // Versions already installed read cores 1 to 3 and platforms 1 to 3, and drop an
+            // advert with any other.
+            assert!(bytes[16] > 3 && bytes[30] > 3, "{core:?} passes for a handheld's");
+        }
     }
 
     #[test]
