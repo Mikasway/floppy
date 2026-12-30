@@ -511,6 +511,9 @@ impl RaLink {
                 said.store(true, Ordering::Release);
             }
             shut.store(true, Ordering::Release);
+            if hosting {
+                let _ = reader.shutdown(Shutdown::Both);
+            }
         });
         let shut = closed.clone();
         std::thread::spawn(move || {
