@@ -13638,12 +13638,12 @@ impl App {
         self.polaroids = None;
         let game = cart.is_some();
         self.phase = Phase::Doze { cart };
+        self.lid_closed(took, game, had_wifi);
         self.dozed_at = self.now();
         self.radio.ask(RadioJob::Cool);
         if let Some(power) = &mut self.power {
             power.on_close();
         }
-        self.lid_closed(took, game, had_wifi);
     }
 
     fn wake(&mut self) {
