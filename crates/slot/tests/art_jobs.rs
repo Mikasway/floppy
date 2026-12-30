@@ -81,8 +81,10 @@ fn run(
 
 #[test]
 fn real_label_lands_from_the_index() {
+    // A name of its own: a label another test replaces under the same name, at the same time,
+    // keeps this one off the cache.
     let a = rom(1);
-    let d = card(&[("A.gba", &a)]);
+    let d = card(&[("Indexed.gba", &a)]);
     let crc = crc32fast::hash(&a);
     let index = index_for(&[(crc, r#""support-texture":"GBA/support-texture/a.png""#)]);
     let served = HashMap::from([(format!("{ART}GBA/support-texture/a.png"), scan_png())]);
@@ -94,14 +96,14 @@ fn real_label_lands_from_the_index() {
     );
     assert!(matches!(events[0], ArtEvent::Counted(1)), "{events:?}");
     assert!(
-        matches!(&events[1], ArtEvent::Landed { stem, .. } if stem == "A"),
+        matches!(&events[1], ArtEvent::Landed { stem, .. } if stem == "Indexed"),
         "{events:?}"
     );
     assert!(
         matches!(&events[2], ArtEvent::Done { landed: 1, missed } if missed.is_empty()),
         "{events:?}"
     );
-    assert_eq!(size_of(&d.path().join("Labels/GBA/A.png")), (600, 310));
+    assert_eq!(size_of(&d.path().join("Labels/GBA/Indexed.png")), (600, 310));
 }
 
 #[test]

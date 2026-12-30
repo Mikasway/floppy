@@ -111,6 +111,21 @@ fn a_panel_that_stays_dark_is_lit_again_and_told() {
 }
 
 #[test]
+fn the_log_is_on_the_time_of_the_city() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let mut state = slot_store::read_slot_state(d.path());
+    state.zone = slot_store::Zone::parse("Europe/Paris").unwrap();
+    slot_store::write_slot_state(d.path(), &state).unwrap();
+    let mut a = boot(d.path());
+    on(&mut a, d.path());
+    a.apply(Action::LidClose);
+    run(&mut a, 100);
+    let text = log(d.path(), "capot fermé");
+    let summer = slot_store::format_stamp(CLOCK_IS_SET + 2 * 3_600);
+    assert!(text.starts_with(&summer), "{summer}: {text}");
+}
+
+#[test]
 fn a_panel_that_never_answers_is_left_alone_after_a_few_orders() {
     let d = tmp_root_with_carts(&["Emerald"]);
     let mut a = boot(d.path());

@@ -2824,6 +2824,10 @@ impl App {
         self.root.as_deref()
     }
 
+    pub(crate) fn zone(&self) -> slot_store::Zone {
+        self.state.zone
+    }
+
     pub fn wall_secs(&self) -> i64 {
         self.state.zone.local(self.utc_secs())
     }
@@ -6504,8 +6508,8 @@ impl App {
         if self.alarm_files.contains(&file) {
             return;
         }
-        if let Some((power, log)) = self.power.as_ref().and_then(|p| Some((p, p.card_log()?))) {
-            if let Err(e) = crate::card_log::append(&log, &crate::card_log::named(power.now(), &file)) {
+        if let Some(log) = self.power.as_ref().and_then(|p| p.card_log()) {
+            if let Err(e) = crate::card_log::append(&log, &crate::card_log::named(self.wall_secs(), &file)) {
                 eprintln!("slot: card log: {e}");
             }
         }
@@ -6526,7 +6530,7 @@ impl App {
         };
         let write_error = self.card_writes.last_error();
         let entry = crate::card_log::entry(&crate::card_log::CardEvent {
-            secs: power.now(),
+            secs: self.wall_secs(),
             alarm,
             read_only: self.card_read_only,
             write_error: write_error.as_deref(),

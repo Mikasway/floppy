@@ -2,7 +2,7 @@ mod common;
 
 use std::sync::atomic::Ordering;
 
-use common::{app_playing_with_card_log, tmp_root_with_carts, STUB_KERNEL_LINE};
+use common::{app_playing_with_card_log, tmp_root_with_carts, CLOCK_IS_SET, STUB_KERNEL_LINE};
 use slot::card_log::CARD_LOG_NAME;
 
 fn lock_the_card(root: &std::path::Path) {
@@ -38,6 +38,22 @@ fn a_card_turning_read_only_is_logged_off_the_card() {
         1,
         "the alarm clearing logged the kernel again: {text}"
     );
+}
+
+#[test]
+fn the_card_log_is_on_the_time_of_the_city() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let mut state = slot_store::read_slot_state(d.path());
+    state.zone = slot_store::Zone::parse("Europe/Paris").unwrap();
+    slot_store::write_slot_state(d.path(), &state).unwrap();
+    let off_card = tempfile::tempdir().unwrap();
+    let log = off_card.path().join(CARD_LOG_NAME);
+    let (mut a, read_only) = app_playing_with_card_log(d.path(), "Emerald", Some(log.clone()));
+    read_only.store(true, Ordering::Relaxed);
+    a.tick_ms(3_100);
+    let text = std::fs::read_to_string(&log).unwrap();
+    let summer = slot_store::format_stamp(CLOCK_IS_SET + 2 * 3_600);
+    assert!(text.starts_with(&summer), "{summer}: {text}");
 }
 
 #[test]
