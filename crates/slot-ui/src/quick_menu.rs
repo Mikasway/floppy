@@ -146,6 +146,7 @@ pub enum QuickRow {
     RommSelfSigned,
     RommPair,
     RommStatus,
+    NasCopy,
     RommPairedServer,
     RommDisconnect,
     Sync,
@@ -252,7 +253,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 227 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 228 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -385,6 +386,7 @@ impl QuickRow {
         QuickRow::RommSelfSigned,
         QuickRow::RommPair,
         QuickRow::RommStatus,
+        QuickRow::NasCopy,
         QuickRow::RommPairedServer,
         QuickRow::RommDisconnect,
         QuickRow::Sync,
@@ -549,9 +551,10 @@ impl QuickRow {
 
     pub const WIFI: [QuickRow; 2] = [QuickRow::WifiPower, QuickRow::Networks];
 
-    pub const NETWORK: [QuickRow; 6 + cfg!(feature = "nds") as usize] = [
+    pub const NETWORK: [QuickRow; 7 + cfg!(feature = "nds") as usize] = [
         QuickRow::Server,
         QuickRow::Romm,
+        QuickRow::NasCopy,
         QuickRow::Ra,
         QuickRow::FetchArt,
         QuickRow::ReplaceArt,
@@ -942,6 +945,7 @@ impl QuickRow {
             QuickRow::FetchArt
             | QuickRow::ReplaceArt
             | QuickRow::Romm
+            | QuickRow::NasCopy
             | QuickRow::Ra
             | QuickRow::Sync
             | QuickRow::Server => &QuickRow::NETWORK,
@@ -1228,6 +1232,7 @@ impl QuickRow {
             QuickRow::Server => "Gamebit",
             QuickRow::Nickname => "Nickname",
             QuickRow::Romm => "RomM",
+            QuickRow::NasCopy => "NAS copy",
             QuickRow::Sync => "Sync",
             QuickRow::SyncPeers => "Linked Consoles",
             QuickRow::SyncNow => "Sync Now",
@@ -1415,6 +1420,7 @@ impl QuickRow {
                 | QuickRow::CheckUpdates
                 | QuickRow::Server
                 | QuickRow::Romm
+                | QuickRow::NasCopy
                 | QuickRow::Nickname
                 | QuickRow::RommServer
                 | QuickRow::RommPort

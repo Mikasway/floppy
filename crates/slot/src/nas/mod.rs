@@ -1,0 +1,585 @@
+//! One-way copies. The menu only polls a worker mailbox. Gamebit can request a copy but
+//! the console starts it only once it is on the shelf with an existing Wi-Fi connection.
+mod dav;
+
+use std::collections::{BTreeMap, HashSet};
+use std::fs;
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+
+use crate::sync::files::{day, sha, MAX_FILE};
+pub(crate) use dav::Fault;
+use dav::{Dav, Settings};
+
+pub(crate) const SETTINGS: &str = "nas.conf";
+const BOOK: &str = "nas-copy.json";
+const MAX_BOOK: u64 = 4 << 20;
+const MAX_ENTRIES: usize = 4096;
+const MAX_TOTAL: u64 = 512 << 20;
+const MAX_RUNTIME: Duration = Duration::from_secs(8 * 60);
+static EDIT: Mutex<()> = Mutex::new(());
+static ASK: Mutex<Option<PathBuf>> = Mutex::new(None);
+static CARD_ERROR: Mutex<Option<PathBuf>> = Mutex::new(None);
+static REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+#[derive(Default, Deserialize, Serialize)]
+struct Book {
+    target: String,
+    attempted: String,
+    last_good: String,
+    error: Option<Fault>,
+    hashes: BTreeMap<String, String>,
+}
+
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Status {
+    address: Option<String>,
+    last_good: String,
+    error: Option<Fault>,
+    pending: bool,
+}
+
+impl Status {
+    pub fn console(&self) -> String {
+        if let Some(error) = self.error {
+            slot_ui::i18n::tr(match error {
+                Fault::Address => "Check NAS address",
+                Fault::Credentials => "Check NAS login",
+                Fault::Full => "NAS is full",
+                Fault::Unreachable => "NAS unreachable",
+                Fault::Refused => "NAS refused the copy",
+                Fault::Card => "Card read or write failed",
+                Fault::Limit => "NAS copy limit reached",
+            })
+            .into_owned()
+        } else if self.address.is_none() {
+            slot_ui::i18n::tr("Off").into_owned()
+        } else if self.last_good.is_empty() {
+            slot_ui::i18n::tr("Waiting for first copy").into_owned()
+        } else {
+            slot_ui::i18n::tr(&format!("Last copy: {}", self.last_good)).into_owned()
+        }
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|error| error.into_inner())
+}
+
+fn config(root: &Path) -> Result<PathBuf, Fault> {
+    let dir = root.join("Config");
+    if !fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir()) {
+        return Err(Fault::Card);
+    }
+    Ok(dir)
+}
+
+fn load<T: serde::de::DeserializeOwned>(dir: &Path, name: &str, max: u64) -> Option<T> {
+    let bytes = read_plain(dir, Path::new(name), max).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+fn write<T: Serialize>(dir: &Path, name: &str, value: &T) -> Result<(), Fault> {
+    let path = dir.join(name);
+    let bytes = serde_json::to_vec(value).map_err(|_| Fault::Card)?;
+    slot_store::atomic_write(&path, &bytes).map_err(|_| Fault::Card)
+}
+
+fn save_settings(dir: &Path, candidate: &Settings) -> Result<(), Fault> {
+    let path = dir.join(SETTINGS);
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let temp = dir.join(format!(".{SETTINGS}.{}.{stamp}.tmp", std::process::id()));
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let bytes = serde_json::to_vec(candidate).map_err(|_| Fault::Card)?;
+    let mut file = options.open(&temp).map_err(|_| Fault::Card)?;
+    let written = file.write_all(&bytes).and_then(|_| file.sync_all());
+    drop(file);
+    if written.and_then(|_| fs::rename(&temp, &path)).is_err() {
+        let _ = fs::remove_file(&temp);
+        return Err(Fault::Card);
+    }
+    slot_store::sync_dir(&path);
+    Ok(())
+}
+
+fn settings(dir: &Path) -> Option<Settings> {
+    load::<Settings>(dir, SETTINGS, 4096).filter(|s| s.valid().is_ok())
+}
+
+fn target(settings: &Settings) -> String {
+    sha(format!(
+        "{}\0{}",
+        settings.address.trim_end_matches('/'),
+        settings.username
+    )
+    .as_bytes())
+}
+
+fn book(dir: &Path, settings: &Settings) -> Book {
+    let target = target(settings);
+    load::<Book>(dir, BOOK, MAX_BOOK)
+        .filter(|book| book.target == target)
+        .unwrap_or_else(|| Book {
+            target,
+            ..Book::default()
+        })
+}
+
+pub(crate) fn status(root: &Path) -> Status {
+    let Ok(dir) = config(root) else {
+        return Status::default();
+    };
+    let Some(settings) = settings(&dir) else {
+        return Status::default();
+    };
+    let book = book(&dir, &settings);
+    Status {
+        address: Some(settings.address),
+        last_good: book.last_good,
+        error: if lock(&CARD_ERROR).as_deref() == Some(root) {
+            Some(Fault::Card)
+        } else {
+            book.error
+        },
+        pending: lock(&ASK).as_deref() == Some(root),
+    }
+}
+
+pub(crate) fn connect(root: &Path, bytes: &[u8]) -> Result<(), Fault> {
+    let candidate: Settings = serde_json::from_slice(bytes).map_err(|_| Fault::Address)?;
+    candidate.valid()?;
+    Dav::new(&candidate).probe()?;
+    let _edit = lock(&EDIT);
+    let dir = config(root)?;
+    save_settings(&dir, &candidate)?;
+    REVISION.fetch_add(1, Ordering::Relaxed);
+    Ok(())
+}
+
+pub(crate) fn remove(root: &Path) -> Result<(), Fault> {
+    let _edit = lock(&EDIT);
+    let dir = config(root)?;
+    match fs::remove_file(dir.join(SETTINGS)) {
+        Ok(()) => {}
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(_) => return Err(Fault::Card),
+    }
+    REVISION.fetch_add(1, Ordering::Relaxed);
+    let mut pending = lock(&ASK);
+    if pending.as_deref() == Some(root) {
+        *pending = None;
+    }
+    Ok(())
+}
+
+pub(crate) fn request(root: &Path) -> Result<(), Fault> {
+    if settings(&config(root)?).is_none() {
+        return Err(Fault::Address);
+    }
+    *lock(&ASK) = Some(root.to_path_buf());
+    Ok(())
+}
+
+#[derive(Default)]
+pub(crate) struct Scheduler {
+    attempted: Option<u64>,
+    revision: Option<u64>,
+    task: Option<Receiver<Status>>,
+    stop: Option<Arc<AtomicBool>>,
+    pub status: Status,
+}
+
+impl Drop for Scheduler {
+    fn drop(&mut self) {
+        self.cancel();
+    }
+}
+
+impl Scheduler {
+    fn cancel(&self) {
+        if let Some(stop) = &self.stop {
+            stop.store(true, Ordering::Relaxed);
+        }
+    }
+
+    pub fn tick(&mut self, root: Option<&Path>, enabled: bool) {
+        if !enabled {
+            self.cancel();
+        }
+        if let Some(task) = &self.task {
+            match task.try_recv() {
+                Ok(view) => self.status = view,
+                Err(mpsc::TryRecvError::Disconnected) => {}
+                Err(mpsc::TryRecvError::Empty) => return,
+            }
+            self.task = None;
+            if self
+                .stop
+                .take()
+                .is_some_and(|stop| stop.load(Ordering::Relaxed))
+            {
+                self.attempted = None;
+            }
+        }
+        let today = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs()
+            / 86_400;
+        let revision = REVISION.load(Ordering::Relaxed);
+        let refresh = self.revision != Some(revision);
+        let Some(root) = root.map(Path::to_path_buf) else {
+            return;
+        };
+        let request = enabled && {
+            let mut pending = lock(&ASK);
+            (pending.as_deref() == Some(&root))
+                .then(|| pending.take())
+                .is_some()
+        };
+        let copy = enabled && (request || refresh || self.attempted != Some(today));
+        if !copy && !refresh {
+            return;
+        }
+        let (send, receive) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let cancelled = stop.clone();
+        let started = std::thread::Builder::new()
+            .name("nas-copy".into())
+            .spawn(move || {
+                if copy {
+                    run(&root, request, &cancelled);
+                }
+                let _ = send.send(status(&root));
+            });
+        if started.is_ok() {
+            self.revision = Some(revision);
+            self.attempted = copy.then_some(today);
+            self.stop = Some(stop);
+            self.task = Some(receive);
+        }
+    }
+}
+
+fn run(root: &Path, requested: bool, stop: &AtomicBool) {
+    let Ok(dir) = config(root) else {
+        return;
+    };
+    let Some(settings) = settings(&dir) else {
+        return;
+    };
+    let mut book = book(&dir, &settings);
+    let epoch = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    let today = day(epoch.as_secs());
+    if !requested && book.attempted == today {
+        return;
+    }
+    let revision = REVISION.load(Ordering::Relaxed);
+    let cancelled = || stop.load(Ordering::Relaxed) || REVISION.load(Ordering::Relaxed) != revision;
+    let result = copy(
+        root,
+        &settings,
+        &book.hashes,
+        &today,
+        epoch.as_nanos(),
+        &cancelled,
+    );
+    if cancelled() {
+        if requested && REVISION.load(Ordering::Relaxed) == revision {
+            let _ = request(root);
+        }
+        return;
+    }
+    book.attempted = today.clone();
+    book.error = match result {
+        Ok(hashes) => {
+            book.hashes = hashes;
+            book.last_good = today;
+            None
+        }
+        Err(error) => Some(error),
+    };
+    let _edit = lock(&EDIT);
+    if self::settings(&dir)
+        .is_some_and(|s| target(&s) == book.target && s.password == settings.password)
+    {
+        *lock(&CARD_ERROR) = write(&dir, BOOK, &book).err().map(|_| root.to_path_buf());
+    }
+}
+
+fn copy(
+    root: &Path,
+    settings: &Settings,
+    previous: &BTreeMap<String, String>,
+    today: &str,
+    nonce: u128,
+    stop: &impl Fn() -> bool,
+) -> Result<BTreeMap<String, String>, Fault> {
+    let deadline = Instant::now() + MAX_RUNTIME;
+    let mut files = Vec::new();
+    let mut visited = 0;
+    collect(root, "Saves", &mut files, &mut visited, deadline, stop)?;
+    let server = Dav::new(settings);
+    let base = format!("Floppy/{today}/{nonce}");
+    let mut folders = HashSet::new();
+    let mut next = BTreeMap::new();
+    let mut total = 0;
+    for name in files {
+        if stop() || Instant::now() >= deadline {
+            return Err(Fault::Limit);
+        }
+        let bytes = read_plain(root, Path::new(&name), MAX_FILE).map_err(|_| Fault::Card)?;
+        total += bytes.len() as u64;
+        if total > MAX_TOTAL {
+            return Err(Fault::Limit);
+        }
+        let hash = sha(&bytes);
+        if previous.get(&name) != Some(&hash) {
+            let mut path = base.clone();
+            for component in name.split('/') {
+                path.push('/');
+                path.push_str(&crate::art::covers::encode(component));
+            }
+            let (parents, _) = path.rsplit_once('/').ok_or(Fault::Card)?;
+            for (end, _) in parents
+                .match_indices('/')
+                .chain(std::iter::once((parents.len(), "")))
+            {
+                if stop() || Instant::now() >= deadline {
+                    return Err(Fault::Limit);
+                }
+                let folder = &parents[..end];
+                if folders.insert(folder.to_owned()) {
+                    server.mkdir(folder)?;
+                }
+            }
+            if stop() || Instant::now() >= deadline {
+                return Err(Fault::Limit);
+            }
+            server.upload(
+                &format!("{parents}/.{}.part", sha(name.as_bytes())),
+                &path,
+                &bytes,
+                stop,
+            )?;
+        }
+        next.insert(name, hash);
+    }
+    Ok(next)
+}
+
+fn collect(
+    root: &Path,
+    name: &str,
+    out: &mut Vec<String>,
+    visited: &mut usize,
+    deadline: Instant,
+    stop: &impl Fn() -> bool,
+) -> Result<(), Fault> {
+    let path = root.join(name);
+    match fs::symlink_metadata(&path) {
+        Ok(meta) if meta.is_dir() => {}
+        Ok(_) => return Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound && name == "Saves" => return Ok(()),
+        Err(_) => return Err(Fault::Card),
+    }
+    for entry in fs::read_dir(path).map_err(|_| Fault::Card)? {
+        *visited += 1;
+        if *visited > MAX_ENTRIES || Instant::now() >= deadline || stop() {
+            return Err(Fault::Limit);
+        }
+        let entry = entry.map_err(|_| Fault::Card)?;
+        let Ok(component) = entry.file_name().into_string() else {
+            continue;
+        };
+        if component.starts_with('.') || component.contains(['~', '\\', ':']) {
+            continue;
+        }
+        if name == "Saves" && component.eq_ignore_ascii_case("RetroAchievements") {
+            continue;
+        }
+        let child = format!("{name}/{component}");
+        if child.len() > 400 {
+            return Err(Fault::Limit);
+        }
+        let kind = entry.file_type().map_err(|_| Fault::Card)?;
+        if kind.is_dir() {
+            collect(root, &child, out, visited, deadline, stop)?;
+        } else if kind.is_file() && crate::server::bag_save_path(&child) {
+            out.push(child);
+        }
+    }
+    Ok(())
+}
+
+fn read_plain(root: &Path, rel: &Path, limit: u64) -> io::Result<Vec<u8>> {
+    let file = open_plain(root, rel)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() || meta.len() > limit {
+        return Err(io::Error::other("not a bounded plain file"));
+    }
+    let before = meta.modified()?;
+    let mut bytes = Vec::with_capacity(meta.len() as usize);
+    (&file).take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 != meta.len() || file.metadata()?.modified()? != before {
+        return Err(io::Error::other("file changed while reading"));
+    }
+    Ok(bytes)
+}
+
+#[cfg(unix)]
+fn open_plain(root: &Path, rel: &Path) -> io::Result<fs::File> {
+    use std::{
+        ffi::CString,
+        os::fd::{AsRawFd, FromRawFd},
+        os::unix::{ffi::OsStrExt, fs::OpenOptionsExt},
+    };
+    let mut fd = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_DIRECTORY)
+        .open(root)?;
+    let mut parts = rel.components().peekable();
+    while let Some(std::path::Component::Normal(part)) = parts.next() {
+        let part = CString::new(part.as_bytes())?;
+        let flags = libc::O_NOFOLLOW
+            | libc::O_CLOEXEC
+            | libc::O_NONBLOCK
+            | if parts.peek().is_some() {
+                libc::O_DIRECTORY
+            } else {
+                0
+            };
+        // Open relative to the already checked directory, without following a swapped symlink.
+        let open = unsafe { libc::openat(fd.as_raw_fd(), part.as_ptr(), flags) };
+        if open < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        fd = unsafe { fs::File::from_raw_fd(open) };
+    }
+    Ok(fd)
+}
+
+#[cfg(not(unix))]
+fn open_plain(root: &Path, rel: &Path) -> io::Result<fs::File> {
+    let mut full = root.to_path_buf();
+    for component in rel.iter() {
+        full.push(component);
+        if fs::symlink_metadata(&full)?.file_type().is_symlink() {
+            return Err(io::Error::other("link is not a save"));
+        }
+    }
+    slot_store::plain_file::open(&full)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::server::{route, Body, Reply, Request};
+
+    #[test]
+    fn only_save_files_enter_the_inventory() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for name in [
+            "Saves/GB/one.sav",
+            "Saves/GB/one.state",
+            "Saves/GB/changing.part",
+            "Saves/RetroAchievements/account/auth.json",
+            "Saves/PSP/SYSTEM/token",
+            "Saves/PSP/SAVEDATA/game/data.bin",
+        ] {
+            let path = root.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, b"example").unwrap();
+        }
+        let mut files = Vec::new();
+        collect(
+            root,
+            "Saves",
+            &mut files,
+            &mut 0,
+            Instant::now() + Duration::from_secs(2),
+            &|| false,
+        )
+        .unwrap();
+        files.sort();
+        assert_eq!(
+            files,
+            [
+                "Saves/GB/one.sav",
+                "Saves/GB/one.state",
+                "Saves/PSP/SAVEDATA/game/data.bin"
+            ]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn neither_linked_files_nor_linked_folders_are_read() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir_all(root.join("Saves/GB")).unwrap();
+        fs::write(root.join("private"), b"keep on card").unwrap();
+        symlink(root.join("private"), root.join("Saves/GB/link.sav")).unwrap();
+        symlink(root, root.join("Saves/linked-system")).unwrap();
+        assert!(read_plain(root, Path::new("Saves/GB/link.sav"), 1024).is_err());
+        assert!(read_plain(root, Path::new("Saves/linked-system/private"), 1024).is_err());
+    }
+
+    #[test]
+    fn the_api_never_returns_the_login_and_refuses_a_child() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir_all(root.join("Config")).unwrap();
+        let mut state = slot_store::SlotState::default();
+        slot_store::write_slot_state(root, &state).unwrap();
+        save_settings(
+            &root.join("Config"),
+            &Settings {
+                address: "https://nas.example/dav".into(),
+                username: "test-login".into(),
+                password: "fake-secret".into(),
+            },
+        )
+        .unwrap();
+        let get = || Request {
+            method: "GET".into(),
+            path: vec!["api".into(), "nas".into()],
+            query: Default::default(),
+            headers: Default::default(),
+            body: Body::from_bytes(vec![]),
+            stop: Default::default(),
+        };
+        let Reply::Headed(_, reply) = route(root, get()) else {
+            panic!("status has no cache policy");
+        };
+        let Reply::Json(200, status) = *reply else {
+            panic!("no status");
+        };
+        assert!(status.contains("https://nas.example/dav"));
+        assert!(!status.contains("test-login"));
+        assert!(!status.contains("fake-secret"));
+        state.kid_mode = slot_store::KidMode::OneShelf;
+        slot_store::write_slot_state(root, &state).unwrap();
+        assert!(matches!(route(root, get()), Reply::Empty(403)));
+    }
+}

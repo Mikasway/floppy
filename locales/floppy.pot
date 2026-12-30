@@ -2514,3 +2514,33 @@ msgstr ""
 
 msgid "Press Y on a game to add it"
 msgstr ""
+
+msgid "NAS copy"
+msgstr ""
+
+msgid "Check NAS address"
+msgstr ""
+
+msgid "Check NAS login"
+msgstr ""
+
+msgid "NAS is full"
+msgstr ""
+
+msgid "NAS unreachable"
+msgstr ""
+
+msgid "NAS refused the copy"
+msgstr ""
+
+msgid "Card read or write failed"
+msgstr ""
+
+msgid "NAS copy limit reached"
+msgstr ""
+
+msgid "Waiting for first copy"
+msgstr ""
+
+msgid "Last copy: {}"
+msgstr ""

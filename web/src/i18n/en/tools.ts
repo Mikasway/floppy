@@ -1,4 +1,28 @@
 export default {
+  nas: {
+    "title": "Copy to a NAS",
+    "note": "Send saves and states to a WebDAV share. Automatic copies run on the shelf with Wi-Fi already connected. For HTTP, use the NAS's private IP address.",
+    "address": "WebDAV address",
+    "username": "Username",
+    "password": "Password",
+    "test": "Test and connect",
+    "copy": "Copy now",
+    "remove": "Disconnect",
+    "off": "Off",
+    "lastGood": "Last successful copy: {date}",
+    "first": "Waiting for first copy.",
+    "pending": "The copy will start when you return to the shelf.",
+    "failed": "Could not reach the console.",
+    errors: {
+      "address": "Check the WebDAV address.",
+      "credentials": "Check the NAS username and password.",
+      "full": "The NAS is full.",
+      "unreachable": "The NAS did not respond.",
+      "refused": "The NAS refused the request.",
+      "card": "The console could not read or write the card.",
+      "limit": "The copy exceeded its size or time limit."
+    }
+  },
   batchGames: {
     title: "Manage several games",
     action: "Action",
