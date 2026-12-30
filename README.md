@@ -497,7 +497,7 @@ it will come with the next one. There are no dates here, and the list can change
 
 - ✅ **Protected linked games.** Each player’s save is copied and checked. If the link drops, Floppy tells you.
 - 🔨 **Several controllers.** Connect controllers and choose who is player 1. NES first.<br>*Already there:* connecting a controller and picking who is player 1. *Still to do:* a test with real controllers.
-- 🔨 **Your phone as a controller.** Player 2 plays from their browser, with nothing to install.<br>*Already there:* the controller page, opened with a QR code and a 4-digit code. *Still to do:* a test on the console with a real phone.
+- 🔨 **Your phone as a controller.** Player 2 plays from their browser, with nothing to install.<br>*Already there:* the controller page, opened with a QR code and a 4-digit code, tested on the console from a computer. *Still to do:* a test with a real phone.
 - 🔨 **Two players, a console each.** On NES, Super Nintendo and Neo Geo.<br>*Already there:* the two-player game, over the same link as Game Boy. *Still to do:* a test with a real game, on two consoles.
 - 🔨 **Play with a computer.** A GBA game between Floppy and RetroArch, on the same Wi-Fi.<br>*Already there:* Floppy joins a game hosted by RetroArch, or hosts its own. *Still to do:* a test with a real RetroArch.
 - 📝 **Link two consoles with a cable.** Over USB-C, if the model allows it. Wi-Fi stays available.
@@ -511,7 +511,7 @@ it will come with the next one. There are no dates here, and the list can change
 - ✅ **A report for when you need help.** Download it from the web page, with no password or account name in it.
 - ✅ **A finer kids mode.** A parent ticks the allowed games one by one, and the settings are protected.
 - 🔨 **An easier first start.** Language, time, Wi-Fi and adding games, step by step.<br>*Already there:* Wi-Fi and adding games are offered after the clock. *Still to do:* a full test on device.
-- 🔨 **Sleep that recovers.** If sleep gets stuck, the screen, sound and Wi-Fi come back by themselves.<br>*Already there:* the screen, sound and Wi-Fi are checked on waking, and each sleep is noted in the diagnostic report. *Still to do:* a test on the console.
+- 🔨 **Sleep that recovers.** If sleep gets stuck, the screen, sound and Wi-Fi come back by themselves.<br>*Already there:* the screen, sound and Wi-Fi are checked on waking, and each sleep is noted in the diagnostic report. *Still to do:* an in-game test with the lid really closed.
 - 🔨 **Buttons and rumble for each game.** Choose the buttons and the rumble for one game or a whole console.<br>*Already there:* buttons and rumble for each game or console, put back in one press. *Still to do:* a test in the hand.
 - 📝 **Reliable sleep and resume.** Close the lid, open it and carry on, checked model by model.
 - 📝 **Startup and battery.** Measure both, then start faster and last longer.
