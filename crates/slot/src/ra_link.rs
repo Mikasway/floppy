@@ -7,7 +7,7 @@
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, SocketAddrV4, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{channel, sync_channel, Receiver, RecvTimeoutError, Sender, SyncSender};
+use std::sync::mpsc::{channel, sync_channel, Receiver, RecvTimeoutError, Sender, SyncSender, TrySendError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -64,6 +64,8 @@ pub const MAX_PACKET: usize = 64 * 1024;
 const MAX_SKIP: usize = 4 * 1024 * 1024;
 /// Packets waiting for the game. Past them the network is not read, and the host waits.
 const INBOX: usize = 64;
+/// Packets waiting for the network, seconds of them. A host that lets them pile up is gone.
+const OUTBOX: usize = 1024;
 
 const CONNECT: Duration = Duration::from_secs(3);
 const HANDSHAKE: Duration = Duration::from_secs(10);
@@ -207,10 +209,10 @@ pub fn look_around(to: SocketAddrV4, crc: u32, wait: Duration, cancel: &Cancel) 
     socket.send_to(&QUERY.to_be_bytes(), to).ok()?;
     let end = Instant::now() + wait;
     let mut best: Option<Host> = None;
-    let mut heard = 0;
+    let mut heard: Vec<Ipv4Addr> = Vec::new();
     // One byte more than an answer: a longer one is not cut into a good one.
     let mut bytes = [0; ANSWER_LEN + 1];
-    while Instant::now() < end && heard < MAX_HOSTS && !cancel.is_cancelled() {
+    while Instant::now() < end && heard.len() < MAX_HOSTS && !cancel.is_cancelled() {
         let Ok((len, SocketAddr::V4(from))) = socket.recv_from(&mut bytes) else {
             continue;
         };
@@ -220,7 +222,9 @@ pub fn look_around(to: SocketAddrV4, crc: u32, wait: Duration, cancel: &Cancel) 
         let Some(host) = read_answer(*from.ip(), &bytes[..len]) else {
             continue;
         };
-        heard += 1;
+        if !heard.contains(from.ip()) {
+            heard.push(*from.ip());
+        }
         if host.gpsp && host.crc == crc {
             return Some(host);
         }
@@ -236,8 +240,8 @@ fn may_reach(ip: Ipv4Addr) -> bool {
     is_local(ip) || ip.is_loopback()
 }
 
-/// The host at `typed` when the player gave an address. If not, one that answers on the network,
-/// or else the one at `kept`.
+/// The host at `typed` when the player gave an address. If not, the one at `kept`, then one that
+/// answers on the network.
 pub fn find(
     typed: Option<SocketAddrV4>,
     kept: Option<SocketAddrV4>,
@@ -245,11 +249,51 @@ pub fn find(
     cancel: &Cancel,
 ) -> Result<RaLink, RaFail> {
     let everyone = SocketAddrV4::new(Ipv4Addr::BROADCAST, PORT);
-    let at = typed
-        .or_else(|| look_around(everyone, me.crc, LOOK, cancel).map(|h| h.at))
-        .or(kept)
-        .ok_or(RaFail::Absent)?;
-    join(at, me, cancel)
+    find_by(typed, kept, || look_around(everyone, me.crc, LOOK, cancel), me, cancel)
+}
+
+/// [`find`], with `look` for the look around. The computer the player gave comes before whoever
+/// answers: anyone on the network can. One that refused only gives way to the same game elsewhere.
+pub fn find_by(
+    typed: Option<SocketAddrV4>,
+    kept: Option<SocketAddrV4>,
+    look: impl FnOnce() -> Option<Host>,
+    me: &Player,
+    cancel: &Cancel,
+) -> Result<RaLink, RaFail> {
+    if let Some(at) = typed {
+        return join(at, me, cancel);
+    }
+    let refused = match kept.map(|at| join(at, me, cancel)) {
+        Some(Ok(link)) => return Ok(link),
+        Some(Err(RaFail::Cancelled)) => return Err(RaFail::Cancelled),
+        Some(Err(why)) => why,
+        None => RaFail::Absent,
+    };
+    match look() {
+        Some(host) if Some(host.at) != kept && (refused == RaFail::Absent || (host.gpsp && host.crc == me.crc)) => {
+            join(host.at, me, cancel)
+        }
+        _ => Err(refused),
+    }
+}
+
+/// Whether gpSP can be given `packet`. Its wireless adapter trusts what these three say of
+/// themselves, and would read or write past its own memory.
+fn sound(packet: &[u8]) -> bool {
+    if packet.len() < 12 || !packet.starts_with(b"RFU1") {
+        return true;
+    }
+    let (kind, about) = (word(packet, 4), word(packet, 8));
+    match kind {
+        // A host's announcement: six words after its head.
+        0 => packet.len() >= 36,
+        // A seat, one of four.
+        2 => about >> 16 < 4,
+        // A client's data, for a slot of 16 bytes.
+        6 => (about >> 24) as usize <= 16.min(packet.len() - 12),
+        _ => true,
+    }
 }
 
 /// The stream read whole pieces at a time, up to a moment.
@@ -260,6 +304,8 @@ struct Wire<'a> {
 }
 
 enum Cut {
+    /// Hung up with nothing left half said.
+    Left,
     Gone,
     Late,
     Stopped,
@@ -276,7 +322,9 @@ impl Wire<'_> {
                 return Err(Cut::Late);
             }
             match self.stream.read(&mut buf[got..]) {
+                Ok(0) if got == 0 => return Err(Cut::Left),
                 Ok(0) => return Err(Cut::Gone),
+                Err(e) if got == 0 && e.kind() == ErrorKind::ConnectionReset => return Err(Cut::Left),
                 Ok(n) => got += n,
                 Err(e)
                     if matches!(
@@ -318,7 +366,7 @@ impl Wire<'_> {
 impl From<Cut> for RaFail {
     fn from(cut: Cut) -> RaFail {
         match cut {
-            Cut::Gone => RaFail::Refused,
+            Cut::Left | Cut::Gone => RaFail::Refused,
             Cut::Late => RaFail::Absent,
             Cut::Stopped => RaFail::Cancelled,
         }
@@ -358,7 +406,7 @@ fn shake(stream: &TcpStream, me: &Player, cancel: &Cancel) -> Result<(), RaFail>
     // No compression, and no RetroArch version to compare: a host only warns about another one.
     say(&words(&[MAGIC, PLATFORM, 0, *PROTOCOLS.end(), *PROTOCOLS.start(), 0]))?;
     let magic: [u8; 4] = wire.take().map_err(|cut| match cut {
-        Cut::Gone => RaFail::Absent,
+        Cut::Left | Cut::Gone => RaFail::Absent,
         cut => cut.into(),
     })?;
     match word(&magic, 0) {
@@ -440,7 +488,7 @@ enum Out {
 }
 
 pub struct RaLink {
-    outbox: Sender<Out>,
+    outbox: SyncSender<Out>,
     inbox: Receiver<Vec<u8>>,
     stream: TcpStream,
     closed: Arc<AtomicBool>,
@@ -450,7 +498,7 @@ pub struct RaLink {
 impl RaLink {
     fn carry(stream: TcpStream) -> std::io::Result<RaLink> {
         let (reader, writer) = (stream.try_clone()?, stream.try_clone()?);
-        let (outbox, orders) = channel();
+        let (outbox, orders) = sync_channel(OUTBOX);
         let (packets, inbox) = sync_channel(INBOX);
         let closed = Arc::new(AtomicBool::new(false));
         let ended = Arc::new(AtomicBool::new(false));
@@ -482,7 +530,7 @@ impl RaLink {
 fn listen(
     stream: &TcpStream,
     packets: &SyncSender<Vec<u8>>,
-    pongs: &Sender<Out>,
+    pongs: &SyncSender<Out>,
     owed: &AtomicBool,
     closed: &AtomicBool,
 ) -> bool {
@@ -495,13 +543,14 @@ fn listen(
     loop {
         wire.end = Instant::now() + SILENCE;
         let read = match wire.command() {
-            Ok((NAK | DISCONNECT, _)) => return true,
+            // RetroArch leaves without a word: it hangs up between two commands.
+            Ok((NAK | DISCONNECT, _)) | Err(Cut::Left) => return true,
             Ok((NETPACKET, len)) if len > MAX_PACKET => return false,
             Ok((NETPACKET, len)) => wire.take::<4>().and_then(|from| {
                 let mut packet = vec![0; len];
                 wire.fill(&mut packet)?;
                 // Of the host only: gpSP knows no third player here.
-                if word(&from, 0) == 0 && len > 0 && packets.send(packet).is_err() {
+                if word(&from, 0) == 0 && len > 0 && sound(&packet) && packets.send(packet).is_err() {
                     return Err(Cut::Stopped);
                 }
                 Ok(())
@@ -509,7 +558,7 @@ fn listen(
             Ok((PING, 0)) => {
                 // One answer waiting at most, however many are asked for.
                 if !owed.swap(true, Ordering::AcqRel) {
-                    let _ = pongs.send(Out::Pong);
+                    let _ = pongs.try_send(Out::Pong);
                 }
                 Ok(())
             }
@@ -563,7 +612,9 @@ impl LinkChannel for RaLink {
         if buf.is_empty() || buf.len() > MAX_PACKET {
             return;
         }
-        let _ = self.outbox.send(Out::Packet(buf.to_vec()));
+        if let Err(TrySendError::Full(_)) = self.outbox.try_send(Out::Packet(buf.to_vec())) {
+            self.closed.store(true, Ordering::Release);
+        }
     }
 
     fn try_recv(&mut self) -> Option<Vec<u8>> {
@@ -576,7 +627,7 @@ impl LinkChannel for RaLink {
 
     fn send_end(&mut self) {
         let (done, wrote) = channel();
-        if self.outbox.send(Out::Bye(done)).is_ok() {
+        if self.outbox.try_send(Out::Bye(done)).is_ok() {
             let _ = wrote.recv_timeout(BYE);
         }
     }

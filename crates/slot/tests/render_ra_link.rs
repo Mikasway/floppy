@@ -3,7 +3,6 @@
 //! `SCRATCH_PNG_DIR` keeps the pictures.
 
 mod common;
-#[allow(dead_code)]
 #[path = "common/picture.rs"]
 mod picture;
 #[allow(dead_code)]

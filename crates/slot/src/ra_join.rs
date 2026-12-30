@@ -1,6 +1,7 @@
 //! Joining a RetroArch host from the link screen: the home Wi-Fi first, then the computer, asked
 //! for on the keyboard when it does not show itself.
 
+use std::io::Read;
 use std::net::SocketAddrV4;
 use std::path::Path;
 use std::sync::Arc;
@@ -38,7 +39,9 @@ pub(super) struct RaJoin {
 }
 
 fn kept(root: &Path) -> Option<SocketAddrV4> {
-    ra_link::parse_address(&std::fs::read_to_string(root.join(KEPT)).ok()?)
+    let mut line = String::new();
+    std::fs::File::open(root.join(KEPT)).ok()?.take(64).read_to_string(&mut line).ok()?;
+    ra_link::parse_address(&line)
 }
 
 impl App {
@@ -84,12 +87,17 @@ impl App {
             self.ra_join = None;
             return;
         }
+        if self.link_active() {
+            self.ra_refused = false;
+        }
         let Some(asked) = join.waiting else {
             return;
         };
         let typed = join.typed;
         let crc = self.game_known().map(|(crc, _)| *crc);
-        let (true, Some(crc)) = (self.wifi_up(), crc) else {
+        // Held for this, and settled: right after a link the network still looks up as it goes down.
+        let settled = self.wifi_held && self.wifi.as_ref().is_some_and(|(w, _, _)| !w.busy());
+        let (true, Some(crc)) = (settled && self.wifi_up(), crc) else {
             let late = self.now().saturating_sub(asked) >= HOST_BOUND.as_millis() as Millis;
             if self.wifi_is_off() || !self.has_saved() || (late && !self.wifi_up()) {
                 self.retroarch_failed(RaFail::NoWifi);
@@ -131,12 +139,16 @@ impl App {
             }
             None => None,
         };
-        if why == RaFail::Absent && typed.is_none() {
+        // Refused twice without an address given: it may be the wrong computer.
+        let refused = typed.is_none() && !matches!(why, RaFail::NoWifi | RaFail::Absent);
+        let again = std::mem::replace(&mut self.ra_refused, refused) && refused;
+        if again || (typed.is_none() && why == RaFail::Absent) {
             self.game_menu = Some(GameMenu::Pick(LinkRow::RetroArch));
+            let said = if why == RaFail::Absent { NOT_FOUND } else { why.line() };
             let text = self.root.as_deref().and_then(kept).map(shown);
             return self.open_keyboard(
                 TITLE,
-                Some(NOT_FOUND),
+                Some(said),
                 KeyboardFor::RetroArch,
                 slot_ui::Layout::Host,
                 &text.unwrap_or_default(),

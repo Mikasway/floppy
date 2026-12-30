@@ -12,8 +12,9 @@ use slot::app::{App, GameMenu, KeyboardFor, LinkRow};
 use slot::link_net::Cancel;
 use slot::link_start::LinkFail;
 use slot::ra_link::{
-    join, look_around, parse_address, read_answer, Player, RaFail, RaLink, CORE, CORE_LINK, MAX_PACKET,
+    find_by, join, look_around, parse_address, read_answer, Player, RaFail, RaLink, CORE, CORE_LINK, MAX_PACKET,
 };
+use slot::wifi::{Backend, Fake, Saved, Scanned, Status, Wifi};
 use slot_input::{Action, Btn};
 use slot_retro::LinkChannel;
 use slot_store::Core;
@@ -310,9 +311,82 @@ fn both_ends_say_when_they_leave() {
     until("the host's own goodbye", || link.peer_ended());
 }
 
+/// RetroArch closes the connection and says nothing.
+#[test]
+fn a_host_that_hangs_up_has_left() {
+    let (at, host) = Host::default().open(|mut s, _| {
+        assert_eq!(command(&mut s), (PONG, 0));
+        s.write_all(&packet(0, b"last")).unwrap();
+    });
+    let mut link = joined(at);
+    host.join().unwrap();
+    assert_eq!(next(&mut link), b"last");
+    until("the hang up", || link.is_closed());
+    assert!(link.peer_ended(), "the player is told the network failed");
+}
+
+#[test]
+fn a_host_that_stops_reading_ends_the_link() {
+    let (at, _host) = Host::default().open(|s, _| s);
+    let mut link = joined(at);
+    let big = vec![3; MAX_PACKET];
+    let sent = (0..4000).take_while(|_| {
+        link.send(0, &big);
+        !link.is_closed()
+    });
+    assert!(sent.count() < 2000, "what the host does not read piles up");
+}
+
+/// gpSP's wireless adapter copies by the size a packet gives of itself.
+#[test]
+fn a_packet_that_would_break_gpsp_never_reaches_it() {
+    let rfu = |kind: u32, about: u32, body: usize| {
+        packet(0, &[b"RFU1".to_vec(), words(&[kind, about]), vec![5; body]].concat())
+    };
+    let bad = [rfu(6, 255 << 24, 255), rfu(6, 17 << 24, 20), rfu(6, 16 << 24, 8), rfu(0, 1, 20), rfu(2, 4 << 16, 0)];
+    let good = [rfu(6, 16 << 24, 16), rfu(0, 1, 24), rfu(2, 3 << 16, 0), rfu(5, 90, 90), packet(0, b"RFU1")];
+    let all = [bad.concat(), good.concat()].concat();
+    let (at, _host) = Host::default().open(move |mut s, _| {
+        s.write_all(&all).unwrap();
+        s
+    });
+    let mut link = joined(at);
+    for want in good {
+        assert_eq!(next(&mut link), want[12..]);
+    }
+}
+
+fn answers_at(at: SocketAddrV4, crc: u32) -> Option<slot::ra_link::Host> {
+    Some(slot::ra_link::Host { at, crc, gpsp: true })
+}
+
+#[test]
+fn the_computer_kept_comes_before_a_stranger_that_answers() {
+    let (at, _host) = Host::default().open(|s, _| s);
+    let look = || panic!("it looked around with a computer to try first");
+    assert!(find_by(None, Some(at), look, &me(), &Cancel::new()).is_ok());
+}
+
+#[test]
+fn a_kept_computer_that_will_not_do_gives_way_to_the_same_game_only() {
+    let wrong = || Host { crc: 1, ..Host::default() }.open(|_, _| ()).0;
+    let (good, _host) = Host::default().open(|s, _| s);
+    let cancel = Cancel::new();
+    let other = find_by(None, Some(wrong()), || answers_at(good, 5), &me(), &cancel);
+    assert_eq!(other.err(), Some(RaFail::Game), "it went to another game");
+    assert!(find_by(None, Some(wrong()), || answers_at(good, CRC), &me(), &cancel).is_ok());
+
+    let gone = SocketAddrV4::new(Ipv4Addr::LOCALHOST, common::free_port());
+    assert_eq!(find_by(None, Some(gone), || None, &me(), &cancel).err(), Some(RaFail::Absent));
+    let (moved, _host) = Host::default().open(|s, _| s);
+    assert!(find_by(None, Some(gone), || answers_at(moved, 5), &me(), &cancel).is_ok());
+}
+
 #[test]
 fn a_cut_is_not_a_goodbye() {
     let (at, host) = Host::default().open(|mut s, _| {
+        // All of it read first: what is left unread turns a close into a reset.
+        assert_eq!(command(&mut s), (PONG, 0));
         // A packet that stops half way.
         s.write_all(&words(&[NETPACKET, 100, 0])).unwrap();
         s.write_all(&[1; 10]).unwrap();
@@ -450,7 +524,7 @@ fn playing(core: Core, answers: impl Fn(usize) -> Result<RaLink, RaFail> + Send 
     for _ in 0..120 {
         app.update(1.0 / 60.0);
     }
-    app.set_wifi(slot::wifi::Wifi::inline(Box::new(slot::wifi::Fake::joined())));
+    app.set_wifi(Wifi::inline(Box::new(Fake::joined())));
     let asked = Asked::default();
     let seen = asked.clone();
     app.set_ra_reach(Arc::new(move |typed, kept, me: &Player, _: &Cancel| {
@@ -547,6 +621,88 @@ fn an_address_kept_on_the_card_is_checked_like_a_typed_one() {
     settle(&mut app);
     assert_eq!(asked.lock().unwrap()[0].1, None);
     assert_eq!(failed(&app), Some(LinkFail::RetroArch(RaFail::Game)));
+}
+
+/// Or a wrong address kept could only be changed on the card.
+#[test]
+fn a_second_refusal_asks_for_the_address() {
+    let (mut app, _d, _) = playing(Core::Gpsp, |_| Err(RaFail::Password));
+    pick_retroarch(&mut app);
+    settle(&mut app);
+    assert_eq!(failed(&app), Some(LinkFail::RetroArch(RaFail::Password)));
+    app.apply(Action::GbaDown(Btn::A));
+    app.apply(Action::GameMenu);
+    assert_eq!(app.game_menu(), Some(GameMenu::Pick(LinkRow::RetroArch)));
+    app.apply(Action::GbaDown(Btn::A));
+    settle(&mut app);
+    assert_eq!(app.keyboard_for(), Some(&KeyboardFor::RetroArch));
+}
+
+/// The home network, slow to go down as the console's is.
+struct Slow(Fake);
+
+impl Backend for Slow {
+    fn stop(&mut self) {
+        std::thread::sleep(Duration::from_millis(1500));
+        self.0.stop();
+    }
+    fn start(&mut self) -> bool {
+        self.0.start()
+    }
+    fn block(&mut self) {
+        self.0.block()
+    }
+    fn scan(&mut self) -> Vec<Scanned> {
+        self.0.scan()
+    }
+    fn saved(&mut self) -> Vec<Saved> {
+        self.0.saved()
+    }
+    fn status(&mut self) -> Status {
+        self.0.status()
+    }
+    fn temp_disabled(&mut self, id: u32) -> bool {
+        self.0.temp_disabled(id)
+    }
+    fn add(&mut self, ssid: &str, password: &str, hidden: bool) -> Option<u32> {
+        self.0.add(ssid, password, hidden)
+    }
+    fn connect(&mut self, id: u32) {
+        self.0.connect(id)
+    }
+    fn finish_connect(&mut self) {
+        self.0.finish_connect()
+    }
+    fn disconnect(&mut self) {
+        self.0.disconnect()
+    }
+    fn set_auto_join(&mut self, id: u32, on: bool) {
+        self.0.set_auto_join(id, on)
+    }
+    fn forget(&mut self, id: u32) {
+        self.0.forget(id)
+    }
+}
+
+#[test]
+fn a_network_going_down_is_not_used_for_the_next_try() {
+    let (mut app, _d, asked) = playing(Core::Gpsp, |_| Err(RaFail::Game));
+    app.set_wifi(Wifi::spawn(Box::new(Slow(Fake::joined()))));
+    pick_retroarch(&mut app);
+    settle(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 1);
+    app.apply(Action::GbaDown(Btn::A));
+    app.update(0.1);
+    app.apply(Action::GameMenu);
+    app.apply(Action::GbaDown(Btn::A));
+    for _ in 0..40 {
+        app.update(0.1);
+    }
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(app.wifi_up(), "it is down already, and this shows nothing");
+    assert_eq!(asked.lock().unwrap().len(), 1, "it used a network about to go down");
+    settle(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 2);
 }
 
 #[test]

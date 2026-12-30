@@ -71,7 +71,7 @@ Then:
 2. On the computer, open the game with gpSP and pick Netplay → Host → Start Netplay Host. Leave the netplay password empty. If the computer's firewall asks, allow RetroArch on your private network.
 3. On the console, open the same game on gpSP, press <kbd>SELECT</kbd> + <kbd>MENU</kbd> and pick RetroArch.
 
-slot looks for the computer by itself. If it finds nothing, it asks for the computer's address, like `192.168.1.20`, and remembers it. Only addresses of your home network are accepted, and nothing goes through a server on the internet.
+slot looks for the computer by itself. If it finds nothing, or is refused twice in a row, it asks for the computer's address, like `192.168.1.20`, and remembers it. That computer is then tried first. Only addresses of your home network are accepted, and nothing goes through a server on the internet.
 
 If you change the Mode with <kbd>SELECT</kbd> on the link screen, set Link Cable Connectivity to the same one in the gpSP core options on the computer.
 
