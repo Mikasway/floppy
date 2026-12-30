@@ -2618,5 +2618,20 @@ msgstr "En pause. Elle reprendra sur l’étagère."
 msgid "Partial copy. Files left out: {}"
 msgstr "Copie partielle. Fichiers manquants : {}"
 
+msgid "Host for RetroArch"
+msgstr "Ouvrir pour RetroArch"
+
+msgid "Waiting for RetroArch"
+msgstr "En attente de RetroArch"
+
+msgid "The guest has another game"
+msgstr "L’invité a un autre jeu"
+
+msgid "The guest is not on gpSP"
+msgstr "L’invité n’utilise pas gpSP"
+
+msgid "The guest uses another version"
+msgstr "L’invité utilise une autre version"
+
 msgid "Controller"
 msgstr "Manette"

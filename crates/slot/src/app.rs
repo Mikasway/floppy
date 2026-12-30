@@ -326,10 +326,11 @@ pub enum LinkRow {
     Join,
     /// Joins a game hosted by RetroArch, on a computer of the home network.
     RetroArch,
+    RetroArchHost,
 }
 
 impl LinkRow {
-    pub const ALL: [LinkRow; 3] = [LinkRow::Host, LinkRow::Join, LinkRow::RetroArch];
+    pub const ALL: [LinkRow; 4] = [LinkRow::Host, LinkRow::Join, LinkRow::RetroArch, LinkRow::RetroArchHost];
 
     pub fn index(self) -> usize {
         self as usize
@@ -340,19 +341,20 @@ impl LinkRow {
             LinkRow::Host => "Host",
             LinkRow::Join => "Join",
             LinkRow::RetroArch => "RetroArch",
+            LinkRow::RetroArchHost => "Host for RetroArch",
         }
     }
 
     pub fn role(self) -> LinkRole {
         match self {
-            LinkRow::Host => LinkRole::Host,
+            LinkRow::Host | LinkRow::RetroArchHost => LinkRole::Host,
             LinkRow::Join | LinkRow::RetroArch => LinkRole::Join,
         }
     }
 
     pub fn client_id(self) -> u16 {
         match self {
-            LinkRow::Host => 0,
+            LinkRow::Host | LinkRow::RetroArchHost => 0,
             LinkRow::Join | LinkRow::RetroArch => 1,
         }
     }
@@ -360,9 +362,13 @@ impl LinkRow {
     /// The other end of the link.
     pub fn other(self) -> LinkRow {
         match self {
-            LinkRow::Host => LinkRow::Join,
+            LinkRow::Host | LinkRow::RetroArchHost => LinkRow::Join,
             LinkRow::Join | LinkRow::RetroArch => LinkRow::Host,
         }
+    }
+
+    fn is_retroarch(self) -> bool {
+        matches!(self, Self::RetroArch | Self::RetroArchHost)
     }
 
     pub fn from_client_id(id: u16) -> LinkRow {
@@ -825,6 +831,7 @@ pub struct App {
     link_menu_faces: Vec<(TexId, u32, u32)>,
     link_linked_face: Option<(TexId, u32, u32)>,
     link_step_faces: Vec<(TexId, u32, u32)>,
+    ra_host_face: Option<(TexId, u32, u32)>,
     link_fail_faces: Vec<(TexId, u32, u32)>,
     link_fail_wireless_faces: Vec<Option<(TexId, u32, u32)>>,
     link_fail_hint_faces: Vec<Option<(TexId, u32, u32)>>,
@@ -913,6 +920,7 @@ pub struct App {
     /// Until when the home Wi-Fi stays up for the goodbye to leave.
     ra_bye: Option<Millis>,
     ra_reach: std::sync::Arc<ra_join::RaReach>,
+    ra_host: std::sync::Arc<ra_join::RaHost>,
     facts: Option<GameFacts>,
     link_spawn: LinkSpawn,
     prejoin: Option<Prejoin>,
@@ -1535,6 +1543,7 @@ impl App {
             link_menu_faces: Vec::new(),
             link_linked_face: None,
             link_step_faces: Vec::new(),
+            ra_host_face: None,
             link_fail_faces: Vec::new(),
             link_fail_wireless_faces: Vec::new(),
             link_fail_hint_faces: Vec::new(),
@@ -1611,6 +1620,7 @@ impl App {
             ra_refused: false,
             ra_bye: None,
             ra_reach: ra_join::reach(),
+            ra_host: ra_join::serve(),
             facts: None,
             link_spawn: Box::new(LinkStarter::spawn_held),
             prejoin: None,
@@ -6977,7 +6987,7 @@ impl App {
                 }
             }
             LinkRow::Join => self.listen_for_host(since),
-            LinkRow::RetroArch => self.look_for_retroarch(since),
+            LinkRow::RetroArch | LinkRow::RetroArchHost => self.look_for_retroarch(role, since),
         }
     }
 
@@ -12910,6 +12920,7 @@ impl App {
                 alpha: 1.0,
             });
             let hint = match menu {
+                GameMenu::Working { step: LinkStep::RetroArchHost, .. } => self.ra_host_face,
                 GameMenu::Failed { fail, .. } => fail
                     .shown()
                     .and_then(|i| self.link_fail_hint_faces.get(i).copied().flatten()),
@@ -13796,7 +13807,7 @@ impl App {
         self.radio_down();
         self.radio.ask(RadioJob::Warm);
         self.learn_game();
-        if self.last_role == LinkRow::RetroArch && !self.offers_retroarch() {
+        if self.last_role.is_retroarch() && !self.offers_retroarch() {
             self.last_role = LinkRow::Host;
         }
         self.game_menu = Some(GameMenu::Pick(self.last_role));
@@ -18456,7 +18467,7 @@ impl App {
     }
 
     fn begin_role(&mut self, role: LinkRow, join: Option<HostAp>, since: Millis) {
-        if role != LinkRow::RetroArch {
+        if !role.is_retroarch() {
             self.ra_join = None;
         }
         match join {

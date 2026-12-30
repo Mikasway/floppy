@@ -191,7 +191,7 @@ pub fn draw_link_art(
     out: &mut Vec<Draw>,
 ) {
     let start = out.len();
-    let host = role_of(menu) == LinkRow::Host;
+    let host = matches!(role_of(menu), LinkRow::Host | LinkRow::RetroArchHost);
     let alpha = art_alpha(menu, now);
     let dx = canvas.centred(OUT_W as f32);
     let centre = canvas.w / 2.0;

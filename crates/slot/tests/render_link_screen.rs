@@ -981,7 +981,7 @@ fn unplug_pixels(title: &str, code: &str, role: LinkRow, age: u64, name: &str) -
     );
     app.begin_link(role.client_id());
     match role {
-        LinkRow::Host => {
+        LinkRow::Host | LinkRow::RetroArchHost => {
             app.apply(Action::GameMenu);
             app.apply(Action::GbaDown(slot_input::Btn::A));
         }
