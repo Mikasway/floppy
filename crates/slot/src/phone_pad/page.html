@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>Floppy</title>
+<style>
+@font-face { font-family: Pixel; src: url(/pixel.ttf); }
+* { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+html, body {
+  position: fixed; inset: 0; overflow: hidden; overscroll-behavior: none; touch-action: none;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-text-size-adjust: 100%;
+  background: #1a1a1d; color: #f6f4ef; font: 28px/1.1 Pixel, monospace; -webkit-font-smoothing: none;
+}
+[hidden] { display: none !important; }
+#say {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 16px; padding: 16px; text-align: center; background: #1a1a1d;
+}
+#say form { display: flex; gap: 12px; }
+#say input, #say button {
+  height: 64px; border: 4px solid #f6f4ef; border-radius: 0; background: #2a2a30; color: #f6f4ef;
+  font: 42px/1 Pixel, monospace; text-align: center; touch-action: manipulation;
+}
+#say input { width: 150px; -webkit-user-select: text; user-select: text; }
+#say button { width: 88px; background: #f0c850; color: #1a1a1d; border-color: #f0c850; }
+#pad {
+  --u: min(13vw, 11.5vh);
+  position: absolute; inset: 0; display: grid; align-items: center; justify-items: center;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  grid: "l r" auto "mid mid" auto "cross face" 1fr / auto auto;
+}
+#l { grid-area: l; justify-self: start; }
+#r { grid-area: r; justify-self: end; }
+.side { display: flex; gap: 10px; }
+#mid { grid-area: mid; display: flex; gap: 20px; padding: 16px 0; }
+#cross { grid-area: cross; position: relative; width: calc(var(--u) * 3); height: calc(var(--u) * 3); }
+#face { grid-area: face; display: grid; gap: calc(var(--u) * .12); }
+@media (orientation: landscape) {
+  #pad { --u: min(8vw, 18vh); grid: "l . r" auto "cross mid face" 1fr / minmax(0, 1fr) auto minmax(0, 1fr); }
+  #cross { justify-self: start; margin-left: 2vw; }
+  #face { justify-self: end; margin-right: 2vw; }
+  #mid { align-self: end; }
+}
+.b {
+  display: grid; place-items: center; background: #3a3a42; color: #f6f4ef;
+  box-shadow: inset -4px -4px 0 #26262c, inset 4px 4px 0 #56565f;
+  /* The corners step in by one big pixel. */
+  clip-path: polygon(6px 0, calc(100% - 6px) 0, calc(100% - 6px) 6px, 100% 6px, 100% calc(100% - 6px),
+    calc(100% - 6px) calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 6px), 0 calc(100% - 6px), 0 6px, 6px 6px);
+}
+.b.on { background: #f0c850; color: #1a1a1d; box-shadow: inset 4px 4px 0 #b08c28; }
+#face .b { width: calc(var(--u) * 1.12); height: calc(var(--u) * 1.12); font-size: 42px; }
+#face.six .b { width: calc(var(--u) * .98); height: calc(var(--u) * .98); }
+.side .b { width: calc(var(--u) * 1.4); height: calc(var(--u) * .8); }
+#mid .b { min-width: min(96px, 14vw); padding: 0 10px; height: 48px; }
+#cross .b { position: absolute; width: var(--u); height: var(--u); }
+#cross svg, #face svg { width: 45%; height: 45%; }
+</style>
+<div id="pad" hidden>
+  <div id="l" class="side"></div><div id="r" class="side"></div>
+  <div id="mid"></div><div id="cross"></div><div id="face"></div>
+</div>
+<div id="say"><p id="word"></p>
+  <form id="ask" hidden><input id="code" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" aria-label="Code"><button>OK</button></form>
+</div>
+<script>
+"use strict";
+const fr = navigator.language.toLowerCase().startsWith("fr");
+document.documentElement.lang = fr ? "fr" : "en";
+const TEXT = fr ? {
+  ask: "Code affiché sur la console", wrong: "Mauvais code", wait: "Connexion…",
+  busy: "Un autre téléphone joue déjà", locked: "Trop d’essais. Éteignez puis rallumez l’option sur la console.",
+} : {
+  ask: "Code shown on the console", wrong: "Wrong code", wait: "Connecting…",
+  busy: "Another phone is already playing", locked: "Too many tries. Turn the option off and on again on the console.",
+};
+// The bits of a libretro pad.
+const B = 1, Y = 2, SELECT = 4, START = 8, UP = 16, DOWN = 32, LEFT = 64, RIGHT = 128, A = 256,
+  X = 512, L = 1024, R = 2048, L2 = 4096, R2 = 8192;
+// Seven by seven pixels, a row per number.
+const SIGN = {
+  tri: [8, 8, 20, 20, 34, 34, 127], round: [28, 34, 65, 65, 65, 34, 28],
+  cross: [65, 34, 20, 8, 20, 34, 65], square: [127, 65, 65, 65, 65, 65, 127],
+  up: [0, 8, 28, 62, 127, 0, 0], down: [0, 0, 127, 62, 28, 8, 0],
+  left: [4, 12, 28, 60, 28, 12, 4], right: [16, 24, 28, 30, 28, 24, 16],
+};
+// The face buttons: what is written, the bit, the column and the row.
+const FACE = {
+  nes: [["B", B, 1, 1], ["A", A, 2, 1]],
+  sms: [["1", B, 1, 1], ["2", A, 2, 1]],
+  snes: [["X", X, 2, 1], ["Y", Y, 1, 2], ["A", A, 3, 2], ["B", B, 2, 3]],
+  ps1: [["tri", X, 2, 1], ["square", Y, 1, 2], ["round", A, 3, 2], ["cross", B, 2, 3]],
+  md: [["X", L, 1, 1], ["Y", X, 2, 1], ["Z", R, 3, 1], ["A", Y, 1, 2], ["B", B, 2, 2], ["C", A, 3, 2]],
+  neogeo: [["C", Y, 1, 1], ["D", X, 2, 1], ["A", B, 1, 2], ["B", A, 2, 2]],
+};
+const $ = (id) => document.getElementById(id);
+let keys = [], fingers = new Map(), held = 0, sent = -1, ws = null, playing = false, retry = 0;
+let code = /^#\d{4}$/.test(location.hash) ? location.hash.slice(1) : "";
+
+function key(into, name, bit, style) {
+  const el = document.createElement("div");
+  el.className = "b";
+  if (SIGN[name]) {
+    const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path");
+    svg.setAttribute("viewBox", "0 0 7 7");
+    svg.setAttribute("shape-rendering", "crispEdges");
+    path.setAttribute("fill", "currentColor");
+    path.setAttribute("d", SIGN[name].flatMap((row, y) => [0, 1, 2, 3, 4, 5, 6].filter((x) => row >> (6 - x) & 1).map((x) => `M${x} ${y}h1v1h-1z`)).join(""));
+    svg.append(path);
+    el.append(svg);
+  } else el.textContent = name;
+  Object.assign(el.style, style);
+  into.append(el);
+  keys.push({ el, bit, cross: into.id === "cross" });
+}
+
+function build(pad) {
+  keys = [];
+  for (const id of ["l", "r", "mid", "cross", "face"]) $(id).replaceChildren();
+  if (pad === "snes" || pad === "ps1") {
+    key($("l"), pad === "ps1" ? "L1" : "L", L);
+    key($("r"), pad === "ps1" ? "R1" : "R", R);
+  }
+  if (pad === "ps1") {
+    key($("l"), "L2", L2);
+    key($("r"), "R2", R2);
+    $("r").prepend($("r").lastChild);
+  }
+  if (pad !== "sms") key($("mid"), pad === "md" ? "MODE" : "SELECT", SELECT);
+  key($("mid"), pad === "sms" ? "PAUSE" : "START", START);
+  key($("cross"), "up", UP, { left: "33.33%", top: 0 });
+  key($("cross"), "left", LEFT, { left: 0, top: "33.33%" });
+  key($("cross"), "right", RIGHT, { left: "66.66%", top: "33.33%" });
+  key($("cross"), "down", DOWN, { left: "33.33%", top: "66.66%" });
+  $("face").className = pad === "md" ? "six" : "";
+  for (const [name, bit, column, row] of FACE[pad]) key($("face"), name, bit, { gridColumn: column, gridRow: row });
+}
+
+// The cross answers by the way the thumb leans, eight ways; a finger that began on it stays on it.
+function lean(x, y) {
+  const r = $("cross").getBoundingClientRect(), u = r.width / 3;
+  const dx = x - r.left - r.width / 2, dy = y - r.top - r.height / 2;
+  if (Math.hypot(dx, dy) < u * .3) return 0;
+  return (Math.abs(dx) > Math.abs(dy) * .41 ? (dx < 0 ? LEFT : RIGHT) : 0) | (Math.abs(dy) > Math.abs(dx) * .41 ? (dy < 0 ? UP : DOWN) : 0);
+}
+
+const near = (r, x, y, by) => x >= r.left - by && x <= r.right + by && y >= r.top - by && y <= r.bottom + by;
+
+// A thumb between two buttons presses both.
+function under(x, y) {
+  return keys.reduce((m, k) => !k.cross && near(k.el.getBoundingClientRect(), x, y, 10) ? m | k.bit : m, 0);
+}
+
+function press() {
+  held = 0;
+  for (const f of fingers.values()) held |= f.cross ? lean(f.x, f.y) : under(f.x, f.y);
+  for (const k of keys) k.el.classList.toggle("on", (held & k.bit) !== 0);
+  if (held !== sent) send();
+}
+
+function send() {
+  if (!playing || ws.readyState !== 1) return;
+  sent = held;
+  ws.send(new Uint8Array([held & 255, held >> 8]));
+}
+
+function touch(e) {
+  if (!playing) return;
+  e.preventDefault();
+  fingers = new Map([...e.touches].map((t) => {
+    const was = fingers.get(t.identifier);
+    const cross = was ? was.cross : near($("cross").getBoundingClientRect(), t.clientX, t.clientY, 16);
+    return [t.identifier, { x: t.clientX, y: t.clientY, cross }];
+  }));
+  press();
+}
+for (const what of ["touchstart", "touchmove", "touchend", "touchcancel"]) document.addEventListener(what, touch, { passive: false });
+for (const what of ["contextmenu", "gesturestart", "dblclick", "selectstart"]) {
+  document.addEventListener(what, (e) => { if (e.target.id !== "code") e.preventDefault(); }, { passive: false });
+}
+
+function show(word, asking) {
+  $("pad").hidden = true;
+  $("say").hidden = false;
+  $("word").textContent = word;
+  $("ask").hidden = !asking;
+}
+
+function join() {
+  clearTimeout(retry);
+  if (document.hidden || ws) return;
+  if (!code) return show(TEXT.ask, true);
+  let last = "";
+  const one = ws = new WebSocket(`ws://${location.host}/pad?code=${code}`);
+  one.onmessage = (e) => {
+    last = e.data;
+    if (!FACE[last]) return;
+    build(last);
+    $("say").hidden = true;
+    $("pad").hidden = false;
+    playing = true;
+    sent = -1;
+    press();
+  };
+  one.onclose = () => {
+    if (ws !== one) return;
+    ws = null;
+    playing = false;
+    fingers.clear();
+    if (last === "wrong") {
+      code = "";
+      $("code").value = "";
+      return show(TEXT.wrong, true);
+    }
+    if (last === "locked") return show(TEXT.locked, false);
+    show(last === "busy" ? TEXT.busy : TEXT.wait, false);
+    retry = setTimeout(join, 700);
+  };
+}
+
+function leave() {
+  fingers.clear();
+  press();
+  if (ws) ws.close();
+}
+
+$("ask").onsubmit = (e) => {
+  e.preventDefault();
+  code = $("code").value.trim();
+  if (!/^\d{4}$/.test(code)) return void (code = "");
+  history.replaceState(null, "", `#${code}`);
+  $("code").blur();
+  show(TEXT.wait, false);
+  join();
+};
+// Said again though nothing changed: the console lets go of a phone it no longer hears.
+setInterval(() => { if (playing && ws.bufferedAmount === 0) send(); }, 50);
+document.addEventListener("visibilitychange", () => document.hidden ? leave() : join());
+addEventListener("pagehide", leave);
+addEventListener("pageshow", join);
+addEventListener("hashchange", () => location.reload());
+show(TEXT.wait, false);
+join();
+</script>

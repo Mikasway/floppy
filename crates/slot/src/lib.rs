@@ -34,6 +34,7 @@ pub mod buttons_sheet;
 pub mod cable;
 pub mod same_machine;
 pub mod second_pad;
+pub mod phone_pad;
 pub mod two_players;
 pub mod card_here;
 pub mod card_log;

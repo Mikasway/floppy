@@ -44,6 +44,7 @@ pub enum QuickRow {
     Resume,
     Disc,
     PlayerOne,
+    PhonePad,
     States,
     Screenshots,
     Settings,
@@ -256,7 +257,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 230 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 231 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -287,6 +288,7 @@ impl QuickRow {
         QuickRow::Resume,
         QuickRow::Disc,
         QuickRow::PlayerOne,
+        QuickRow::PhonePad,
         QuickRow::States,
         QuickRow::Screenshots,
         QuickRow::Settings,
@@ -772,7 +774,7 @@ impl QuickRow {
     ];
 
     /// Behind More: the undo while there is one, the rows every game has, then those only some have.
-    pub const MORE: [QuickRow; 17] = [
+    pub const MORE: [QuickRow; 18] = [
         QuickRow::UndoSave,
         QuickRow::UndoLoad,
         QuickRow::UndoReset,
@@ -786,6 +788,7 @@ impl QuickRow {
         QuickRow::Cheats,
         QuickRow::Disc,
         QuickRow::PlayerOne,
+        QuickRow::PhonePad,
         QuickRow::Screenshots,
         QuickRow::Achievements,
         QuickRow::GameHardcore,
@@ -984,6 +987,7 @@ impl QuickRow {
             | QuickRow::ExitGame => &QuickRow::PLAY,
             QuickRow::Disc
             | QuickRow::PlayerOne
+            | QuickRow::PhonePad
             | QuickRow::UndoSave
             | QuickRow::UndoLoad
             | QuickRow::UndoReset
@@ -1191,6 +1195,7 @@ impl QuickRow {
             QuickRow::Resume => "Resume",
             QuickRow::Disc => "Disc",
             QuickRow::PlayerOne => "Player 1",
+            QuickRow::PhonePad => "Phone as Gamepad",
             QuickRow::UndoSave => "Undo Save",
             QuickRow::UndoLoad => "Undo Load",
             QuickRow::UndoReset => "Undo Reset",
@@ -1391,6 +1396,7 @@ impl QuickRow {
                 | QuickRow::Notes
                 | QuickRow::GameNotes
                 | QuickRow::GameDescription
+                | QuickRow::PhonePad
                 | QuickRow::ShelfDescription
                 | QuickRow::Booklet
                 | QuickRow::GameBooklet

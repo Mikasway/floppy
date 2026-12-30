@@ -2634,3 +2634,30 @@ msgstr ""
 
 msgid "Controller"
 msgstr ""
+
+msgid "Phone as Gamepad"
+msgstr ""
+
+msgid "Turn Off"
+msgstr ""
+
+msgid "Scan or open"
+msgstr ""
+
+msgid "Then enter"
+msgstr ""
+
+msgid "Controller plays"
+msgstr ""
+
+msgid "Phone connected"
+msgstr ""
+
+msgid "Too many tries"
+msgstr ""
+
+msgid "Connect to your"
+msgstr ""
+
+msgid "Wi-Fi first"
+msgstr ""

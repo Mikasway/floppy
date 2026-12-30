@@ -6,6 +6,7 @@
 
 - A GBA game on gpSP can host one RetroArch player on the same Wi-Fi. The link screen shows the address and port to enter on RetroArch.
 
+- A phone as player 2's gamepad, with nothing to install: Phone as Gamepad in MENU → More, during a game a second gamepad can play, brings your Wi-Fi back and shows a QR code, an address and a 4-digit code. The phone, on the same Wi-Fi, gets the buttons of that console in its browser, and nothing else of the card. One phone at a time. A gamepad plugged into the console plays instead of it. Off until you turn it on, and off again when the game ends. Not tried yet with a real phone on the console.
 - Two players on one console: plug a USB gamepad into it during a NES, Super Nintendo, Mega Drive, Master System, Neo Geo or PlayStation game and it is player 2. Player 1 in MENU → More swaps the two until you leave the game, and is only there while a gamepad is. The gamepad only plays: menus and shortcuts stay on the console's own buttons. Its left stick works as the D-pad. Unplug it and plug it back at any time. It takes no part in a link between two consoles. Not tried yet with a real gamepad on the console.
 
 - Copy changed saves and states to a WebDAV share from Gamebit. Copies go one way and run on the shelf when Wi-Fi is already connected. A copy that a game, the lid or the Wi-Fi stops goes on when you are back on the shelf. A file that cannot go is left out and counted, and the others are still copied.

@@ -5,6 +5,11 @@ use fontdue::{Font, FontSettings, Metrics};
 const LABEL_TTF: &[u8] = include_bytes!("../assets/label.ttf");
 const PIXEL_TTF: &[u8] = include_bytes!("../assets/pixel.ttf");
 
+/// The font itself, for a page that writes as the screen does.
+pub fn pixel_ttf() -> &'static [u8] {
+    PIXEL_TTF
+}
+
 /// The pixel font's em is this many of its pixels: drawn at this size each lands on one screen
 /// pixel, every edge on the grid.
 pub const PIXEL_EM: f32 = 14.0;
