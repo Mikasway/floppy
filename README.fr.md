@@ -395,9 +395,9 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 3.0.4 : ça arrivera avec la prochaine. Il n’y a pas de dates ici, et la liste peut changer en route.
 
 <!-- roadmap:start -->
-**Mise à jour : 29 décembre 2026**
+**Mise à jour : 30 décembre 2026**
 
-✅ **31 faits**, dans la prochaine version · 🔨 **22 en cours** · 📝 **22 à venir**
+✅ **32 faits**, dans la prochaine version · 🔨 **26 en cours** · 📝 **17 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 5 · 🔨 2</summary>
@@ -408,7 +408,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - ✅ **Le sac de déménagement.** Sauvegardes, favoris, jeux terminés, historique, temps de jeu et réglages dans un seul fichier, à sortir et à rentrer par la page web.
 - ✅ **Reprendre une ancienne carte.** Récupérer favoris, historique et sauvegardes d’une autre carte, sans rien y écrire.
 - 🔨 **Savoir quelle sauvegarde a échoué.** Si la carte refuse une sauvegarde, l’alarme dit de quel jeu il s’agit et pourquoi.<br>*Déjà là :* l’alarme dit quel jeu et pourquoi, nomme chaque sauvegarde refusée l’une après l’autre et te dit quand la carte est retirée ; un jeu PSP ou un jeu PC prévient avant de partir si la carte est pleine ou bloquée, et dit au retour si une sauvegarde manque ; les jeux Neo Geo, les disquettes Famicom et les jeux DS disent aussi une sauvegarde laissée vide ou coupée ; une copie ancienne ne passe plus pour la dernière ; un état rapide que la carte refuse est gardé en mémoire et réessayé ; Floppy ne s’éteint pas sur la seule copie d’une sauvegarde ou d’un état rapide. *Reste :* empêcher la perte quand un émulateur écrit lui-même ses sauvegardes.
-- 🔨 **Retrouver un moment de la partie.** Revenir au début de ta session ou juste avant un chargement, avec une petite image datée.<br>*Déjà là :* le début de ta session et l’instant d’avant un chargement sont gardés, chacun avec sa petite image datée ; tu peux protéger un état pour qu’il ne soit jamais remplacé, et la page web le montre avec un cadenas et refuse de le supprimer. *Reste :* la même chose pour la PSP.
+- 🔨 **Retrouver un moment de la partie.** Revenir au début de ta session ou juste avant un chargement, avec une petite image datée.<br>*Déjà là :* le début de ta session et l’instant d’avant un chargement sont gardés, chacun avec sa petite image datée ; tu peux protéger un état pour qu’il ne soit jamais remplacé, et la page web le montre avec un cadenas et refuse de le supprimer. *Reste :* annuler le dernier chargement sur PSP.
 
 </details>
 
@@ -424,36 +424,36 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - ✅ **La boîte mystère.** Cinq minutes sur un jeu jamais lancé, puis tu le gardes ou tu passes au suivant.
 - ✅ **Le bilan de l’année.** Les jeux lancés dans l’année, ceux que tu as terminés et ton temps par console. Tu peux le désactiver.
 - ✅ **Fluidifier le défilement rapide sur PS1.** Maintiens Gauche ou Droite pour parcourir l’étagère. Floppy charge les jaquettes sans attendre pour afficher la prochaine image. Vérifié sur PS1, GBA et PSP.
-- 🔨 **Vérifier les jeux.** La console repère les jeux incomplets avant que tu les lances.<br>*Déjà là :* la liste des fichiers qui manquent, vides ou abîmés, et l’endroit où les remettre. *Reste :* réparer depuis la console, en montrant d’abord ce qui va changer.
+- 🔨 **Vérifier les jeux.** La console repère les jeux incomplets avant que tu les lances.<br>*Déjà là :* la liste des fichiers qui manquent, vides ou abîmés, et la réparation d’un nom mal écrit, montrée avant. *Reste :* essayer la réparation sur une vraie carte.
 
 </details>
 
 <details open>
-<summary><b>Entre consoles, ordinateur et téléphone</b> · ✅ 4 · 🔨 1 · 📝 1</summary>
+<summary><b>Entre consoles, ordinateur et téléphone</b> · ✅ 4 · 🔨 2</summary>
 
 - ✅ **Tes parties sur ton serveur RomM.** Les jeux arrivent de ton serveur, et tes sauvegardes y sont gardées : elles partent après la partie et reviennent sur tes autres consoles.
 - ✅ **Reprendre un envoi coupé.** Un envoi depuis la page web repart là où il s’était arrêté, et la place libre est affichée.
 - ✅ **Gérer tes jeux depuis le téléphone.** Donner un statut, mettre en favori ou ranger dans une collection plusieurs jeux à la fois depuis la page web.
 - ✅ **Importer une bibliothèque existante.** Reprendre les images et les descriptions préparées pour une autre interface.
 - 🔨 **Synchroniser tes choix.** Tes listes et tes notes te suivent d’une console à l’autre.<br>*Déjà là :* les favoris, les jeux terminés, les notes, les statuts, les jeux masqués et le temps de jeu. *Reste :* un essai entre deux consoles.
-- 📝 **Sauvegarder sur un ordinateur.** Tes parties copiées automatiquement vers un ordinateur ou un disque de la maison.
+- 🔨 **Sauvegarder sur un ordinateur.** Tes parties copiées automatiquement vers un ordinateur ou un disque de la maison.<br>*Déjà là :* la copie vers un disque réseau WebDAV, à régler dans Gamebit. *Reste :* un essai avec un vrai disque réseau.
 
 </details>
 
 <details open>
-<summary><b>Pendant la partie</b> · ✅ 4 · 🔨 6 · 📝 1</summary>
+<summary><b>Pendant la partie</b> · ✅ 5 · 🔨 6</summary>
 
 - ✅ **Le même menu en jeu partout.** Reprendre, Sauvegarder, Charger, Plus et Éjecter, toujours à la même place. Sur PSP aussi, avec la date et l’image de chaque sauvegarde.
 - ✅ **Notes et livrets.** Écrire une note sur un jeu et lire son livret en images, page par page, sans quitter la partie.
 - ✅ **Plus d’ancienne image au lancement.** Un jeu qui charge ne montre jamais l’image du jeu précédent.
 - ✅ **Voir les commandes à la demande.** Les boutons utiles de chaque écran et les raccourcis du jeu, quand tu les demandes.
+- ✅ **Le mode hardcore des succès.** Pour jouer sans états ni aides. Le mode normal reste celui de départ, et les points comptent en mode normal.
 - 🔨 **Jouer une traduction sans toucher au jeu.** La version traduite ou modifiée se pose à côté de l’original, avec ses propres sauvegardes.<br>*Déjà là :* les consoles à cartouche, la DS et la Neo Geo (`.neo`), avec les formats `.bps`, `.ups` et `.ips` ; la version traduite a ses propres succès. *Reste :* un essai avec de vraies traductions DS et Neo Geo.
 - 🔨 **Des réglages prêts pour chaque jeu.** Les jeux exigeants démarrent avec les bons réglages. Ton choix passe toujours avant.<br>*Déjà là :* des réglages de départ pour la PSP. *Reste :* des réglages par jeu, avec la mention « Réglé pour ce jeu ».
-- 🔨 **Des succès sur les jeux en disque.** La PlayStation d’abord, puis la PSP, la DS et la Dreamcast.<br>*Déjà là :* les jeux PlayStation en .chd, .cue et .m3u. *Reste :* un essai en jeu, puis les autres consoles.
-- 🔨 **Le mode hardcore des succès.** Pour jouer sans états ni aides. Le mode normal reste celui de départ, et les points comptent en mode normal.<br>*Déjà là :* le mode hardcore, éteint au départ : ni états, ni rembobinage, ni codes. *Reste :* un essai sur la console.
+- 🔨 **Des succès sur les jeux en disque.** La PlayStation d’abord, puis la PSP, la DS et la Dreamcast.<br>*Déjà là :* les jeux PlayStation, DS et Dreamcast. *Reste :* un essai en jeu avec un vrai compte, puis la PSP.
 - 🔨 **Des boutons réactifs sans ralentir.** Floppy réduit de lui-même le réglage de réactivité si un jeu n’arrive plus à suivre.<br>*Déjà là :* réglage baissé pour la partie en cours, dit à l’écran, ton choix n’est pas modifié. *Reste :* la mesure sur console.
 - 🔨 **Un rembobinage plus léger.** Revenir en arrière sans ralentir le jeu. S’il est trop lourd, Floppy le dit.<br>*Déjà là :* un enregistrement moins lourd, coupé pour la partie s’il ralentit le jeu. *Reste :* la mesure sur console.
-- 📝 **De l’aide quand tu es bloqué.** Un guide gardé sur la carte d’abord. Rien n’est envoyé sans ton accord.
+- 🔨 **De l’aide quand tu es bloqué.** Un guide gardé sur la carte d’abord. Rien n’est envoyé sans ton accord.<br>*Déjà là :* un guide texte posé sur la carte se lit depuis l’étagère. *Reste :* un essai sur la console.
 
 </details>
 
@@ -483,28 +483,28 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>Image, son et confort</b> · 🔨 7 · 📝 2</summary>
+<summary><b>Image, son et confort</b> · 🔨 8 · 📝 1</summary>
 
-- 🔨 **Plus facile à lire.** Gros caractères, contraste renforcé et animations réduites.<br>*Déjà là :* texte agrandi, contraste renforcé et animations réduites, sur tous les écrans repérés. *Reste :* les essais sur console et sur écran carré.
-- 🔨 **Des profils d’image.** Grille d’écran, couleurs, lumière du soir et cadre, pour une console ou pour un seul jeu.<br>*Déjà là :* quatre profils au choix : Portable, Salon, Vif et Soir. *Reste :* l’essai sur console : rendu et fluidité.
-- 🔨 **Vieux téléviseur et pixels transparents.** Deux nouveaux rendus d’image, à choisir en pause, avec trois forces.<br>*Déjà là :* « Vieille télé » et « Pixels clairs » se choisissent en pause sur les consoles de salon, en trois forces chacun. *Reste :* vérifier l’image et la fluidité sur la console.
+- 🔨 **Plus facile à lire.** Gros caractères, contraste renforcé et animations réduites.<br>*Déjà là :* texte agrandi, contraste renforcé et animations réduites, sur tous les écrans repérés. *Reste :* essayer le contraste et les animations sur la console, et un écran carré.
+- 🔨 **Des profils d’image.** Grille d’écran, couleurs, lumière du soir et cadre, pour une console ou pour un seul jeu.<br>*Déjà là :* quatre profils au choix : Portable, Salon, Vif et Soir. *Reste :* vérifier la fluidité sur la console.
+- 🔨 **Vieux téléviseur et pixels transparents.** Deux nouveaux rendus d’image, à choisir en pause, avec trois forces.<br>*Déjà là :* « Vieille télé » et « Pixels clairs » se choisissent en pause sur les consoles de salon, en trois forces chacun. *Reste :* vérifier la fluidité sur la console.
 - 🔨 **Tes thèmes et tes cadres.** Déposer tes couleurs et tes cadres depuis la page web.<br>*Déjà là :* un thème et un cadre par console, envoyés depuis la page avec un aperçu. *Reste :* un essai sur la console.
-- 🔨 **Choisir l’ambiance.** Couleurs, bruits de cartouche et musique d’étagère, chacun avec son volume.<br>*Déjà là :* quatre ambiances de couleurs, le volume des bruits et le démarrage silencieux. *Reste :* la musique d’étagère.
+- 🔨 **Choisir l’ambiance.** Couleurs, bruits de cartouche et musique d’étagère, chacun avec son volume.<br>*Déjà là :* quatre ambiances de couleurs, le volume des bruits, le démarrage silencieux et la musique d’étagère, éteinte au départ. *Reste :* écouter la musique sur la console.
+- 🔨 **Un aperçu avant de jouer.** Une courte vidéo ou quelques images dans la fiche du jeu.<br>*Déjà là :* l’écran titre, jusqu’à quatre images et tes dernières captures. *Reste :* un essai sur la console ; pas de vidéo pour l’instant.
 - 🔨 **Un écran de veille « télé ».** Au repos, l’étagère devient une petite télé muette, sans vider la batterie.<br>*Déjà là :* la petite télé, éteinte par défaut dans les réglages. *Reste :* mesurer la batterie sur console.
 - 🔨 **Écouter ta musique.** Un lecteur de musique en cassettes pixel : les morceaux de ta carte, même capot fermé.<br>*Déjà là :* une étagère « Musique » : une cassette par album, la liste des pistes, et un écran de lecture où la cassette tourne et les barres suivent le son (avance, recul, volume, aléatoire, répétition) ; les fichiers .wav, .mp3, .flac, .ogg et .m4a jouent. *Reste :* la musique capot fermé.
-- 📝 **Un aperçu avant de jouer.** Une courte vidéo ou quelques images dans la fiche du jeu.
 - 📝 **Floppy dans d’autres langues.** En plus du français et de l’anglais, selon les demandes.
 
 </details>
 
-<details>
-<summary><b>Jouer à plusieurs</b> · ✅ 1 · 📝 6</summary>
+<details open>
+<summary><b>Jouer à plusieurs</b> · ✅ 1 · 🔨 2 · 📝 4</summary>
 
 - ✅ **Des parties liées protégées.** La sauvegarde de chaque joueur est copiée et vérifiée. Si le lien se coupe, Floppy le dit.
+- 🔨 **Jouer à deux, chacun sa console.** Sur NES, Super Nintendo et Neo Geo.<br>*Déjà là :* la partie à deux, par le même lien que la Game Boy. *Reste :* un essai avec un vrai jeu, sur deux consoles.
+- 🔨 **Jouer avec un ordinateur.** Une partie GBA entre Floppy et RetroArch, sur le même Wi-Fi.<br>*Déjà là :* Floppy rejoint une partie ouverte par RetroArch. *Reste :* un essai avec un vrai RetroArch, puis ouvrir la partie depuis Floppy.
 - 📝 **Plusieurs manettes.** Brancher des manettes et choisir qui est le joueur 1. La NES d’abord.
 - 📝 **Ton téléphone comme manette.** Le joueur 2 joue depuis son navigateur, sans rien installer.
-- 📝 **Jouer à deux, chacun sa console.** Sur NES, Super Nintendo et Neo Geo.
-- 📝 **Jouer avec un ordinateur.** Une partie GBA entre Floppy et RetroArch, sur le même Wi-Fi.
 - 📝 **Relier deux consoles par câble.** En USB-C, si le modèle le permet. Le Wi-Fi reste possible.
 - 📝 **Inviter des amis en ligne.** Des salons privés et des codes amis. Se montrer en ligne reste facultatif.
 

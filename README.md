@@ -390,9 +390,9 @@ Everything planned for Floppy, idea by idea, and how far along each one is. What
 it will come with the next one. There are no dates here, and the list can change along the way.
 
 <!-- roadmap:start -->
-**Updated: 29 December 2026**
+**Updated: 30 December 2026**
 
-✅ **31 done**, in the next version · 🔨 **22 in progress** · 📝 **22 to come**
+✅ **32 done**, in the next version · 🔨 **26 in progress** · 📝 **17 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 5 · 🔨 2</summary>
@@ -403,7 +403,7 @@ it will come with the next one. There are no dates here, and the list can change
 - ✅ **The moving bag.** Saves, favorites, finished games, history, play time and settings in one file, packed and unpacked from the web page.
 - ✅ **Bring over an old card.** Get favorites, history and saves from another card, without writing anything to it.
 - 🔨 **Know which save failed.** If the card refuses a save, the alarm says which game it is and why.<br>*Already there:* the alarm says which game and why, names every refused save one after the other and tells you when the card is out; a PSP game or a PC game warns before it starts if the card is full or locked, and says on the way back if a save is missing; Neo Geo games, Famicom disks and DS games also tell you when a save was left empty or cut short; an old copy no longer passes for the latest; a quick state the card refuses is kept in memory and tried again; Floppy does not shut down on the only copy of a save or of a save state. *Still to do:* preventing the loss when an emulator writes its saves itself.
-- 🔨 **Find a moment of your game again.** Go back to the start of your session or to just before a load, with a small dated picture.<br>*Already there:* the start of your session and the moment before a load are kept, each with its small dated picture; you can protect a state so that it is never replaced, and the web page shows it with a padlock and refuses to delete it. *Still to do:* the same for PSP.
+- 🔨 **Find a moment of your game again.** Go back to the start of your session or to just before a load, with a small dated picture.<br>*Already there:* the start of your session and the moment before a load are kept, each with its small dated picture; you can protect a state so that it is never replaced, and the web page shows it with a padlock and refuses to delete it. *Still to do:* undoing the last load on PSP.
 
 </details>
 
@@ -419,36 +419,36 @@ it will come with the next one. There are no dates here, and the list can change
 - ✅ **The mystery box.** Five minutes on a game you never started, then keep it or move on to the next.
 - ✅ **Your year in games.** The games you played this year, the ones you finished and your time per console. You can turn it off.
 - ✅ **Smooth out fast scrolling on the PS1 shelf.** Hold Left or Right to scroll the shelf. Floppy loads cover art without holding up the next frame. Tested on PS1, GBA, and PSP.
-- 🔨 **Check your games.** The console spots incomplete games before you start them.<br>*Already there:* the list of missing, empty or damaged files, and where to put them back. *Still to do:* repairing from the console, showing what will change first.
+- 🔨 **Check your games.** The console spots incomplete games before you start them.<br>*Already there:* the list of missing, empty or damaged files, and the repair of a misspelled name, shown first. *Still to do:* trying the repair on a real card.
 
 </details>
 
 <details open>
-<summary><b>Between consoles, computer and phone</b> · ✅ 4 · 🔨 1 · 📝 1</summary>
+<summary><b>Between consoles, computer and phone</b> · ✅ 4 · 🔨 2</summary>
 
 - ✅ **Your progress on your RomM server.** Games come from your server, and your saves are kept there: they leave after you play and come back on your other consoles.
 - ✅ **Resume an interrupted upload.** An upload from the web page picks up where it stopped, and free space is shown.
 - ✅ **Manage your games from your phone.** Set a status, add to favorites or put in a collection several games at once from the web page.
 - ✅ **Import an existing library.** Bring over the pictures and descriptions you prepared for another frontend.
 - 🔨 **Sync your choices.** Your lists and notes follow you from one console to another.<br>*Already there:* favorites, finished games, notes, statuses, hidden games and play time. *Still to do:* a test between two consoles.
-- 📝 **Back up to a computer.** Your progress copied automatically to a computer or a drive at home.
+- 🔨 **Back up to a computer.** Your progress copied automatically to a computer or a drive at home.<br>*Already there:* copying to a WebDAV network drive, set up in Gamebit. *Still to do:* a test with a real network drive.
 
 </details>
 
 <details open>
-<summary><b>While you play</b> · ✅ 4 · 🔨 6 · 📝 1</summary>
+<summary><b>While you play</b> · ✅ 5 · 🔨 6</summary>
 
 - ✅ **The same in-game menu everywhere.** Resume, Save, Load, More and Eject, always in the same place. On PSP too, with the date and picture of each save.
 - ✅ **Notes and manuals.** Write a note about a game and read its manual as pictures, page by page, without leaving it.
 - ✅ **No old picture at launch.** A game that is loading never shows the picture of the previous one.
 - ✅ **See the controls on demand.** The buttons that matter on each screen and the game’s shortcuts, when you ask for them.
+- ✅ **Hardcore mode for achievements.** Play without save states or help. Normal mode stays the default, and points count as casual.
 - 🔨 **Play a translation without touching the game.** The translated or modified version stands next to the original, with its own saves.<br>*Already there:* cartridge consoles, DS and Neo Geo (`.neo`), with the `.bps`, `.ups` and `.ips` formats; the translated version has its own achievements. *Still to do:* a test with real DS and Neo Geo translations.
 - 🔨 **Settings ready for each game.** Demanding games start with the right settings. Your choice always comes first.<br>*Already there:* starting settings for PSP. *Still to do:* settings for each game, with a “Tuned for this game” label.
-- 🔨 **Achievements in disc games.** PlayStation first, then PSP, DS and Dreamcast.<br>*Already there:* PlayStation games in .chd, .cue and .m3u. *Still to do:* a test in a real game, then the other consoles.
-- 🔨 **Hardcore mode for achievements.** Play without save states or help. Normal mode stays the default, and points count as casual.<br>*Already there:* hardcore mode, off by default: no save states, rewind or cheats. *Still to do:* a test on the console.
+- 🔨 **Achievements in disc games.** PlayStation first, then PSP, DS and Dreamcast.<br>*Already there:* PlayStation, DS and Dreamcast games. *Still to do:* a test in a real game with a real account, then PSP.
 - 🔨 **Snappy buttons without slowdowns.** Floppy eases off the responsiveness setting by itself if a game can no longer keep up.<br>*Already there:* the setting is lowered for the current game only, with a message, and your choice stays. *Still to do:* measuring it on the console.
 - 🔨 **Lighter rewind.** Go back in time without slowing the game down. If it is too heavy, Floppy says so.<br>*Already there:* lighter recording, stopped for the current game if it slows it down. *Still to do:* measuring it on the console.
-- 📝 **Help when you are stuck.** A guide kept on the card first. Nothing is sent without your OK.
+- 🔨 **Help when you are stuck.** A guide kept on the card first. Nothing is sent without your OK.<br>*Already there:* a text guide kept on the card can be read from the shelf. *Still to do:* a test on the console.
 
 </details>
 
@@ -478,28 +478,28 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>Picture, sound and comfort</b> · 🔨 7 · 📝 2</summary>
+<summary><b>Picture, sound and comfort</b> · 🔨 8 · 📝 1</summary>
 
-- 🔨 **Easier to read.** Large text, stronger contrast and fewer animations.<br>*Already there:* larger text, stronger contrast and reduced motion, on every screen we found. *Still to do:* testing on device and on square screens.
-- 🔨 **Picture profiles.** Screen grid, colors, evening light and frame, for a console or for a single game.<br>*Already there:* four profiles to pick from: Handheld, Living room, Vivid and Evening. *Still to do:* testing on device: look and smoothness.
-- 🔨 **Old TV and see-through pixels.** Two new picture looks to pick while paused, in three strengths.<br>*Already there:* Old TV and Clear pixels can be picked while paused on home consoles, in three strengths each. *Still to do:* check the picture and the frame rate on the console.
+- 🔨 **Easier to read.** Large text, stronger contrast and fewer animations.<br>*Already there:* larger text, stronger contrast and reduced motion, on every screen we found. *Still to do:* trying contrast and motion on the console, and a square screen.
+- 🔨 **Picture profiles.** Screen grid, colors, evening light and frame, for a console or for a single game.<br>*Already there:* four profiles to pick from: Handheld, Living room, Vivid and Evening. *Still to do:* checking how smooth they run on the console.
+- 🔨 **Old TV and see-through pixels.** Two new picture looks to pick while paused, in three strengths.<br>*Already there:* Old TV and Clear pixels can be picked while paused on home consoles, in three strengths each. *Still to do:* checking the frame rate on the console.
 - 🔨 **Your themes and frames.** Drop in your own colors and frames from the web page.<br>*Already there:* one theme and one frame per console, sent from the page with a preview. *Still to do:* a test on the console.
-- 🔨 **Set the mood.** Colors, cartridge sounds and shelf music, each with its own volume.<br>*Already there:* four color moods, volume for the sounds, and a silent start. *Still to do:* shelf music.
+- 🔨 **Set the mood.** Colors, cartridge sounds and shelf music, each with its own volume.<br>*Already there:* four color moods, volume for the sounds, a silent start, and shelf music, off by default. *Still to do:* listening to the music on the console.
+- 🔨 **A preview before you play.** A short video or a few pictures on the game’s page.<br>*Already there:* the title screen, up to four pictures and your latest screenshots. *Still to do:* a test on the console; no video for now.
 - 🔨 **A “TV” screensaver.** When idle, the shelf turns into a small silent TV, without draining the battery.<br>*Already there:* the small TV, off by default in settings. *Still to do:* measuring battery use on device.
 - 🔨 **Listen to your music.** A music player with pixel cassettes: the tracks on your card, even with the lid closed.<br>*Already there:* a “Music” shelf: one cassette per album, the track list, and a playback screen where the cassette turns and the bars follow the sound (seek, volume, shuffle, repeat); .wav, .mp3, .flac, .ogg and .m4a files play. *Still to do:* music with the lid closed.
-- 📝 **A preview before you play.** A short video or a few pictures on the game’s page.
 - 📝 **Floppy in more languages.** On top of French and English, depending on what people ask for.
 
 </details>
 
-<details>
-<summary><b>Playing together</b> · ✅ 1 · 📝 6</summary>
+<details open>
+<summary><b>Playing together</b> · ✅ 1 · 🔨 2 · 📝 4</summary>
 
 - ✅ **Protected linked games.** Each player’s save is copied and checked. If the link drops, Floppy tells you.
+- 🔨 **Two players, a console each.** On NES, Super Nintendo and Neo Geo.<br>*Already there:* the two-player game, over the same link as Game Boy. *Still to do:* a test with a real game, on two consoles.
+- 🔨 **Play with a computer.** A GBA game between Floppy and RetroArch, on the same Wi-Fi.<br>*Already there:* Floppy joins a game hosted by RetroArch. *Still to do:* a test with a real RetroArch, then hosting from Floppy.
 - 📝 **Several controllers.** Connect controllers and choose who is player 1. NES first.
 - 📝 **Your phone as a controller.** Player 2 plays from their browser, with nothing to install.
-- 📝 **Two players, a console each.** On NES, Super Nintendo and Neo Geo.
-- 📝 **Play with a computer.** A GBA game between Floppy and RetroArch, on the same Wi-Fi.
 - 📝 **Link two consoles with a cable.** Over USB-C, if the model allows it. Wi-Fi stays available.
 - 📝 **Invite friends online.** Private rooms and friend codes. Showing up online stays optional.
 
