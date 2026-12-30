@@ -96,6 +96,7 @@ pub enum Toast {
     SaveNotKnown,
     SaveTooBig,
     DescriptionClosed,
+    GuideClosed,
     OnlyCopy,
     StateProtected,
     StateUnprotected,
@@ -194,6 +195,7 @@ impl Toast {
         Toast::SaveNotKnown,
         Toast::SaveTooBig,
         Toast::DescriptionClosed,
+        Toast::GuideClosed,
         Toast::OnlyCopy,
         Toast::StateProtected,
         Toast::StateUnprotected,
@@ -241,6 +243,7 @@ impl Toast {
             | Toast::SyncFailed
             | Toast::SaveNotChanged
             | Toast::DescriptionClosed
+            | Toast::GuideClosed
             | Toast::RaSignInFailed
             | Toast::RaSignOutFailed => Some(Icon::Alert),
             Toast::ShotCaptured => Some(Icon::Camera),
@@ -261,7 +264,7 @@ impl Toast {
     pub fn hold_ms(self) -> crate::hud::Millis {
         match self {
             Toast::CardRepaired | Toast::CardRepairFailed => REPAIR_HOLD_MS,
-            Toast::Duplicate(_) | Toast::KidUnlocked | Toast::OnlyCopy | Toast::DescriptionClosed => {
+            Toast::Duplicate(_) | Toast::KidUnlocked | Toast::OnlyCopy | Toast::DescriptionClosed | Toast::GuideClosed => {
                 WARNING_HOLD_MS
             },
             Toast::ReactiveEased | Toast::RewindStopped => WARNING_HOLD_MS,
@@ -288,6 +291,7 @@ impl Toast {
                 Some("Your save is safe")
             }
             Toast::DescriptionClosed => Some("Too long or unreadable"),
+            Toast::GuideClosed => Some("Too big or unreadable"),
             Toast::OnlyCopy => Some("Do it again to go on anyway"),
             Toast::ReactiveEased | Toast::RewindStopped => Some("Too heavy for this game"),
             _ => None,
@@ -397,6 +401,7 @@ impl Toast {
             Toast::SaveNotKnown => "Save not recognized",
             Toast::SaveTooBig => "Save too big to keep",
             Toast::DescriptionClosed => "Description not opened",
+            Toast::GuideClosed => "Guide not opened",
             Toast::OnlyCopy => "A game is not saved",
             Toast::StateProtected => "State protected",
             Toast::StateUnprotected => "Protection removed",

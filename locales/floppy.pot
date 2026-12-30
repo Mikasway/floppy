@@ -2196,6 +2196,12 @@ msgstr ""
 msgid "Too long or unreadable"
 msgstr ""
 
+msgid "Guide not opened"
+msgstr ""
+
+msgid "Too big or unreadable"
+msgstr ""
+
 msgid "A game is not saved"
 msgstr ""
 

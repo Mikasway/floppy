@@ -126,6 +126,7 @@ fn the_banner_says_what_happened_and_never_what_is_on_screen() {
             Toast::SaveNotKnown,
             Toast::SaveTooBig,
             Toast::DescriptionClosed,
+            Toast::GuideClosed,
             Toast::OnlyCopy,
             Toast::StateProtected,
             Toast::StateUnprotected,
