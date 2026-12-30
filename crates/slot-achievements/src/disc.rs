@@ -1,4 +1,4 @@
-//! A disc image read sector by sector, never whole: its first track, from a .chd, a .cue and its
+//! A disc image read sector by sector, never whole: from a .chd, a .cue and its
 //! .bin, a bare image, or the first disc of an .m3u. The rules are those of rcheevos 12.5.0
 //! (`src/rhash/cdreader.c`), so a hash made from it is the one RetroAchievements knows.
 use std::fs::File;
@@ -52,6 +52,8 @@ pub(crate) struct Disc {
     image: Image,
     layout: Layout,
     pregap: i64,
+    offset: u64,
+    frames: u64,
 }
 
 /// The first track of a .cue.
@@ -78,6 +80,8 @@ impl Disc {
                 image,
                 layout,
                 pregap: 0,
+                offset: 0,
+                frames: u64::MAX,
             });
         }
         if has_ext(&path, "m3u") || has_ext(&path, "pbp") {
@@ -102,6 +106,25 @@ impl Disc {
             image,
             layout,
             pregap: track.pregap,
+            offset: 0,
+            frames: u64::MAX,
+        })
+    }
+
+    /// A data track whose logical start and position in the image are known.
+    pub(crate) fn window(path: &Path, track: &crate::disc_tracks::DataTrack) -> Result<Self, String> {
+        regular(path)?;
+        let image = if has_ext(path, "chd") {
+            Image::Chd(Box::new(ChdImage::open(path)?))
+        } else {
+            Image::File(File::open(path).map_err(|_| "Cannot open disc track")?)
+        };
+        Ok(Self {
+            image,
+            layout: Layout { stride: track.stride, header: track.header, first: i64::from(track.first) },
+            pregap: 0,
+            offset: track.offset,
+            frames: track.frames,
         })
     }
 
@@ -116,8 +139,12 @@ impl Disc {
         let Ok(index) = u64::try_from(i64::from(sector) - self.layout.first) else {
             return Ok(0);
         };
+        if index >= self.frames {
+            return Ok(0);
+        }
         let len = out.len().min(SECTOR);
-        let at = index * self.layout.stride + self.layout.header;
+        let at = self.offset.checked_add(index * self.layout.stride + self.layout.header)
+            .ok_or("Damaged disc")?;
         self.image.read_at(at, &mut out[..len])
     }
 }
@@ -129,7 +156,9 @@ pub(crate) fn behind(path: &Path) -> Vec<PathBuf> {
         files.extend(first_disc(path).ok());
     }
     let sheet = files.last().map_or(path, PathBuf::as_path);
-    if has_ext(sheet, "cue") {
+    if has_ext(sheet, "gdi") {
+        files.extend(crate::disc_tracks::gdi(sheet).unwrap_or_default().into_iter().map(|t| t.path));
+    } else if has_ext(sheet, "cue") {
         files.extend(first_track(sheet).ok().map(|track| track.file));
     }
     files
@@ -141,7 +170,7 @@ pub(crate) fn has_ext(path: &Path, ext: &str) -> bool {
 }
 
 /// The size of a plain file: opening a pipe or a device named by a sheet could wait forever.
-fn regular(path: &Path) -> Result<u64, String> {
+pub(crate) fn regular(path: &Path) -> Result<u64, String> {
     let meta = path.metadata().map_err(|_| "Cannot open disc")?;
     meta.is_file()
         .then_some(meta.len())
@@ -202,7 +231,7 @@ fn guess(track: &Track, size: u64) -> Option<Layout> {
     })
 }
 
-fn sheet(path: &Path) -> Result<String, String> {
+pub(crate) fn sheet(path: &Path) -> Result<String, String> {
     regular(path)?;
     let mut bytes = Vec::new();
     File::open(path)
@@ -214,7 +243,7 @@ fn sheet(path: &Path) -> Result<String, String> {
 }
 
 /// The file a sheet names, beside it or in a folder under it: never elsewhere on the card.
-fn beside(sheet: &Path, name: &str) -> Result<PathBuf, String> {
+pub(crate) fn beside(sheet: &Path, name: &str) -> Result<PathBuf, String> {
     let name = Path::new(name);
     let inside = |c: Component| matches!(c, Component::Normal(_) | Component::CurDir);
     if name.as_os_str().is_empty() || !name.components().all(inside) {
@@ -225,7 +254,7 @@ fn beside(sheet: &Path, name: &str) -> Result<PathBuf, String> {
 
 /// The first disc an .m3u lists (`rc_hash_get_first_item_from_playlist`), RetroArch's label
 /// after a bar left out.
-fn first_disc(path: &Path) -> Result<PathBuf, String> {
+pub(crate) fn first_disc(path: &Path) -> Result<PathBuf, String> {
     let text = sheet(path)?;
     let name = text
         .lines()
@@ -251,7 +280,7 @@ fn first_track(path: &Path) -> Result<Track, String> {
                 None => words.next().unwrap_or(""),
             };
         } else if word.eq_ignore_ascii_case("TRACK") {
-            // PlayStation, PSP and Dreamcast data starts on track 1: only it is ever read.
+            // This reader is for single-track images. Dreamcast GD-ROMs have a separate TOC.
             if mode.is_some() || words.next().and_then(|n| n.parse().ok()) != Some(1u32) {
                 break;
             }
