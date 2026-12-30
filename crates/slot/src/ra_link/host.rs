@@ -1,4 +1,5 @@
 //! One gpSP guest, using RetroArch's public netplay handshake and core-packet mode.
+use std::collections::HashMap;
 use std::net::TcpListener;
 
 use super::*;
@@ -6,6 +7,25 @@ use super::*;
 const INVITATION: Duration = Duration::from_secs(180);
 const FIRST_HEADER: Duration = Duration::from_millis(1500);
 const GUEST_HANDSHAKE: Duration = Duration::from_secs(5);
+const MAX_FAILURES: u8 = 3;
+const MAX_FAILED_PEERS: usize = 1024;
+
+#[derive(Default)]
+struct FailedPeers(HashMap<Ipv4Addr, u8>);
+
+impl FailedPeers {
+    fn accepts(&self, ip: Ipv4Addr) -> bool {
+        self.0.get(&ip).map_or_else(
+            || self.0.len() < MAX_FAILED_PEERS,
+            |&count| count < MAX_FAILURES,
+        )
+    }
+
+    /// Only call after admitting this address and trying its handshake.
+    fn note_failure(&mut self, ip: Ipv4Addr) {
+        *self.0.entry(ip).or_default() += 1;
+    }
+}
 
 fn refuse(mut stream: &TcpStream, why: RaFail) -> RaFail {
     let _ = stream.write_all(&words(&[NAK, 0]));
@@ -72,6 +92,7 @@ pub fn host(listener: TcpListener, me: &Player, cancel: &Cancel) -> Result<RaLin
         .set_nonblocking(true)
         .map_err(|_| RaFail::Refused)?;
     let end = Instant::now() + INVITATION;
+    let mut failed = FailedPeers::default();
     loop {
         if cancel.is_cancelled() {
             return Err(RaFail::Cancelled);
@@ -87,7 +108,12 @@ pub fn host(listener: TcpListener, me: &Player, cancel: &Cancel) -> Result<RaLin
             }
             Err(_) => return Err(RaFail::Refused),
         };
-        if !matches!(peer, SocketAddr::V4(peer) if on_network(*local.ip(), *peer.ip()))
+        let SocketAddr::V4(peer) = peer else {
+            continue;
+        };
+        let ip = *peer.ip();
+        if !failed.accepts(ip)
+            || !on_network(*local.ip(), ip)
             || stream.set_nonblocking(false).is_err()
             || tune(&stream).is_err()
         {
@@ -101,7 +127,7 @@ pub fn host(listener: TcpListener, me: &Player, cancel: &Cancel) -> Result<RaLin
             Err(why @ (RaFail::Game | RaFail::Core | RaFail::Version | RaFail::Cancelled)) => {
                 return Err(why);
             }
-            Err(_) => {}
+            Err(_) => failed.note_failure(ip),
         }
     }
 }
@@ -148,8 +174,12 @@ fn shake_guest(
     say(&words(&[INFO, INFO_LEN as u32, me.crc]))?;
     say(&field(CORE))?;
     say(&field(CORE_LINK))?;
-    if wire.command()? != (INFO, INFO_LEN) {
-        return Err(RaFail::Refused);
+    match wire.command() {
+        Ok((INFO, INFO_LEN)) => {}
+        // RetroArch can reject the core as soon as it has read our info.
+        Err(Cut::Left) => return Err(RaFail::Core),
+        Err(cut) => return Err(cut.into()),
+        Ok(_) => return Err(RaFail::Refused),
     }
     let info = wire.take::<INFO_LEN>()?;
     if !says(&info[4..4 + NAME], CORE) {
@@ -219,4 +249,32 @@ fn same_subnet_uses_the_bound_interfaces_mask() {
         Ipv4Addr::LOCALHOST,
         Ipv4Addr::new(192, 0, 2, 1)
     ));
+}
+
+#[cfg(test)]
+#[test]
+fn handshake_failures_are_counted_per_peer_and_per_invitation() {
+    let repeated = Ipv4Addr::new(192, 168, 1, 21);
+    let another = Ipv4Addr::new(192, 168, 1, 22);
+    let mut failed = FailedPeers::default();
+    for _ in 0..3 {
+        assert!(failed.accepts(repeated));
+        failed.note_failure(repeated);
+    }
+    assert!(!failed.accepts(repeated));
+    assert!(failed.accepts(another));
+    assert!(FailedPeers::default().accepts(repeated));
+}
+
+#[cfg(test)]
+#[test]
+fn the_failed_peer_table_has_a_fixed_limit() {
+    let mut failed = FailedPeers::default();
+    for i in 0..MAX_FAILED_PEERS as u32 {
+        let ip = Ipv4Addr::from(0x0a00_0000 + i);
+        assert!(failed.accepts(ip));
+        failed.note_failure(ip);
+    }
+    assert!(!failed.accepts(Ipv4Addr::new(10, 0, 5, 0)));
+    assert!(failed.accepts(Ipv4Addr::new(10, 0, 0, 1)));
 }

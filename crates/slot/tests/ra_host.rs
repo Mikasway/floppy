@@ -55,7 +55,7 @@ fn prepare() -> (
     (at, cancel, task)
 }
 
-fn client(at: SocketAddr, crc: u32) -> TcpStream {
+fn read_host_info(at: SocketAddr) -> TcpStream {
     let mut stream = TcpStream::connect_timeout(&at, Duration::from_secs(2)).unwrap();
     stream
         .set_read_timeout(Some(Duration::from_secs(2)))
@@ -71,6 +71,11 @@ fn client(at: SocketAddr, crc: u32) -> TcpStream {
     assert_eq!(read(&mut stream, 12), parts(&[0x22, 68, CRC]));
     assert_eq!(read(&mut stream, 32), tag("gpSP"));
     assert_eq!(read(&mut stream, 32), tag("gpSP v1.0"));
+    stream
+}
+
+fn client(at: SocketAddr, crc: u32) -> TcpStream {
+    let mut stream = read_host_info(at);
     send(
         &mut stream,
         &[0x22, 68, crc],
@@ -266,4 +271,37 @@ fn an_incompatible_retroarch_client_ends_the_invitation() {
     send(&mut stream, &[RANP, 262152, 1, 4, 4, 0], &[]);
     assert_eq!(read(&mut stream, 24), parts(&[RANP, 262152, 0, 0, 0, 0]));
     assert_eq!(task.join().unwrap().err(), Some(RaFail::Version));
+}
+
+#[test]
+fn a_guest_leaving_after_reading_the_host_info_is_a_core_refusal() {
+    let (at, cancel, task) = prepare();
+    drop(read_host_info(at));
+    let end = Instant::now() + Duration::from_secs(2);
+    while !task.is_finished() && Instant::now() < end {
+        thread::sleep(Duration::from_millis(5));
+    }
+    cancel.cancel();
+    assert_eq!(task.join().unwrap().err(), Some(RaFail::Core));
+}
+
+#[test]
+fn the_fourth_failed_address_is_closed_before_the_header_timeout() {
+    let (at, cancel, task) = prepare();
+    for _ in 0..3 {
+        let mut stranger = TcpStream::connect(at).unwrap();
+        stranger
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        stranger.write_all(&[0; 24]).unwrap();
+        assert_eq!(stranger.read(&mut [0]).unwrap(), 0);
+    }
+    let mut silent = TcpStream::connect(at).unwrap();
+    silent
+        .set_read_timeout(Some(Duration::from_millis(750)))
+        .unwrap();
+    let closed = silent.read(&mut [0]);
+    cancel.cancel();
+    assert_eq!(task.join().unwrap().err(), Some(RaFail::Cancelled));
+    assert!(matches!(closed, Ok(0)), "{closed:?}");
 }
