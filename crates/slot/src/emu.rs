@@ -16,10 +16,13 @@ use crate::link_state;
 use crate::persist::Snapshot;
 use crate::resample::Resampler;
 use crate::save_backup;
+use crate::second_pad::Pads;
 use crate::keeping_up::{self, Cut, KeepingUp, Work};
 use crate::rewind::{RewindThread, REWIND_BYTES};
 
 const PRESENT: Duration = Duration::from_nanos(16_666_667);
+
+const NO_PAD: u32 = u32::MAX;
 
 pub const FAST_STEPS: u32 = 6;
 
@@ -107,6 +110,8 @@ enum Cmd {
 
 struct Shared {
     input: AtomicU16,
+    /// Player 2's buttons on this console, `NO_PAD` with no second pad.
+    second: AtomicU32,
     touch: AtomicU32,
     lid: AtomicBool,
     sticks: AtomicU64,
@@ -226,6 +231,7 @@ impl EmuHandle {
         let frames = Frames::new((w * h * 4) as usize);
         let shared = Arc::new(Shared {
             input: AtomicU16::new(0),
+            second: AtomicU32::new(NO_PAD),
             touch: AtomicU32::new(NO_TOUCH),
             lid: AtomicBool::new(false),
             sticks: AtomicU64::new(0),
@@ -424,6 +430,11 @@ impl EmuHandle {
     pub fn set_input(&self, mask: ButtonMask) {
         let before = self.shared.input.swap(mask.0, Ordering::Relaxed);
         crate::latency::applied(before, mask.0);
+    }
+
+    /// Player 2's buttons from a pad on this console, `None` with no pad. Left out of a link.
+    pub fn set_second_pad(&self, pad: Option<ButtonMask>) {
+        self.shared.second.store(pad.map_or(NO_PAD, |mask| u32::from(mask.0)), Ordering::Relaxed);
     }
 
     pub fn set_touch(&self, at: Option<(u8, u8)>) {
@@ -809,6 +820,7 @@ impl Worker {
         let mut ff = (0u32, 0u32, Duration::ZERO, Instant::now());
         let mut owed = 0u32;
         let mut preempt = crate::preempt::Preempt::default();
+        let mut two_pads = false;
         let mut keeping = KeepingUp::default();
         while !self.shared.stop.load(Ordering::Relaxed) {
             for cmd in self.cmds.try_iter() {
@@ -893,6 +905,14 @@ impl Worker {
             }
             let input = ButtonMask(self.shared.input.load(Ordering::Relaxed));
             let alone = cable.is_none() && transport.is_none() && self.player.is_none();
+            let second = u16::try_from(self.shared.second.load(Ordering::Relaxed))
+                .ok()
+                .map(ButtonMask)
+                .filter(|_| alone);
+            // A pad plugged in or out: a rollback must not cross it either.
+            if std::mem::replace(&mut two_pads, second.is_some()) != second.is_some() {
+                preempt.clear();
+            }
             let judged = speed == Speed::Normal && !rewinding && alone;
             let eased = self.shared.eased.load(Ordering::Relaxed);
             preempt.set_frames(match judged {
@@ -959,7 +979,7 @@ impl Worker {
                 let mut ran = 0u32;
                 let mut work = Work::default();
                 let (mut skipped, mut drawn) = (None::<Duration>, Duration::ZERO);
-                let raw = input;
+                let pads = Pads { first: input, second };
                 loop {
                     ran += 1;
                     let last = ran >= ceiling
@@ -1018,11 +1038,11 @@ impl Worker {
                         None => {
                             if preempt.frames() > 0 {
                                 let helped = Instant::now();
-                                preempt.before_frame(core.as_mut(), raw, phase);
+                                preempt.before_frame(core.as_mut(), pads, phase);
                                 work.reactive += helped.elapsed();
                                 core.set_frame_skip(!last);
                             }
-                            core.run_frame(input)
+                            pads.run(core.as_mut(), phase)
                         }
                     }
                     let took = frame_began.elapsed();

@@ -1667,8 +1667,16 @@ impl Frontend {
 
     pub fn set_sticks(&self, sticks: [i16; 4]) {
         if let Some(emu) = self.session.emu() {
-            emu.set_sticks(sticks);
+            // They belong to player 1's port, which a gamepad may hold.
+            emu.set_sticks(match self.session.app().pad_is_first() {
+                true => [0; 4],
+                false => sticks,
+            });
         }
+    }
+
+    pub fn set_second_pad(&mut self, pad: Option<slot_retro::ButtonMask>) {
+        self.session.set_second_pad(pad);
     }
 
     pub fn set_ds_touch(&self, at: Option<(u8, u8)>) {

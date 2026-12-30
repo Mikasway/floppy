@@ -2616,3 +2616,6 @@ msgstr ""
 
 msgid "Partial copy. Files left out: {}"
 msgstr ""
+
+msgid "Controller"
+msgstr ""

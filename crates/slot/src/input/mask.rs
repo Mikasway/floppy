@@ -1,6 +1,6 @@
 use slot_input::{Action, Btn};
 use slot_retro::ButtonMask;
-use slot_store::{Controls, GameButton, Modifier};
+use slot_store::{Controls, GameButton, Modifier, Platform};
 
 use super::bind::device_btn;
 
@@ -57,6 +57,15 @@ impl Pad {
     pub fn clear(&mut self) {
         self.held.clear();
         self.chorded.clear();
+    }
+}
+
+/// Every button a game of `platform` has.
+pub fn buttons_of(platform: Platform) -> u16 {
+    let own = GameButton::of(platform).iter().fold(0, |bits, g| bits | bit(*g));
+    match platform {
+        Platform::Ps1 => own | ButtonMask::L2 | ButtonMask::R2,
+        _ => own,
     }
 }
 

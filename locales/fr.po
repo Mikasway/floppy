@@ -2617,3 +2617,6 @@ msgstr "En pause. Elle reprendra sur l’étagère."
 
 msgid "Partial copy. Files left out: {}"
 msgstr "Copie partielle. Fichiers manquants : {}"
+
+msgid "Controller"
+msgstr "Manette"

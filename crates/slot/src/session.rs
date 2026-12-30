@@ -5,7 +5,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use slot_input::{Action, Btn, Entry, Gestures, Millis, RawEvent};
-use slot_retro::Rumble;
+use slot_retro::{ButtonMask, Rumble};
 use slot_store::Platform;
 use slot_ui::FfState;
 
@@ -17,12 +17,13 @@ use crate::audio::{opened_sink, AudioSink, Ring, Sfx};
 use crate::core::{open_core, Opened};
 use crate::emu::{CoreState, EmuHandle, Speed};
 use crate::frames::FrameRef;
-use crate::input::Pad;
+use crate::input::{buttons_of, Pad};
 use crate::persist;
 use crate::prefetch::Prefetch;
 use crate::print_scene::Cue;
 use crate::save_backup::daily::DayCopy;
 use crate::save_shelter::Place;
+use crate::second_pad::Pads;
 
 pub struct Session {
     root: PathBuf,
@@ -36,6 +37,8 @@ pub struct Session {
     entries: Vec<Entry>,
     captured: Vec<Btn>,
     pad: Pad,
+    /// A gamepad plugged into the console, and what it holds down.
+    second: Option<ButtonMask>,
     sent: u16,
     rewinding: bool,
     fast: bool,
@@ -75,6 +78,7 @@ impl Session {
             entries: Vec::new(),
             captured: Vec::new(),
             pad: Pad::default(),
+            second: None,
             sent: 0,
             rewinding: false,
             fast: false,
@@ -307,12 +311,30 @@ impl Session {
             if self.app.console_triggers() {
                 mask.0 |= self.pad.triggers();
             }
+            let pads = Pads::of(mask, self.second_player(), self.app.pad_is_first());
+            let mask = pads.first;
             if trace() && mask.0 != self.sent {
                 eprintln!("slot: pad {:#06x}", mask.0);
             }
             self.sent = mask.0;
             emu.set_input(mask);
+            emu.set_second_pad(pads.second);
         }
+    }
+
+    /// The buttons of a second player's pad on this console, `None` when it is unplugged. It only
+    /// plays: slot's shortcuts and menus stay on the console's own buttons.
+    pub fn set_second_pad(&mut self, pad: Option<ButtonMask>) {
+        self.second = pad;
+        self.app.set_second_pad(pad.is_some());
+    }
+
+    fn second_player(&self) -> Option<ButtonMask> {
+        let pad = self.second.filter(|_| self.app.second_pad_plays())?;
+        Some(match self.playing() {
+            true => ButtonMask(pad.0 & buttons_of(self.app.playing_platform())),
+            false => ButtonMask::default(),
+        })
     }
 
     fn bridge_link(&mut self, f: impl FnOnce(&mut App)) {
