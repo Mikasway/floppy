@@ -502,7 +502,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 
 - ✅ **Des parties liées protégées.** La sauvegarde de chaque joueur est copiée et vérifiée. Si le lien se coupe, Floppy le dit.
 - 🔨 **Plusieurs manettes.** Brancher des manettes et choisir qui est le joueur 1. La NES d’abord.<br>*Déjà là :* brancher une manette et choisir qui est le joueur 1. *Reste :* un essai avec de vraies manettes.
-- 🔨 **Ton téléphone comme manette.** Le joueur 2 joue depuis son navigateur, sans rien installer.<br>*Déjà là :* la page de la manette, ouverte par un QR code et un code à 4 chiffres. *Reste :* un essai sur la console avec un vrai téléphone.
+- 🔨 **Ton téléphone comme manette.** Le joueur 2 joue depuis son navigateur, sans rien installer.<br>*Déjà là :* la page de la manette, ouverte par un QR code et un code à 4 chiffres, essayée sur la console depuis un ordinateur. *Reste :* un essai avec un vrai téléphone.
 - 🔨 **Jouer à deux, chacun sa console.** Sur NES, Super Nintendo et Neo Geo.<br>*Déjà là :* la partie à deux, par le même lien que la Game Boy. *Reste :* un essai avec un vrai jeu, sur deux consoles.
 - 🔨 **Jouer avec un ordinateur.** Une partie GBA entre Floppy et RetroArch, sur le même Wi-Fi.<br>*Déjà là :* Floppy rejoint une partie ouverte par RetroArch, ou ouvre la sienne. *Reste :* un essai avec un vrai RetroArch.
 - 📝 **Relier deux consoles par câble.** En USB-C, si le modèle le permet. Le Wi-Fi reste possible.
@@ -516,7 +516,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - ✅ **Un rapport pour demander de l’aide.** Il se télécharge depuis la page web, sans mot de passe ni nom de compte.
 - ✅ **Un mode enfant plus précis.** Le parent coche les jeux autorisés un par un, et les réglages sont protégés.
 - 🔨 **Un premier démarrage plus simple.** Langue, heure, Wi-Fi et ajout de jeux, étape par étape.<br>*Déjà là :* le Wi-Fi et l’ajout de jeux sont proposés après l’heure. *Reste :* l’essai complet sur console.
-- 🔨 **Une veille qui se rattrape.** Si la veille se bloque, l’écran, le son et le Wi-Fi reviennent tout seuls.<br>*Déjà là :* l’écran, le son et le Wi-Fi sont vérifiés au réveil, et chaque veille est notée dans le rapport de diagnostic. *Reste :* un essai sur la console.
+- 🔨 **Une veille qui se rattrape.** Si la veille se bloque, l’écran, le son et le Wi-Fi reviennent tout seuls.<br>*Déjà là :* l’écran, le son et le Wi-Fi sont vérifiés au réveil, et chaque veille est notée dans le rapport de diagnostic. *Reste :* un essai en jeu, capot fermé pour de vrai.
 - 🔨 **Boutons et vibrations par jeu.** Choisir les boutons et les vibrations pour un jeu ou pour toute une console.<br>*Déjà là :* les boutons et les vibrations par jeu ou par console, avec retour en un appui. *Reste :* un essai manette en main.
 - 📝 **Veille et reprise sûres.** Fermer le capot, rouvrir et reprendre, vérifié modèle par modèle.
 - 📝 **Démarrage et batterie.** Mesurer les deux, puis allumer plus vite et tenir plus longtemps.
