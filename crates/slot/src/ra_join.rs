@@ -35,6 +35,9 @@ pub(super) fn serve() -> Arc<RaHost> {
         ra_link::host(listener, me, cancel).map_err(|why| match why {
             RaFail::Cancelled => LinkFail::Cancelled,
             RaFail::Absent => LinkFail::NobodyCame,
+            RaFail::Game => LinkFail::GuestGame,
+            RaFail::Core => LinkFail::GuestCore,
+            RaFail::Version => LinkFail::GuestVersion,
             why => LinkFail::RetroArch(why),
         })
     })

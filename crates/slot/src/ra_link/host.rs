@@ -3,6 +3,10 @@ use std::net::TcpListener;
 
 use super::*;
 
+const INVITATION: Duration = Duration::from_secs(180);
+const FIRST_HEADER: Duration = Duration::from_millis(1500);
+const GUEST_HANDSHAKE: Duration = Duration::from_secs(5);
+
 fn refuse(mut stream: &TcpStream, why: RaFail) -> RaFail {
     let _ = stream.write_all(&words(&[NAK, 0]));
     why
@@ -67,30 +71,39 @@ pub fn host(listener: TcpListener, me: &Player, cancel: &Cancel) -> Result<RaLin
     listener
         .set_nonblocking(true)
         .map_err(|_| RaFail::Refused)?;
-    let end = Instant::now() + crate::link_net::HOST_BOUND;
-    let (stream, peer) = loop {
+    let end = Instant::now() + INVITATION;
+    loop {
         if cancel.is_cancelled() {
             return Err(RaFail::Cancelled);
         }
         if Instant::now() >= end {
             return Err(RaFail::Absent);
         }
-        match listener.accept() {
-            Ok(pair) => break pair,
-            Err(e) if e.kind() == ErrorKind::WouldBlock => std::thread::sleep(TICK),
+        let (stream, peer) = match listener.accept() {
+            Ok(pair) => pair,
+            Err(e) if e.kind() == ErrorKind::WouldBlock => {
+                std::thread::sleep(TICK);
+                continue;
+            }
             Err(_) => return Err(RaFail::Refused),
+        };
+        if !matches!(peer, SocketAddr::V4(peer) if on_network(*local.ip(), *peer.ip()))
+            || stream.set_nonblocking(false).is_err()
+            || tune(&stream).is_err()
+        {
+            continue;
         }
-    };
-    if !matches!(peer, SocketAddr::V4(peer)
-        if on_network(*local.ip(), *peer.ip()))
-    {
-        return Err(RaFail::Refused);
+        match shake_guest(&stream, me, cancel, end) {
+            Ok(()) => {
+                drop(listener);
+                return RaLink::carry(stream, true).map_err(|_| RaFail::Refused);
+            }
+            Err(why @ (RaFail::Game | RaFail::Core | RaFail::Version | RaFail::Cancelled)) => {
+                return Err(why);
+            }
+            Err(_) => {}
+        }
     }
-    drop(listener);
-    stream.set_nonblocking(false).map_err(|_| RaFail::Refused)?;
-    tune(&stream)?;
-    shake_guest(&stream, me, cancel, end)?;
-    RaLink::carry(stream, true).map_err(|_| RaFail::Refused)
 }
 
 fn shake_guest(
@@ -102,7 +115,7 @@ fn shake_guest(
     let stop = || cancel.is_cancelled();
     let mut wire = Wire {
         stream,
-        end: end.min(Instant::now() + HANDSHAKE),
+        end: end.min(Instant::now() + FIRST_HEADER),
         stop: &stop,
     };
     let mut out = stream;
@@ -111,15 +124,20 @@ fn shake_guest(
     // In a client header, word three gives its highest protocol. Zero means
     // the minimum in word four is the only one it speaks.
     let header = wire.take::<24>()?;
+    if word(&header, 0) != MAGIC {
+        return Err(RaFail::Refused);
+    }
     let low = word(&header, 16);
     let hi = match word(&header, 12) {
         0 => low,
         n => n,
     };
     let version = hi.min(*PROTOCOLS.end());
-    if word(&header, 0) != MAGIC || low > version || !PROTOCOLS.contains(&version) {
+    if low > version || !PROTOCOLS.contains(&version) {
+        say(&words(&[MAGIC, PLATFORM, 0, 0, 0, 0]))?;
         return Err(RaFail::Version);
     }
+    wire.end = end.min(Instant::now() + GUEST_HANDSHAKE);
     say(&words(&[MAGIC, PLATFORM, 0, 0, version, 0]))?;
     if wire.command()? != (NICK, NAME) {
         return Err(RaFail::Refused);
@@ -188,4 +206,17 @@ pub(super) fn guest_packet(wire: &mut Wire<'_>, len: usize) -> Result<Vec<u8>, C
         return Err(Cut::Gone);
     }
     Ok(data)
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn same_subnet_uses_the_bound_interfaces_mask() {
+    assert!(same_subnet(
+        Ipv4Addr::LOCALHOST,
+        Ipv4Addr::new(127, 0, 0, 2)
+    ));
+    assert!(!same_subnet(
+        Ipv4Addr::LOCALHOST,
+        Ipv4Addr::new(192, 0, 2, 1)
+    ));
 }

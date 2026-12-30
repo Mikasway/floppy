@@ -149,6 +149,17 @@ fn check(lang: Lang, light: bool, panel: (u32, u32)) {
     shot(&mut a, "6-host-wait");
     a.apply(Action::GbaDown(Btn::B));
     assert!(a.ra_host_address().is_none());
+    a.set_ra_host(Arc::new(|_, _, _| Err(LinkFail::GuestGame)));
+    a.apply(Action::GameMenu);
+    assert_eq!(a.game_menu(), Some(GameMenu::Pick(LinkRow::RetroArchHost)));
+    a.apply(Action::GbaDown(Btn::A));
+    settle(&mut a);
+    assert!(matches!(a.game_menu(), Some(GameMenu::Failed {
+        role: LinkRow::RetroArchHost, fail: LinkFail::GuestGame, ..
+    })));
+    a.update(1.0);
+    shot(&mut a, "7-host-refused");
+
 
 }
 

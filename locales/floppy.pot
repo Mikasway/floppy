@@ -2622,3 +2622,12 @@ msgstr ""
 
 msgid "Waiting for RetroArch"
 msgstr ""
+
+msgid "The guest has another game"
+msgstr ""
+
+msgid "The guest is not on gpSP"
+msgstr ""
+
+msgid "The guest uses another version"
+msgstr ""

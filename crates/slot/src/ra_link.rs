@@ -45,6 +45,9 @@ const PLAY: u32 = 0x0025;
 const MODE: u32 = 0x0026;
 const MODE_REFUSED: u32 = 0x0027;
 const NETPACKET: u32 = 0x0048;
+// The client sends up to 95 text bytes, without a nickname or terminator.
+const CHAT: u32 = 0x1000;
+const CHAT_MAX: usize = 95;
 const PING: u32 = 0x1100;
 const PONG: u32 = 0x1101;
 
@@ -552,8 +555,9 @@ fn listen(
             Ok((NAK | DISCONNECT, len)) => return !hosting || len == 0,
             Err(Cut::Left) => return true,
             Ok((NETPACKET, len)) if hosting => host::guest_packet(&mut wire, len)
-                .and_then(|packet| packets.try_send(packet).map_err(|_| Cut::Gone)),
+                .and_then(|packet| packets.send(packet).map_err(|_| Cut::Stopped)),
             Ok((0x0024, 0)) if hosting => return true,
+            Ok((CHAT, len @ 1..=CHAT_MAX)) if hosting => wire.skip(len),
             Ok((PONG, 0)) => Ok(()),
             Ok((NETPACKET, len)) if len > MAX_PACKET => return false,
             Ok((NETPACKET, len)) => wire.take::<4>().and_then(|from| {

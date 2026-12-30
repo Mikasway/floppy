@@ -53,6 +53,9 @@ pub enum LinkFail {
     PeerVanished,
     /// The RetroArch host was not reached, or not as this console needs it.
     RetroArch(RaFail),
+    GuestGame,
+    GuestCore,
+    GuestVersion,
     Cancelled,
     OtherGame,
     OtherCore,
@@ -83,8 +86,8 @@ impl LinkStep {
 }
 
 impl LinkFail {
-    pub const SHOWN: [LinkFail; 5 + RaFail::SHOWN.len()] = {
-        let mut all = [LinkFail::Radio; 5 + RaFail::SHOWN.len()];
+    pub const SHOWN: [LinkFail; 8 + RaFail::SHOWN.len()] = {
+        let mut all = [LinkFail::Radio; 8 + RaFail::SHOWN.len()];
         all[1] = LinkFail::NobodyCame;
         all[2] = LinkFail::PeerVanished;
         all[3] = LinkFail::OtherGame;
@@ -94,6 +97,9 @@ impl LinkFail {
             all[5 + i] = LinkFail::RetroArch(RaFail::SHOWN[i]);
             i += 1;
         }
+        all[5 + RaFail::SHOWN.len()] = LinkFail::GuestGame;
+        all[6 + RaFail::SHOWN.len()] = LinkFail::GuestCore;
+        all[7 + RaFail::SHOWN.len()] = LinkFail::GuestVersion;
         all
     };
 
@@ -108,6 +114,9 @@ impl LinkFail {
             LinkFail::PeerVanished if kind == LinkKind::Wireless => "Lost the connection",
             LinkFail::PeerVanished => "The cable came loose",
             LinkFail::RetroArch(why) => why.line(),
+            LinkFail::GuestGame => "The guest has another game",
+            LinkFail::GuestCore => "The guest is not on gpSP",
+            LinkFail::GuestVersion => "The guest uses another version",
             LinkFail::Cancelled => "Cancelled",
             LinkFail::OtherGame => "Not the same game",
             LinkFail::OtherCore => "Not the same emulator",

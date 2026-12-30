@@ -2,6 +2,9 @@
 // writes it; `{}` in a template stands for a name the code puts in.
 
 pub(crate) const EXACT: &[(&str, &str)] = &[
+    ("The guest has another game", "L’invité a un autre jeu"),
+    ("The guest is not on gpSP", "L’invité n’utilise pas gpSP"),
+    ("The guest uses another version", "L’invité utilise une autre version"),
     ("Host for RetroArch", "Ouvrir pour RetroArch"),
     ("Waiting for RetroArch", "En attente de RetroArch"),
     ("NAS copy interrupted", "Copie NAS interrompue"),

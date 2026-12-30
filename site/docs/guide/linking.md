@@ -75,7 +75,7 @@ slot looks for the computer by itself. If it finds nothing, or is refused twice 
 
 If you change the Mode with <kbd>SELECT</kbd> on the link screen, set Link Cable Connectivity to the same one in the gpSP core options on the computer.
 
-To host on Floppy instead, start the same game on gpSP and select **Host for RetroArch** on the link screen. While Floppy is waiting, start the same game in RetroArch with gpSP and choose Netplay → Connect to Netplay Host. Enter the Wi-Fi address and port shown by Floppy. Both devices must be on the same local network. One guest can join. Your save follows the same rules as in any other link, below.
+To host on Floppy instead, first open the game in RetroArch with gpSP. Open the same game on Floppy and select **Host for RetroArch** on the link screen. While Floppy is waiting, choose Netplay → Connect to Netplay Host on the computer. Floppy waits up to three minutes. Enter the Wi-Fi address and port shown by Floppy. Both devices must be on the same local network. One guest can join. Your save follows the same rules as in any other link, below.
 
 ## While you're linked
 

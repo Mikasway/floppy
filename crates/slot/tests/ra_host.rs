@@ -136,6 +136,7 @@ fn a_guest_with_invalid_packets_is_closed_without_delivering_them() {
         (vec![0x48, 1, 2], vec![0]),
         (vec![0x48, 12, 0], [b"RFU1".as_slice(), &[0; 8]].concat()),
         (vec![0x0077, 0], vec![]),
+        (vec![0x1000, 96], vec![]),
     ] {
         let (at, _, task) = prepare();
         let mut stream = play(at);
@@ -199,4 +200,70 @@ fn the_host_refuses_a_socket_listening_on_all_interfaces() {
         host(listener, &player, &Cancel::new()).err(),
         Some(RaFail::NoWifi)
     );
+}
+
+#[test]
+fn a_burst_waits_for_the_game_to_drain_the_queue() {
+    let (at, _, task) = prepare();
+    let mut stream = play(at);
+    let mut link = task.join().unwrap().unwrap();
+    let bytes: Vec<_> = (0u8..200)
+        .flat_map(|i| [parts(&[0x48, 1, 0]), vec![i]].concat())
+        .collect();
+    stream.write_all(&bytes).unwrap();
+    // Give the network time to fill all 64 entries before the first game frame.
+    thread::sleep(Duration::from_millis(100));
+    for wanted in 0u8..200 {
+        thread::sleep(Duration::from_millis(16));
+        assert_eq!(until(|| link.try_recv()), [wanted]);
+    }
+    assert!(!link.is_closed());
+}
+
+#[test]
+fn chat_is_discarded_without_interrupting_the_game() {
+    let (at, _, task) = prepare();
+    let mut stream = play(at);
+    let mut link = task.join().unwrap().unwrap();
+    send(&mut stream, &[0x1000, 5], b"hello");
+    send(&mut stream, &[0x48, 4, 0], b"game");
+    assert_eq!(until(|| link.try_recv()), b"game");
+    assert!(!link.is_closed());
+}
+
+#[test]
+fn a_silent_connection_times_out_and_the_next_guest_joins() {
+    let (at, _, task) = prepare();
+    let mut silent = TcpStream::connect(at).unwrap();
+    silent
+        .set_read_timeout(Some(Duration::from_secs(4)))
+        .unwrap();
+    assert_eq!(silent.read(&mut [0]).unwrap(), 0);
+    let _stream = play(at);
+    assert!(task.join().unwrap().is_ok());
+}
+
+#[test]
+fn a_non_retroarch_connection_does_not_close_the_invitation() {
+    let (at, _, task) = prepare();
+    let mut stranger = TcpStream::connect(at).unwrap();
+    stranger
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    stranger.write_all(&[0; 24]).unwrap();
+    assert_eq!(stranger.read(&mut [0]).unwrap(), 0);
+    let _stream = play(at);
+    assert!(task.join().unwrap().is_ok());
+}
+
+#[test]
+fn an_incompatible_retroarch_client_ends_the_invitation() {
+    let (at, _, task) = prepare();
+    let mut stream = TcpStream::connect(at).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    send(&mut stream, &[RANP, 262152, 1, 4, 4, 0], &[]);
+    assert_eq!(read(&mut stream, 24), parts(&[RANP, 262152, 0, 0, 0, 0]));
+    assert_eq!(task.join().unwrap().err(), Some(RaFail::Version));
 }
