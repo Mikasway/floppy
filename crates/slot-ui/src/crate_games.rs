@@ -35,6 +35,13 @@ impl GameShape {
         let (x, y) = ((u * w as f32) as u32, (v * h as f32) as u32);
         x < w && y < h && mask.get((y * w + x) as usize).is_some_and(|a| *a > 127)
     }
+
+    /// Where its label is, x, y, w and h, in shares of its picture's sides.
+    pub(crate) fn label_shares(&self) -> [f32; 4] {
+        let ((w, h), (x, y, lw, lh), _) = shelf_mould(self.platform, self.mould, self.shell);
+        let (w, h) = (w as f32, h as f32);
+        [x as f32 / w, y as f32 / h, lw as f32 / w, lh as f32 / h]
+    }
 }
 
 /// A game in its crate: its picture's rect, from the top left corner of the crate's front.

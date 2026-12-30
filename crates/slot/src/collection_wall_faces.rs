@@ -1,5 +1,5 @@
 //! The pictures of the wall of collections: only for the tiles in sight. A picture that is no longer
-//! shown is drawn over by the next one. The covers are read by a thread of their own.
+//! shown is drawn over by the next one. The covers and the games come each from a thread of their own.
 
 use std::collections::HashMap;
 use std::hash::Hash;
@@ -7,11 +7,12 @@ use std::hash::Hash;
 use slot_gfx::TexId;
 use slot_ui::i18n::lang;
 use slot_ui::{
-    crate_back_face, crate_floor_face, crate_front_face, crate_halo_face, UndoFace, WallFront, WallHalo,
+    crate_back_face, crate_floor_face, crate_front_face, crate_halo_face, UndoFace, WallFront, WallHalo, CRATE_GAMES,
 };
 
-use crate::app::collection_wall::WallFaces;
+use crate::app::collection_wall::{WallFaces, WallTileView};
 use crate::app::App;
+use crate::crate_sprites::{CrateSprite, CrateSprites};
 use crate::search_faces::Pictures;
 use crate::wallpaper::WallpaperLoader;
 
@@ -24,7 +25,11 @@ pub struct WallSync {
     halos: HashMap<WallHalo, TexId>,
     covers: HashMap<String, TexId>,
     sizes: HashMap<String, (u32, u32)>,
-    /// The posters the app was given: the gold line goes round them.
+    /// The games drawn, and those of the crates in sight.
+    games: Vec<(CrateSprite, TexId)>,
+    wanted: Vec<CrateSprite>,
+    sprites: Option<CrateSprites>,
+    /// The posters and the games the app was given: the gold line goes round them.
     shown: Vec<(usize, TexId)>,
     /// Asked for, whether it came or not: a picture that does not read is asked for once.
     asked: Vec<String>,
@@ -69,6 +74,7 @@ impl WallSync {
         }
         self.asked.retain(|key| covers.contains(key));
         self.read_covers(app, &covers, pictures);
+        self.draw_games(app, &wall.tiles, pictures);
         let faces = wall.tiles.iter().zip(fronts).zip(backs).map(|((tile, front), back)| WallFaces {
             at: tile.at,
             back: Some(*self.backs.entry(back).or_insert_with_key(|&(tint, w)| {
@@ -81,11 +87,15 @@ impl WallSync {
                 *self.halos.entry(halo).or_insert_with_key(|h| pictures.put(self.spare.pop(), &crate_halo_face(h)))
             }),
             cover: tile.cover.as_ref().and_then(|name| Some((*self.covers.get(name)?, *self.sizes.get(name)?))),
+            games: self.games_of(app, tile),
         });
         let faces: Vec<WallFaces> = faces.collect();
-        let shown: Vec<(usize, TexId)> = faces.iter().filter_map(|f| Some((f.at, f.cover?.0))).collect();
+        let shown: Vec<(usize, TexId)> = faces
+            .iter()
+            .flat_map(|f| f.games.iter().flatten().map(|g| g.1).chain(f.cover.map(|c| c.0)).map(|tex| (f.at, tex)))
+            .collect();
         app.set_wall_faces(faces, self.floor.map(|f| f.1));
-        // A poster that has just come is in the gold line at once, not a frame later.
+        // What has just come is in the gold line at once, not a frame later.
         if self.shown != shown {
             self.shown = shown;
             self.sync(app, pictures);
@@ -114,14 +124,55 @@ impl WallSync {
         }
     }
 
-    /// How many pictures it holds, those to draw over with them.
-    pub fn held(&self) -> usize {
-        self.fronts.len() + self.backs.len() + self.halos.len() + self.covers.len() + self.spare.len() + usize::from(self.floor.is_some())
+    /// Asks for the games in sight that are not drawn, and lets go of the others.
+    fn draw_games(&mut self, app: &App, tiles: &[WallTileView], pictures: &mut impl Pictures) {
+        let in_sight = || tiles.iter().flat_map(|t| t.games.iter().filter_map(|g| Some((app.face_cart(t.shelf?, g.index)?, g))));
+        let known = in_sight().count() == self.wanted.len()
+            && in_sight().zip(&self.wanted).all(|((cart, game), s)| s.is(cart, game));
+        if !known {
+            self.wanted = in_sight().map(|(cart, game)| CrateSprite::new(cart, game)).collect();
+            let (wanted, spare) = (&self.wanted, &mut self.spare);
+            self.games.retain(|(sprite, tex)| {
+                let kept = wanted.contains(sprite);
+                if !kept {
+                    spare.push(*tex);
+                }
+                kept
+            });
+            let mut left: Vec<CrateSprite> = Vec::new();
+            for sprite in wanted {
+                if !left.contains(sprite) && !self.games.iter().any(|(had, _)| had == sprite) {
+                    left.push(sprite.clone());
+                }
+            }
+            if let Some(root) = app.root() {
+                self.sprites.get_or_insert_with(CrateSprites::spawn).ask(root.to_path_buf(), left);
+            }
+        }
+        while let Some((sprite, face)) = self.sprites.as_ref().and_then(CrateSprites::take) {
+            if self.wanted.contains(&sprite) && !self.games.iter().any(|(had, _)| *had == sprite) {
+                self.games.push((sprite, pictures.put(self.spare.pop(), &face)));
+            }
+        }
     }
 
-    /// Every cover asked for came.
-    pub fn covers_in(&self) -> bool {
-        self.asked.len() == self.covers.len()
+    /// The games of a crate that are drawn.
+    fn games_of(&self, app: &App, tile: &WallTileView) -> [Option<(usize, TexId)>; CRATE_GAMES] {
+        std::array::from_fn(|n| {
+            let game = tile.games.get(n)?;
+            let cart = app.face_cart(tile.shelf?, game.index)?;
+            Some((game.index, self.games.iter().find(|(s, _)| s.is(cart, game))?.1))
+        })
+    }
+
+    /// How many pictures it holds, those to draw over with them.
+    pub fn held(&self) -> usize {
+        self.fronts.len() + self.backs.len() + self.halos.len() + self.covers.len() + self.games.len() + self.spare.len() + usize::from(self.floor.is_some())
+    }
+
+    /// Every cover and every game asked for came.
+    pub fn all_in(&self) -> bool {
+        self.asked.len() == self.covers.len() && self.wanted.iter().all(|w| self.games.iter().any(|(s, _)| s == w))
     }
 
     fn release(&mut self) {
@@ -129,8 +180,11 @@ impl WallSync {
         keep(&mut self.backs, &mut self.spare, &[]);
         keep(&mut self.halos, &mut self.spare, &[]);
         keep(&mut self.covers, &mut self.spare, &[]);
+        self.spare.extend(self.games.drain(..).map(|(_, tex)| tex));
+        self.wanted.clear();
         self.asked.clear();
         self.shown.clear();
         self.loader = None;
+        self.sprites = None;
     }
 }

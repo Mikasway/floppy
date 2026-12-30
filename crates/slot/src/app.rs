@@ -5364,7 +5364,7 @@ impl App {
             .map(|(shelf, index)| FaceWant {
                 shelf,
                 index,
-                on_screen: shelf == self.shelf_at && screen.contains(&index) || wall.contains(&(shelf, index)),
+                on_screen: shelf == self.shelf_at && screen.contains(&index),
                 opens: false,
             })
             .collect();

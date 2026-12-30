@@ -197,15 +197,15 @@ fn a_crate_opens_in_a_few_pictures_and_no_press_is_lost() {
     let mut a = boot_with(d.path(), loved());
     to_wall(&mut a);
     pick(&mut a, "Mix");
-    let halo = |a: &App| a.wall_view().and_then(|w| w.tiles.into_iter().find_map(|t| t.halo));
+    let games = |a: &App| a.wall_view().and_then(|w| w.tiles.into_iter().find(|t| t.picked)).map(|t| t.games);
     press(&mut a, Btn::A);
-    let (mut pictures, mut frames) = (vec![halo(&a)], 0);
+    let (mut pictures, mut frames) = (vec![games(&a)], 0);
     while a.shelf_key() == WALL {
         frames += 1;
         assert!(frames < 15, "a quarter of a second at most");
         a.update(1.0 / 60.0);
-        if a.shelf_key() == WALL && pictures.last() != Some(&halo(&a)) {
-            pictures.push(halo(&a));
+        if a.shelf_key() == WALL && pictures.last() != Some(&games(&a)) {
+            pictures.push(games(&a));
         }
     }
     assert_eq!((pictures.len(), a.shelf_key().as_str()), (2, "collection/Mix"));
@@ -491,7 +491,7 @@ fn sixty_four_collections_are_all_there_and_only_the_ones_in_sight_are_loaded() 
     let mut seen = std::collections::BTreeSet::new();
     for _ in 0..COLLECTIONS_MAX + 2 {
         seen.insert(picked(&a));
-        most = most.max(a.face_wants().iter().filter(|w| w.on_screen).count());
+        most = most.max(a.wall_view().unwrap().tiles.iter().map(|t| t.games.len()).sum());
         press(&mut a, Btn::Right);
         settle(&mut a);
     }

@@ -95,6 +95,8 @@ mod collection_crate;
 mod crate_floor;
 mod crate_games;
 mod crate_poster;
+mod crate_sprite;
+mod few_colours;
 mod pixel_sheet;
 pub use collection_crate::{
     crate_back_face, crate_front_face, crate_halo_face, wall_tint, WallFront, WallHalo, WallKind,
@@ -103,6 +105,7 @@ pub use collection_wall::{draw_wall, poster_rect, WallPlan, WallTile, CRATE_GAME
 pub use crate_floor::crate_floor_face;
 pub use crate_games::{crate_games, CrateGame, GameShape};
 pub use crate_poster::crate_poster_face;
+pub use crate_sprite::crate_sprite;
 mod shell;
 mod shot_viewer;
 mod silhouette;

@@ -95,9 +95,9 @@ impl Scene {
 
     fn shot(&mut self, name: &str) -> Vec<u8> {
         self.settle();
-        // The covers are read by a thread.
-        for _ in 0..200 {
-            if !self.a.wall_view().is_some_and(|w| w.tiles.iter().any(|t| t.cover.is_some())) || self.wall.covers_in() {
+        // The covers and the games come from threads.
+        for _ in 0..2000 {
+            if self.wall.all_in() {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(5));

@@ -791,10 +791,6 @@ impl Shelf {
         self.layers(i, rect, 1.0, out);
     }
 
-    pub fn draw_cart_faded(&self, i: usize, rect: [f32; 4], alpha: f32, out: &mut Vec<Draw>) {
-        self.layers(i, rect, alpha, out);
-    }
-
     pub fn draw_row_turned(
         &self,
         canvas: Canvas,

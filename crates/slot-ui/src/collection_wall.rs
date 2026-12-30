@@ -6,12 +6,10 @@ use std::ops::Range;
 
 use crate::collection_crate::{BACK_UP, FRONT_H, HALO_OUT, HALO_UP};
 use crate::crate_floor::FLOOR_Y;
-use crate::crate_games::CrateGame;
 use crate::crate_poster::FOOT;
 use crate::draw::{Canvas, Draw, TexId};
 use crate::icon::CHECK_INK;
 use crate::pixel_sheet::PX;
-use crate::shelf::Shelf;
 
 pub const WALL_COLUMNS: usize = 3;
 /// The games that stand in a crate.
@@ -141,11 +139,11 @@ impl WallPlan {
 }
 
 /// A crate as it is drawn.
-pub struct WallTile<'a> {
+pub struct WallTile {
     pub at: usize,
     pub picked: bool,
-    /// The shelf its games are on, and where they stand.
-    pub games: Option<(&'a Shelf, Vec<CrateGame>)>,
+    /// Its games and their rects, from the corner of the crate's front.
+    pub games: Vec<(TexId, [i32; 4])>,
     /// The poster and its rect, from the corner of the crate's front.
     pub cover: Option<(TexId, [i32; 4])>,
     pub back: Option<TexId>,
@@ -196,13 +194,9 @@ pub fn draw_wall(plan: &WallPlan, scroll: f32, shake: f32, floor: Option<TexId>,
             alpha,
         };
         out.extend(tile.back.map(|tex| sheet(tex, 1, BACK_UP, BACK_UP + 1)));
-        if let Some((tex, [cx, cy, cw, ch])) = tile.cover {
-            let [cx, cy, cw, ch] = [cx, cy, cw, ch].map(|v| v as f32);
-            out.push(Draw::Tex { x: x + cx, y: y + cy, w: cw, h: ch, tex, alpha });
-        }
-        for (shelf, game) in tile.games.iter().flat_map(|(shelf, games)| games.iter().map(move |g| (shelf, g))) {
-            let [gx, gy, gw, gh] = game.rect.map(|v| v as f32);
-            shelf.draw_cart_faded(game.index, [x + gx, y + gy, gw, gh], alpha, out);
+        for (tex, rect) in tile.cover.iter().chain(&tile.games) {
+            let [cx, cy, w, h] = rect.map(|v| v as f32);
+            out.push(Draw::Tex { x: x + cx, y: y + cy, w, h, tex: *tex, alpha });
         }
         out.extend(tile.halo.map(|tex| sheet(tex, HALO_OUT, HALO_UP, HALO_UP + FRONT_H + HALO_OUT)));
         out.extend(tile.front.map(|tex| sheet(tex, 1, 1, FRONT_H + 2)));

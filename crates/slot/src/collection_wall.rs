@@ -41,12 +41,23 @@ pub struct WallFaces {
     pub halo: Option<TexId>,
     /// The poster of its cover, and its size.
     pub cover: Option<(TexId, (u32, u32))>,
+    /// Its games that are drawn, by their place on their shelf.
+    pub games: [Option<(usize, TexId)>; CRATE_GAMES],
+}
+
+impl WallFaces {
+    fn game(&self, index: usize) -> Option<TexId> {
+        self.games.iter().flatten().find(|(at, _)| *at == index).map(|(_, tex)| *tex)
+    }
 }
 
 /// A crate in sight, as the player reads it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct WallTileView {
     pub at: usize,
+    /// The shelf it opens, and the games of it that stand in the crate.
+    pub shelf: Option<usize>,
+    pub games: Vec<CrateGame>,
     pub kind: WallKind,
     pub name: String,
     /// The games of it that are on the card.
@@ -328,10 +339,12 @@ impl App {
         self.collection_wall.faces.iter().find(|f| f.at == at).copied().unwrap_or_default()
     }
 
-    /// The gold line of the crate picked, around the poster once it is there.
+    /// The gold line of the crate picked, around its games and its poster once they are there.
     fn wall_halo(&self, at: usize, shelf: Option<usize>, w: u32) -> WallHalo {
-        let games = shelf.map_or(Vec::new(), |s| self.wall_crate(s, w, true));
-        let poster = self.wall_faces(at).cover.map(|(_, size)| (None, poster_rect(size, w, self.wall_rise(true))));
+        let faces = self.wall_faces(at);
+        let mut games = shelf.map_or(Vec::new(), |s| self.wall_crate(s, w, true));
+        games.retain(|g| faces.game(g.index).is_some());
+        let poster = faces.cover.map(|(_, size)| (None, poster_rect(size, w, self.wall_rise(true))));
         WallHalo { w, inside: games.into_iter().map(|g| (Some(g.shape), g.rect)).chain(poster).collect() }
     }
 
@@ -339,17 +352,15 @@ impl App {
         self.wall_plan(shelves).in_sight(self.collection_wall.scroll)
     }
 
-    /// The games drawn on the wall when it is in front: their shelf, and their place on it.
+    /// The games of the crate picked, when the wall is in front: their shelf, and their place on it.
+    /// Their whole pictures are there when it opens.
     pub(super) fn wall_carts(&self) -> Vec<(usize, usize)> {
         if !self.wall_shown() {
             return Vec::new();
         }
         let shelves = self.wall_shelves();
-        self.wall_in_sight(&shelves)
-            .filter_map(|at| shelves.get(at).copied())
-            .filter(|&shelf| self.wall_cover(shelf).is_none())
-            .flat_map(|shelf| self.wall_games(shelf).into_iter().map(move |i| (shelf, i)))
-            .collect()
+        let picked = shelves.get(self.wall_picked(&shelves)).copied();
+        picked.map_or(Vec::new(), |shelf| self.wall_games(shelf).into_iter().map(|i| (shelf, i)).collect())
     }
 
     /// The cover the player gave the collection, or the picture that has its name.
@@ -378,6 +389,8 @@ impl App {
             };
             WallTileView {
                 at,
+                shelf,
+                games: shelf.map_or(Vec::new(), |s| self.wall_crate(s, w, at == picked)),
                 kind,
                 name: shelf.map_or(NEW, |s| self.rack_name(self.shelves[s].0)).to_string(),
                 count: shelf.map_or(0, |s| self.shelves[s].1.carts.len()),
@@ -403,10 +416,11 @@ impl App {
         let tiles = self.wall_in_sight(&shelves).map(|at| {
             let faces = self.wall_faces(at);
             let picked = at == picked;
+            let games = shelves.get(at).map_or(Vec::new(), |&s| self.wall_crate(s, w, picked));
             WallTile {
                 at,
                 picked,
-                games: shelves.get(at).map(|&s| (&self.shelves[s].1, self.wall_crate(s, w, picked))),
+                games: games.iter().filter_map(|g| Some((faces.game(g.index)?, g.rect))).collect(),
                 cover: faces.cover.map(|(tex, size)| (tex, poster_rect(size, w, self.wall_rise(picked)))),
                 back: faces.back,
                 front: faces.front,
