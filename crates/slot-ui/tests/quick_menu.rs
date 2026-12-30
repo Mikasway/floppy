@@ -267,6 +267,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::RommServer,
             QuickRow::RommPort,
             QuickRow::RommPair,
+            QuickRow::NasCopy,
             QuickRow::RommDisconnect,
             QuickRow::Sync,
             QuickRow::SyncNow,
