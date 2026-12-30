@@ -467,6 +467,7 @@ fn the_values_read_as_the_menu_prints_them() {
             "Plum",
             "This game",
             "This console",
+            "Controller",
             "No Music",
         ]
     );
@@ -568,6 +569,7 @@ fn the_in_game_pages_hold_their_rows_in_order() {
             QuickRow::GameDescription,
             QuickRow::Cheats,
             QuickRow::Disc,
+            QuickRow::PlayerOne,
             QuickRow::Screenshots,
             QuickRow::Achievements,
             QuickRow::GameHardcore,

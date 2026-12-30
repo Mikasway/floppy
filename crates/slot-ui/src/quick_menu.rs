@@ -43,6 +43,7 @@ pub enum QuickRow {
     GbcColourCorrection,
     Resume,
     Disc,
+    PlayerOne,
     States,
     Screenshots,
     Settings,
@@ -255,7 +256,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 229 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 230 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -285,6 +286,7 @@ impl QuickRow {
         QuickRow::GbcColourCorrection,
         QuickRow::Resume,
         QuickRow::Disc,
+        QuickRow::PlayerOne,
         QuickRow::States,
         QuickRow::Screenshots,
         QuickRow::Settings,
@@ -770,7 +772,7 @@ impl QuickRow {
     ];
 
     /// Behind More: the undo while there is one, the rows every game has, then those only some have.
-    pub const MORE: [QuickRow; 16] = [
+    pub const MORE: [QuickRow; 17] = [
         QuickRow::UndoSave,
         QuickRow::UndoLoad,
         QuickRow::UndoReset,
@@ -783,6 +785,7 @@ impl QuickRow {
         QuickRow::GameDescription,
         QuickRow::Cheats,
         QuickRow::Disc,
+        QuickRow::PlayerOne,
         QuickRow::Screenshots,
         QuickRow::Achievements,
         QuickRow::GameHardcore,
@@ -980,6 +983,7 @@ impl QuickRow {
             | QuickRow::More
             | QuickRow::ExitGame => &QuickRow::PLAY,
             QuickRow::Disc
+            | QuickRow::PlayerOne
             | QuickRow::UndoSave
             | QuickRow::UndoLoad
             | QuickRow::UndoReset
@@ -1186,6 +1190,7 @@ impl QuickRow {
             QuickRow::WallpaperTint => "Wallpaper Tint",
             QuickRow::Resume => "Resume",
             QuickRow::Disc => "Disc",
+            QuickRow::PlayerOne => "Player 1",
             QuickRow::UndoSave => "Undo Save",
             QuickRow::UndoLoad => "Undo Load",
             QuickRow::UndoReset => "Undo Reset",
@@ -1631,11 +1636,12 @@ pub enum QuickValue {
     Plum,
     ControlGame,
     ControlConsole,
+    Controller,
     NoMusic,
 }
 
 impl QuickValue {
-    pub const ALL: [QuickValue; 104] = [
+    pub const ALL: [QuickValue; 105] = [
         QuickValue::Speed1_5,
         QuickValue::Speed2,
         QuickValue::Speed3,
@@ -1739,6 +1745,7 @@ impl QuickValue {
         QuickValue::Plum,
         QuickValue::ControlGame,
         QuickValue::ControlConsole,
+        QuickValue::Controller,
         QuickValue::NoMusic,
     ];
 
@@ -1834,6 +1841,7 @@ impl QuickValue {
             QuickValue::Plum => "Plum",
             QuickValue::ControlGame => "This game",
             QuickValue::ControlConsole => "This console",
+            QuickValue::Controller => "Controller",
             QuickValue::NoMusic => "No Music",
             QuickValue::Dark => "Dark",
             QuickValue::Light => "Light",

@@ -2632,3 +2632,6 @@ msgstr "L’invité n’utilise pas gpSP"
 
 msgid "The guest uses another version"
 msgstr "L’invité utilise une autre version"
+
+msgid "Controller"
+msgstr "Manette"

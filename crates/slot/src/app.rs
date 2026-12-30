@@ -876,6 +876,7 @@ pub struct App {
     palette_live: bool,
     discs: Option<(u32, u32)>,
     disc_wanted: Option<u32>,
+    second_pad: crate::second_pad::SecondPad,
     /// The codes the playing game's core should run, once the session hands them over.
     cheats_wanted: Option<Vec<String>>,
     /// The cheat list open over the in-game menu.
@@ -1583,6 +1584,7 @@ impl App {
             palette_live: false,
             discs: None,
             disc_wanted: None,
+            second_pad: Default::default(),
             cheats_wanted: None,
             cheats: None,
             cheat_faces: Vec::new(),
@@ -3064,6 +3066,9 @@ impl App {
         if self.discs.is_none() {
             hidden.push(QuickRow::Disc);
         }
+        if !self.second_pad_plays() {
+            hidden.push(QuickRow::PlayerOne);
+        }
         // The core is chosen before a game starts, not under it, and so is the Neo Geo's BIOS.
         hidden.push(QuickRow::SnesCore);
         hidden.push(QuickRow::NeoGeoBios);
@@ -3427,6 +3432,10 @@ impl App {
             QuickRow::Disc => self
                 .discs
                 .map(|(at, _)| QuickValue::LEVELS[(at as usize + 1).min(15)]),
+            QuickRow::PlayerOne => Some(match self.second_pad.first {
+                true => QuickValue::Controller,
+                false => QuickValue::ControlConsole,
+            }),
             QuickRow::SnesCore => Some(match self.state.snes_core {
                 Core::Snes9x => QuickValue::Snes9x,
                 _ => QuickValue::Snes9x2005,
@@ -6869,6 +6878,21 @@ impl App {
         self.disc_wanted.take()
     }
 
+    pub fn set_second_pad(&mut self, here: bool) {
+        self.second_pad.here = here;
+    }
+
+    /// Whether the gamepad plugged into the console plays in the running game.
+    pub fn second_pad_plays(&self) -> bool {
+        self.second_pad.here
+            && !self.link_active()
+            && crate::second_pad::takes(self.core, self.playing_platform())
+    }
+
+    pub fn pad_is_first(&self) -> bool {
+        self.second_pad.first && self.second_pad_plays()
+    }
+
     fn step_disc(&mut self, right: bool) {
         let Some((at, of)) = self.discs else {
             return;
@@ -8920,6 +8944,7 @@ impl App {
             | QuickRow::BatteryDisplay
             | QuickRow::Language
             | QuickRow::Disc
+            | QuickRow::PlayerOne
             | QuickRow::SnesCore
             | QuickRow::NeoGeoBios
             | QuickRow::NeoGeoRegion
@@ -9069,6 +9094,10 @@ impl App {
         }
         if row == QuickRow::Disc {
             self.step_disc(right);
+            return;
+        }
+        if row == QuickRow::PlayerOne {
+            self.second_pad.first = !self.second_pad.first;
             return;
         }
         match row {
@@ -9546,6 +9575,7 @@ impl App {
             | QuickRow::SyncUnlink
             | QuickRow::Nickname
             | QuickRow::Disc
+            | QuickRow::PlayerOne
             | QuickRow::Finished
             | QuickRow::Notes
             | QuickRow::Booklet
@@ -13280,6 +13310,7 @@ impl App {
 
     /// Back on the shelf with no core left: what it wrote as it closed is on the card, or is not.
     pub fn core_closed(&mut self) {
+        self.second_pad.first = false;
         if let Some(root) = &self.root {
             self.outside_saves.ended(root, || self.held_saves.card_in());
         }

@@ -2631,3 +2631,6 @@ msgstr ""
 
 msgid "The guest uses another version"
 msgstr ""
+
+msgid "Controller"
+msgstr ""

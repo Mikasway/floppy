@@ -295,6 +295,20 @@ fn check(lang: Lang, pixel: bool, width: u32) {
     assert_eq!(a.toast(), Some(Toast::LoadUndone));
     set.shoot(&a, "said-load-undone");
 
+    // A gamepad plugged in.
+    a.set_core(slot_store::Core::Pcsx);
+    a.set_second_pad(true);
+    open(&mut a);
+    choose(&mut a, QuickRow::More);
+    common::reach(&mut a, QuickRow::PlayerOne, |a| a.in_game_menu(), |a| press(a, Btn::Down));
+    for who in ["console", "pad"] {
+        settle(&mut a, 2);
+        set.shoot(&a, &format!("more-player-1-{who}"));
+        press(&mut a, Btn::Right);
+    }
+    a.set_second_pad(false);
+    a.apply(Action::QuickMenu);
+
     // The longest name of the page.
     a.apply(Action::Reset);
     settle(&mut a, 2);

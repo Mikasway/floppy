@@ -306,6 +306,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Picture: Fill", "Image : plein écran"),
     ("Finished!", "Terminé !"),
     ("Player 1", "Joueur 1"),
+    ("Controller", "Manette"),
     ("Please switch to gpSP", "Passez à gpSP"),
     ("Please switch to mGBA", "Passez à mGBA"),
     ("Plug in before updating BaseOS. A installs anyway.", "Branchez avant de mettre à jour BaseOS. A installe quand même."),
