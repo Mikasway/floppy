@@ -147,7 +147,11 @@ fn a_guest_with_invalid_packets_is_closed_without_delivering_them() {
         let mut byte = [0];
         match stream.read(&mut byte) {
             Ok(0) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => {}
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionAborted
+                ) => {}
             result => panic!("invalid guest did not disconnect: {result:?}"),
         }
     }
