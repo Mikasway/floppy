@@ -10,8 +10,8 @@ use slot_input::{Btn, InputSource, Millis, RawEvent};
 use super::evdev::{decode, device_name, Ev, Hat, Keymap, EVENT_BYTES, EV_ABS, EV_KEY, EV_SYN};
 use super::trace;
 
-const DEV: &str = "/dev/input";
-const SYS: &str = "/sys/class/input";
+pub(super) const DEV: &str = "/dev/input";
+pub(super) const SYS: &str = "/sys/class/input";
 const PSY: &str = "/sys/class/power_supply";
 
 const LID_POLL_MS: Millis = 150;
@@ -25,17 +25,20 @@ pub struct DeviceInput {
     lid_shut: Option<bool>,
     next_lid_poll: Millis,
     touch: Option<super::touch::Touch>,
+    pads: Option<super::Pads>,
 }
 
 impl DeviceInput {
     pub fn open(keymap: Keymap, root: &Path) -> Self {
-        DeviceInput::open_in(
+        let mut input = DeviceInput::open_in(
             keymap,
             Path::new(DEV),
             Path::new(SYS),
             root,
             trace::enabled(),
-        )
+        );
+        input.pads = Some(super::Pads::open(keymap));
+        input
     }
 
     pub fn open_in(keymap: Keymap, dev: &Path, sys: &Path, root: &Path, trace: bool) -> Self {
@@ -87,7 +90,13 @@ impl DeviceInput {
             touch: (keymap == Keymap::DsOs)
                 .then(|| super::touch::open(dev, sys))
                 .flatten(),
+            pads: None,
         }
+    }
+
+    /// The buttons held on a gamepad plugged into the console, `None` with no gamepad.
+    pub fn pad(&self) -> Option<slot_retro::ButtonMask> {
+        self.pads.as_ref()?.get()
     }
 
     pub fn held_at_open(&self) -> &[Btn] {

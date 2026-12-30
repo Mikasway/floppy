@@ -818,6 +818,8 @@ pub struct LibretroCore {
     takes_xy: bool,
     port_device: c_uint,
     second_pad: bool,
+    /// What it holds down, for the frames run without a link.
+    second: ButtonMask,
     lib: std::mem::ManuallyDrop<Library>,
     /// PPSSPP leaves thread-exit hooks pointing into its library, so unmapping it makes the
     /// thread that ran it crash when that thread ends. It stays mapped after its last use, and
@@ -1055,6 +1057,7 @@ impl LibretroCore {
             takes_xy: false,
             port_device: DEVICE_JOYPAD,
             second_pad: false,
+            second: ButtonMask::default(),
             lib: std::mem::ManuallyDrop::new(lib),
             card: None,
             keep_mapped: dylib
@@ -1617,7 +1620,16 @@ impl RetroCore for LibretroCore {
     }
 
     fn run_frame(&mut self, input: ButtonMask) {
-        self.run_frame_linked(input, ButtonMask::default());
+        self.run_frame_linked(input, self.second);
+    }
+
+    fn set_second_pad(&mut self, pad: Option<ButtonMask>) {
+        self.second = pad.unwrap_or_default();
+        if pad.is_some() && self.loaded && !self.second_pad {
+            self.second_pad = true;
+            let _a = Active::bind(&mut self.host);
+            unsafe { (self.api.set_controller_port_device)(1, DEVICE_JOYPAD) };
+        }
     }
 
     fn run_frame_linked(&mut self, p1: ButtonMask, p2: ButtonMask) {
@@ -3326,6 +3338,7 @@ mod tests {
             takes_xy: false,
             port_device: DEVICE_JOYPAD,
             second_pad: false,
+            second: ButtonMask::default(),
             lib: std::mem::ManuallyDrop::new(lib.into()),
             card: None,
             keep_mapped: true,
@@ -3406,6 +3419,29 @@ mod tests {
             core.load(Path::new("Game.iso")).unwrap();
             assert_eq!(std::mem::take(&mut *PLUGGED.lock().unwrap()), ports);
         }
+    }
+
+    #[test]
+    fn a_pad_plugged_in_during_a_game_is_plugged_once_and_heard() {
+        static PLUGGED: std::sync::Mutex<Vec<(c_uint, c_uint)>> = std::sync::Mutex::new(Vec::new());
+        unsafe extern "C" fn plug(port: c_uint, device: c_uint) {
+            PLUGGED.lock().unwrap().push((port, device));
+        }
+        let _picture = PICTURE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut core = console_core();
+        core.api.set_controller_port_device = plug;
+        core.load(Path::new("Game.iso")).unwrap();
+        core.set_second_pad(None);
+        assert_eq!(std::mem::take(&mut *PLUGGED.lock().unwrap()), [(0, DEVICE_JOYPAD)]);
+        for held in [ButtonMask::A, ButtonMask::B] {
+            core.set_second_pad(Some(ButtonMask(held)));
+            core.run_frame(ButtonMask(ButtonMask::START));
+            assert_eq!(core.host.inputs, [ButtonMask::START, held]);
+        }
+        core.set_second_pad(None);
+        core.run_frame(ButtonMask(ButtonMask::START));
+        assert_eq!(core.host.inputs, [ButtonMask::START, 0]);
+        assert_eq!(std::mem::take(&mut *PLUGGED.lock().unwrap()), [(1, DEVICE_JOYPAD)]);
     }
 
     #[test]

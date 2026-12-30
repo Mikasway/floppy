@@ -93,6 +93,9 @@ pub trait RetroCore: Send {
     fn run_frame_linked(&mut self, p1: ButtonMask, _p2: ButtonMask) {
         self.run_frame(p1);
     }
+    /// A second pad on this console, and its buttons for the next `run_frame`. Plugged into the
+    /// machine the first time there is one.
+    fn set_second_pad(&mut self, _pad: Option<ButtonMask>) {}
     fn set_option(&mut self, _key: &str, _value: &str) {}
     fn set_frame_skip(&mut self, _skip: bool) {}
     fn video_size(&self) -> (u32, u32) {
