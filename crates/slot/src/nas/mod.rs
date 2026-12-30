@@ -451,7 +451,20 @@ fn collect(
         Err(e) if e.kind() == io::ErrorKind::NotFound && name == "Saves" => return Ok(()),
         Err(_) => return Err(Fault::Card),
     }
-    for entry in fs::read_dir(path).map_err(|_| Fault::Card)? {
+    // On the device, enumerate the directory we opened with O_NOFOLLOW. Its card
+    // path could have been replaced between checking it and beginning the walk.
+    #[cfg(target_os = "linux")]
+    let directory = {
+        use std::os::fd::AsRawFd;
+        let fd = open_plain(root, Path::new(name)).map_err(|_| Fault::Card)?;
+        if !fd.metadata().map_err(|_| Fault::Card)?.is_dir() {
+            return Err(Fault::Card);
+        }
+        fs::read_dir(format!("/proc/self/fd/{}", fd.as_raw_fd()))
+    };
+    #[cfg(not(target_os = "linux"))]
+    let directory = fs::read_dir(path);
+    for entry in directory.map_err(|_| Fault::Card)? {
         *visited += 1;
         if *visited > MAX_ENTRIES || Instant::now() >= deadline || stop() {
             return Err(Fault::Limit);
