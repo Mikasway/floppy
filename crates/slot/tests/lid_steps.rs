@@ -126,7 +126,7 @@ fn a_panel_that_never_answers_is_left_alone_after_a_few_orders() {
 }
 
 #[test]
-fn a_network_that_does_not_come_back_is_started_again_twice() {
+fn a_network_that_does_not_come_back_is_started_again_once() {
     let d = tmp_root_with_carts(&["Emerald"]);
     std::fs::write(d.path().join("Config/wifi.conf"), b"network={}\n").unwrap();
     let mut a = boot(d.path());
@@ -143,10 +143,10 @@ fn a_network_that_does_not_come_back_is_started_again_twice() {
     no_lease.store(true, Ordering::SeqCst);
     let before = starts();
     a.apply(Action::LidOpen);
-    run(&mut a, 200_000);
-    assert_eq!(starts() - before, 3, "once to wake, twice again");
+    run(&mut a, 260_000);
+    assert_eq!(starts() - before, 2, "once to wake, once again");
     let text = log(d.path(), "Wi-Fi");
-    assert!(text.contains("Wi-Fi revenu : ÉCHEC, essais 3"), "{text}");
+    assert!(text.contains("Wi-Fi revenu : ÉCHEC, essais 2"), "{text}");
     assert!(!text.contains("Home"), "{text}");
 }
 

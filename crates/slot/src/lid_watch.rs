@@ -7,6 +7,8 @@ use std::time::Duration;
 use slot_input::Millis;
 use slot_store::format_stamp;
 
+use crate::link_net::WIFI_BOUND;
+
 /// Lines that wait for the card to take them.
 const LINES_MAX: usize = 20;
 
@@ -36,7 +38,8 @@ impl Step {
             Step::ScreenOff | Step::ScreenOn => 250,
             Step::SoundOn => 1_000,
             Step::SoundOff => 5_000,
-            Step::Wifi => 30_000,
+            // Long: asked for again, it starts over, and a slow network never gets there.
+            Step::Wifi => WIFI_BOUND.as_millis() as Millis,
         }
     }
 
@@ -44,7 +47,7 @@ impl Step {
     fn retries(self) -> u8 {
         match self {
             Step::ScreenOff | Step::ScreenOn | Step::SoundOn => 3,
-            Step::Wifi => 2,
+            Step::Wifi => 1,
             // The core is held still at every frame already.
             Step::SoundOff => 0,
         }
@@ -276,7 +279,7 @@ mod tests {
 
     #[test]
     fn a_step_without_effect_is_asked_for_again_a_few_times_then_told() {
-        for (step, retries) in [(Step::ScreenOn, 3), (Step::SoundOn, 3), (Step::Wifi, 2)] {
+        for (step, retries) in [(Step::ScreenOn, 3), (Step::SoundOn, 3), (Step::Wifi, 1)] {
             let mut l = LidWatch::default();
             closed(&mut l);
             l.open(0, AT, true);
@@ -294,6 +297,22 @@ mod tests {
             assert_eq!(lines.len(), 1);
             assert!(lines[0].contains("ÉCHEC"), "{lines:?}");
         }
+    }
+
+    /// Measured on an RG34XX SP: 70 s, when the first of two access points never lets it in. Asked
+    /// for again meanwhile, the network starts over and takes twice as long.
+    #[test]
+    fn a_network_still_on_its_way_is_not_started_over() {
+        let mut l = LidWatch::default();
+        closed(&mut l);
+        l.open(0, AT, true);
+        l.look(0, Step::ScreenOn, Some(true));
+        l.look(0, Step::SoundOn, Some(true));
+        for now in (0..75_000).step_by(16) {
+            assert!(!l.look(now, Step::Wifi, Some(false)), "started over at {now} ms");
+        }
+        l.look(75_000, Step::Wifi, Some(true));
+        assert!(l.take_lines()[0].ends_with("Wi-Fi revenu en 1 min 15 s"));
     }
 
     #[test]

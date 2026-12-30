@@ -12,7 +12,7 @@ use slot_store::Platform;
 use slot_ui::{PairSlot, QuickRow};
 
 use super::{App, PairView, Phase};
-use crate::link_net::HOST_BOUND;
+use crate::link_net::WIFI_BOUND;
 use crate::phone_pad::PhonePad;
 use crate::server::PORTS;
 
@@ -120,7 +120,7 @@ impl App {
         let settled = self.wifi_held && self.wifi.as_ref().is_some_and(|(w, _, _)| !w.busy());
         let ip = self.wifi().status.ip.as_deref().and_then(|ip| ip.parse().ok());
         let (true, Some(ip)) = (settled && self.wifi_up(), ip) else {
-            let late = self.now().saturating_sub(on.since) >= HOST_BOUND.as_millis() as Millis;
+            let late = self.now().saturating_sub(on.since) >= WIFI_BOUND.as_millis() as Millis;
             // Once it has been up, a Wi-Fi that drops is waited for.
             if on.pad.is_none() && (late || self.wifi_is_off() || !self.has_saved()) {
                 self.phone_failed();
