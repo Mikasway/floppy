@@ -1809,7 +1809,7 @@ mod tests {
             packet(0, 1, 20),
             packet(2, 4 << 16, 0),
         ];
-        let good = [packet(6, 16 << 24, 16), packet(0, 1, 24), packet(2, 3 << 16, 0), packet(5, 90, 90)];
+        let good = [packet(6, 16 << 24, 16), packet(0, 1, 24), packet(2, 3 << 16, 0), packet(5, 90, 90), b"RFU1".to_vec()];
         let mut transport = LoopbackLink::default();
         for p in bad.iter().chain(&good) {
             transport.send(0, p);
