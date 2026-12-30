@@ -115,6 +115,8 @@ fn card(root: &Path) {
         "Logs/slot-session.log",
         "2026-12-19 20:02:11 update: 1.4.1 to 1.4.2\n",
     );
+    put(root, "Logs/slot-sleep.log", "2026-12-20_21-18-15 réveil après 4 min 12 s\n");
+    put(root, "Logs/ags-shutdown-trace.log", "1766265600 poweroff: reached slot\n");
 }
 
 const SECRETS: [&str; 18] = [
@@ -169,6 +171,8 @@ fn the_report_comes_as_a_text_file_with_nothing_private_in_it() {
         assert!(head.contains(header), "{header} is not in:\n{head}");
     }
     for said in [
+        "réveil après 4 min 12 s",
+        "poweroff: reached slot",
         "RAPPORT DE DIAGNOSTIC FLOPPY",
         "  réseaux enregistrés : 1",
         "  RomM : configuré",

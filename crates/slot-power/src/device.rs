@@ -593,6 +593,17 @@ impl Platform for DevicePlatform {
         }
     }
 
+    fn backlight_is(&self, step: u8) -> Option<bool> {
+        let Some(Backlight::Class(dirs)) = &self.backlight else {
+            return None;
+        };
+        let mut all = true;
+        for (dir, max) in dirs {
+            all &= read_number(&dir.join("brightness"))? == backlight_value(step, *max);
+        }
+        Some(all)
+    }
+
     fn set_bottom_backlight(&mut self, on: bool) {
         let Some(Backlight::Class(dirs)) = &self.backlight else {
             return;

@@ -201,6 +201,8 @@ fn facts(root: &Path, measure: Measure, wifi_connected: bool) -> Facts {
             external: log("external.log"),
             card: log(crate::card_log::CARD_LOG_NAME),
             crashes: log("crash/cores.log"),
+            sleep: log(crate::lid_log::SLEEP_LOG),
+            power_off: log("ags-shutdown-trace.log"),
         },
     }
 }
