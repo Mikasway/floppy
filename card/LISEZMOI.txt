@@ -80,6 +80,8 @@ CŒURS (dans System/)
   genesis_plus_gx_libretro.so Mega Drive, Master System, Game Gear
   pcsx_rearmed_libretro.so    PlayStation
   nodosumi_libretro.so        Dreamcast
+  slot_ds.so                  Nintendo DS (par défaut : DSperate, compilé pour H700)
+  melonds_libretro.so         Nintendo DS (au choix, par jeu ; plus lent)
   ppsspp_libretro.so          PSP (de secours : PPSSPP v1.20.4, compilé pour H700)
 
 JEUX
@@ -92,6 +94,7 @@ JEUX
               disques dans un sous-dossier + un .m3u dans Games/PS1)
   Games/DC    .gdi .chd .cdi .cue .m3u   (Dreamcast ; un .gdi ou un .cue garde toutes ses
               pistes à côté ; multi-disques : comme la PS1, avec le .m3u dans Games/DC)
+  Games/NDS   .nds                           (Nintendo DS)
   Games/PSP   .iso .cso .pbp .chd
   Images : Labels/<SYSTÈME>/<nom du jeu>.png
     Cartouches (NES, SNES, Mega Drive, Master System, Game Gear) : sur l'étiquette, qu'elle

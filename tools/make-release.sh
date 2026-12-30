@@ -84,6 +84,15 @@ NODOSUMI="https://github.com/cloudwithax/nodosumi/releases/download/v1.4.0/nodos
 curl -fsSL -o "$OUT/unpack/nodosumi.zip" "$NODOSUMI"
 echo "b6bfdeaffaa1ff276f1e2bbd7e557dfc70910567dea4ee8828f8afd05afd7bf2  $OUT/unpack/nodosumi.zip" | sha256sum -c -
 unzip -qo "$OUT/unpack/nodosumi.zip" nodosumi_libretro.so -d "$TREE/System"
+# The Nintendo DS's core, DSperate, built here for the H700, with its source (GPL-3.0). melonDS,
+# the DS's other core, comes from BASE.
+rm -f "$TREE/System/licenses/"dsperate-*
+"$ROOT/cores/dsperate/build-zig.sh" "$OUT/unpack/dsperate"
+cp "$OUT/unpack/dsperate/out/slot_ds.so" "$TREE/System/slot_ds.so"
+cp "$OUT/unpack/dsperate/out/slot_ds.so.meta" "$OUT/unpack/dsperate/out/"dsperate-*.tar.gz \
+	"$ROOT/licenses/dsperate-GPL-3.0.txt" "$TREE/System/licenses/"
+tar -czf "$TREE/System/licenses/dsperate-shim.tar.gz" -C "$ROOT/cores/dsperate" \
+	shim patches patches-clang build.sh build-zig.sh
 # Floppy's own PPSSPPSDL and its assets, over the base's.
 mkdir -p "$TREE/System/PPSSPP"
 rm -rf "$TREE/System/PPSSPP/assets-1.20.4"
@@ -103,18 +112,19 @@ cp -R "$ROOT/web/dist/." "$TREE/System/web/"
 echo "Floppy $VERSION"
 cd "$ROOT"
 SLOT_VERSION="$VERSION" cargo zigbuild --profile device --target aarch64-unknown-linux-gnu.2.31 \
-	-p slot --no-default-features --features device
+	-p slot --no-default-features --features device,nds
 aarch64-linux-gnu-strip --strip-debug -o "$TREE/System/slot" \
 	target/aarch64-unknown-linux-gnu/device/slot
 git diff 8fbc6084ece5bc9b4b18a0fb6ef423df21606f49..HEAD -- . ':(exclude)card/System/*-labels.txt' \
 	> "$TREE/System/licenses/floppy-vs-slot-v1.16.0.patch"
 
-# Every core comes from BASE except geolith and nodosumi (above). Until a release holds it, put
-# nestopia_libretro.so in BASE's System/ by hand: the libretro buildbot's
-# https://buildbot.libretro.com/nightly/linux/aarch64/latest/nestopia_libretro.so.zip, unzipped.
+# Every core comes from BASE except geolith, nodosumi and slot_ds (above). Until a release holds
+# them, put nestopia_libretro.so and melonds_libretro.so in BASE's System/ by hand: the libretro
+# buildbot's https://buildbot.libretro.com/nightly/linux/aarch64/latest/nestopia_libretro.so.zip,
+# unzipped, and a melonDS that loads on the console's glibc.
 for need in slot launch_frontend.sh mgba_libretro.so gpsp_libretro.so gambatte_libretro.so \
 	fceumm_libretro.so nestopia_libretro.so snes9x2005_plus_libretro.so snes9x_libretro.so pcsx_rearmed_libretro.so \
-	genesis_plus_gx_libretro.so geolith_libretro.so nodosumi_libretro.so dc-disc-labels.txt psp-umd-labels.txt md-cart-labels.txt sms-cart-labels.txt \
+	genesis_plus_gx_libretro.so geolith_libretro.so nodosumi_libretro.so slot_ds.so melonds_libretro.so dc-disc-labels.txt psp-umd-labels.txt md-cart-labels.txt sms-cart-labels.txt \
 	gg-cart-labels.txt famicom-cart-labels.txt dev/dropbearmulti dev/ssh.sh \
 	PPSSPP/PPSSPPSDL PPSSPP/assets-1.20.4/ui_images/buttons.svg; do
 	[ -f "$TREE/System/$need" ] || { echo "missing System/$need" >&2; exit 1; }

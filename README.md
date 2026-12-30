@@ -239,7 +239,7 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
 | **Dreamcast** | `DC` | Nodosumi | disque avec sa vraie sérigraphie |
 | **PSP** | `PSP` | PPSSPP v1.20.4 compilé par Floppy (GPU), cœur PPSSPP en secours | UMD |
 | **Neo Geo AES / MVS** | `NEOGEO` | FinalBurn Neo (.zip), Geolith (.neo) | cartouche et façade Neo Geo |
-| **Nintendo DS** (build RG DS+) | `NDS` | DSperate par défaut (`slot_ds.so`), melonDS au choix par jeu | carte DS |
+| **Nintendo DS** | `NDS` | DSperate par défaut (`slot_ds.so`), melonDS au choix par jeu | carte DS |
 
 - **Neo Geo** (pas encore dans une release : absente de la 3.0.4) : place les jeux dans `Games/NEOGEO/`. Floppy choisit le cœur selon le format.
   - **FinalBurn Neo** pour les romsets `.zip`. Garde le nom d’origine du fichier (par exemple `mslug.zip`) et utilise
@@ -251,8 +251,9 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
     Floppy privilégie l’AES si les deux BIOS sont présents. En MVS, **SELECT** ajoute un crédit.
     Si une cartouche et un romset ont le même nom, Floppy conserve l’entrée `.neo`. Renomme la cartouche pour afficher les deux.
     [Documentation Geolith](https://docs.libretro.com/library/geolith/)
-- **Nintendo DS** : uniquement dans le build RG DS+ (option de compilation `nds`), pas dans le paquet
-  H700. DSperate est le cœur par défaut ; un jeu qui a déjà des états melonDS reste sur melonDS. Si le
+- **Nintendo DS** (pas encore dans une release : absente de la 3.0.4) : jeux en `.nds` dans `Games/NDS/`,
+  sans BIOS à fournir. DSperate est le cœur par défaut ; melonDS est plus lent sur H700.
+  Un jeu qui a déjà des états melonDS reste sur melonDS. Si le
   `.so` d'un des deux cœurs manque sur la carte, Floppy ouvre le jeu sur l'autre.
 - **PlayStation** : changement de disque (`.m3u`, menu en jeu > Plus > Disque), sticks analogiques
   (manette DualShock), L2/R2, avance rapide (SELECT + R2).
@@ -380,6 +381,8 @@ nouvelles consoles, les menus et la synchronisation. Il s’appuie aussi sur le 
   [Genesis Plus GX](https://github.com/libretro/Genesis-Plus-GX) (Eke-Eke, Charles MacDonald ;
   compilé pour le H700, licence non commerciale),
   [PCSX ReARMed](https://github.com/libretro/pcsx_rearmed),
+  [DSperate](https://github.com/beebono/DSperate) (Nintendo DS, compilé pour le H700),
+  [melonDS](https://github.com/libretro/melonDS),
   [Nodosumi](https://github.com/cloudwithax/nodosumi) v1.4.0 (Dreamcast, issu de Redream),
   [PPSSPP](https://github.com/hrydgard/ppsspp) v1.20.4 (compilé pour le H700, avec les correctifs de
   `cores/ppsspp` : le cœur libretro et le PPSSPP autonome).
@@ -403,7 +406,8 @@ indépendant, sans lien avec les auteurs de slot. ni avec Anbernic.
   (`DOSSIER` : le `out/` de `cores/ppsspp/build-sdl.sh`) produit le zip et
   `versions.json` ; une branche `release-vVERSION` qui les contient est publiée par le workflow
   *Publish release*, puis supprimée. Avant la première publication, indique en deuxième argument le dossier ou le ZIP de base local.
-  Tant qu'aucune release ne contient `nestopia_libretro.so`, ajoute-le à `System/` de la base :
+  Tant qu'aucune release ne contient `nestopia_libretro.so` et `melonds_libretro.so`, ajoute-les à
+  `System/` de la base ; pour Nestopia :
   [nestopia_libretro.so.zip](https://buildbot.libretro.com/nightly/linux/aarch64/latest/nestopia_libretro.so.zip)
   du buildbot Libretro, décompressé. Ajoute aussi `release-notes.md` à la branche de publication.
 - Refaire les listes de photos d'étiquettes : pousser une branche `cart-labels-*` ; le workflow
