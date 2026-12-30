@@ -2,9 +2,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
 
+use slot_retro::LinkChannel;
+
 use crate::link_kind::LinkKind;
 use crate::link_net::{Cancel, TcpLink, HOST_BOUND};
 use crate::link_radio::{self, HostAp, RadioFail, RadioRole};
+use crate::ra_link::RaFail;
 
 #[cfg(feature = "device")]
 pub const HOST_ADDR: &str = "10.42.0.1";
@@ -39,6 +42,7 @@ pub fn link_port() -> u16 {
 pub enum LinkStep {
     Radio,
     Waiting,
+    RetroArch,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,13 +50,15 @@ pub enum LinkFail {
     Radio,
     NobodyCame,
     PeerVanished,
+    /// The RetroArch host was not reached, or not as this console needs it.
+    RetroArch(RaFail),
     Cancelled,
     OtherGame,
     OtherCore,
 }
 
 impl LinkStep {
-    pub const ALL: [LinkStep; 2] = [LinkStep::Radio, LinkStep::Waiting];
+    pub const ALL: [LinkStep; 3] = [LinkStep::Radio, LinkStep::Waiting, LinkStep::RetroArch];
 
     pub fn index(self) -> usize {
         self as usize
@@ -62,6 +68,7 @@ impl LinkStep {
         match self {
             LinkStep::Radio => "Waiting for a friend",
             LinkStep::Waiting => "Waiting for a friend",
+            LinkStep::RetroArch => "Looking for RetroArch",
         }
     }
 
@@ -74,13 +81,19 @@ impl LinkStep {
 }
 
 impl LinkFail {
-    pub const SHOWN: [LinkFail; 5] = [
-        LinkFail::Radio,
-        LinkFail::NobodyCame,
-        LinkFail::PeerVanished,
-        LinkFail::OtherGame,
-        LinkFail::OtherCore,
-    ];
+    pub const SHOWN: [LinkFail; 5 + RaFail::SHOWN.len()] = {
+        let mut all = [LinkFail::Radio; 5 + RaFail::SHOWN.len()];
+        all[1] = LinkFail::NobodyCame;
+        all[2] = LinkFail::PeerVanished;
+        all[3] = LinkFail::OtherGame;
+        all[4] = LinkFail::OtherCore;
+        let mut i = 0;
+        while i < RaFail::SHOWN.len() {
+            all[5 + i] = LinkFail::RetroArch(RaFail::SHOWN[i]);
+            i += 1;
+        }
+        all
+    };
 
     pub fn shown(self) -> Option<usize> {
         LinkFail::SHOWN.iter().position(|f| *f == self)
@@ -92,6 +105,7 @@ impl LinkFail {
             LinkFail::NobodyCame => "No one joined, try again",
             LinkFail::PeerVanished if kind == LinkKind::Wireless => "Lost the connection",
             LinkFail::PeerVanished => "The cable came loose",
+            LinkFail::RetroArch(why) => why.line(),
             LinkFail::Cancelled => "Cancelled",
             LinkFail::OtherGame => "Not the same game",
             LinkFail::OtherCore => "Not the same emulator",
@@ -101,6 +115,7 @@ impl LinkFail {
     pub fn hint(self) -> Option<&'static str> {
         match self {
             LinkFail::Radio => Some("Check logs"),
+            LinkFail::RetroArch(why) => why.hint(),
             LinkFail::OtherCore => Some("Check versions and BIOS"),
             _ => None,
         }
@@ -110,7 +125,7 @@ impl LinkFail {
 pub enum LinkProgress {
     At(LinkStep),
     Hosting(HostAp),
-    Ready(TcpLink),
+    Ready(Box<dyn LinkChannel>),
     Failed(LinkFail),
 }
 
@@ -215,7 +230,7 @@ impl LinkStarter {
             match socket(port, &flag) {
                 Ok(link) => {
                     eprintln!("slot: link: {role:?} connected on {HOST_ADDR}:{port}");
-                    if tx.send(LinkProgress::Ready(link)).is_err() {
+                    if tx.send(LinkProgress::Ready(Box::new(link))).is_err() {
                         eprintln!("slot: link: nobody left to hand it to, radio back down");
                         radio_down();
                     }
@@ -234,6 +249,29 @@ impl LinkStarter {
             rx,
             cancel,
             go,
+            done: false,
+        }
+    }
+
+    /// A link over the network the console is already on: no radio to bring up, nor to put back.
+    pub fn over_wifi(
+        step: LinkStep,
+        reach: impl FnOnce(&Cancel) -> Result<Box<dyn LinkChannel>, LinkFail> + Send + 'static,
+    ) -> LinkStarter {
+        let (tx, rx) = channel();
+        let cancel = Cancel::new();
+        let flag = cancel.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(LinkProgress::At(step));
+            let _ = tx.send(match reach(&flag) {
+                Ok(link) => LinkProgress::Ready(link),
+                Err(fail) => LinkProgress::Failed(fail),
+            });
+        });
+        LinkStarter {
+            rx,
+            cancel,
+            go: Arc::new(AtomicBool::new(true)),
             done: false,
         }
     }

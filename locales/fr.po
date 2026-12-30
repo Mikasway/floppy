@@ -1350,6 +1350,57 @@ msgstr "En attente"
 msgid "Waiting for a friend"
 msgstr "En attente d'un ami"
 
+msgid "Looking for RetroArch"
+msgstr "Recherche de RetroArch"
+
+msgid "Connect to your Wi-Fi first"
+msgstr "Connectez-vous d'abord au Wi-Fi"
+
+msgid "No RetroArch at this address"
+msgstr "Pas de RetroArch à cette adresse"
+
+msgid "RetroArch asks for a password"
+msgstr "RetroArch veut un mot de passe"
+
+msgid "RetroArch is not on gpSP"
+msgstr "RetroArch n'est pas sur gpSP"
+
+msgid "The versions do not match"
+msgstr "Versions incompatibles"
+
+msgid "RetroArch has another game"
+msgstr "RetroArch a un autre jeu"
+
+msgid "RetroArch refused the link"
+msgstr "RetroArch a refusé la liaison"
+
+msgid "Start a netplay host there"
+msgstr "Lancez-y un hôte de jeu en réseau"
+
+msgid "Remove it on the computer"
+msgstr "Retirez-le sur l'ordinateur"
+
+msgid "Install its gpSP core"
+msgstr "Installez-y le cœur gpSP"
+
+msgid "Update RetroArch and gpSP"
+msgstr "Mettez à jour RetroArch et gpSP"
+
+msgid "Use the same game file"
+msgstr "Prenez le même fichier de jeu"
+
+msgid "Only one player can join"
+msgstr "Un seul joueur peut rejoindre"
+
+msgid "Computer Address"
+msgstr "Adresse de l'ordinateur"
+
+msgid "Like 192.168.1.20"
+msgstr "Comme 192.168.1.20"
+
+msgid "No RetroArch found nearby"
+msgstr "Aucun RetroArch trouvé"
+
 msgid "Wallpaper"
 msgstr "Fond d'écran"
 
