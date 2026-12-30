@@ -6,7 +6,8 @@ use std::time::UNIX_EPOCH;
 use serde_json::{json, Value};
 use slot_store::{
     listing, scan_platform, Cart, Core, Platform, StateRing, ABOUT_DIR, BOXES_DIR,
-    BOX_ENDINGS, CARD_PHOTO_SUFFIX, CHEATS_DIR, NOTES_DIR, SCREENSHOTS_DIR,
+    BOX_ENDINGS, CARD_PHOTO_SUFFIX, CHEATS_DIR, NOTES_DIR, PREVIEWS_DIR, PREVIEW_ENDINGS,
+    SCREENSHOTS_DIR,
 };
 
 use super::files::same_inode;
@@ -524,8 +525,9 @@ fn game_of(cart: &Cart) -> Game<'_> {
     Game { platform: cart.platform, stem: &cart.stem }
 }
 
-/// The game's cheats, its notes, its description, its card photo and its box, as the card spells
-/// them: folder, ending and name. None when another file is a game of that name too: it still uses them.
+/// The game's cheats, its notes, its description, its card photo, its box and its previews, as the
+/// card spells them: folder, ending and name. None when another file is a game of that name too: it
+/// still uses them.
 fn named_files(root: &Path, cart: &Cart) -> Vec<(&'static str, &'static str, String)> {
     if game_of(cart).has_twin(root) {
         return Vec::new();
@@ -538,6 +540,7 @@ fn named_files(root: &Path, cart: &Cart) -> Vec<(&'static str, &'static str, Str
         (ABOUT_DIR, &[".txt"]),
         ("Labels", &[CARD_PHOTO_SUFFIX]),
         (BOXES_DIR, &BOX_ENDINGS),
+        (PREVIEWS_DIR, &PREVIEW_ENDINGS),
     ] {
         let mut names = at(root, &[folder, tag]).map(|d| listing(&d)).unwrap_or_default();
         for ending in endings {
