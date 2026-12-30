@@ -5,6 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+nds = ["slot-store/nds"]
+
 [dependencies]
 slot-retro = { path = "../slot-retro" }
 slot-store = { path = "../slot-store" }

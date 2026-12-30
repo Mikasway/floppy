@@ -37,7 +37,7 @@ fn writing() -> MutexGuard<'static, ()> {
 
 /// The RetroAchievements console a Floppy platform's ROM is identified as. Every Game Boy ROM
 /// is taken as a Game Boy Color one: its memory is the Color's at the same addresses, and a
-/// Color ROM accepts both consoles' sets. PSP, DS and Dreamcast games are not tracked yet.
+/// Color ROM accepts both consoles' sets.
 pub fn console_for(platform: Platform) -> Option<u32> {
     match platform {
         Platform::Gba => Some(5),
@@ -49,6 +49,9 @@ pub fn console_for(platform: Platform) -> Option<u32> {
         Platform::Gg => Some(15),
         Platform::NeoGeo => Some(27),
         Platform::Ps1 => Some(12),
+        #[cfg(feature = "nds")]
+        Platform::Nds => Some(18),
+        Platform::Dc => Some(40),
         _ => None,
     }
 }
@@ -248,8 +251,11 @@ fn header_skip(name: &str, size: u64, head: &[u8]) -> usize {
 /// set's name for an arcade (Neo Geo) .zip, which FinalBurn Neo plays as a romset, the boot
 /// executable for a disc.
 pub(crate) fn content_hash(path: &Path, console: u32) -> Result<String, String> {
-    if console == 12 {
-        return crate::disc_hash::playstation(path);
+    match console {
+        12 => return crate::disc_hash::playstation(path),
+        18 => return crate::ds_hash::hash(path),
+        40 => return crate::disc_hash::dreamcast(path),
+        _ => {}
     }
     let size = path
         .metadata()
@@ -398,6 +404,9 @@ mod tests {
         assert_eq!(console_for(Platform::NeoGeo), Some(27));
         assert_eq!(console_for(Platform::Ps1), Some(12));
         assert_eq!(console_for(Platform::Psp), None);
+        #[cfg(feature = "nds")]
+        assert_eq!(console_for(Platform::Nds), Some(18));
+        assert_eq!(console_for(Platform::Dc), Some(40));
         assert_eq!(console_for(Platform::Gbav), None);
     }
 }
