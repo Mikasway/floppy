@@ -9948,7 +9948,8 @@ impl App {
         let mut handing = None;
         let at = self.shelf_at;
         let fly = self.fly_rates();
-        let step = match self.case_in_hand() {
+        // Back from PPSSPP, the first pictures of slot each take as long as a whole eject.
+        let step = match self.case_in_hand() || matches!(self.phase, Phase::Ejecting { .. }) {
             true => dt.min(CASE_STEP_S),
             false => dt,
         };
@@ -9998,7 +9999,7 @@ impl App {
                     let was = *t;
                     *t += match *t >= 0.0 {
                         true => step * fly.1,
-                        false => dt,
+                        false => step,
                     };
                     let at = clicks.3 - clicks.2.lead() * fly.1;
                     touched = was < at && *t >= at;
