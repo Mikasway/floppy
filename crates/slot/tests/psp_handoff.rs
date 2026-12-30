@@ -244,7 +244,10 @@ fn back_from_ppsspp_the_umd_leaves_the_slot_once() {
     let mut a = App::boot(d.path());
     assert!(matches!(a.phase(), Phase::Ejecting { cart, .. } if cart == "Game"), "{:?}", a.phase());
     assert_eq!(a.seat(), 1.0);
-    let mut heard = Vec::new();
+    // The first picture of slot takes longer than the whole eject on the console.
+    a.update(0.6);
+    assert!(matches!(a.phase(), Phase::Ejecting { .. }) && a.seat() > 0.8, "skipped: {:?}", a.phase());
+    let mut heard: Vec<Sfx> = a.take_sfx().into_iter().collect();
     let frames = (1..200).find(|_| {
         a.update(1.0 / 60.0);
         heard.extend(a.take_sfx());

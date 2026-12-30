@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 
 use slot_retro::ButtonMask;
 
+use crate::same_machine::{self, Said, SameMachine};
+
 pub const DELAY: u64 = 3;
 
 const PACKET: usize = 11;
@@ -69,9 +71,40 @@ pub struct Cable {
     /// No state is taken from the wire: this is the host, or the one state came or was dropped.
     closed: bool,
     peer_ready: bool,
+    /// Both sides run one machine, checked as they go.
+    same: Option<SameMachine>,
 }
 
 impl Cable {
+    /// A cable between two pads of one machine.
+    pub fn shared(player: u8) -> Self {
+        Cable {
+            same: Some(SameMachine::default()),
+            ..Cable::new(player)
+        }
+    }
+
+    pub fn same(&mut self) -> Option<&mut SameMachine> {
+        self.same.as_mut()
+    }
+
+    /// Both sides go on from `frame`, idle for as long as the first masks take to cross. The
+    /// joiner takes one more state first.
+    pub fn restart(&mut self, frame: u64) {
+        let idle: BTreeMap<u64, ButtonMask> =
+            (frame..frame + DELAY).map(|f| (f, ButtonMask::default())).collect();
+        self.frame = frame;
+        self.local = idle.clone();
+        self.remote = idle;
+        self.stalled = 0;
+        if self.player != 0 {
+            self.primed = false;
+            self.closed = false;
+            self.complete = false;
+            self.incoming = Vec::new();
+        }
+    }
+
     pub fn new(player: u8) -> Self {
         let idle = ButtonMask::default();
         let seed: BTreeMap<u64, ButtonMask> = (0..DELAY).map(|f| (f, idle)).collect();
@@ -86,6 +119,7 @@ impl Cable {
             complete: false,
             closed: player == 0,
             peer_ready: player != 0,
+            same: None,
         }
     }
 
@@ -138,6 +172,17 @@ impl Cable {
                 return true;
             }
             _ => {}
+        }
+        if let (Some(same), Some(said)) = (&mut self.same, same_machine::read(buf)) {
+            match said {
+                Said::Print(frame, print) if self.player == 0 => same.theirs(frame, print),
+                Said::Restart(to) if self.player != 0 && same.takes_restart(to, self.frame) => {
+                    self.restart(to);
+                }
+                Said::Split => same.split(),
+                _ => return false,
+            }
+            return true;
         }
         let Some((frame, mask)) = decode(buf) else {
             return false;

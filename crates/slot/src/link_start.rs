@@ -53,6 +53,8 @@ pub enum LinkFail {
     /// The RetroArch host was not reached, or not as this console needs it.
     RetroArch(RaFail),
     Cancelled,
+    OtherGame,
+    OtherCore,
 }
 
 impl LinkStep {
@@ -79,13 +81,15 @@ impl LinkStep {
 }
 
 impl LinkFail {
-    pub const SHOWN: [LinkFail; 3 + RaFail::SHOWN.len()] = {
-        let mut all = [LinkFail::Radio; 3 + RaFail::SHOWN.len()];
+    pub const SHOWN: [LinkFail; 5 + RaFail::SHOWN.len()] = {
+        let mut all = [LinkFail::Radio; 5 + RaFail::SHOWN.len()];
         all[1] = LinkFail::NobodyCame;
         all[2] = LinkFail::PeerVanished;
+        all[3] = LinkFail::OtherGame;
+        all[4] = LinkFail::OtherCore;
         let mut i = 0;
         while i < RaFail::SHOWN.len() {
-            all[3 + i] = LinkFail::RetroArch(RaFail::SHOWN[i]);
+            all[5 + i] = LinkFail::RetroArch(RaFail::SHOWN[i]);
             i += 1;
         }
         all
@@ -103,6 +107,8 @@ impl LinkFail {
             LinkFail::PeerVanished => "The cable came loose",
             LinkFail::RetroArch(why) => why.line(),
             LinkFail::Cancelled => "Cancelled",
+            LinkFail::OtherGame => "Not the same game",
+            LinkFail::OtherCore => "Not the same emulator",
         }
     }
 
@@ -110,6 +116,7 @@ impl LinkFail {
         match self {
             LinkFail::Radio => Some("Check logs"),
             LinkFail::RetroArch(why) => why.hint(),
+            LinkFail::OtherCore => Some("Check versions and BIOS"),
             _ => None,
         }
     }
