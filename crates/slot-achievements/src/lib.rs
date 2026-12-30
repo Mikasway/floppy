@@ -7,6 +7,8 @@ mod direct;
 mod disc;
 mod disc_chd;
 mod disc_hash;
+mod disc_tracks;
+mod ds_hash;
 mod library;
 mod md5;
 mod network;
@@ -44,10 +46,10 @@ const RAM_SIZE: usize = 0x58000;
 const COVERAGE_SIZE: usize = 0x40000;
 
 /// RetroAchievements console IDs Floppy evaluates: Mega Drive 1, Super Nintendo 3, Game Boy 4,
-/// GBA 5, Game Boy Color 6, NES 7, Master System 11, PlayStation 12, Game Gear 15 and Arcade 27
-/// (Neo Geo).
+/// GBA 5, Game Boy Color 6, NES 7, Master System 11, PlayStation 12, Game Gear 15,
+/// Nintendo DS 18, Arcade 27 (Neo Geo), and Dreamcast 40.
 pub fn supported_console(console: u32) -> bool {
-    matches!(console, 1 | 3..=7 | 11 | 12 | 15 | 27)
+    matches!(console, 1 | 3..=7 | 11 | 12 | 15 | 18 | 27 | 40)
 }
 
 /// Whether a ROM run as `rom` can play `game`'s set: the same console, or a

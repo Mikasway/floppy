@@ -12,7 +12,7 @@ fn both(value: u32) -> Vec<u8> {
     [value.to_le_bytes(), value.to_be_bytes()].concat()
 }
 
-fn record(name: &[u8], sector: u32, size: u32) -> Vec<u8> {
+pub(super) fn record(name: &[u8], sector: u32, size: u32) -> Vec<u8> {
     let mut at = vec![0u8; 33];
     at[2..10].copy_from_slice(&both(sector));
     at[10..18].copy_from_slice(&both(size));

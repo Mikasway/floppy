@@ -6,6 +6,55 @@ use std::path::Path;
 use crate::disc::{Disc, SECTOR};
 use crate::md5;
 
+pub(crate) fn dreamcast(path: &Path) -> Result<String, String> {
+    use crate::{disc, disc_tracks};
+    let path = if disc::has_ext(path, "m3u") { disc::first_disc(path)? } else { path.to_path_buf() };
+    let tracks = if disc::has_ext(&path, "gdi") {
+        disc_tracks::gdi(&path)?
+    } else if disc::has_ext(&path, "chd") {
+        disc_tracks::chd(&path)?
+    } else if disc::has_ext(&path, "cue") {
+        return dreamcast_hash(Disc::open(&path)?, || Err("Missing last Dreamcast track".into()));
+    } else {
+        return Err("Unsupported Dreamcast disc format for achievements".into());
+    };
+    let first = tracks.first().ok_or("No Dreamcast data track")?;
+    let last = tracks.last().unwrap();
+    // Try the high-density track first. A MIL-CD has its boot header on the first data track.
+    let third = tracks.iter().find(|t| t.number == 3);
+    let primary = match third {
+        Some(track) => {
+            let mut disc = Disc::window(&track.path, track)?;
+            if dc_header(&mut disc)?.is_some() { disc } else { Disc::window(&first.path, first)? }
+        }
+        None => Disc::window(&first.path, first)?,
+    };
+    dreamcast_hash(primary, || Disc::window(&last.path, last))
+}
+
+fn dc_header(disc: &mut Disc) -> Result<Option<[u8; 256]>, String> {
+    let mut head = [0; 256];
+    let len = disc.read(disc.first_sector(), &mut head)?;
+    Ok((len == head.len() && head.starts_with(b"SEGA SEGAKATANA ")).then_some(head))
+}
+
+fn dreamcast_hash(mut disc: Disc, last: impl FnOnce() -> Result<Disc, String>) -> Result<String, String> {
+    let head = dc_header(&mut disc)?.ok_or("Not a Dreamcast disc")?;
+    let name = head[96..112].split(|b| space(b) || *b == 0).next().unwrap_or(&[]);
+    if name.is_empty() {
+        return Err("Missing Dreamcast boot name".into());
+    }
+    let (sector, size) = find(&mut disc, name)?.filter(|(_, size)| *size > 0)
+        .ok_or("Missing Dreamcast executable")?;
+    let mut digest = md5::Context::new();
+    digest.consume(&head);
+    if disc.read(sector, &mut [0])? == 0 {
+        disc = last()?;
+    }
+    digest_file(&mut disc, sector, size.min(MAX_FILE), &mut digest)?;
+    Ok(format!("{:x}", digest.compute()))
+}
+
 /// rcheevos hashes no more than this of a file (`MAX_BUFFER_SIZE`).
 const MAX_FILE: u32 = 64 * 1024 * 1024;
 /// A root directory of 2 MiB: a real one has a sector or two.
