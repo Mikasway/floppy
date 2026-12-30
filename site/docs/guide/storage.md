@@ -15,6 +15,7 @@ If you use two cards, all of this is on the one in `SD2`.
 | `Screenshots/`                          | Your screenshots                    |
 | `Notes/`                                | Your notes on each game             |
 | `Boxes/`                                | Pictures of the [boxes](game-guides.md#boxes) of your games |
+| `Previews/`                             | What your games [look like](game-guides.md#previews) |
 | `BIOS/`                                 | Optional BIOS files                 |
 | `Wallpapers/`                           | Your wallpapers                     |
 | `Bezels/GBA`, `Bezels/GB`, `Bezels/GBC` | Your bezels                         |
@@ -23,7 +24,7 @@ If you use two cards, all of this is on the one in `SD2`.
 | `Logs/`                                 | Logs, for when something breaks     |
 | `System/`                               | slot itself                         |
 
-slot makes any of these that are missing when it boots, except `Screenshots/` and `Notes/`, which appear with your first screenshot and your first note, and `Boxes/`, which you make yourself or which comes with the first PlayStation or Dreamcast box slot fetches.
+slot makes any of these that are missing when it boots, except `Screenshots/` and `Notes/`, which appear with your first screenshot and your first note, and `Boxes/`, which you make yourself or which comes with the first PlayStation or Dreamcast box slot fetches. You make `Previews/` yourself too.
 
 ## Games
 

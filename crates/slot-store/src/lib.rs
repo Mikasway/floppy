@@ -32,6 +32,7 @@ mod gb_palette;
 mod gba;
 mod booklet;
 mod box_pictures;
+mod previews;
 mod guides;
 pub mod header_index;
 pub mod ini;
@@ -104,6 +105,7 @@ pub use booklet::{
     BOOKLET_SPOTS_FILE,
 };
 pub use box_pictures::{box_front, box_pictures, BOXES_DIR, BOX_ENDINGS};
+pub use previews::{previews, PREVIEWS_DIR, PREVIEW_ENDINGS, PREVIEW_SHOTS_MAX};
 pub use guides::{
     decode_guide, find_guide, read_guide, read_guide_spot, write_guide_spot, GuideSpot, GUIDES_DIR,
     GUIDE_MAX, GUIDE_SPOTS_FILE,
