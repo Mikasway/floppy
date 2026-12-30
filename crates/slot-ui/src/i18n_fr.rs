@@ -2,6 +2,7 @@
 // writes it; `{}` in a template stands for a name the code puts in.
 
 pub(crate) const EXACT: &[(&str, &str)] = &[
+    ("NAS copy interrupted", "Copie NAS interrompue"),
     ("NAS copy", "Copie sur un NAS"),
     ("Check NAS address", "Vérifiez l’adresse NAS"),
     ("Check NAS login", "Vérifiez le compte NAS"),

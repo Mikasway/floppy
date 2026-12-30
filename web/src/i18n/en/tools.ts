@@ -20,6 +20,7 @@ export default {
       "unreachable": "The NAS did not respond.",
       "refused": "The NAS refused the request.",
       "card": "The console could not read or write the card.",
+      "interrupted": "The NAS copy was interrupted.",
       "limit": "The copy exceeded its size or time limit."
     }
   },

@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { request } from '@/api/client'
@@ -6,7 +6,7 @@ import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import ErrorNote from '@/components/ui/ErrorNote.vue'
 
-type Fault = 'address' | 'credentials' | 'full' | 'unreachable' | 'refused' | 'card' | 'limit'
+type Fault = 'address' | 'credentials' | 'full' | 'unreachable' | 'refused' | 'card' | 'limit' | 'interrupted'
 interface Status { address: string | null; lastGood: string; error: Fault | null; pending: boolean }
 
 const { t } = useI18n()

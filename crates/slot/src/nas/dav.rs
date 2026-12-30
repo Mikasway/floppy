@@ -1,19 +1,16 @@
 use std::net::IpAddr;
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use ureq::http::Uri;
 
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
 pub(super) struct Settings {
     pub address: String,
     pub username: String,
     pub password: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fault {
     Address,
     Credentials,
@@ -22,6 +19,37 @@ pub enum Fault {
     Refused,
     Card,
     Limit,
+    Interrupted,
+}
+
+impl Fault {
+    const ALL: [Self; 8] = [
+        Self::Address,
+        Self::Credentials,
+        Self::Full,
+        Self::Unreachable,
+        Self::Refused,
+        Self::Card,
+        Self::Limit,
+        Self::Interrupted,
+    ];
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|f| f.code() == code)
+    }
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Address => "address",
+            Self::Credentials => "credentials",
+            Self::Full => "full",
+            Self::Unreachable => "unreachable",
+            Self::Refused => "refused",
+            Self::Card => "card",
+            Self::Limit => "limit",
+            Self::Interrupted => "interrupted",
+        }
+    }
 }
 
 fn private(host: &str) -> bool {
@@ -33,6 +61,30 @@ fn private(host: &str) -> bool {
 }
 
 impl Settings {
+    pub fn parse(json: &Value) -> Result<Self, Fault> {
+        let map = json
+            .as_object()
+            .filter(|map| map.len() == 3)
+            .ok_or(Fault::Address)?;
+        let field = |key| {
+            map.get(key)
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+                .ok_or(Fault::Address)
+        };
+        let settings = Self {
+            address: field("address")?,
+            username: field("username")?,
+            password: field("password")?,
+        };
+        settings.valid()?;
+        Ok(settings)
+    }
+
+    pub fn json(&self) -> Value {
+        json!({ "address": self.address, "username": self.username, "password": self.password })
+    }
+
     pub fn valid(&self) -> Result<(), Fault> {
         let uri: Uri = self.address.parse().map_err(|_| Fault::Address)?;
         let host = uri.host().ok_or(Fault::Address)?;
@@ -137,9 +189,10 @@ impl Dav {
         }
     }
 
-    pub fn mkdir(&self, path: &str) -> Result<(), Fault> {
+    pub fn mkdir(&self, path: &str, existing_ok: bool) -> Result<(), Fault> {
         match self.send("MKCOL", path, None, &[])? {
-            201 | 405 => Ok(()),
+            201 => Ok(()),
+            405 if existing_ok => Ok(()),
             _ => Err(Fault::Refused),
         }
     }
@@ -152,14 +205,14 @@ impl Dav {
         stopped: impl Fn() -> bool,
     ) -> Result<(), Fault> {
         match self.send("PUT", temp, None, data)? {
-            201 | 204 => {}
+            201 => {}
             _ => return Err(Fault::Refused),
         }
         if stopped() {
             return Err(Fault::Limit);
         }
         match self.send("MOVE", temp, Some(path), &[])? {
-            201 | 204 => Ok(()),
+            201 => Ok(()),
             _ => Err(Fault::Refused),
         }
     }

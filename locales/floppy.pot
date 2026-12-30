@@ -2544,3 +2544,6 @@ msgstr ""
 
 msgid "Last copy: {}"
 msgstr ""
+
+msgid "NAS copy interrupted"
+msgstr ""

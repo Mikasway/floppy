@@ -15,8 +15,9 @@ pub(super) fn serve(root: &Path, mut req: Request) -> Reply {
         return Reply::Empty(403);
     }
     match (req.method.as_str(), &req.path[2..]) {
-        ("GET", []) if req.body.is_empty() => Reply::json(serde_json::json!(nas::status(root)))
-            .with_header("Cache-Control", "no-store"),
+        ("GET", []) if req.body.is_empty() => {
+            Reply::json(nas::status(root).json()).with_header("Cache-Control", "no-store")
+        }
         ("POST", [action]) if action == "test" => {
             if req.headers.get("content-type").map(String::as_str) != Some("application/json") {
                 games::drain(&mut req);
@@ -49,8 +50,11 @@ fn answer(result: Result<(), Fault>) -> Reply {
                 Fault::Full => 507,
                 _ => 502,
             };
-            Reply::Json(code, serde_json::json!({ "error": error }).to_string())
-                .with_header("Cache-Control", "no-store")
+            Reply::Json(
+                code,
+                serde_json::json!({ "error": error.code() }).to_string(),
+            )
+            .with_header("Cache-Control", "no-store")
         }
     }
 }

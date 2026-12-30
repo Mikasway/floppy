@@ -11,7 +11,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 
 use crate::sync::files::{day, sha, MAX_FILE};
 pub(crate) use dav::Fault;
@@ -28,7 +28,7 @@ static ASK: Mutex<Option<PathBuf>> = Mutex::new(None);
 static CARD_ERROR: Mutex<Option<PathBuf>> = Mutex::new(None);
 static REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-#[derive(Default, Deserialize, Serialize)]
+#[derive(Default)]
 struct Book {
     target: String,
     attempted: String,
@@ -37,8 +37,7 @@ struct Book {
     hashes: BTreeMap<String, String>,
 }
 
-#[derive(Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Default)]
 pub(crate) struct Status {
     address: Option<String>,
     last_good: String,
@@ -47,6 +46,13 @@ pub(crate) struct Status {
 }
 
 impl Status {
+    pub fn json(&self) -> Value {
+        json!({
+            "address": self.address, "lastGood": self.last_good,
+            "error": self.error.map(Fault::code), "pending": self.pending,
+        })
+    }
+
     pub fn console(&self) -> String {
         if let Some(error) = self.error {
             slot_ui::i18n::tr(match error {
@@ -57,6 +63,7 @@ impl Status {
                 Fault::Refused => "NAS refused the copy",
                 Fault::Card => "Card read or write failed",
                 Fault::Limit => "NAS copy limit reached",
+                Fault::Interrupted => "NAS copy interrupted",
             })
             .into_owned()
         } else if self.address.is_none() {
@@ -81,12 +88,12 @@ fn config(root: &Path) -> Result<PathBuf, Fault> {
     Ok(dir)
 }
 
-fn load<T: serde::de::DeserializeOwned>(dir: &Path, name: &str, max: u64) -> Option<T> {
+fn load(dir: &Path, name: &str, max: u64) -> Option<Value> {
     let bytes = read_plain(dir, Path::new(name), max).ok()?;
     serde_json::from_slice(&bytes).ok()
 }
 
-fn write<T: Serialize>(dir: &Path, name: &str, value: &T) -> Result<(), Fault> {
+fn write(dir: &Path, name: &str, value: &Value) -> Result<(), Fault> {
     let path = dir.join(name);
     let bytes = serde_json::to_vec(value).map_err(|_| Fault::Card)?;
     slot_store::atomic_write(&path, &bytes).map_err(|_| Fault::Card)
@@ -106,7 +113,7 @@ fn save_settings(dir: &Path, candidate: &Settings) -> Result<(), Fault> {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    let bytes = serde_json::to_vec(candidate).map_err(|_| Fault::Card)?;
+    let bytes = serde_json::to_vec(&candidate.json()).map_err(|_| Fault::Card)?;
     let mut file = options.open(&temp).map_err(|_| Fault::Card)?;
     let written = file.write_all(&bytes).and_then(|_| file.sync_all());
     drop(file);
@@ -119,7 +126,7 @@ fn save_settings(dir: &Path, candidate: &Settings) -> Result<(), Fault> {
 }
 
 fn settings(dir: &Path) -> Option<Settings> {
-    load::<Settings>(dir, SETTINGS, 4096).filter(|s| s.valid().is_ok())
+    Settings::parse(&load(dir, SETTINGS, 4096)?).ok()
 }
 
 fn target(settings: &Settings) -> String {
@@ -133,12 +140,33 @@ fn target(settings: &Settings) -> String {
 
 fn book(dir: &Path, settings: &Settings) -> Book {
     let target = target(settings);
-    load::<Book>(dir, BOOK, MAX_BOOK)
-        .filter(|book| book.target == target)
-        .unwrap_or_else(|| Book {
+    let Some(value) = load(dir, BOOK, MAX_BOOK).filter(|v| v["target"].as_str() == Some(&target))
+    else {
+        return Book {
             target,
             ..Book::default()
-        })
+        };
+    };
+    let date = |key: &str| {
+        value[key]
+            .as_str()
+            .filter(|s| crate::sync::files::day_start(s).is_some())
+            .unwrap_or_default()
+            .to_owned()
+    };
+    Book {
+        target,
+        attempted: date("attempted"),
+        last_good: date("lastGood"),
+        error: value["error"].as_str().and_then(Fault::from_code),
+        hashes: value["hashes"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .take(MAX_ENTRIES)
+            .filter_map(|(name, hash)| Some((name.clone(), hash.as_str()?.to_owned())))
+            .collect(),
+    }
 }
 
 pub(crate) fn status(root: &Path) -> Status {
@@ -162,8 +190,7 @@ pub(crate) fn status(root: &Path) -> Status {
 }
 
 pub(crate) fn connect(root: &Path, bytes: &[u8]) -> Result<(), Fault> {
-    let candidate: Settings = serde_json::from_slice(bytes).map_err(|_| Fault::Address)?;
-    candidate.valid()?;
+    let candidate = Settings::parse(&serde_json::from_slice(bytes).map_err(|_| Fault::Address)?)?;
     Dav::new(&candidate).probe()?;
     let _edit = lock(&EDIT);
     let dir = config(root)?;
@@ -294,65 +321,87 @@ fn run(root: &Path, requested: bool, stop: &AtomicBool) {
     }
     let revision = REVISION.load(Ordering::Relaxed);
     let cancelled = || stop.load(Ordering::Relaxed) || REVISION.load(Ordering::Relaxed) != revision;
-    let result = copy(
-        root,
-        &settings,
-        &book.hashes,
-        &today,
-        epoch.as_nanos(),
-        &cancelled,
-    );
     if cancelled() {
         if requested && REVISION.load(Ordering::Relaxed) == revision {
             let _ = request(root);
         }
         return;
     }
+    // A restart after a cut must not start another automatic upload on the same day.
     book.attempted = today.clone();
-    book.error = match result {
-        Ok(hashes) => {
-            book.hashes = hashes;
-            book.last_good = today;
+    book.error = Some(Fault::Interrupted);
+    if !store_book(root, &dir, &book, &settings) {
+        return;
+    }
+    book.error = match copy(
+        root,
+        &settings,
+        &mut book.hashes,
+        &today,
+        epoch.as_nanos(),
+        &cancelled,
+    ) {
+        Ok(copied) if !cancelled() => {
+            if copied {
+                book.last_good = today;
+            }
             None
         }
-        Err(error) => Some(error),
+        _ if cancelled() => Some(Fault::Interrupted),
+        result => result.err(),
     };
+    store_book(root, &dir, &book, &settings);
+}
+
+fn store_book(root: &Path, dir: &Path, book: &Book, settings: &Settings) -> bool {
     let _edit = lock(&EDIT);
-    if self::settings(&dir)
+    if !self::settings(dir)
         .is_some_and(|s| target(&s) == book.target && s.password == settings.password)
     {
-        *lock(&CARD_ERROR) = write(&dir, BOOK, &book).err().map(|_| root.to_path_buf());
+        return false;
     }
+    let result = write(
+        dir,
+        BOOK,
+        &json!({
+            "target": book.target, "attempted": book.attempted, "lastGood": book.last_good,
+            "error": book.error.map(Fault::code), "hashes": book.hashes,
+        }),
+    );
+    *lock(&CARD_ERROR) = result.as_ref().err().map(|_| root.to_path_buf());
+    result.is_ok()
 }
 
 fn copy(
     root: &Path,
     settings: &Settings,
-    previous: &BTreeMap<String, String>,
+    hashes: &mut BTreeMap<String, String>,
     today: &str,
     nonce: u128,
     stop: &impl Fn() -> bool,
-) -> Result<BTreeMap<String, String>, Fault> {
+) -> Result<bool, Fault> {
     let deadline = Instant::now() + MAX_RUNTIME;
     let mut files = Vec::new();
     let mut visited = 0;
     collect(root, "Saves", &mut files, &mut visited, deadline, stop)?;
+    files.sort_unstable();
+    hashes.retain(|name, _| files.binary_search(name).is_ok());
     let server = Dav::new(settings);
     let base = format!("Floppy/{today}/{nonce}");
     let mut folders = HashSet::new();
-    let mut next = BTreeMap::new();
     let mut total = 0;
+    let mut copied = false;
     for name in files {
         if stop() || Instant::now() >= deadline {
             return Err(Fault::Limit);
         }
         let bytes = read_plain(root, Path::new(&name), MAX_FILE).map_err(|_| Fault::Card)?;
-        total += bytes.len() as u64;
-        if total > MAX_TOTAL {
-            return Err(Fault::Limit);
-        }
         let hash = sha(&bytes);
-        if previous.get(&name) != Some(&hash) {
+        if hashes.get(&name) != Some(&hash) {
+            total += bytes.len() as u64;
+            if total > MAX_TOTAL {
+                return Err(Fault::Limit);
+            }
             let mut path = base.clone();
             for component in name.split('/') {
                 path.push('/');
@@ -368,7 +417,7 @@ fn copy(
                 }
                 let folder = &parents[..end];
                 if folders.insert(folder.to_owned()) {
-                    server.mkdir(folder)?;
+                    server.mkdir(folder, folder != base)?;
                 }
             }
             if stop() || Instant::now() >= deadline {
@@ -380,10 +429,11 @@ fn copy(
                 &bytes,
                 stop,
             )?;
+            copied = true;
         }
-        next.insert(name, hash);
+        hashes.insert(name, hash);
     }
-    Ok(next)
+    Ok(copied)
 }
 
 fn collect(
@@ -529,6 +579,27 @@ mod tests {
                 "Saves/PSP/SAVEDATA/game/data.bin"
             ]
         );
+    }
+
+    #[test]
+    fn unchanged_saves_do_not_need_a_request_or_count_as_a_new_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let name = "Saves/GB/game.sav";
+        fs::create_dir_all(dir.path().join("Saves/GB")).unwrap();
+        fs::write(dir.path().join(name), b"already copied").unwrap();
+        let mut hashes = BTreeMap::from([(name.into(), sha(b"already copied"))]);
+        let settings = Settings {
+            address: "invalid URL".into(),
+            username: String::new(),
+            password: String::new(),
+        };
+        assert_eq!(
+            copy(dir.path(), &settings, &mut hashes, "2026-12-30", 1, &|| {
+                false
+            }),
+            Ok(false)
+        );
+        assert_eq!(hashes.get(name), Some(&sha(b"already copied")));
     }
 
     #[cfg(unix)]

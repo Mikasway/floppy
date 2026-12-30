@@ -2545,3 +2545,6 @@ msgstr "En attente de la première copie"
 
 msgid "Last copy: {}"
 msgstr "Dernière copie : {}"
+
+msgid "NAS copy interrupted"
+msgstr "Copie NAS interrompue"
