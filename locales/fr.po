@@ -2167,6 +2167,15 @@ msgstr "Aide de la boîte"
 msgid "Side"
 msgstr "Côté"
 
+msgid "Preview"
+msgstr "Aperçu"
+
+msgid "Preview Help"
+msgstr "Aide de l'aperçu"
+
+msgid "Picture"
+msgstr "Image"
+
 msgid "This picture is too big"
 msgstr "Image trop lourde"
 

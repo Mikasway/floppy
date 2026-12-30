@@ -1197,6 +1197,7 @@ pub struct App {
     has_booklet: bool,
     /// Whether the game in front had one as the shelf's menu opened.
     shelf_has_booklet: bool,
+    shelf_has_preview: bool,
     idle_tv: crate::idle_tv::IdleTv,
     has_description: bool,
     shelf_has_description: bool,
@@ -1451,6 +1452,7 @@ impl App {
             guide_load: None,
             has_booklet: false,
             shelf_has_booklet: false,
+            shelf_has_preview: false,
             idle_tv: crate::idle_tv::IdleTv::default(),
             has_description: false,
             shelf_has_description: false,
@@ -3496,6 +3498,7 @@ impl App {
             | QuickRow::GameDescription
             | QuickRow::ShelfDescription
             | QuickRow::GameBox
+            | QuickRow::GamePreview
             | QuickRow::Cheats
             | QuickRow::Achievements
             | QuickRow::Settings
@@ -4863,6 +4866,9 @@ impl App {
         }
         if self.kid_locked() || self.selected_cart().is_none() {
             hidden.push(QuickRow::GameBox);
+        }
+        if self.kid_locked() || !self.shelf_has_preview {
+            hidden.push(QuickRow::GamePreview);
         }
         if self.state.kid_mode != KidMode::OneShelf {
             hidden.push(QuickRow::KidShelf);
@@ -8137,6 +8143,7 @@ impl App {
         self.search.close();
         self.shelf_has_booklet = self.booklet_of(self.selected_cart()).is_some();
         self.shelf_has_guide = self.guide_of(self.selected_cart()).is_some();
+        self.shelf_has_preview = !self.previews_of(self.selected_cart()).is_empty();
         self.shelf_has_description = self.has_description_of(self.selected_cart());
         self.phase = Phase::QuickMenu {
             row: QuickRow::MAIN[0],
@@ -8174,7 +8181,7 @@ impl App {
         if row == QuickRow::Finished {
             return self.status_input(action);
         }
-        if matches!(row, QuickRow::GameBooklet | QuickRow::GameBox) && self.booklet.is_some() {
+        if matches!(row, QuickRow::GameBooklet | QuickRow::GameBox | QuickRow::GamePreview) && self.booklet.is_some() {
             return self.booklet_input(action);
         }
         if row.binds() {
@@ -8705,6 +8712,7 @@ impl App {
             QuickRow::GameGuide => self.open_guide(),
             QuickRow::GameBooklet => self.open_booklet(self.selected_cart().cloned()),
             QuickRow::GameBox => self.open_box(),
+            QuickRow::GamePreview => self.open_preview(),
             QuickRow::KeptCopies => self.open_copies(),
             QuickRow::CheckGames => self.open_check(),
             QuickRow::MysteryBox => self.open_mystery(),
@@ -9504,6 +9512,7 @@ impl App {
             | QuickRow::GameGuide
             | QuickRow::GameBooklet
             | QuickRow::GameBox
+            | QuickRow::GamePreview
             | QuickRow::GameNotes
             | QuickRow::GameDescription
             | QuickRow::ShelfDescription
@@ -11479,7 +11488,7 @@ impl App {
                     );
                 }
             }
-            Phase::QuickMenu { row: QuickRow::GameBooklet | QuickRow::GameBox }
+            Phase::QuickMenu { row: QuickRow::GameBooklet | QuickRow::GameBox | QuickRow::GamePreview }
                 if self.booklet.is_some() =>
             {
                 self.draw_booklet(self.menu_ground(), out);
@@ -12176,8 +12185,10 @@ impl App {
             self.draw_side_legend(change, true, y, out);
             return;
         }
-        if let (QuickRow::Booklet | QuickRow::GameBooklet | QuickRow::GameBox, Some((b, ..))) =
-            (row, &self.booklet)
+        if let (
+            QuickRow::Booklet | QuickRow::GameBooklet | QuickRow::GameBox | QuickRow::GamePreview,
+            Some((b, ..)),
+        ) = (row, &self.booklet)
         {
             return b.draw_legends(self.canvas(), self.light(), y, out);
         }
@@ -19257,7 +19268,7 @@ impl App {
     fn booklet_tick(&mut self) {
         let over = match self.phase {
             Phase::Playing { .. } => self.in_game_menu == Some(QuickRow::Booklet),
-            Phase::QuickMenu { row } => matches!(row, QuickRow::GameBooklet | QuickRow::GameBox),
+            Phase::QuickMenu { row } => matches!(row, QuickRow::GameBooklet | QuickRow::GameBox | QuickRow::GamePreview),
             _ => false,
         };
         if self.booklet.is_some() && (!over || self.link_active()) {
@@ -20498,6 +20509,8 @@ fn ui_lang(language: Language) -> slot_ui::i18n::Lang {
 mod guide_open;
 #[path = "kid_games.rs"]
 mod kid_games;
+#[path = "preview_open.rs"]
+mod preview_open;
 #[path = "shelf_collections.rs"]
 mod shelf_collections;
 #[path = "collection_wall.rs"]

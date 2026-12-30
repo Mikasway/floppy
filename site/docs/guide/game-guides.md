@@ -70,3 +70,17 @@ slot can also show the box a game came in: its front, its back and its spine. Pu
 On the shelf, pick Box in Settings → System: it opens on the front of the box of the game in front. The buttons are those of a booklet. Each side shows whole first, then you can zoom in to read it. The row only shows when the game has a picture, and Kid Mode hides it.
 
 PlayStation and Dreamcast games are shown in their CD case, with the front of their box on it. Fetch Missing Art saves it as `<game>.front.png`, and never replaces one that is there: to choose your own, put it in `Boxes/PS1/` or `Boxes/DC/` under that name. The picture in `Labels/` is the one on the disc.
+
+## Previews
+
+See what a game looks like before you play it. Put its title screen and up to four pictures of the game in a `Previews/` folder on the card, in a folder for the system, named the same as the game:
+
+| Game                    | Previews                   |
+|-------------------------|----------------------------|
+| `Games/GBA/Pokemon Emerald.gba` | `Previews/GBA/Pokemon Emerald.title.png`, `Pokemon Emerald.game.png`, then `.game2.png`, `.game3.png` and `.game4.png` |
+
+- Pictures are `.jpg`, `.png` or `.webp`, with the same limits as the pages of a booklet.
+- One is enough. The ones that are missing are left out.
+- Your own [screenshots](screenshots.md) of the game follow, the latest first, 20 at most.
+
+On the shelf, pick Preview in Settings → System. The buttons are those of a booklet. The row only shows when the game has a picture or a screenshot, and Kid Mode hides it. slot doesn't download these pictures, and shows no video.
