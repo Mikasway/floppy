@@ -11,7 +11,7 @@ use slot_retro::LinkChannel;
 use slot_store::Core;
 
 use super::{App, GameMenu, KeyboardFor, LinkRow, LinkStarting};
-use crate::link_net::{Cancel, HOST_BOUND};
+use crate::link_net::{Cancel, HOST_BOUND, WIFI_BOUND};
 use crate::link_start::{LinkFail, LinkStarter, LinkStep};
 use crate::ra_link::{self, Player, RaFail, RaLink};
 
@@ -128,7 +128,8 @@ impl App {
         // Held for this, and settled: right after a link the network still looks up as it goes down.
         let settled = self.wifi_held && self.wifi.as_ref().is_some_and(|(w, _, _)| !w.busy());
         let (true, Some(crc)) = (settled && self.wifi_up(), crc) else {
-            let late = self.now().saturating_sub(asked) >= HOST_BOUND.as_millis() as Millis;
+            let bound = if self.wifi_up() { HOST_BOUND } else { WIFI_BOUND };
+            let late = self.now().saturating_sub(asked) >= bound.as_millis() as Millis;
             if self.wifi_is_off() || !self.has_saved() || (late && !self.wifi_up()) {
                 self.retroarch_failed(RaFail::NoWifi);
             } else if late {

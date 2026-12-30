@@ -3,6 +3,7 @@ mod common;
 
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, Shutdown, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -349,6 +350,37 @@ fn a_game_for_one_is_not_offered_a_phone() {
     let home = game(Core::Gambatte, Platform::Gb, "Games/GB/Slug.gb");
     assert!(home.app.in_game_hidden().contains(&QuickRow::PhonePad));
     assert!(!nes().app.in_game_hidden().contains(&QuickRow::PhonePad));
+}
+
+/// The option asked for on a network that gives no address, until the flag is lowered.
+fn no_address() -> (Home, Arc<AtomicBool>) {
+    let mut home = nes();
+    let fake = Fake::joined();
+    let no_lease = fake.no_lease.clone();
+    no_lease.store(true, Ordering::SeqCst);
+    home.app.set_wifi(Wifi::inline(Box::new(fake)));
+    to_row(&mut home.app);
+    press(&mut home.app, Btn::A);
+    (home, no_lease)
+}
+
+/// Measured on an RG34XX SP: 79 s, when the first of two access points never lets it in.
+#[test]
+fn a_slow_network_is_waited_for() {
+    let (mut home, no_lease) = no_address();
+    home.run(80.0);
+    assert!(home.app.phone_is_on(), "gave up on a network still on its way");
+    no_lease.store(false, Ordering::SeqCst);
+    home.run(10.0);
+    assert!(home.app.phone_pad().is_some(), "never listened");
+}
+
+#[test]
+fn a_network_that_never_comes_is_told() {
+    let (mut home, _no_lease) = no_address();
+    home.run(125.0);
+    assert!(!home.app.phone_is_on());
+    assert_eq!(home.app.pair_view().unwrap().lines[1].1, "Wi-Fi first");
 }
 
 #[test]

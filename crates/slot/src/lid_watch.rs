@@ -7,6 +7,8 @@ use std::time::Duration;
 use slot_input::Millis;
 use slot_store::format_stamp;
 
+use crate::link_net::WIFI_BOUND;
+
 /// Lines that wait for the card to take them.
 const LINES_MAX: usize = 20;
 
@@ -37,7 +39,7 @@ impl Step {
             Step::SoundOn => 1_000,
             Step::SoundOff => 5_000,
             // Long: asked for again, it starts over, and a slow network never gets there.
-            Step::Wifi => 120_000,
+            Step::Wifi => WIFI_BOUND.as_millis() as Millis,
         }
     }
 
