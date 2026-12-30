@@ -135,6 +135,10 @@ pub trait RetroCore: Send {
     fn start_link(&mut self, _client_id: u16) {}
     fn pump_link(&mut self) {}
     fn stop_link(&mut self) {}
+    /// The machine's work RAM, to compare two machines by. `None` when the core does not show it.
+    fn work_ram(&self) -> Option<&[u8]> {
+        None
+    }
     /// Copies the GBA's IWRAM (0x8000), EWRAM (0x40000) and cartridge SRAM (0x10000) into a
     /// 0x58000-byte snapshot and returns how many bytes of each are real. Missing RAM is never
     /// reported as zeroes. Called on the emulation thread between frames.

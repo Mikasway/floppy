@@ -14,6 +14,9 @@ fn carts_for(root: &Path, platform: Platform) -> Vec<(String, PathBuf)> {
         Platform::Gba => &[Platform::Gba, Platform::Gbav],
         Platform::Gb => &[Platform::Gb],
         Platform::Gbc => &[Platform::Gbc],
+        Platform::Nes => &[Platform::Nes],
+        Platform::Snes => &[Platform::Snes],
+        Platform::NeoGeo => &[Platform::NeoGeo],
         _ => &[],
     };
     platforms

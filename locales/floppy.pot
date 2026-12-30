@@ -771,6 +771,15 @@ msgstr ""
 msgid "No one joined, try again"
 msgstr ""
 
+msgid "Not the same game"
+msgstr ""
+
+msgid "Not the same emulator"
+msgstr ""
+
+msgid "Check versions and BIOS"
+msgstr ""
+
 msgid "None"
 msgstr ""
 
@@ -1489,6 +1498,9 @@ msgid "WarioWare smoke"
 msgstr ""
 
 msgid "BIOS does not match"
+msgstr ""
+
+msgid "The games went out of step"
 msgstr ""
 
 msgid "SNES Core"

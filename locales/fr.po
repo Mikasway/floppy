@@ -771,6 +771,15 @@ msgstr "Liaison non prise en charge"
 msgid "No one joined, try again"
 msgstr "Personne n'a rejoint, réessayez"
 
+msgid "Not the same game"
+msgstr "Ce n'est pas le même jeu"
+
+msgid "Not the same emulator"
+msgstr "Émulateur différent"
+
+msgid "Check versions and BIOS"
+msgstr "Vérifiez versions et BIOS"
+
 msgid "None"
 msgstr "Aucun"
 
@@ -1490,6 +1499,9 @@ msgstr "WarioWare fumé"
 
 msgid "BIOS does not match"
 msgstr "BIOS différent"
+
+msgid "The games went out of step"
+msgstr "Les deux parties ne sont plus d'accord"
 
 msgid "SNES Core"
 msgstr "Cœur SNES"

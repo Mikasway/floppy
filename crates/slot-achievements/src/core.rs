@@ -221,6 +221,9 @@ impl RetroCore for Tracked {
         self.core.stop_link();
         self.timeline += 1;
     }
+    fn work_ram(&self) -> Option<&[u8]> {
+        self.core.work_ram()
+    }
     fn achievement_regions(&self, console: u32) -> [(u32, &[u8]); 2] {
         self.core.achievement_regions(console)
     }
