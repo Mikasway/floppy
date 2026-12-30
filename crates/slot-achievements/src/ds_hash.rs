@@ -81,7 +81,7 @@ fn identify(mut at: impl FnMut(u64, &mut [u8]) -> io::Result<usize>) -> Result<S
     // A homebrew cartridge may end partway through its banner. rcheevos pads it with zeros.
     let mut banner = [0; BANNER];
     read(base + get(0x68), &mut banner)?;
-    digest.consume(&banner);
+    digest.consume(banner);
     Ok(format!("{:x}", digest.compute()))
 }
 

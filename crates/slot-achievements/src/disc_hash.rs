@@ -47,7 +47,7 @@ fn dreamcast_hash(mut disc: Disc, last: impl FnOnce() -> Result<Disc, String>) -
     let (sector, size) = find(&mut disc, name)?.filter(|(_, size)| *size > 0)
         .ok_or("Missing Dreamcast executable")?;
     let mut digest = md5::Context::new();
-    digest.consume(&head);
+    digest.consume(head);
     if disc.read(sector, &mut [0])? == 0 {
         disc = last()?;
     }
