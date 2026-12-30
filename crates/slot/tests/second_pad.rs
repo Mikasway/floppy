@@ -1,7 +1,7 @@
 //! Two players on one console: its own buttons and a gamepad plugged into it.
 mod common;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -266,25 +266,13 @@ fn only_home_consoles_with_a_second_port_take_a_pad() {
     }
 }
 
-fn built_core() -> PathBuf {
-    let out = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("duo_core_pad.{}", std::env::consts::DLL_EXTENSION));
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/duo_core.rs");
-    let built = std::process::Command::new("rustc")
-        .args(["--edition", "2021", "--crate-type", "cdylib", "--crate-name", "duo", "-o"])
-        .args([&out, &source])
-        .status();
-    assert!(built.expect("rustc").success());
-    out
-}
-
 /// The whole way on a real core file, whose save keeps what each port pressed.
 #[test]
 fn a_pad_plugged_in_during_a_game_plays_the_second_port_then_the_first() {
     let _alone = common::core_lock();
     let d = card("Games/NES/Slug.nes", Platform::Nes);
     let core = format!("System/{}", slot::core::dylib_name(Core::Fceumm));
-    put(d.path(), &core, &std::fs::read(built_core()).unwrap());
+    put(d.path(), &core, &std::fs::read(common::duo_core("pad")).unwrap());
     let mut s = Session::boot_with(d.path().to_owned(), Box::new(StubSink::new()));
     let mut now = 0;
     let mut step = |s: &mut Session, events: &[RawEvent]| {

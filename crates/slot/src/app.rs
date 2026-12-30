@@ -528,6 +528,7 @@ pub struct NetLegends {
     pub retry: [(TexId, u32); 2],
     pub disconnect: [(TexId, u32); 2],
     pub forget: [(TexId, u32); 2],
+    pub turn_off: [(TexId, u32); 2],
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -877,6 +878,7 @@ pub struct App {
     discs: Option<(u32, u32)>,
     disc_wanted: Option<u32>,
     second_pad: crate::second_pad::SecondPad,
+    phone: phone_pad_menu::PhoneMenu,
     /// The codes the playing game's core should run, once the session hands them over.
     cheats_wanted: Option<Vec<String>>,
     /// The cheat list open over the in-game menu.
@@ -1585,6 +1587,7 @@ impl App {
             discs: None,
             disc_wanted: None,
             second_pad: Default::default(),
+            phone: Default::default(),
             cheats_wanted: None,
             cheats: None,
             cheat_faces: Vec::new(),
@@ -3069,6 +3072,9 @@ impl App {
         if !self.second_pad_plays() {
             hidden.push(QuickRow::PlayerOne);
         }
+        if !self.takes_phone() {
+            hidden.push(QuickRow::PhonePad);
+        }
         // The core is chosen before a game starts, not under it, and so is the Neo Geo's BIOS.
         hidden.push(QuickRow::SnesCore);
         hidden.push(QuickRow::NeoGeoBios);
@@ -3432,6 +3438,7 @@ impl App {
             QuickRow::Disc => self
                 .discs
                 .map(|(at, _)| QuickValue::LEVELS[(at as usize + 1).min(15)]),
+            QuickRow::PhonePad => Some(QuickValue::flag(self.phone_is_on())),
             QuickRow::PlayerOne => Some(match self.second_pad.first {
                 true => QuickValue::Controller,
                 false => QuickValue::ControlConsole,
@@ -8039,6 +8046,9 @@ impl App {
             if action != Action::Eject && self.booklet.is_some() {
                 return self.booklet_input(action);
             }
+            if action != Action::Eject && self.phone_page_shown() {
+                return self.phone_input(action);
+            }
             if action != Action::Eject && self.ach.sheet().is_some() {
                 return self.achievements_input(action);
             }
@@ -8684,6 +8694,7 @@ impl App {
             QuickRow::Cheats => self.open_cheats(),
             QuickRow::Notes => self.open_notes(self.seated_cart().cloned()),
             QuickRow::GameDescription => self.open_description(false),
+            QuickRow::PhonePad => self.open_phone_page(),
             QuickRow::Booklet => self.open_booklet(self.seated_cart().cloned()),
             QuickRow::Achievements => self.open_achievements(),
             QuickRow::GameHardcore => self.change_setting(row, true),
@@ -8945,6 +8956,7 @@ impl App {
             | QuickRow::Language
             | QuickRow::Disc
             | QuickRow::PlayerOne
+            | QuickRow::PhonePad
             | QuickRow::SnesCore
             | QuickRow::NeoGeoBios
             | QuickRow::NeoGeoRegion
@@ -9099,6 +9111,9 @@ impl App {
         if row == QuickRow::PlayerOne {
             self.second_pad.first = !self.second_pad.first;
             return;
+        }
+        if row == QuickRow::PhonePad {
+            return self.open_phone_page();
         }
         match row {
             QuickRow::RommProtocol => {
@@ -9576,6 +9591,7 @@ impl App {
             | QuickRow::Nickname
             | QuickRow::Disc
             | QuickRow::PlayerOne
+            | QuickRow::PhonePad
             | QuickRow::Finished
             | QuickRow::Notes
             | QuickRow::Booklet
@@ -10415,6 +10431,7 @@ impl App {
         self.collections_tick();
         self.kid_games_tick();
         self.booklet_tick();
+        self.phone_tick();
         self.guide_tick();
         // It goes with the menu, whatever took it away.
         if self.in_game_menu.is_none() && !matches!(self.phase, Phase::QuickMenu { .. }) {
@@ -11827,6 +11844,8 @@ impl App {
             self.draw_button_sheet(None, out);
         } else if self.booklet.is_some() && over_menu {
             self.draw_booklet(None, out);
+        } else if self.phone_page_shown() && over_menu {
+            self.draw_pair_screen(None, out);
         } else if let (Some(list), true) = (&self.cheats, cheat_list) {
             slot_ui::NetworkList {
                 lines: &self.cheat_faces,
@@ -12295,6 +12314,9 @@ impl App {
         if row == QuickRow::Achievements && self.ach.sheet().is_some() {
             self.draw_side_legend(back, false, y, out);
             return;
+        }
+        if self.phone_page_shown() {
+            return self.draw_phone_legends(back, y, out);
         }
         let left = match row.page() == QuickRow::PLAY {
             true => resume,
@@ -13311,6 +13333,7 @@ impl App {
     /// Back on the shelf with no core left: what it wrote as it closed is on the card, or is not.
     pub fn core_closed(&mut self) {
         self.second_pad.first = false;
+        self.phone_off();
         if let Some(root) = &self.root {
             self.outside_saves.ended(root, || self.held_saves.card_in());
         }
@@ -14036,7 +14059,7 @@ impl App {
     }
 
     fn wifi_wanted(&self) -> bool {
-        if self.ra_join.is_some() || self.ra_bye.is_some_and(|at| self.now() < at) {
+        if self.ra_join.is_some() || self.phone_needs_wifi() || self.ra_bye.is_some_and(|at| self.now() < at) {
             return !self.state.wifi_off && self.has_saved() && !self.shutting_down();
         }
         matches!(
@@ -17028,7 +17051,7 @@ impl App {
     pub fn pair_view(&self) -> Option<PairView> {
         use slot_ui::PairSlot::*;
         if !matches!(self.phase, Phase::RommPair) {
-            return None;
+            return self.phone_view();
         }
         let words = |slots: [(slot_ui::PairSlot, &str); 2]| {
             slots.into_iter().map(|(s, t)| (s, t.to_string())).collect()
@@ -17065,7 +17088,7 @@ impl App {
         self.pair_faces = faces;
     }
 
-    fn draw_pair(&self, out: &mut Vec<Draw>) {
+    fn draw_pair_screen(&self, ground: Option<slot_ui::MenuGround>, out: &mut Vec<Draw>) {
         let empty = [];
         let (qr, lines) = match &self.pair_faces {
             Some(f) => (f.qr, f.lines.as_slice()),
@@ -17074,10 +17097,14 @@ impl App {
         slot_ui::PairScreen {
             qr,
             lines,
-            ground: self.menu_ground(),
+            ground,
             canvas: self.canvas(),
         }
         .draw(out);
+    }
+
+    fn draw_pair(&self, out: &mut Vec<Draw>) {
+        self.draw_pair_screen(self.menu_ground(), out);
         draw_empty_slot(self.canvas(), self.slot_faces, out);
         let Some(net) = self.net_legends.as_ref() else {
             return;
@@ -20602,6 +20629,8 @@ fn ui_lang(language: Language) -> slot_ui::i18n::Lang {
 mod guide_open;
 #[path = "kid_games.rs"]
 mod kid_games;
+#[path = "phone_pad_menu.rs"]
+mod phone_pad_menu;
 #[path = "ra_join.rs"]
 mod ra_join;
 #[path = "preview_open.rs"]

@@ -13,7 +13,7 @@ const MAX_EACH: usize = 5;
 const USER: &str = "slot";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Access {
+pub(crate) enum Access {
     Granted,
     Wrong,
     /// Too many wrong PINs: this one was not even looked at.
@@ -35,13 +35,13 @@ struct Tries {
     devices: HashMap<IpAddr, Device>,
 }
 
-pub(super) struct Gate {
+pub(crate) struct Gate {
     pin: String,
     tries: Mutex<Tries>,
 }
 
 impl Gate {
-    pub(super) fn new(pin: String) -> Gate {
+    pub(crate) fn new(pin: String) -> Gate {
         Gate {
             pin,
             tries: Mutex::new(Tries::default()),
@@ -59,7 +59,7 @@ impl Gate {
         }
     }
 
-    fn try_pin(&self, pin: &str, from: IpAddr) -> Access {
+    pub(crate) fn try_pin(&self, pin: &str, from: IpAddr) -> Access {
         // Held from the count to the answer, so that guesses sent together are counted one by one.
         let mut tries = self.tries();
         let (known, wrong) = tries

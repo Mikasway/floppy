@@ -39,6 +39,8 @@ pub struct Session {
     pad: Pad,
     /// A gamepad plugged into the console, and what it holds down.
     second: Option<ButtonMask>,
+    /// The buttons of a phone, read once a frame.
+    phone: Option<ButtonMask>,
     sent: u16,
     rewinding: bool,
     fast: bool,
@@ -79,6 +81,7 @@ impl Session {
             captured: Vec::new(),
             pad: Pad::default(),
             second: None,
+            phone: None,
             sent: 0,
             rewinding: false,
             fast: false,
@@ -326,11 +329,11 @@ impl Session {
     /// plays: slot's shortcuts and menus stay on the console's own buttons.
     pub fn set_second_pad(&mut self, pad: Option<ButtonMask>) {
         self.second = pad;
-        self.app.set_second_pad(pad.is_some());
+        self.app.set_second_pad(pad.or(self.phone).is_some());
     }
 
     fn second_player(&self) -> Option<ButtonMask> {
-        let pad = self.second.filter(|_| self.app.second_pad_plays())?;
+        let pad = self.second.or(self.phone).filter(|_| self.app.second_pad_plays())?;
         Some(match self.playing() {
             true => ButtonMask(pad.0 & buttons_of(self.app.playing_platform())),
             false => ButtonMask::default(),
@@ -386,6 +389,8 @@ impl Session {
 
     pub fn update(&mut self, dt: f32) {
         self.bridge_link(|app| app.update(dt));
+        self.phone = self.app.phone_presses(self.second.is_some());
+        self.set_second_pad(self.second);
         self.sink.hold_open(self.app.headphones());
         if let Some(emu) = &self.emu {
             emu.set_volume(self.app.output_volume());

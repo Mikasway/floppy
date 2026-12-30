@@ -2635,3 +2635,30 @@ msgstr "L’invité utilise une autre version"
 
 msgid "Controller"
 msgstr "Manette"
+
+msgid "Phone as Gamepad"
+msgstr "Téléphone en manette"
+
+msgid "Turn Off"
+msgstr "Éteindre"
+
+msgid "Scan or open"
+msgstr "Scannez ou ouvrez"
+
+msgid "Then enter"
+msgstr "Puis saisissez"
+
+msgid "Controller plays"
+msgstr "La manette joue"
+
+msgid "Phone connected"
+msgstr "Téléphone connecté"
+
+msgid "Too many tries"
+msgstr "Trop d’essais"
+
+msgid "Connect to your"
+msgstr "Connectez d’abord"
+
+msgid "Wi-Fi first"
+msgstr "votre Wi-Fi"

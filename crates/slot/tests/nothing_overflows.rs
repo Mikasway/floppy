@@ -735,13 +735,13 @@ fn dress(a: &mut App) -> Faces {
         })));
         one.map(|o| o[0])
     };
-    let net = ["Join", "Scan", "Connect", "Retry", "Disconnect", "Forget"].map(&mut right);
+    let net = ["Join", "Scan", "Connect", "Retry", "Disconnect", "Forget", "Turn Off"].map(&mut right);
     let cancel = pick::<1>(&both(&|ink| {
         let [no, _] = prompt_legends(ink, "Cancel", "Join");
         vec![no]
     }))
     .map(|o| o[0]);
-    let [join, scan, connect, retry, disconnect, forget] = net;
+    let [join, scan, connect, retry, disconnect, forget, turn_off] = net;
     a.set_network_legends(NetLegends {
         join,
         scan,
@@ -750,6 +750,7 @@ fn dress(a: &mut App) -> Faces {
         retry,
         disconnect,
         forget,
+        turn_off,
     });
     let tick = pick(&both(&|ink| prompt_legends(ink, "Back", "Tick").into()));
     let create = pick::<2>(&both(&|ink| prompt_legends(ink, "Back", "Create").into()));

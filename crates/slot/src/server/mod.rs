@@ -47,6 +47,7 @@ pub use transfer::TEMP_DIR as UPLOADS_DIR;
 pub(crate) use bag::{mark_applied, CONFIG_FILES as BAG_CONFIG_FILES};
 pub(crate) use bag::bag_save_path;
 pub(crate) use bag::{applied, clear_applied, keep_card_keys, saves_held};
+pub(crate) use gate::{Access, Gate};
 pub(crate) use followed::{follow as follow_lists, forget as forget_followed};
 pub(crate) use named::take as collections_named;
 pub(crate) use overwrite::{keep_first, not_copied, MAX as COPY_MAX};
