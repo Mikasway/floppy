@@ -639,15 +639,18 @@ fn a_second_refusal_asks_for_the_address() {
 }
 
 /// The home network, slow to go down as the console's is.
-struct Slow(Fake);
+struct Slow(Fake, bool);
 
 impl Backend for Slow {
     fn stop(&mut self) {
-        std::thread::sleep(Duration::from_millis(1500));
+        if std::mem::take(&mut self.1) {
+            std::thread::sleep(Duration::from_millis(1500));
+        }
         self.0.stop();
     }
     fn start(&mut self) -> bool {
-        self.0.start()
+        self.1 = self.0.start();
+        self.1
     }
     fn block(&mut self) {
         self.0.block()
@@ -687,7 +690,7 @@ impl Backend for Slow {
 #[test]
 fn a_network_going_down_is_not_used_for_the_next_try() {
     let (mut app, _d, asked) = playing(Core::Gpsp, |_| Err(RaFail::Game));
-    app.set_wifi(Wifi::spawn(Box::new(Slow(Fake::joined()))));
+    app.set_wifi(Wifi::spawn(Box::new(Slow(Fake::joined(), false))));
     pick_retroarch(&mut app);
     settle(&mut app);
     assert_eq!(asked.lock().unwrap().len(), 1);
@@ -701,8 +704,11 @@ fn a_network_going_down_is_not_used_for_the_next_try() {
     std::thread::sleep(Duration::from_millis(50));
     assert!(app.wifi_up(), "it is down already, and this shows nothing");
     assert_eq!(asked.lock().unwrap().len(), 1, "it used a network about to go down");
-    settle(&mut app);
-    assert_eq!(asked.lock().unwrap().len(), 2);
+    // At the pace of the clock, which the network going down keeps to.
+    until("the second try", || {
+        app.update(0.004);
+        asked.lock().unwrap().len() == 2
+    });
 }
 
 #[test]
