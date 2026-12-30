@@ -43,6 +43,8 @@ pub enum QuickRow {
     GbcColourCorrection,
     Resume,
     Disc,
+    PlayerOne,
+    PhonePad,
     States,
     Screenshots,
     Settings,
@@ -146,6 +148,7 @@ pub enum QuickRow {
     RommSelfSigned,
     RommPair,
     RommStatus,
+    NasCopy,
     RommPairedServer,
     RommDisconnect,
     Sync,
@@ -224,6 +227,8 @@ pub enum QuickRow {
     GameGuide,
     /// The pictures of the box of the game in front, only there when it has some.
     GameBox,
+    /// What the game in front looks like, only there when it has pictures.
+    GamePreview,
     GameDescription,
     ShelfDescription,
     MysteryBox,
@@ -252,7 +257,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 227 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 231 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -282,6 +287,8 @@ impl QuickRow {
         QuickRow::GbcColourCorrection,
         QuickRow::Resume,
         QuickRow::Disc,
+        QuickRow::PlayerOne,
+        QuickRow::PhonePad,
         QuickRow::States,
         QuickRow::Screenshots,
         QuickRow::Settings,
@@ -385,6 +392,7 @@ impl QuickRow {
         QuickRow::RommSelfSigned,
         QuickRow::RommPair,
         QuickRow::RommStatus,
+        QuickRow::NasCopy,
         QuickRow::RommPairedServer,
         QuickRow::RommDisconnect,
         QuickRow::Sync,
@@ -457,6 +465,7 @@ impl QuickRow {
         QuickRow::GameBooklet,
         QuickRow::GameGuide,
         QuickRow::GameBox,
+        QuickRow::GamePreview,
         QuickRow::GameDescription,
         QuickRow::ShelfDescription,
         QuickRow::MysteryBox,
@@ -528,7 +537,7 @@ impl QuickRow {
         QuickRow::ReducedMotion,
     ];
 
-    pub const SYSTEM: [QuickRow; 16] = [
+    pub const SYSTEM: [QuickRow; 17] = [
         QuickRow::Wifi,
         QuickRow::DateTime,
         QuickRow::Nickname,
@@ -539,6 +548,7 @@ impl QuickRow {
         QuickRow::GameNotes,
         QuickRow::ShelfDescription,
         QuickRow::GameBox,
+        QuickRow::GamePreview,
         QuickRow::GameGuide,
         QuickRow::GameBooklet,
         QuickRow::KeptCopies,
@@ -549,7 +559,7 @@ impl QuickRow {
 
     pub const WIFI: [QuickRow; 2] = [QuickRow::WifiPower, QuickRow::Networks];
 
-    pub const NETWORK: [QuickRow; 6 + cfg!(feature = "nds") as usize] = [
+    pub const NETWORK: [QuickRow; 7 + cfg!(feature = "nds") as usize] = [
         QuickRow::Server,
         QuickRow::Romm,
         QuickRow::Ra,
@@ -558,6 +568,7 @@ impl QuickRow {
         QuickRow::Sync,
         #[cfg(feature = "nds")]
         QuickRow::FetchBoxArt,
+        QuickRow::NasCopy,
     ];
 
     pub const ROMM: [QuickRow; 8] = [
@@ -763,7 +774,7 @@ impl QuickRow {
     ];
 
     /// Behind More: the undo while there is one, the rows every game has, then those only some have.
-    pub const MORE: [QuickRow; 16] = [
+    pub const MORE: [QuickRow; 18] = [
         QuickRow::UndoSave,
         QuickRow::UndoLoad,
         QuickRow::UndoReset,
@@ -776,6 +787,8 @@ impl QuickRow {
         QuickRow::GameDescription,
         QuickRow::Cheats,
         QuickRow::Disc,
+        QuickRow::PlayerOne,
+        QuickRow::PhonePad,
         QuickRow::Screenshots,
         QuickRow::Achievements,
         QuickRow::GameHardcore,
@@ -931,6 +944,7 @@ impl QuickRow {
             | QuickRow::GameNotes
             | QuickRow::ShelfDescription
             | QuickRow::GameBox
+            | QuickRow::GamePreview
             | QuickRow::GameGuide
             | QuickRow::GameBooklet
             | QuickRow::KeptCopies
@@ -942,6 +956,7 @@ impl QuickRow {
             QuickRow::FetchArt
             | QuickRow::ReplaceArt
             | QuickRow::Romm
+            | QuickRow::NasCopy
             | QuickRow::Ra
             | QuickRow::Sync
             | QuickRow::Server => &QuickRow::NETWORK,
@@ -971,6 +986,8 @@ impl QuickRow {
             | QuickRow::More
             | QuickRow::ExitGame => &QuickRow::PLAY,
             QuickRow::Disc
+            | QuickRow::PlayerOne
+            | QuickRow::PhonePad
             | QuickRow::UndoSave
             | QuickRow::UndoLoad
             | QuickRow::UndoReset
@@ -1177,6 +1194,8 @@ impl QuickRow {
             QuickRow::WallpaperTint => "Wallpaper Tint",
             QuickRow::Resume => "Resume",
             QuickRow::Disc => "Disc",
+            QuickRow::PlayerOne => "Player 1",
+            QuickRow::PhonePad => "Phone as Gamepad",
             QuickRow::UndoSave => "Undo Save",
             QuickRow::UndoLoad => "Undo Load",
             QuickRow::UndoReset => "Undo Reset",
@@ -1187,6 +1206,7 @@ impl QuickRow {
             QuickRow::GameDescription | QuickRow::ShelfDescription => "Description",
             QuickRow::Booklet | QuickRow::GameBooklet => "Booklet",
             QuickRow::GameBox => "Box",
+            QuickRow::GamePreview => "Preview",
             QuickRow::Finished => "Game Status",
             QuickRow::Cheats => "Cheats",
             QuickRow::Achievements => "Achievements",
@@ -1228,6 +1248,7 @@ impl QuickRow {
             QuickRow::Server => "Gamebit",
             QuickRow::Nickname => "Nickname",
             QuickRow::Romm => "RomM",
+            QuickRow::NasCopy => "NAS copy",
             QuickRow::Sync => "Sync",
             QuickRow::SyncPeers => "Linked Consoles",
             QuickRow::SyncNow => "Sync Now",
@@ -1375,11 +1396,13 @@ impl QuickRow {
                 | QuickRow::Notes
                 | QuickRow::GameNotes
                 | QuickRow::GameDescription
+                | QuickRow::PhonePad
                 | QuickRow::ShelfDescription
                 | QuickRow::Booklet
                 | QuickRow::GameBooklet
                 | QuickRow::GameGuide
                 | QuickRow::GameBox
+                | QuickRow::GamePreview
                 | QuickRow::Cheats
                 | QuickRow::Achievements
                 | QuickRow::Finished
@@ -1415,6 +1438,7 @@ impl QuickRow {
                 | QuickRow::CheckUpdates
                 | QuickRow::Server
                 | QuickRow::Romm
+                | QuickRow::NasCopy
                 | QuickRow::Nickname
                 | QuickRow::RommServer
                 | QuickRow::RommPort
@@ -1618,11 +1642,12 @@ pub enum QuickValue {
     Plum,
     ControlGame,
     ControlConsole,
+    Controller,
     NoMusic,
 }
 
 impl QuickValue {
-    pub const ALL: [QuickValue; 104] = [
+    pub const ALL: [QuickValue; 105] = [
         QuickValue::Speed1_5,
         QuickValue::Speed2,
         QuickValue::Speed3,
@@ -1726,6 +1751,7 @@ impl QuickValue {
         QuickValue::Plum,
         QuickValue::ControlGame,
         QuickValue::ControlConsole,
+        QuickValue::Controller,
         QuickValue::NoMusic,
     ];
 
@@ -1821,6 +1847,7 @@ impl QuickValue {
             QuickValue::Plum => "Plum",
             QuickValue::ControlGame => "This game",
             QuickValue::ControlConsole => "This console",
+            QuickValue::Controller => "Controller",
             QuickValue::NoMusic => "No Music",
             QuickValue::Dark => "Dark",
             QuickValue::Light => "Light",

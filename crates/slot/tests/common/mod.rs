@@ -900,3 +900,17 @@ pub fn all_shelves(a: &mut App) -> Vec<String> {
     }
     keys
 }
+
+/// The machine of `support/duo_core.rs`, whose save keeps what each port pressed. `name` keeps
+/// apart the files of tests that build it at the same time.
+pub fn duo_core(name: &str) -> PathBuf {
+    let out = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("duo_core_{name}.{}", std::env::consts::DLL_EXTENSION));
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/duo_core.rs");
+    let built = std::process::Command::new("rustc")
+        .args(["--edition", "2021", "--crate-type", "cdylib", "--crate-name", "duo", "-o"])
+        .args([&out, &source])
+        .status();
+    assert!(built.expect("rustc").success());
+    out
+}

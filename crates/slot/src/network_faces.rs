@@ -168,6 +168,7 @@ impl NetworkSync {
             connect: word("Connect"),
             disconnect: word("Disconnect"),
             forget: word("Forget"),
+            turn_off: word("Turn Off"),
         });
         let ask = |ink| prompt_legends(ink, "Cancel", "Forget");
         let forget = prompt_faces(vec![message_title_face("Forget")], ask);

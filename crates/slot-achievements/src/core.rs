@@ -151,6 +151,10 @@ impl RetroCore for Tracked {
         self.core.run_frame_linked(p1, p2);
         self.timeline += 1;
     }
+    fn set_second_pad(&mut self, pad: Option<ButtonMask>) {
+        // Both players on this console: still its player's own game, and tracked.
+        self.core.set_second_pad(pad);
+    }
     fn set_option(&mut self, key: &str, value: &str) {
         self.core.set_option(key, value);
     }
@@ -220,6 +224,9 @@ impl RetroCore for Tracked {
     fn stop_link(&mut self) {
         self.core.stop_link();
         self.timeline += 1;
+    }
+    fn work_ram(&self) -> Option<&[u8]> {
+        self.core.work_ram()
     }
     fn achievement_regions(&self, console: u32) -> [(u32, &[u8]); 2] {
         self.core.achievement_regions(console)

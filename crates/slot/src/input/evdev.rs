@@ -2,6 +2,8 @@ use std::path::{Path, PathBuf};
 
 use slot_input::{Btn, RawEvent};
 
+use super::gamepad::{external, is_gamepad};
+
 pub const EVENT_BYTES: usize = 24;
 
 pub const EV_SYN: u16 = 0x00;
@@ -115,6 +117,14 @@ impl Keymap {
             };
             self.wanted_node(&sys.join(name).join("device"))
         });
+        // A gamepad plugged in is not the console's buttons, unless there are no others.
+        let pad = |node: &PathBuf| {
+            let device = sys.join(node.file_name().unwrap_or_default()).join("device");
+            is_gamepad(&device).then(|| external(&device))
+        };
+        if nodes.iter().any(|node| pad(node) == Some(false)) {
+            nodes.retain(|node| pad(node) != Some(true));
+        }
         nodes
     }
 

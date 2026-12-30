@@ -15,6 +15,7 @@ mod games;
 mod gate;
 mod http;
 mod named;
+mod nas;
 mod net;
 mod overwrite;
 pub(crate) mod paths;
@@ -44,7 +45,9 @@ pub use space::{Measure, Space, RESERVE};
 pub use transfer::TEMP_DIR as UPLOADS_DIR;
 #[cfg(test)]
 pub(crate) use bag::{mark_applied, CONFIG_FILES as BAG_CONFIG_FILES};
+pub(crate) use bag::bag_save_path;
 pub(crate) use bag::{applied, clear_applied, keep_card_keys, saves_held};
+pub(crate) use gate::{Access, Gate};
 pub(crate) use followed::{follow as follow_lists, forget as forget_followed};
 pub(crate) use named::take as collections_named;
 pub(crate) use overwrite::{keep_first, not_copied, MAX as COPY_MAX};
@@ -79,6 +82,7 @@ pub fn route_with(root: &Path, req: Request, measure: Measure) -> Reply {
         Some("bag") => bag::bag(root, req, measure),
         Some("readable-formats") => readable_formats::serve(root, &req),
         Some("year-review") => year_review::serve(root, &req),
+        Some("nas") => nas::serve(root, req),
         Some("themes") => themes::serve(root, req),
         Some("diagnostic") => diagnostic::download(root, &req, measure),
         Some(name) if files::folder(name).is_some() => files::resource(root, req, measure),

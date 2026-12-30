@@ -55,6 +55,28 @@ Pokémon FireRed, LeafGreen and Emerald can switch between cable and wireless wi
 
 If slot says "Please switch to gpSP", the game needs the wireless adapter. Change the emulator with <kbd>START</kbd> on the shelf. See [Playing Games](playing.md).
 
+## Playing with RetroArch on a computer
+
+A GBA game on gpSP can also link with RetroArch on a computer in your home. This has only been tried against a stand-in for RetroArch so far, never with the real program, and never on a console.
+
+On the computer, install:
+
+1. RetroArch, up to date.
+2. Its core "Nintendo - Game Boy Advance (gpSP)", from Online Updater → Core Downloader.
+3. The same game file as the one on your card. Another version of the game, or a patched one, is refused.
+
+Then:
+
+1. Connect the console to the same home network as the computer, in Settings → Wi-Fi.
+2. On the computer, open the game with gpSP and pick Netplay → Host → Start Netplay Host. Leave the netplay password empty. If the computer's firewall asks, allow RetroArch on your private network.
+3. On the console, open the same game on gpSP, press <kbd>SELECT</kbd> + <kbd>MENU</kbd> and pick RetroArch.
+
+slot looks for the computer by itself. If it finds nothing, or is refused twice in a row, it asks for the computer's address, like `192.168.1.20`, and remembers it. That computer is then tried first. Only addresses of your home network are accepted, and nothing goes through a server on the internet.
+
+If you change the Mode with <kbd>SELECT</kbd> on the link screen, set Link Cable Connectivity to the same one in the gpSP core options on the computer.
+
+To host on Floppy instead, first open the game in RetroArch with gpSP. Open the same game on Floppy and select **Host for RetroArch** on the link screen. While Floppy is waiting, choose Netplay → Connect to Netplay Host on the computer. Floppy waits up to three minutes. Enter the Wi-Fi address and port shown by Floppy. Both devices must be on the same local network. One guest can join. Your save follows the same rules as in any other link, below.
+
 ## While you're linked
 
 - The game keeps running behind menus. Pausing one device would freeze the other.
@@ -89,3 +111,11 @@ slot never deletes the copies in `Backups/link`. Remove old ones from a computer
 | Please switch to mGBA | The game is on Gambatte, which can't link. Change the emulator with <kbd>START</kbd> on the shelf. |
 | Please switch to gpSP | The game needs the wireless adapter, or only links on gpSP. |
 | No link support | This game can't link on the emulator it's on. |
+| Connect to your Wi-Fi first | RetroArch is reached over your home Wi-Fi, and the console is not on it. |
+| No RetroArch at this address | Nothing answered. Check the address, that RetroArch is hosting, and the computer's firewall. |
+| RetroArch asks for a password | slot can't send one. Empty the netplay password on the computer. |
+| RetroArch is not on gpSP | The computer runs the game on another core. |
+| The versions do not match | RetroArch or its gpSP core is too old or too new for this slot. Update both. |
+| RetroArch has another game | The two game files are not the same. |
+| RetroArch refused the link | Someone else already joined, or RetroArch turned the console away. |
+| Link stopped: unreadable data | Too much of what the other side sent was not something gpSP sends. Update both and link again. |

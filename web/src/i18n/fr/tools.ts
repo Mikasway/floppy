@@ -1,4 +1,31 @@
 export default {
+  nas: {
+    "title": "Copie sur un NAS",
+    "note": "Envoyez vos sauvegardes et vos états vers un partage WebDAV. La copie automatique se lance sur l’étagère si le Wi-Fi est déjà connecté. En HTTP, utilisez l’adresse IP privée du NAS.",
+    "address": "Adresse WebDAV",
+    "username": "Nom d’utilisateur",
+    "password": "Mot de passe",
+    "test": "Essayer et connecter",
+    "copy": "Copier maintenant",
+    "remove": "Retirer",
+    "off": "Désactivée",
+    "lastGood": "Dernière copie réussie : {date}",
+    "first": "En attente de la première copie.",
+    "pending": "La copie démarrera à votre retour sur l’étagère.",
+    "paused": "La copie est en pause. Elle reprendra à votre retour sur l’étagère.",
+    "missing": "La dernière copie est partielle. Fichiers manquants : {count}",
+    "failed": "Impossible de joindre la console.",
+    errors: {
+      "address": "Vérifiez l’adresse WebDAV.",
+      "credentials": "Vérifiez le nom et le mot de passe du NAS.",
+      "full": "Le NAS est plein.",
+      "unreachable": "Le NAS n’a pas répondu.",
+      "refused": "Le NAS a refusé la demande.",
+      "card": "La console n’a pas pu lire ou écrire sur la carte.",
+      "interrupted": "La copie NAS a été interrompue.",
+      "limit": "La copie a dépassé la limite de taille ou de durée."
+    }
+  },
   batchGames: {
     title: "Gérer plusieurs jeux",
     action: "Action",

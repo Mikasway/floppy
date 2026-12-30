@@ -817,6 +817,9 @@ pub struct LibretroCore {
     state_size: Option<(usize, usize)>,
     takes_xy: bool,
     port_device: c_uint,
+    second_pad: bool,
+    /// What it holds down, for the frames run without a link.
+    second: ButtonMask,
     lib: std::mem::ManuallyDrop<Library>,
     /// PPSSPP leaves thread-exit hooks pointing into its library, so unmapping it makes the
     /// thread that ran it crash when that thread ends. It stays mapped after its last use, and
@@ -1053,6 +1056,8 @@ impl LibretroCore {
             state_size: None,
             takes_xy: false,
             port_device: DEVICE_JOYPAD,
+            second_pad: false,
+            second: ButtonMask::default(),
             lib: std::mem::ManuallyDrop::new(lib),
             card: None,
             keep_mapped: dylib
@@ -1136,6 +1141,11 @@ impl LibretroCore {
     /// the PlayStation, so games that read the sticks find them.
     pub fn set_port_device(&mut self, device: c_uint) {
         self.port_device = device;
+    }
+
+    /// Plugs a pad into port 2 as the game loads, for a game two consoles play together.
+    pub fn plug_second_pad(&mut self) {
+        self.second_pad = true;
     }
 
     pub fn set_takes_xy(&mut self, on: bool) {
@@ -1426,11 +1436,29 @@ const PS1_SCRATCHPAD: usize = 0x400;
 const PS1_SCRATCHPAD_BUS: usize = 0x1f80_0000;
 
 impl RetroCore for LibretroCore {
+    fn work_ram(&self) -> Option<&[u8]> {
+        self.memory(MEMORY_SYSTEM_RAM).filter(|_| self.loaded)
+    }
+
     fn achievement_regions(&self, console: u32) -> [(u32, &[u8]); 2] {
-        let mut regions: [(u32, &[u8]); 2] = [(0, &[]), (PS1_RAM as u32, &[])];
-        if !self.loaded || console != PS1 {
-            return regions;
+        let empty: [(u32, &[u8]); 2] = [(0, &[]), (0, &[])];
+        if !self.loaded {
+            return empty;
         }
+        if console != PS1 {
+            let size = match console {
+                18 => 0x40_0000, // melonDS main RAM
+                40 => 0x100_0000, // Nodosumi system RAM
+                _ => return empty,
+            };
+            let ram = self.memory(MEMORY_SYSTEM_RAM)
+                .and_then(|mem| mem.get(..size))
+                .unwrap_or_default();
+            // The currently shipped melonDS exports only main RAM. An absent DTCM
+            // stays unmapped rather than reading another region as achievement data.
+            return [(0, ram), (0, &[])];
+        }
+        let mut regions: [(u32, &[u8]); 2] = [(0, &[]), (PS1_RAM as u32, &[])];
         let ram = unsafe { (self.api.get_memory_data)(MEMORY_SYSTEM_RAM) } as *const u8;
         let size = unsafe { (self.api.get_memory_size)(MEMORY_SYSTEM_RAM) };
         if !ram.is_null() && size >= PS1_RAM {
@@ -1585,11 +1613,23 @@ impl RetroCore for LibretroCore {
         };
         self.host.aspect = av.geometry.aspect_ratio;
         unsafe { (self.api.set_controller_port_device)(0, self.port_device) };
+        if self.second_pad {
+            unsafe { (self.api.set_controller_port_device)(1, DEVICE_JOYPAD) };
+        }
         Ok(())
     }
 
     fn run_frame(&mut self, input: ButtonMask) {
-        self.run_frame_linked(input, ButtonMask::default());
+        self.run_frame_linked(input, self.second);
+    }
+
+    fn set_second_pad(&mut self, pad: Option<ButtonMask>) {
+        self.second = pad.unwrap_or_default();
+        if pad.is_some() && self.loaded && !self.second_pad {
+            self.second_pad = true;
+            let _a = Active::bind(&mut self.host);
+            unsafe { (self.api.set_controller_port_device)(1, DEVICE_JOYPAD) };
+        }
     }
 
     fn run_frame_linked(&mut self, p1: ButtonMask, p2: ButtonMask) {
@@ -3297,9 +3337,49 @@ mod tests {
             state_size: None,
             takes_xy: false,
             port_device: DEVICE_JOYPAD,
+            second_pad: false,
+            second: ButtonMask::default(),
             lib: std::mem::ManuallyDrop::new(lib.into()),
             card: None,
             keep_mapped: true,
+        }
+    }
+
+    #[test]
+    fn ds_and_dreamcast_achievement_regions_borrow_only_their_own_ram() {
+        use std::cell::RefCell;
+        thread_local! {
+            static WORK: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+        }
+        unsafe extern "C" fn data(id: c_uint) -> *mut c_void {
+            assert_eq!(id, MEMORY_SYSTEM_RAM);
+            WORK.with(|ram| ram.borrow_mut().as_mut_ptr().cast())
+        }
+        unsafe extern "C" fn size(id: c_uint) -> usize {
+            assert_eq!(id, MEMORY_SYSTEM_RAM);
+            WORK.with(|ram| ram.borrow().len())
+        }
+        let mut core = console_core();
+        core.api.get_memory_data = data;
+        core.api.get_memory_size = size;
+        assert!(core.achievement_regions(18)[0].1.is_empty());
+        core.loaded = true;
+        for (console, size) in [(18, 0x40_0000), (40, 0x100_0000)] {
+            WORK.with(|ram| {
+                let mut ram = ram.borrow_mut();
+                ram.resize(size - 1, 0);
+            });
+            assert!(core.achievement_regions(console)[0].1.is_empty());
+            WORK.with(|ram| {
+                let mut ram = ram.borrow_mut();
+                ram.resize(size + 1, 0);
+                ram[size - 1] = 77;
+            });
+            let regions = core.achievement_regions(console);
+            assert_eq!(regions[0].0, 0);
+            assert_eq!(regions[0].1.len(), size);
+            assert_eq!(regions[0].1[size - 1], 77);
+            assert!(regions[1].1.is_empty());
         }
     }
 
@@ -3321,6 +3401,47 @@ mod tests {
         assert!(core.load_save_ram(b"short").is_err());
         core.load(Path::new("Second.chd")).unwrap();
         assert_eq!(core.save_ram(), None, "the card of the game before");
+    }
+
+    #[test]
+    fn a_second_pad_is_plugged_in_only_when_asked_for() {
+        static PLUGGED: std::sync::Mutex<Vec<(c_uint, c_uint)>> = std::sync::Mutex::new(Vec::new());
+        unsafe extern "C" fn plug(port: c_uint, device: c_uint) {
+            PLUGGED.lock().unwrap().push((port, device));
+        }
+        let _picture = PICTURE.lock().unwrap_or_else(|e| e.into_inner());
+        for (asked, ports) in [(false, vec![(0, DEVICE_JOYPAD)]), (true, vec![(0, DEVICE_JOYPAD), (1, DEVICE_JOYPAD)])] {
+            let mut core = console_core();
+            core.api.set_controller_port_device = plug;
+            if asked {
+                core.plug_second_pad();
+            }
+            core.load(Path::new("Game.iso")).unwrap();
+            assert_eq!(std::mem::take(&mut *PLUGGED.lock().unwrap()), ports);
+        }
+    }
+
+    #[test]
+    fn a_pad_plugged_in_during_a_game_is_plugged_once_and_heard() {
+        static PLUGGED: std::sync::Mutex<Vec<(c_uint, c_uint)>> = std::sync::Mutex::new(Vec::new());
+        unsafe extern "C" fn plug(port: c_uint, device: c_uint) {
+            PLUGGED.lock().unwrap().push((port, device));
+        }
+        let _picture = PICTURE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut core = console_core();
+        core.api.set_controller_port_device = plug;
+        core.load(Path::new("Game.iso")).unwrap();
+        core.set_second_pad(None);
+        assert_eq!(std::mem::take(&mut *PLUGGED.lock().unwrap()), [(0, DEVICE_JOYPAD)]);
+        for held in [ButtonMask::A, ButtonMask::B] {
+            core.set_second_pad(Some(ButtonMask(held)));
+            core.run_frame(ButtonMask(ButtonMask::START));
+            assert_eq!(core.host.inputs, [ButtonMask::START, held]);
+        }
+        core.set_second_pad(None);
+        core.run_frame(ButtonMask(ButtonMask::START));
+        assert_eq!(core.host.inputs, [ButtonMask::START, 0]);
+        assert_eq!(std::mem::take(&mut *PLUGGED.lock().unwrap()), [(1, DEVICE_JOYPAD)]);
     }
 
     #[test]

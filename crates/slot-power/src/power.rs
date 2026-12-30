@@ -27,6 +27,23 @@ impl Power {
         }
     }
 
+    fn wanted(&self) -> u8 {
+        match self.closed {
+            true => 0,
+            false => self.level,
+        }
+    }
+
+    /// Whether the panel is as it was asked, dark or lit. `None` when it cannot be read.
+    pub fn backlight_obeys(&self) -> Option<bool> {
+        self.platform.backlight_is(self.wanted())
+    }
+
+    /// Asks the panel again for what it was asked.
+    pub fn push_backlight(&mut self) {
+        self.platform.set_backlight(self.wanted());
+    }
+
     pub fn set_bottom_backlight(&mut self, on: bool) {
         self.platform.set_bottom_backlight(on);
     }

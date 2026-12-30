@@ -15,6 +15,7 @@ use crate::{MenuGround, NetFace};
 
 pub const BOOKLET_HELP_TITLE: &str = "Booklet Help";
 pub const BOX_HELP_TITLE: &str = "Box Help";
+pub const PREVIEW_HELP_TITLE: &str = "Preview Help";
 pub const BOOKLET_ZOOM_MAX: u32 = 4;
 /// The most points kept on a side of a page, whatever its file holds.
 pub const BOOKLET_SIDE: u32 = 2048;
@@ -56,9 +57,18 @@ pub struct BookletFaces {
     pub help_title: TexId,
 }
 
+/// What the pages are.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum BookletKind {
+    Booklet,
+    /// The sides of the game's box.
+    Box,
+    /// What the game looks like.
+    Preview,
+}
+
 pub struct Booklet {
-    /// Its pages are the sides of the game's box.
-    of_box: bool,
+    kind: BookletKind,
     pub crystal_available: bool,
     crystal: bool,
     pub(crate) save_report: Option<slot_store::BoxSave>,
@@ -83,7 +93,7 @@ impl Booklet {
     /// `page` may be past the end: pages may have gone since it was kept.
     pub fn new(pages: usize, page: usize) -> Self {
         Booklet {
-            of_box: false,
+            kind: BookletKind::Booklet,
             crystal_available: false,
             crystal: false,
             save_report: None,
@@ -100,7 +110,11 @@ impl Booklet {
 
     /// The box of a game, with its pictures or instructions when it has none.
     pub fn of_box(sides: usize) -> Self {
-        Booklet { of_box: true, ..Booklet::new(sides, 0) }
+        Booklet { kind: BookletKind::Box, ..Booklet::new(sides, 0) }
+    }
+
+    pub fn of_preview(pictures: usize) -> Self {
+        Booklet { kind: BookletKind::Preview, ..Booklet::new(pictures, 0) }
     }
 
     pub fn add_save_report(&mut self, report: slot_store::BoxSave) {
@@ -122,8 +136,8 @@ impl Booklet {
         }
     }
 
-    pub fn is_box(&self) -> bool {
-        self.of_box
+    pub fn kind(&self) -> BookletKind {
+        self.kind
     }
 
     pub fn page(&self) -> usize {
@@ -152,14 +166,14 @@ impl Booklet {
         format!("{}/{}", self.page + 1, self.pages)
     }
 
-    /// The next page is read from its top, as large as this one. A side of a box comes whole.
+    /// The next page is read from its top, as large as this one. Any other picture comes whole.
     pub fn turn(&mut self, by: isize) {
         let to = self.page.saturating_add_signed(by).min(self.pages.saturating_sub(1));
         if to != self.page {
             self.page = to;
             self.face = PageFace::Coming;
             self.centre = (0.0, 0.0);
-            if self.of_box {
+            if self.kind != BookletKind::Booklet {
                 self.zoom = 1;
             }
         }
@@ -364,8 +378,12 @@ pub fn missing_box_face() -> UndoFace {
     UndoFace { rgba, w, h }
 }
 
-pub fn booklet_help_face(of_box: bool) -> UndoFace {
-    let turned = if of_box { "Side" } else { "Page" };
+pub fn booklet_help_face(kind: BookletKind) -> UndoFace {
+    let turned = match kind {
+        BookletKind::Booklet => "Page",
+        BookletKind::Box => "Side",
+        BookletKind::Preview => "Picture",
+    };
     let cross = join_faces(
         &button_pair(ButtonLegend::Left, ButtonLegend::Right),
         &up_down_pair(),

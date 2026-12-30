@@ -33,6 +33,10 @@ pub(crate) use unpack::{applied, clear_applied, keep_card_keys};
 #[cfg(test)]
 pub(crate) use {contents::CONFIG_FILES, unpack::mark_applied};
 
+pub(crate) fn bag_save_path(path: &str) -> bool {
+    path.starts_with("Saves/") && contents::accepts(path)
+}
+
 const DIR: &str = "Cache/bag";
 const IN: &str = "in.zip";
 /// The id of the bag that waits, once checked: to know it again without reading it whole.

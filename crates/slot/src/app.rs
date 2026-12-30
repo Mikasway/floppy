@@ -324,10 +324,13 @@ pub enum GameMenu {
 pub enum LinkRow {
     Host,
     Join,
+    /// Joins a game hosted by RetroArch, on a computer of the home network.
+    RetroArch,
+    RetroArchHost,
 }
 
 impl LinkRow {
-    pub const ALL: [LinkRow; 2] = [LinkRow::Host, LinkRow::Join];
+    pub const ALL: [LinkRow; 4] = [LinkRow::Host, LinkRow::Join, LinkRow::RetroArch, LinkRow::RetroArchHost];
 
     pub fn index(self) -> usize {
         self as usize
@@ -337,28 +340,35 @@ impl LinkRow {
         match self {
             LinkRow::Host => "Host",
             LinkRow::Join => "Join",
+            LinkRow::RetroArch => "RetroArch",
+            LinkRow::RetroArchHost => "Host for RetroArch",
         }
     }
 
     pub fn role(self) -> LinkRole {
         match self {
-            LinkRow::Host => LinkRole::Host,
-            LinkRow::Join => LinkRole::Join,
+            LinkRow::Host | LinkRow::RetroArchHost => LinkRole::Host,
+            LinkRow::Join | LinkRow::RetroArch => LinkRole::Join,
         }
     }
 
     pub fn client_id(self) -> u16 {
         match self {
-            LinkRow::Host => 0,
-            LinkRow::Join => 1,
+            LinkRow::Host | LinkRow::RetroArchHost => 0,
+            LinkRow::Join | LinkRow::RetroArch => 1,
         }
     }
 
+    /// The other end of the link.
     pub fn other(self) -> LinkRow {
         match self {
-            LinkRow::Host => LinkRow::Join,
-            LinkRow::Join => LinkRow::Host,
+            LinkRow::Host | LinkRow::RetroArchHost => LinkRow::Join,
+            LinkRow::Join | LinkRow::RetroArch => LinkRow::Host,
         }
+    }
+
+    fn is_retroarch(self) -> bool {
+        matches!(self, Self::RetroArch | Self::RetroArchHost)
     }
 
     pub fn from_client_id(id: u16) -> LinkRow {
@@ -506,6 +516,8 @@ pub enum KeyboardFor {
     Note,
     /// The name of a new collection, for the game in front.
     Collection,
+    /// Where the computer that runs RetroArch is.
+    RetroArch,
 }
 
 pub struct NetLegends {
@@ -516,6 +528,7 @@ pub struct NetLegends {
     pub retry: [(TexId, u32); 2],
     pub disconnect: [(TexId, u32); 2],
     pub forget: [(TexId, u32); 2],
+    pub turn_off: [(TexId, u32); 2],
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -606,6 +619,7 @@ enum UpdateState {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum NetNotice {
+    NasCopy,
     Password,
     ServerFailed,
     NoNetwork,
@@ -818,6 +832,7 @@ pub struct App {
     link_menu_faces: Vec<(TexId, u32, u32)>,
     link_linked_face: Option<(TexId, u32, u32)>,
     link_step_faces: Vec<(TexId, u32, u32)>,
+    ra_host_face: Option<(TexId, u32, u32)>,
     link_fail_faces: Vec<(TexId, u32, u32)>,
     link_fail_wireless_faces: Vec<Option<(TexId, u32, u32)>>,
     link_fail_hint_faces: Vec<Option<(TexId, u32, u32)>>,
@@ -836,6 +851,7 @@ pub struct App {
     outside_saves: crate::outside_saves::OutsideSaves,
     /// The copy made while a game played outside goes in.
     day_copy: Option<DayCopy>,
+    nas_copy: crate::nas::Scheduler,
     last_copy: LastCopy,
     repairing: bool,
     repair_prompt: bool,
@@ -844,7 +860,7 @@ pub struct App {
     delete_prompt: bool,
     delete_faces: Vec<(TexId, u32, u32)>,
     act_at: Millis,
-    root: Option<PathBuf>,
+    pub(crate) root: Option<PathBuf>,
     state: SlotState,
     left_stick: bool,
     controls: Controls,
@@ -861,6 +877,8 @@ pub struct App {
     palette_live: bool,
     discs: Option<(u32, u32)>,
     disc_wanted: Option<u32>,
+    second_pad: crate::second_pad::SecondPad,
+    phone: phone_pad_menu::PhoneMenu,
     /// The codes the playing game's core should run, once the session hands them over.
     cheats_wanted: Option<Vec<String>>,
     /// The cheat list open over the in-game menu.
@@ -899,6 +917,12 @@ pub struct App {
     session: Option<u16>,
     hosted: Option<HostAp>,
     join_wait: Option<Millis>,
+    ra_join: Option<ra_join::RaJoin>,
+    ra_refused: bool,
+    /// Until when the home Wi-Fi stays up for the goodbye to leave.
+    ra_bye: Option<Millis>,
+    ra_reach: std::sync::Arc<ra_join::RaReach>,
+    ra_host: std::sync::Arc<ra_join::RaHost>,
     facts: Option<GameFacts>,
     link_spawn: LinkSpawn,
     prejoin: Option<Prejoin>,
@@ -1025,7 +1049,9 @@ pub struct App {
     device: Option<String>,
     game_ready: bool,
     clock: f64,
-    power: Option<Power>,
+    pub(crate) power: Option<Power>,
+    pub(crate) lid: crate::lid_watch::LidWatch,
+    pub(crate) lid_log: crate::lid_log::LidLog,
     dozed_at: Millis,
     woke_on_press: bool,
     autosave_at: Millis,
@@ -1056,8 +1082,8 @@ pub struct App {
     ds_landed: Option<f64>,
     card_writes: Arc<crate::card_log::CardWrites>,
     resume_unread: bool,
-    card_read_only: bool,
-    card_out: bool,
+    pub(crate) card_read_only: bool,
+    pub(crate) card_out: bool,
     failing_names: crate::failing_names::FailingNames,
     card_check_at: Millis,
     battery_at: Millis,
@@ -1095,7 +1121,7 @@ pub struct App {
     pair_screen: PairScreen,
     pair_faces: Option<PairFaces>,
     fetch_art: Option<FetchArt>,
-    wifi_held: bool,
+    pub(crate) wifi_held: bool,
     wifi_boot_blocked: bool,
     wifi_probe: Option<(PathBuf, Millis)>,
     core_stale: bool,
@@ -1198,6 +1224,7 @@ pub struct App {
     has_booklet: bool,
     /// Whether the game in front had one as the shelf's menu opened.
     shelf_has_booklet: bool,
+    shelf_has_preview: bool,
     idle_tv: crate::idle_tv::IdleTv,
     has_description: bool,
     shelf_has_description: bool,
@@ -1452,6 +1479,7 @@ impl App {
             guide_load: None,
             has_booklet: false,
             shelf_has_booklet: false,
+            shelf_has_preview: false,
             idle_tv: crate::idle_tv::IdleTv::default(),
             has_description: false,
             shelf_has_description: false,
@@ -1520,6 +1548,7 @@ impl App {
             link_menu_faces: Vec::new(),
             link_linked_face: None,
             link_step_faces: Vec::new(),
+            ra_host_face: None,
             link_fail_faces: Vec::new(),
             link_fail_wireless_faces: Vec::new(),
             link_fail_hint_faces: Vec::new(),
@@ -1534,6 +1563,7 @@ impl App {
             outside_at: None,
             outside_saves: Default::default(),
             day_copy: None,
+            nas_copy: Default::default(),
             last_copy: LastCopy::default(),
             repairing: false,
             repair_prompt: false,
@@ -1559,6 +1589,8 @@ impl App {
             palette_live: false,
             discs: None,
             disc_wanted: None,
+            second_pad: Default::default(),
+            phone: Default::default(),
             cheats_wanted: None,
             cheats: None,
             cheat_faces: Vec::new(),
@@ -1590,6 +1622,11 @@ impl App {
             session: None,
             hosted: None,
             join_wait: None,
+            ra_join: None,
+            ra_refused: false,
+            ra_bye: None,
+            ra_reach: ra_join::reach(),
+            ra_host: ra_join::serve(),
             facts: None,
             link_spawn: Box::new(LinkStarter::spawn_held),
             prejoin: None,
@@ -1708,6 +1745,8 @@ impl App {
             clock: 0.0,
             power: None,
             dozed_at: 0,
+            lid: Default::default(),
+            lid_log: Default::default(),
             woke_on_press: false,
             autosave_at: AUTOSAVE_MS,
             habits: crate::habits::Habits::default(),
@@ -3036,6 +3075,12 @@ impl App {
         if self.discs.is_none() {
             hidden.push(QuickRow::Disc);
         }
+        if !self.second_pad_plays() {
+            hidden.push(QuickRow::PlayerOne);
+        }
+        if !self.takes_phone() {
+            hidden.push(QuickRow::PhonePad);
+        }
         // The core is chosen before a game starts, not under it, and so is the Neo Geo's BIOS.
         hidden.push(QuickRow::SnesCore);
         hidden.push(QuickRow::NeoGeoBios);
@@ -3399,6 +3444,11 @@ impl App {
             QuickRow::Disc => self
                 .discs
                 .map(|(at, _)| QuickValue::LEVELS[(at as usize + 1).min(15)]),
+            QuickRow::PhonePad => Some(QuickValue::flag(self.phone_is_on())),
+            QuickRow::PlayerOne => Some(match self.second_pad.first {
+                true => QuickValue::Controller,
+                false => QuickValue::ControlConsole,
+            }),
             QuickRow::SnesCore => Some(match self.state.snes_core {
                 Core::Snes9x => QuickValue::Snes9x,
                 _ => QuickValue::Snes9x2005,
@@ -3455,6 +3505,7 @@ impl App {
             | QuickRow::RommPort
             | QuickRow::RommPair
             | QuickRow::RommStatus
+            | QuickRow::NasCopy
             | QuickRow::RommPairedServer
             | QuickRow::RommDisconnect
             | QuickRow::Ra
@@ -3498,6 +3549,7 @@ impl App {
             | QuickRow::GameDescription
             | QuickRow::ShelfDescription
             | QuickRow::GameBox
+            | QuickRow::GamePreview
             | QuickRow::Cheats
             | QuickRow::Achievements
             | QuickRow::Settings
@@ -4865,6 +4917,9 @@ impl App {
         }
         if self.kid_locked() || self.selected_cart().is_none() {
             hidden.push(QuickRow::GameBox);
+        }
+        if self.kid_locked() || !self.shelf_has_preview {
+            hidden.push(QuickRow::GamePreview);
         }
         if self.state.kid_mode != KidMode::OneShelf {
             hidden.push(QuickRow::KidShelf);
@@ -6295,13 +6350,23 @@ impl App {
 
     pub fn end_link(&mut self) {
         let live = self.link.is_some();
+        if live && crate::two_players::shares(self.core) {
+            // Turned off for the two machines to be the same.
+            self.cheats_wanted = self.saved_cheat_codes();
+        }
         self.ble_off();
         self.end_switch();
         self.join_target = None;
         self.link = None;
         self.link_player = None;
         self.sync_link_badge();
-        self.radio_bye = Some(self.now() + RADIO_BYE_MS);
+        let bye = Some(self.now() + RADIO_BYE_MS);
+        // Over the home Wi-Fi there is no radio of the link's to put down.
+        if self.ra_join.take().is_some() {
+            self.ra_bye = bye;
+        } else {
+            self.radio_bye = bye;
+        }
         if !live {
             self.radio_down();
         }
@@ -6330,6 +6395,20 @@ impl App {
     }
 
     pub fn bios_mismatch(&mut self) {
+        self.link_broke(Toast::BiosMismatch);
+    }
+
+    /// The two consoles no longer run the same game.
+    pub fn link_split(&mut self) {
+        self.link_broke(Toast::LinkSplit);
+    }
+
+    /// Too much of what the other side sent could not be used.
+    pub fn link_garbled(&mut self) {
+        self.link_broke(Toast::LinkGarbled);
+    }
+
+    fn link_broke(&mut self, said: Toast) {
         if !self.link_active() {
             return;
         }
@@ -6338,7 +6417,7 @@ impl App {
             .map_or(self.last_role, LinkRow::from_client_id);
         self.save_link_end();
         self.end_link();
-        self.hud.toast(Toast::BiosMismatch, self.now());
+        self.hud.toast(said, self.now());
         self.unplug(role);
     }
 
@@ -6750,7 +6829,16 @@ impl App {
     }
 
     pub fn take_link_transport(&mut self) -> Option<(u16, Box<dyn LinkChannel>)> {
-        self.link_transport.take()
+        let (id, link) = self.link_transport.take()?;
+        // With a player, the link carries the buttons and not gpSP's packets.
+        let guarded = self.core == Core::Gpsp && self.link_player.is_none();
+        Some((
+            id,
+            match guarded {
+                true => Box::new(crate::link_guard::Guarded::new(link)),
+                false => link,
+            },
+        ))
     }
 
     pub fn take_link_reload(&mut self) -> Option<(String, &'static str)> {
@@ -6815,6 +6903,21 @@ impl App {
 
     pub fn take_disc_wanted(&mut self) -> Option<u32> {
         self.disc_wanted.take()
+    }
+
+    pub fn set_second_pad(&mut self, here: bool) {
+        self.second_pad.here = here;
+    }
+
+    /// Whether the gamepad plugged into the console plays in the running game.
+    pub fn second_pad_plays(&self) -> bool {
+        self.second_pad.here
+            && !self.link_active()
+            && crate::second_pad::takes(self.core, self.playing_platform())
+    }
+
+    pub fn pad_is_first(&self) -> bool {
+        self.second_pad.first && self.second_pad_plays()
     }
 
     fn step_disc(&mut self, right: bool) {
@@ -6911,6 +7014,7 @@ impl App {
                 }
             }
             LinkRow::Join => self.listen_for_host(since),
+            LinkRow::RetroArch | LinkRow::RetroArchHost => self.look_for_retroarch(role, since),
         }
     }
 
@@ -6935,6 +7039,13 @@ impl App {
     }
 
     fn join_host(&mut self, heard: Heard) {
+        if self.seated().is_some()
+            && crate::two_players::shares(heard.advert.core)
+            && !self.allow_aid(crate::hardcore::Aid::LoadState)
+        {
+            self.close_game_menu();
+            return self.drop_prejoin();
+        }
         let ap = HostAp {
             freq_mhz: heard.advert.freq_mhz,
             bssid: heard.advert.bssid,
@@ -6945,7 +7056,7 @@ impl App {
         self.link_kind_once = Some(heard.advert.kind);
         self.link_hardware = heard.advert.kind;
         if self.seated().is_none() {
-            if heard.advert.core == Core::Mgba {
+            if crate::two_players::buttons_only(heard.advert.core) {
                 self.link_player = Some(LinkRow::Join.client_id() as u8);
             }
             self.join_later = Some(heard);
@@ -7024,6 +7135,10 @@ impl App {
         if self.join_later.is_some() && !matches!(self.phase, Phase::Inserting { .. }) {
             self.drop_pending_switch();
         }
+        // The game is still in its core under a shut lid: what it needs is done as it opens.
+        if matches!(self.phase, Phase::Doze { .. }) {
+            return;
+        }
         let busy = self.link_active()
             || self.starting.is_some()
             || self.reload.is_some()
@@ -7035,6 +7150,9 @@ impl App {
         }
         let joined = std::mem::take(&mut self.joined_link);
         self.end_switch();
+        // Loaded to join and nobody was: its saves would go on being kept off the card.
+        let guest = crate::two_players::guest(self.core, self.link_player);
+        self.switch_back |= guest;
         if !std::mem::take(&mut self.switch_back) {
             return;
         }
@@ -7050,7 +7168,8 @@ impl App {
         let (_, serial) = self.link_mode(&stem);
         let moved = own != self.core
             || (own == Core::Gpsp && self.link_loaded.is_some_and(|loaded| loaded != serial))
-            || (joined && self.core == Core::Mgba);
+            || guest
+            || (joined && crate::two_players::buttons_only(self.core));
         if moved {
             self.link_player = None;
             self.link_reload = Some((stem, serial));
@@ -7123,9 +7242,10 @@ impl App {
         let (Some(root), Some(cart)) = (self.root.clone(), self.seated_cart()) else {
             return;
         };
-        // Facts are for link play, which a home console has none of; hashing a disc would also
-        // read hundreds of megabytes off the card while the game streams from it.
-        if cart.platform.is_console() || crate::patch::shelf::is_patched(cart) {
+        // Facts are for link play, which a console with discs has none of: hashing one would read
+        // hundreds of megabytes off the card while the game streams from it.
+        let cores = crate::two_players::link_cores(cart.platform);
+        if cores.is_empty() || crate::patch::shelf::is_patched(cart) {
             return;
         }
         if self.facts.as_ref().is_some_and(|f| f.rom == cart.rom) {
@@ -7138,9 +7258,9 @@ impl App {
             let known = match crate::art::rom::cached_crc(&root, &path) {
                 Ok(crc) => Some((
                     crc,
-                    [Core::Mgba, Core::Gpsp, Core::Gambatte]
-                        .into_iter()
-                        .map(|c| (c, crate::root::bios_crc(&root, platform, c)))
+                    cores
+                        .iter()
+                        .map(|c| (*c, crate::two_players::match_crc(&root, platform, *c)))
                         .collect(),
                 )),
                 Err(e) => {
@@ -7150,6 +7270,8 @@ impl App {
             };
             let _ = tx.send(known);
         });
+        // What a computer refused was another game.
+        self.ra_refused = false;
         self.facts = Some(GameFacts {
             rom,
             rx,
@@ -7219,6 +7341,21 @@ impl App {
         .cloned()
     }
 
+    /// Why none of the hosts heard will do, when one of them says so.
+    fn unmatched_host(&self, now: Millis) -> Option<LinkFail> {
+        let cart = self.seated_cart()?;
+        let (crc, bios) = self.game_known()?;
+        let spot = Spot::Playing {
+            platform: cart.platform.hardware(),
+            crc: *crc,
+        };
+        let any = |want: &dyn Fn(&Advert) -> bool| best_host(&self.heard, want, now).is_some();
+        if any(&|a| crate::invite::same_game_only(a, &spot, bios_of(bios, a.core))) {
+            return Some(LinkFail::OtherCore);
+        }
+        any(&|a| crate::invite::other_game(a, &spot)).then_some(LinkFail::OtherGame)
+    }
+
     fn poll_ble(&mut self) {
         let clock = (self.ble_clock)();
         for mut heard in self.ble.heard() {
@@ -7256,12 +7393,21 @@ impl App {
         if let Some(heard) = self.matching_host(clock) {
             return self.join_host(heard);
         }
-        if self.now().saturating_sub(waited) >= crate::link_net::HOST_BOUND.as_millis() as Millis {
+        let waited = self.now().saturating_sub(waited);
+        let over = waited >= crate::link_net::HOST_BOUND.as_millis() as Millis;
+        let fail = match self.unmatched_host(clock) {
+            // Not before a host that matches had the time to be heard too.
+            Some(LinkFail::OtherCore) if waited >= crate::invite::FRESH_MS => Some(LinkFail::OtherCore),
+            // The friend may still be about to host this one.
+            why if over => why.or(Some(LinkFail::NobodyCame)),
+            _ => None,
+        };
+        if let Some(fail) = fail {
             self.ble_off();
             let (role, worked) = self.working_role(LinkRow::Join.client_id());
             self.game_menu = Some(GameMenu::Failed {
                 role,
-                fail: LinkFail::NobodyCame,
+                fail,
                 worked,
                 since: self.now(),
             });
@@ -7349,9 +7495,17 @@ impl App {
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let mut list = Vec::new();
-            for platform in [Platform::Gba, Platform::Gb, Platform::Gbc] {
-                for core in [Core::Mgba, Core::Gpsp, Core::Gambatte] {
-                    list.push((platform, core, crate::root::bios_crc(&root, platform, core)));
+            for platform in [
+                Platform::Gba,
+                Platform::Gb,
+                Platform::Gbc,
+                Platform::Nes,
+                Platform::Snes,
+                Platform::NeoGeo,
+            ] {
+                for core in crate::two_players::link_cores(platform) {
+                    let crc = crate::two_players::match_crc(&root, platform, *core);
+                    list.push((platform, *core, crc));
                 }
             }
             let _ = tx.send(list);
@@ -7625,6 +7779,9 @@ impl App {
 
     pub fn link_reload_done(&mut self) {
         self.reloading_back = false;
+        if crate::two_players::shares(self.core) {
+            self.cheats_wanted = self.saved_cheat_codes();
+        }
         let Some(reload) = self.reload.take() else {
             return;
         };
@@ -7909,6 +8066,9 @@ impl App {
             if action != Action::Eject && self.booklet.is_some() {
                 return self.booklet_input(action);
             }
+            if action != Action::Eject && self.phone_page_shown() {
+                return self.phone_input(action);
+            }
             if action != Action::Eject && self.ach.sheet().is_some() {
                 return self.achievements_input(action);
             }
@@ -8075,6 +8235,7 @@ impl App {
         self.search.close();
         self.shelf_has_booklet = self.booklet_of(self.selected_cart()).is_some();
         self.shelf_has_guide = self.guide_of(self.selected_cart()).is_some();
+        self.shelf_has_preview = !self.previews_of(self.selected_cart()).is_empty();
         self.shelf_has_description = self.has_description_of(self.selected_cart());
         self.phase = Phase::QuickMenu {
             row: QuickRow::MAIN[0],
@@ -8112,7 +8273,7 @@ impl App {
         if row == QuickRow::Finished {
             return self.status_input(action);
         }
-        if matches!(row, QuickRow::GameBooklet | QuickRow::GameBox) && self.booklet.is_some() {
+        if matches!(row, QuickRow::GameBooklet | QuickRow::GameBox | QuickRow::GamePreview) && self.booklet.is_some() {
             return self.booklet_input(action);
         }
         if row.binds() {
@@ -8553,6 +8714,7 @@ impl App {
             QuickRow::Cheats => self.open_cheats(),
             QuickRow::Notes => self.open_notes(self.seated_cart().cloned()),
             QuickRow::GameDescription => self.open_description(false),
+            QuickRow::PhonePad => self.open_phone_page(),
             QuickRow::Booklet => self.open_booklet(self.seated_cart().cloned()),
             QuickRow::Achievements => self.open_achievements(),
             QuickRow::GameHardcore => self.change_setting(row, true),
@@ -8643,6 +8805,7 @@ impl App {
             QuickRow::GameGuide => self.open_guide(),
             QuickRow::GameBooklet => self.open_booklet(self.selected_cart().cloned()),
             QuickRow::GameBox => self.open_box(),
+            QuickRow::GamePreview => self.open_preview(),
             QuickRow::KeptCopies => self.open_copies(),
             QuickRow::CheckGames => self.open_check(),
             QuickRow::MysteryBox => self.open_mystery(),
@@ -8703,6 +8866,7 @@ impl App {
             QuickRow::RommDisconnect => {
                 self.romm_jobs.ask(RommJob::Disconnect(self.romm.clone()));
             }
+            QuickRow::NasCopy => self.set_update(Some(UpdateState::Notice(NetNotice::NasCopy))),
             QuickRow::RommStatus | QuickRow::RommPairedServer | QuickRow::SyncPeers => {}
             QuickRow::RaAccount | QuickRow::RaHardcoreInfo => {}
             QuickRow::RaHardcore => self.change_setting(row, true),
@@ -8811,6 +8975,8 @@ impl App {
             | QuickRow::BatteryDisplay
             | QuickRow::Language
             | QuickRow::Disc
+            | QuickRow::PlayerOne
+            | QuickRow::PhonePad
             | QuickRow::SnesCore
             | QuickRow::NeoGeoBios
             | QuickRow::NeoGeoRegion
@@ -8961,6 +9127,13 @@ impl App {
         if row == QuickRow::Disc {
             self.step_disc(right);
             return;
+        }
+        if row == QuickRow::PlayerOne {
+            self.second_pad.first = !self.second_pad.first;
+            return;
+        }
+        if row == QuickRow::PhonePad {
+            return self.open_phone_page();
         }
         match row {
             QuickRow::RommProtocol => {
@@ -9419,6 +9592,7 @@ impl App {
             | QuickRow::RommSelfSigned
             | QuickRow::RommPair
             | QuickRow::RommStatus
+            | QuickRow::NasCopy
             | QuickRow::RommPairedServer
             | QuickRow::RommDisconnect
             | QuickRow::Ra
@@ -9436,12 +9610,15 @@ impl App {
             | QuickRow::SyncUnlink
             | QuickRow::Nickname
             | QuickRow::Disc
+            | QuickRow::PlayerOne
+            | QuickRow::PhonePad
             | QuickRow::Finished
             | QuickRow::Notes
             | QuickRow::Booklet
             | QuickRow::GameGuide
             | QuickRow::GameBooklet
             | QuickRow::GameBox
+            | QuickRow::GamePreview
             | QuickRow::GameNotes
             | QuickRow::GameDescription
             | QuickRow::ShelfDescription
@@ -9854,6 +10031,7 @@ impl App {
         }
         self.timers();
         self.wall_tick(dt);
+        self.poll_retroarch();
         self.poll_link();
         self.poll_ble();
         self.keep_ble_warm();
@@ -9886,7 +10064,8 @@ impl App {
         let mut handing = None;
         let at = self.shelf_at;
         let fly = self.fly_rates();
-        let step = match self.case_in_hand() {
+        // Back from PPSSPP, the first pictures of slot each take as long as a whole eject.
+        let step = match self.case_in_hand() || matches!(self.phase, Phase::Ejecting { .. }) {
             true => dt.min(CASE_STEP_S),
             false => dt,
         };
@@ -9936,7 +10115,7 @@ impl App {
                     let was = *t;
                     *t += match *t >= 0.0 {
                         true => step * fly.1,
-                        false => dt,
+                        false => step,
                     };
                     let at = clicks.3 - clicks.2.lead() * fly.1;
                     touched = was < at && *t >= at;
@@ -10259,16 +10438,21 @@ impl App {
     }
 
     fn timers(&mut self) {
+        self.lid_tick();
         self.step_habits();
         self.step_mystery();
         self.step_first_steps();
         self.step_server();
+        let copy = self.on_shelf() && self.seated_cart().is_none() && self.wifi_up()
+            && !self.kid_locked() && !self.shutting_down() && !self.card_out && self.panel_lit();
+        self.nas_copy.tick(self.root.as_deref(), copy);
         self.achievements_tick();
         self.notes_tick();
         self.status_tick();
         self.collections_tick();
         self.kid_games_tick();
         self.booklet_tick();
+        self.phone_tick();
         self.guide_tick();
         // It goes with the menu, whatever took it away.
         if self.in_game_menu.is_none() && !matches!(self.phase, Phase::QuickMenu { .. }) {
@@ -11416,7 +11600,7 @@ impl App {
                     );
                 }
             }
-            Phase::QuickMenu { row: QuickRow::GameBooklet | QuickRow::GameBox }
+            Phase::QuickMenu { row: QuickRow::GameBooklet | QuickRow::GameBox | QuickRow::GamePreview }
                 if self.booklet.is_some() =>
             {
                 self.draw_booklet(self.menu_ground(), out);
@@ -11681,6 +11865,8 @@ impl App {
             self.draw_button_sheet(None, out);
         } else if self.booklet.is_some() && over_menu {
             self.draw_booklet(None, out);
+        } else if self.phone_page_shown() && over_menu {
+            self.draw_pair_screen(None, out);
         } else if let (Some(list), true) = (&self.cheats, cheat_list) {
             slot_ui::NetworkList {
                 lines: &self.cheat_faces,
@@ -11761,8 +11947,10 @@ impl App {
         if let Some(picker) = self.core_picker_shown() {
             self.draw_core_picker(&picker, out);
         }
-        if let Some(menu) = self.game_menu {
-            self.draw_game_menu(menu, out);
+        match self.game_menu {
+            Some(_) if self.keyboard.is_some() => self.draw_networks(out),
+            Some(menu) => self.draw_game_menu(menu, out),
+            None => {}
         }
         self.draw_said(out);
     }
@@ -12113,8 +12301,10 @@ impl App {
             self.draw_side_legend(change, true, y, out);
             return;
         }
-        if let (QuickRow::Booklet | QuickRow::GameBooklet | QuickRow::GameBox, Some((b, ..))) =
-            (row, &self.booklet)
+        if let (
+            QuickRow::Booklet | QuickRow::GameBooklet | QuickRow::GameBox | QuickRow::GamePreview,
+            Some((b, ..)),
+        ) = (row, &self.booklet)
         {
             return b.draw_legends(self.canvas(), self.light(), y, out);
         }
@@ -12145,6 +12335,9 @@ impl App {
         if row == QuickRow::Achievements && self.ach.sheet().is_some() {
             self.draw_side_legend(back, false, y, out);
             return;
+        }
+        if self.phone_page_shown() {
+            return self.draw_phone_legends(back, y, out);
         }
         let left = match row.page() == QuickRow::PLAY {
             true => resume,
@@ -12770,6 +12963,7 @@ impl App {
                 alpha: 1.0,
             });
             let hint = match menu {
+                GameMenu::Working { step: LinkStep::RetroArchHost, .. } => self.ra_host_face,
                 GameMenu::Failed { fail, .. } => fail
                     .shown()
                     .and_then(|i| self.link_fail_hint_faces.get(i).copied().flatten()),
@@ -13159,6 +13353,8 @@ impl App {
 
     /// Back on the shelf with no core left: what it wrote as it closed is on the card, or is not.
     pub fn core_closed(&mut self) {
+        self.second_pad.first = false;
+        self.phone_off();
         if let Some(root) = &self.root {
             self.outside_saves.ended(root, || self.held_saves.card_in());
         }
@@ -13436,6 +13632,7 @@ impl App {
         self.cancel_fetch_art();
         self.stop_romm();
         self.abandon_server();
+        let had_wifi = self.wifi_up();
         if !self.updating() {
             self.release_radio();
         }
@@ -13462,9 +13659,11 @@ impl App {
         if matches!(self.phase, Phase::Doze { .. }) {
             return;
         }
+        let began = std::time::Instant::now();
         self.state_writer.flush();
         self.flush_resume();
         self.settle_habits();
+        let took = began.elapsed();
         let cart = match &mut self.phase {
             Phase::Playing { cart } | Phase::Polaroids { cart } => Some(std::mem::take(cart)),
             _ => None,
@@ -13476,7 +13675,9 @@ impl App {
             self.in_game_menu = Some(row);
         }
         self.polaroids = None;
+        let game = cart.is_some();
         self.phase = Phase::Doze { cart };
+        self.lid_closed(took, game, had_wifi);
         self.dozed_at = self.now();
         self.radio.ask(RadioJob::Cool);
         if let Some(power) = &mut self.power {
@@ -13514,13 +13715,14 @@ impl App {
         if let Some(power) = &mut self.power {
             power.on_open();
         }
+        self.lid_opened();
     }
 
     pub fn on_doze_timeout(&mut self) {
         // Nobody is there to be told: it sleeps on, till the card takes the save or the state, or
         // the battery runs out.
         if !matches!(self.phase, Phase::Doze { .. }) || self.only_copy() {
-            return;
+            return self.lid_held_back();
         }
         self.finish_writes();
         if !self.only_copy() {
@@ -13534,7 +13736,10 @@ impl App {
         }
         match self.phase {
             Phase::Doze { .. } => self.wake(),
-            _ => self.doze(),
+            _ => {
+                self.lid.by_power();
+                self.doze()
+            }
         }
     }
 
@@ -13546,7 +13751,7 @@ impl App {
     }
 
     /// Something of the player's is nowhere but in memory: it goes if slot stops.
-    fn only_copy(&self) -> bool {
+    pub(crate) fn only_copy(&self) -> bool {
         self.only_in_memory()
     }
 
@@ -13670,6 +13875,9 @@ impl App {
         self.radio_down();
         self.radio.ask(RadioJob::Warm);
         self.learn_game();
+        if self.last_role.is_retroarch() && !self.offers_retroarch() {
+            self.last_role = LinkRow::Host;
+        }
         self.game_menu = Some(GameMenu::Pick(self.last_role));
     }
 
@@ -13681,6 +13889,11 @@ impl App {
         }
         if !self.has_wifi_hardware() {
             return Some(Toast::NoWifi);
+        }
+        if crate::two_players::shares(self.core) {
+            // A link loads the game again, and hardcore would start it over.
+            let barred = !self.permits(crate::hardcore::Aid::LoadState);
+            return barred.then_some(Toast::HardcoreBlocked);
         }
         if self.core == Core::Gambatte {
             return Some(Toast::NeedsMgba);
@@ -13885,12 +14098,19 @@ impl App {
         }
     }
 
+    pub(crate) fn wifi_busy(&self) -> bool {
+        self.wifi.as_ref().is_some_and(|(w, _, _)| w.busy())
+    }
+
     pub fn wifi_up(&self) -> bool {
         let snap = self.wifi();
         snap.status.state == crate::wifi::State::Completed && snap.status.ip.is_some()
     }
 
-    fn wifi_wanted(&self) -> bool {
+    pub(crate) fn wifi_wanted(&self) -> bool {
+        if self.ra_join.is_some() || self.phone_needs_wifi() || self.ra_bye.is_some_and(|at| self.now() < at) {
+            return !self.state.wifi_off && self.has_saved() && !self.shutting_down();
+        }
         matches!(
             self.phase,
             Phase::Shelf
@@ -16880,7 +17100,7 @@ impl App {
     pub fn pair_view(&self) -> Option<PairView> {
         use slot_ui::PairSlot::*;
         if !matches!(self.phase, Phase::RommPair) {
-            return None;
+            return self.phone_view();
         }
         let words = |slots: [(slot_ui::PairSlot, &str); 2]| {
             slots.into_iter().map(|(s, t)| (s, t.to_string())).collect()
@@ -16917,7 +17137,7 @@ impl App {
         self.pair_faces = faces;
     }
 
-    fn draw_pair(&self, out: &mut Vec<Draw>) {
+    fn draw_pair_screen(&self, ground: Option<slot_ui::MenuGround>, out: &mut Vec<Draw>) {
         let empty = [];
         let (qr, lines) = match &self.pair_faces {
             Some(f) => (f.qr, f.lines.as_slice()),
@@ -16926,10 +17146,14 @@ impl App {
         slot_ui::PairScreen {
             qr,
             lines,
-            ground: self.menu_ground(),
+            ground,
             canvas: self.canvas(),
         }
         .draw(out);
+    }
+
+    fn draw_pair(&self, out: &mut Vec<Draw>) {
+        self.draw_pair_screen(self.menu_ground(), out);
         draw_empty_slot(self.canvas(), self.slot_faces, out);
         let Some(net) = self.net_legends.as_ref() else {
             return;
@@ -17035,6 +17259,7 @@ impl App {
             KeyboardFor::RaPassword { username } => self.ra_password_typed(username, text),
             KeyboardFor::Note => self.note_typed(&text),
             KeyboardFor::Collection => self.collection_typed(&text),
+            KeyboardFor::RetroArch => self.retroarch_typed(&text),
         }
     }
 
@@ -17483,6 +17708,9 @@ impl App {
                 "Could not fetch update info".into(),
                 "Try again later.".into(),
             ),
+            UpdateState::Notice(NetNotice::NasCopy) => {
+                ("NAS copy".into(), self.nas_copy.status.console())
+            }
             UpdateState::Notice(NetNotice::Password) => ("Invalid Password".into(), String::new()),
             UpdateState::Notice(NetNotice::RommPort) => ("Invalid Port".into(), String::new()),
             UpdateState::Notice(NetNotice::RommNotSaved) => {
@@ -18162,9 +18390,9 @@ impl App {
         };
         match menu {
             GameMenu::Pick(role) => match action {
-                Action::GbaDown(Btn::Left) | Action::GbaDown(Btn::Right) => {
-                    self.last_role = role.other();
-                    self.game_menu = Some(GameMenu::Pick(role.other()));
+                Action::GbaDown(way @ (Btn::Left | Btn::Right)) => {
+                    self.last_role = self.next_role(role, way == Btn::Right);
+                    self.game_menu = Some(GameMenu::Pick(self.last_role));
                 }
                 Action::GbaDown(Btn::Select) => self.switch_hardware(),
                 Action::GbaDown(Btn::A) => self.pick_link(role),
@@ -18173,7 +18401,7 @@ impl App {
             },
             GameMenu::Working { .. } => {
                 if action == Action::GbaDown(Btn::B) {
-                    if self.join_wait.is_some() {
+                    if self.join_wait.is_some() || self.ra_join.is_some() {
                         return self.close_game_menu();
                     }
                     if let Some(starting) = &mut self.starting {
@@ -18259,12 +18487,14 @@ impl App {
         let since = self.working_role(role.client_id()).1;
         let loaded = self.link_loaded.unwrap_or("auto");
         let switching = self.link_core.is_some_and(|c| c != self.core);
-        if self.link_core.unwrap_or(self.core) == Core::Mgba {
+        if crate::two_players::buttons_only(self.link_core.unwrap_or(self.core)) {
             let player = role.client_id() as u8;
             if self.link_player == Some(player) && !switching {
                 return self.begin_role(role, join, since);
             }
-            if self.snapshot.as_ref().is_some_and(|s| !s.resume_trusted()) {
+            // A guest's is never kept: it is loaded again for the core of the host it found.
+            let guest = crate::two_players::guest(self.core, self.link_player);
+            if !guest && self.snapshot.as_ref().is_some_and(|s| !s.resume_trusted()) {
                 return self.refuse_join(join);
             }
             self.link_player = Some(player);
@@ -18313,6 +18543,9 @@ impl App {
     }
 
     fn begin_role(&mut self, role: LinkRow, join: Option<HostAp>, since: Millis) {
+        if !role.is_retroarch() {
+            self.ra_join = None;
+        }
         match join {
             Some(ap) => self.start_join(ap, since),
             None => self.start_role(role, since),
@@ -18354,6 +18587,7 @@ impl App {
             starting.starter.cancel();
         }
         if !self.link_active() {
+            self.ra_join = None;
             self.radio.ask(RadioJob::Cool);
         }
         let uncollected =
@@ -18412,12 +18646,13 @@ impl App {
                     opened: false,
                 });
                 self.begin_link(starting.client_id);
-                self.link_transport = Some((starting.client_id, Box::new(link)));
+                self.link_transport = Some((starting.client_id, link));
             }
             Some(LinkProgress::Failed(LinkFail::Cancelled)) => {
                 self.ble_off();
                 self.game_menu = None;
             }
+            Some(LinkProgress::Failed(LinkFail::RetroArch(why))) => self.retroarch_failed(why),
             Some(LinkProgress::Failed(fail)) => {
                 self.ble_off();
                 let (role, worked) = self.working_role(starting.client_id);
@@ -18463,6 +18698,7 @@ impl App {
             self.keyboard = None;
         }
         self.remember_shelf();
+        self.lid_power_off();
         self.powering_off = true;
         self.act_at = self.now() + SHUTDOWN_SHOW_MS;
         self.set_led(LedState::Off);
@@ -19202,7 +19438,7 @@ impl App {
     fn booklet_tick(&mut self) {
         let over = match self.phase {
             Phase::Playing { .. } => self.in_game_menu == Some(QuickRow::Booklet),
-            Phase::QuickMenu { row } => matches!(row, QuickRow::GameBooklet | QuickRow::GameBox),
+            Phase::QuickMenu { row } => matches!(row, QuickRow::GameBooklet | QuickRow::GameBox | QuickRow::GamePreview),
             _ => false,
         };
         if self.booklet.is_some() && (!over || self.link_active()) {
@@ -20443,6 +20679,12 @@ fn ui_lang(language: Language) -> slot_ui::i18n::Lang {
 mod guide_open;
 #[path = "kid_games.rs"]
 mod kid_games;
+#[path = "phone_pad_menu.rs"]
+mod phone_pad_menu;
+#[path = "ra_join.rs"]
+mod ra_join;
+#[path = "preview_open.rs"]
+mod preview_open;
 #[path = "shelf_collections.rs"]
 mod shelf_collections;
 #[path = "collection_wall.rs"]

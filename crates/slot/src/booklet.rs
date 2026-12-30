@@ -12,8 +12,8 @@ use slot_gfx::TexId;
 use slot_ui::{
     booklet_case_legends, booklet_help_face, decodable, menu_detail_face, missing_box_face,
     plain_file, thumbnail,
-    title_face, BookletFaces, NetFace, PageFace, PageWanted, UndoFace, BOOKLET_HELP_TITLE,
-    BOOKLET_SIDE, BOX_HELP_TITLE,
+    title_face, BookletFaces, BookletKind, NetFace, PageFace, PageWanted, UndoFace, BOOKLET_HELP_TITLE,
+    BOOKLET_SIDE, BOX_HELP_TITLE, PREVIEW_HELP_TITLE,
 };
 
 use crate::app::App;
@@ -37,9 +37,9 @@ pub enum Trouble {
 }
 
 impl Trouble {
-    /// Said of a page, or of a side of a box.
-    pub fn words(self, of_box: bool) -> &'static str {
-        match (self, of_box) {
+    /// Said of a page of a booklet, or of any other picture.
+    pub fn words(self, kind: BookletKind) -> &'static str {
+        match (self, kind != BookletKind::Booklet) {
             (Trouble::TooBig, false) => "This page is too big",
             (Trouble::Damaged, false) => "This page can't be read",
             (Trouble::TooBig, true) => "This picture is too big",
@@ -297,16 +297,16 @@ impl BookletSync {
             }
             return;
         };
-        let (wants, count, of_box) = (booklet.wants(canvas), booklet.count_text(), booklet.is_box());
+        let (wants, count, kind) = (booklet.wants(canvas), booklet.count_text(), booklet.kind());
         // Opened again since the last frame, it has none of what the one before was given.
         let crystal = booklet.crystal_available;
         let anew = booklet.face() == PageFace::Coming && (!self.waiting || pages.is_empty());
-        if of_box && wants.page == pages.len() && (anew || self.asked != Some(wants)) {
+        if kind == BookletKind::Box && wants.page == pages.len() && (anew || self.asked != Some(wants)) {
             if let Some(face) = booklet.save_report_face() {
                 self.reader = None;
                 self.waiting = false;
                 self.asked = Some(wants);
-                let labels = self.faces(of_box, crystal, pictures);
+                let labels = self.faces(kind, crystal, pictures);
                 let count_face = self.put(pictures, 0, &menu_detail_face(&count));
                 let page = self.put(pictures, 9, &face);
                 app.set_booklet_faces(labels);
@@ -318,11 +318,11 @@ impl BookletSync {
         }
         let Some(page) = pages.get(wants.page).cloned() else {
             if anew {
-                app.set_booklet_faces(self.faces(of_box, crystal, pictures));
-                let message = if of_box {
+                app.set_booklet_faces(self.faces(kind, crystal, pictures));
+                let message = if kind == BookletKind::Box {
                     missing_box_face()
                 } else {
-                    menu_detail_face(Trouble::Damaged.words(false))
+                    menu_detail_face(Trouble::Damaged.words(kind))
                 };
                 app.set_booklet_page(PageFace::Said(self.put(pictures, 1, &message)));
             }
@@ -330,7 +330,7 @@ impl BookletSync {
         };
         let next = pages.get(wants.page + 1).cloned();
         if self.reader.is_none() || anew {
-            app.set_booklet_faces(self.faces(of_box, crystal, pictures));
+            app.set_booklet_faces(self.faces(kind, crystal, pictures));
             self.count.clear();
         }
         let reader = self.reader.get_or_insert_with(Reader::spawn);
@@ -355,13 +355,13 @@ impl BookletSync {
                 PageFace::Picture((id, w, h))
             }
             Err(trouble) => {
-                PageFace::Said(self.put(pictures, 1, &menu_detail_face(trouble.words(of_box))))
+                PageFace::Said(self.put(pictures, 1, &menu_detail_face(trouble.words(kind))))
             }
         });
     }
 
     /// Made anew for each booklet: the style and the language may have changed since.
-    fn faces(&mut self, of_box: bool, crystal: bool, pictures: &mut impl Pictures) -> BookletFaces {
+    fn faces(&mut self, kind: BookletKind, crystal: bool, pictures: &mut impl Pictures) -> BookletFaces {
         let mut legend = |at: usize, face: &UndoFace| {
             let (id, w, _) = self.put(pictures, at, face);
             (id, w)
@@ -371,11 +371,15 @@ impl BookletSync {
             [legend(2, &dark[0]), legend(3, &dark[1])],
             [legend(4, &light[0]), legend(5, &light[1])],
         ];
-        let title = if of_box { BOX_HELP_TITLE } else { BOOKLET_HELP_TITLE };
+        let title = match kind {
+            BookletKind::Booklet => BOOKLET_HELP_TITLE,
+            BookletKind::Box => BOX_HELP_TITLE,
+            BookletKind::Preview => PREVIEW_HELP_TITLE,
+        };
         let (help_title, _) = legend(6, &title_face(title));
         BookletFaces {
             legends,
-            help: self.put(pictures, 7, &booklet_help_face(of_box)),
+            help: self.put(pictures, 7, &booklet_help_face(kind)),
             help_title,
         }
     }

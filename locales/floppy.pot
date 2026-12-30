@@ -771,6 +771,15 @@ msgstr ""
 msgid "No one joined, try again"
 msgstr ""
 
+msgid "Not the same game"
+msgstr ""
+
+msgid "Not the same emulator"
+msgstr ""
+
+msgid "Check versions and BIOS"
+msgstr ""
+
 msgid "None"
 msgstr ""
 
@@ -1341,6 +1350,57 @@ msgstr ""
 msgid "Waiting for a friend"
 msgstr ""
 
+msgid "Looking for RetroArch"
+msgstr ""
+
+msgid "Connect to your Wi-Fi first"
+msgstr ""
+
+msgid "No RetroArch at this address"
+msgstr ""
+
+msgid "RetroArch asks for a password"
+msgstr ""
+
+msgid "RetroArch is not on gpSP"
+msgstr ""
+
+msgid "The versions do not match"
+msgstr ""
+
+msgid "RetroArch has another game"
+msgstr ""
+
+msgid "RetroArch refused the link"
+msgstr ""
+
+msgid "Start a netplay host there"
+msgstr ""
+
+msgid "Remove it on the computer"
+msgstr ""
+
+msgid "Install its gpSP core"
+msgstr ""
+
+msgid "Update RetroArch and gpSP"
+msgstr ""
+
+msgid "Use the same game file"
+msgstr ""
+
+msgid "Only one player can join"
+msgstr ""
+
+msgid "Computer Address"
+msgstr ""
+
+msgid "Like 192.168.1.20"
+msgstr ""
+
+msgid "No RetroArch found nearby"
+msgstr ""
+
 msgid "Wallpaper"
 msgstr ""
 
@@ -1489,6 +1549,9 @@ msgid "WarioWare smoke"
 msgstr ""
 
 msgid "BIOS does not match"
+msgstr ""
+
+msgid "The games went out of step"
 msgstr ""
 
 msgid "SNES Core"
@@ -2154,6 +2217,15 @@ msgstr ""
 msgid "Side"
 msgstr ""
 
+msgid "Preview"
+msgstr ""
+
+msgid "Preview Help"
+msgstr ""
+
+msgid "Picture"
+msgstr ""
+
 msgid "This picture is too big"
 msgstr ""
 
@@ -2501,4 +2573,91 @@ msgid "1 game"
 msgstr ""
 
 msgid "Press Y on a game to add it"
+msgstr ""
+
+msgid "NAS copy"
+msgstr ""
+
+msgid "Check NAS address"
+msgstr ""
+
+msgid "Check NAS login"
+msgstr ""
+
+msgid "NAS is full"
+msgstr ""
+
+msgid "NAS unreachable"
+msgstr ""
+
+msgid "NAS refused the copy"
+msgstr ""
+
+msgid "Card read or write failed"
+msgstr ""
+
+msgid "NAS copy limit reached"
+msgstr ""
+
+msgid "Waiting for first copy"
+msgstr ""
+
+msgid "Last copy: {}"
+msgstr ""
+
+msgid "NAS copy interrupted"
+msgstr ""
+
+msgid "Set it up in Gamebit"
+msgstr ""
+
+msgid "Paused. It goes on from the shelf."
+msgstr ""
+
+msgid "Partial copy. Files left out: {}"
+msgstr ""
+
+msgid "Host for RetroArch"
+msgstr ""
+
+msgid "Waiting for RetroArch"
+msgstr ""
+
+msgid "The guest has another game"
+msgstr ""
+
+msgid "The guest is not on gpSP"
+msgstr ""
+
+msgid "The guest uses another version"
+msgstr ""
+
+msgid "Controller"
+msgstr ""
+
+msgid "Phone as Gamepad"
+msgstr ""
+
+msgid "Turn Off"
+msgstr ""
+
+msgid "Scan or open"
+msgstr ""
+
+msgid "Then enter"
+msgstr ""
+
+msgid "Controller plays"
+msgstr ""
+
+msgid "Phone connected"
+msgstr ""
+
+msgid "Too many tries"
+msgstr ""
+
+msgid "Connect to your"
+msgstr ""
+
+msgid "Wi-Fi first"
 msgstr ""

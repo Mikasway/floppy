@@ -29,11 +29,16 @@ pub fn box_front(root: &Path, platform: Platform, stem: &str) -> Option<PathBuf>
 
 /// One picture a side at most, the case of its name aside. A link is not followed.
 pub fn box_pictures(root: &Path, platform: Platform, stem: &str) -> Vec<PathBuf> {
-    let dir = root.join(BOXES_DIR).join(platform.dir_name());
-    let names = listing(&dir);
+    named(&root.join(BOXES_DIR).join(platform.dir_name()), &BOX_ENDINGS, stem)
+}
+
+/// The pictures of `dir` that are the game's: for each of what `endings` tells apart, the first
+/// kind that is there.
+pub(crate) fn named(dir: &Path, endings: &[&str], stem: &str) -> Vec<PathBuf> {
+    let names = listing(dir);
     let picture = |ending: &&str| {
         let path = dir.join(names.get(&format!("{stem}{ending}").to_lowercase())?);
         std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()).then_some(path)
     };
-    BOX_ENDINGS.chunks(KINDS).filter_map(|side| side.iter().find_map(picture)).collect()
+    endings.chunks(KINDS).filter_map(|side| side.iter().find_map(picture)).collect()
 }

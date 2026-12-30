@@ -93,6 +93,9 @@ pub trait RetroCore: Send {
     fn run_frame_linked(&mut self, p1: ButtonMask, _p2: ButtonMask) {
         self.run_frame(p1);
     }
+    /// A second pad on this console, and its buttons for the next `run_frame`. Plugged into the
+    /// machine the first time there is one.
+    fn set_second_pad(&mut self, _pad: Option<ButtonMask>) {}
     fn set_option(&mut self, _key: &str, _value: &str) {}
     fn set_frame_skip(&mut self, _skip: bool) {}
     fn video_size(&self) -> (u32, u32) {
@@ -135,6 +138,10 @@ pub trait RetroCore: Send {
     fn start_link(&mut self, _client_id: u16) {}
     fn pump_link(&mut self) {}
     fn stop_link(&mut self) {}
+    /// The machine's work RAM, to compare two machines by. `None` when the core does not show it.
+    fn work_ram(&self) -> Option<&[u8]> {
+        None
+    }
     /// Copies the GBA's IWRAM (0x8000), EWRAM (0x40000) and cartridge SRAM (0x10000) into a
     /// 0x58000-byte snapshot and returns how many bytes of each are real. Missing RAM is never
     /// reported as zeroes. Called on the emulation thread between frames.

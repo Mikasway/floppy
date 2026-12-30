@@ -771,6 +771,15 @@ msgstr "Liaison non prise en charge"
 msgid "No one joined, try again"
 msgstr "Personne n'a rejoint, réessayez"
 
+msgid "Not the same game"
+msgstr "Ce n'est pas le même jeu"
+
+msgid "Not the same emulator"
+msgstr "Émulateur différent"
+
+msgid "Check versions and BIOS"
+msgstr "Vérifiez versions et BIOS"
+
 msgid "None"
 msgstr "Aucun"
 
@@ -1341,6 +1350,57 @@ msgstr "En attente"
 msgid "Waiting for a friend"
 msgstr "En attente d'un ami"
 
+msgid "Looking for RetroArch"
+msgstr "Recherche de RetroArch"
+
+msgid "Connect to your Wi-Fi first"
+msgstr "Connectez-vous d'abord au Wi-Fi"
+
+msgid "No RetroArch at this address"
+msgstr "Pas de RetroArch à cette adresse"
+
+msgid "RetroArch asks for a password"
+msgstr "RetroArch veut un mot de passe"
+
+msgid "RetroArch is not on gpSP"
+msgstr "RetroArch n'est pas sur gpSP"
+
+msgid "The versions do not match"
+msgstr "Versions incompatibles"
+
+msgid "RetroArch has another game"
+msgstr "RetroArch a un autre jeu"
+
+msgid "RetroArch refused the link"
+msgstr "RetroArch a refusé la liaison"
+
+msgid "Start a netplay host there"
+msgstr "Lancez-y un hôte de jeu en réseau"
+
+msgid "Remove it on the computer"
+msgstr "Retirez-le sur l'ordinateur"
+
+msgid "Install its gpSP core"
+msgstr "Installez-y le cœur gpSP"
+
+msgid "Update RetroArch and gpSP"
+msgstr "Mettez à jour RetroArch et gpSP"
+
+msgid "Use the same game file"
+msgstr "Prenez le même fichier de jeu"
+
+msgid "Only one player can join"
+msgstr "Un seul joueur peut rejoindre"
+
+msgid "Computer Address"
+msgstr "Adresse de l'ordinateur"
+
+msgid "Like 192.168.1.20"
+msgstr "Comme 192.168.1.20"
+
+msgid "No RetroArch found nearby"
+msgstr "Aucun RetroArch trouvé"
+
 msgid "Wallpaper"
 msgstr "Fond d'écran"
 
@@ -1490,6 +1550,9 @@ msgstr "WarioWare fumé"
 
 msgid "BIOS does not match"
 msgstr "BIOS différent"
+
+msgid "The games went out of step"
+msgstr "Les deux parties ne sont plus d'accord"
 
 msgid "SNES Core"
 msgstr "Cœur SNES"
@@ -2155,6 +2218,15 @@ msgstr "Aide de la boîte"
 msgid "Side"
 msgstr "Côté"
 
+msgid "Preview"
+msgstr "Aperçu"
+
+msgid "Preview Help"
+msgstr "Aide de l'aperçu"
+
+msgid "Picture"
+msgstr "Image"
+
 msgid "This picture is too big"
 msgstr "Image trop lourde"
 
@@ -2503,3 +2575,90 @@ msgstr "1 jeu"
 
 msgid "Press Y on a game to add it"
 msgstr "Y sur un jeu pour l'ajouter"
+
+msgid "NAS copy"
+msgstr "Copie sur un NAS"
+
+msgid "Check NAS address"
+msgstr "Vérifiez l’adresse NAS"
+
+msgid "Check NAS login"
+msgstr "Vérifiez le compte NAS"
+
+msgid "NAS is full"
+msgstr "Le NAS est plein"
+
+msgid "NAS unreachable"
+msgstr "NAS injoignable"
+
+msgid "NAS refused the copy"
+msgstr "Copie refusée par le NAS"
+
+msgid "Card read or write failed"
+msgstr "Erreur de lecture ou d’écriture"
+
+msgid "NAS copy limit reached"
+msgstr "Limite de copie atteinte"
+
+msgid "Waiting for first copy"
+msgstr "En attente de la première copie"
+
+msgid "Last copy: {}"
+msgstr "Dernière copie : {}"
+
+msgid "NAS copy interrupted"
+msgstr "Copie NAS interrompue"
+
+msgid "Set it up in Gamebit"
+msgstr "À régler dans Gamebit"
+
+msgid "Paused. It goes on from the shelf."
+msgstr "En pause. Elle reprendra sur l’étagère."
+
+msgid "Partial copy. Files left out: {}"
+msgstr "Copie partielle. Fichiers manquants : {}"
+
+msgid "Host for RetroArch"
+msgstr "Ouvrir pour RetroArch"
+
+msgid "Waiting for RetroArch"
+msgstr "En attente de RetroArch"
+
+msgid "The guest has another game"
+msgstr "L’invité a un autre jeu"
+
+msgid "The guest is not on gpSP"
+msgstr "L’invité n’utilise pas gpSP"
+
+msgid "The guest uses another version"
+msgstr "L’invité utilise une autre version"
+
+msgid "Controller"
+msgstr "Manette"
+
+msgid "Phone as Gamepad"
+msgstr "Téléphone en manette"
+
+msgid "Turn Off"
+msgstr "Éteindre"
+
+msgid "Scan or open"
+msgstr "Scannez ou ouvrez"
+
+msgid "Then enter"
+msgstr "Puis saisissez"
+
+msgid "Controller plays"
+msgstr "La manette joue"
+
+msgid "Phone connected"
+msgstr "Téléphone connecté"
+
+msgid "Too many tries"
+msgstr "Trop d’essais"
+
+msgid "Connect to your"
+msgstr "Connectez d’abord"
+
+msgid "Wi-Fi first"
+msgstr "votre Wi-Fi"

@@ -84,7 +84,7 @@ pub fn unpack(packed: u64) -> [i16; 4] {
 }
 
 #[cfg(target_os = "linux")]
-fn range_of(file: &File, code: u16) -> Option<Range> {
+pub(super) fn range_of(file: &File, code: u16) -> Option<Range> {
     use std::os::fd::AsRawFd;
     // EVIOCGABS(code): _IOR('E', 0x40 + code, struct input_absinfo), six i32s.
     let request = (2u64 << 30) | (24u64 << 16) | (u64::from(b'E') << 8) | (0x40 + u64::from(code));
@@ -94,7 +94,7 @@ fn range_of(file: &File, code: u16) -> Option<Range> {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn range_of(_file: &File, _code: u16) -> Option<Range> {
+pub(super) fn range_of(_file: &File, _code: u16) -> Option<Range> {
     None
 }
 

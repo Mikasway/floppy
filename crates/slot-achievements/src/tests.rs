@@ -168,6 +168,12 @@ fn f10_only_real_frames_trigger_nonblocking_evaluator_wakeup() {
         frame_rx.try_recv().is_ok(),
         "real frame must enter bounded queue"
     );
+    // A second pad on this console is still its player's own game: heard, and tracked.
+    core.set_second_pad(Some(ButtonMask(1)));
+    core.run_frame(ButtonMask(0));
+    assert_eq!(core.serialize().unwrap(), [1], "player 2's buttons stopped at the wrapper");
+    assert_eq!(wake_rx.try_recv(), Ok(()));
+    assert!(frame_rx.try_recv().is_ok_and(|frame| frame.timeline == 0));
     drop(core);
     assert_eq!(wake_rx.try_recv(), Ok(()), "unload must wake");
     assert!(matches!(control_rx.try_recv(), Ok(Control::Unload(_))));
@@ -547,13 +553,17 @@ fn a_missing_badge_is_skipped_and_a_network_failure_waits() {
 #[derive(Default)]
 struct TestCore {
     value: u8,
+    second: u16,
 }
 impl RetroCore for TestCore {
     fn load(&mut self, _: &Path) -> Result<(), CoreError> {
         Ok(())
     }
     fn run_frame(&mut self, input: ButtonMask) {
-        self.value = u8::from(input.0 != 0);
+        self.value = u8::from(input.0 | self.second != 0);
+    }
+    fn set_second_pad(&mut self, pad: Option<ButtonMask>) {
+        self.second = pad.unwrap_or_default().0;
     }
     fn video_xrgb8888(&self) -> &[u8] {
         &[]
@@ -1189,10 +1199,10 @@ fn home_console_hashes_skip_dump_headers_like_rcheevos() {
             "{ext}"
         );
     }
-    for console in [1, 3, 4, 5, 6, 7, 11, 12, 15, 27] {
+    for console in [1, 3, 4, 5, 6, 7, 11, 12, 15, 18, 27, 40] {
         assert!(supported_console(console), "{console}");
     }
-    assert!(!supported_console(2) && !supported_console(41) && !supported_console(18));
+    assert!(!supported_console(2) && !supported_console(41) && !supported_console(78));
     // A Neo Geo set by its name; a Geolith .neo by its ROM data after the 4 KiB header.
     std::fs::write(root.path().join("mslug.zip"), b"PK").unwrap();
     assert_eq!(
