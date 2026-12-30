@@ -88,6 +88,7 @@ pub mod launch_notice_face;
 pub mod link_art_builder;
 pub mod link_kind;
 pub mod link_net;
+pub mod link_packet;
 pub mod link_radio;
 pub mod link_save;
 pub mod link_screen;

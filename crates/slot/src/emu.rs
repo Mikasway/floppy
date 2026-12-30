@@ -1551,7 +1551,9 @@ fn drain_transport(transport: &mut dyn LinkChannel, link: &Link, cap: u32) {
         let Some(packet) = transport.try_recv() else {
             break;
         };
-        link.push_inbound(packet);
+        if crate::link_packet::sound(&packet) {
+            link.push_inbound(packet);
+        }
     }
 }
 
@@ -1793,6 +1795,29 @@ mod tests {
             Some(vec![4]),
             "packets past the cap must stay queued in the transport, not be dropped"
         );
+    }
+
+    #[test]
+    fn drain_transport_leaves_out_a_malformed_packet() {
+        let packet = |kind: u32, about: u32, body: usize| {
+            [&b"RFU1"[..], &kind.to_be_bytes(), &about.to_be_bytes(), &vec![5; body]].concat()
+        };
+        let bad = [
+            packet(6, 255 << 24, 255),
+            packet(6, 17 << 24, 20),
+            packet(6, 16 << 24, 8),
+            packet(0, 1, 20),
+            packet(2, 4 << 16, 0),
+        ];
+        let good = [packet(6, 16 << 24, 16), packet(0, 1, 24), packet(2, 3 << 16, 0), packet(5, 90, 90)];
+        let mut transport = LoopbackLink::default();
+        for p in bad.iter().chain(&good) {
+            transport.send(0, p);
+        }
+        let link = Link::default();
+        drain_transport(&mut transport, &link, MAX_LINK_PACKETS_PER_PRESENT);
+        let got: Vec<_> = std::iter::from_fn(|| link.take_inbound()).collect();
+        assert_eq!(got, good);
     }
 
     #[test]

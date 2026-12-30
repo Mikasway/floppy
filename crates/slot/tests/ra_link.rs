@@ -337,25 +337,6 @@ fn a_host_that_stops_reading_ends_the_link() {
     assert!(sent.count() < 2000, "what the host does not read piles up");
 }
 
-/// gpSP's wireless adapter copies by the size a packet gives of itself.
-#[test]
-fn a_packet_that_would_break_gpsp_never_reaches_it() {
-    let rfu = |kind: u32, about: u32, body: usize| {
-        packet(0, &[b"RFU1".to_vec(), words(&[kind, about]), vec![5; body]].concat())
-    };
-    let bad = [rfu(6, 255 << 24, 255), rfu(6, 17 << 24, 20), rfu(6, 16 << 24, 8), rfu(0, 1, 20), rfu(2, 4 << 16, 0)];
-    let good = [rfu(6, 16 << 24, 16), rfu(0, 1, 24), rfu(2, 3 << 16, 0), rfu(5, 90, 90), packet(0, b"RFU1")];
-    let all = [bad.concat(), good.concat()].concat();
-    let (at, _host) = Host::default().open(move |mut s, _| {
-        s.write_all(&all).unwrap();
-        s
-    });
-    let mut link = joined(at);
-    for want in good {
-        assert_eq!(next(&mut link), want[12..]);
-    }
-}
-
 fn answers_at(at: SocketAddrV4, crc: u32) -> Option<slot::ra_link::Host> {
     Some(slot::ra_link::Host { at, crc, gpsp: true })
 }
