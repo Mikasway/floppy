@@ -102,7 +102,9 @@ impl App {
             if self.wifi_is_off() || !self.has_saved() || (late && !self.wifi_up()) {
                 self.retroarch_failed(RaFail::NoWifi);
             } else if late {
-                self.retroarch_failed(RaFail::Game);
+                // Asked for again at the next try, or it would fail for as long as the game is in.
+                self.facts = None;
+                self.retroarch_failed(RaFail::Unread);
             }
             return;
         };
@@ -140,7 +142,7 @@ impl App {
             None => None,
         };
         // Refused twice without an address given: it may be the wrong computer.
-        let refused = typed.is_none() && !matches!(why, RaFail::NoWifi | RaFail::Absent);
+        let refused = typed.is_none() && !matches!(why, RaFail::NoWifi | RaFail::Absent | RaFail::Unread);
         let again = std::mem::replace(&mut self.ra_refused, refused) && refused;
         if again || (typed.is_none() && why == RaFail::Absent) {
             self.game_menu = Some(GameMenu::Pick(LinkRow::RetroArch));

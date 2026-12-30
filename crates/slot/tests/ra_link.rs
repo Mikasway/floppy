@@ -506,9 +506,29 @@ fn the_look_around_prefers_the_same_game() {
             pc.send_to(&a, from).unwrap();
         }
     });
-    let found = look_around(at, CRC, Duration::from_secs(3), &Cancel::new()).expect("no host");
+    let found = look_around(at, CRC, None, Duration::from_secs(3), &Cancel::new()).expect("no host");
     host.join().unwrap();
     assert_eq!(found.at.port(), 3);
+}
+
+/// A computer that refused must not hide another one with the same game, whoever answers first.
+#[test]
+fn the_look_around_passes_over_the_computer_that_refused() {
+    let pc = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let SocketAddr::V4(at) = pc.local_addr().unwrap() else {
+        unreachable!()
+    };
+    let host = std::thread::spawn(move || {
+        let mut b = [0; 64];
+        let (_, from) = pc.recv_from(&mut b).unwrap();
+        for a in [answer("gpSP", CRC, 3), answer("gpSP", CRC, 4)] {
+            pc.send_to(&a, from).unwrap();
+        }
+    });
+    let refused = Some(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 3));
+    let found = look_around(at, CRC, refused, Duration::from_secs(3), &Cancel::new()).expect("no host");
+    host.join().unwrap();
+    assert_eq!(found.at.port(), 4);
 }
 
 type Asked = Arc<Mutex<Vec<(Option<SocketAddrV4>, Option<SocketAddrV4>, Player)>>>;
@@ -517,6 +537,7 @@ type Asked = Arc<Mutex<Vec<(Option<SocketAddrV4>, Option<SocketAddrV4>, Player)>
 fn playing(core: Core, answers: impl Fn(usize) -> Result<RaLink, RaFail> + Send + Sync + 'static) -> (App, TempDir, Asked) {
     let d = common::tmp_root_with_carts(&["Emerald", "Zzz"]);
     common::write_hack_header(&d, "Emerald", "POKEMON EMER", "BPEE");
+    common::write_hack_header(&d, "Zzz", "POKEMON FIRE", "BPRE");
     let mut app = common::boot(d.path());
     app.apply(Action::Insert);
     app.set_core(core);
@@ -584,6 +605,8 @@ fn the_home_wifi_comes_up_for_the_link_and_goes_after_it() {
     assert_eq!((typed, kept, me.crc), (None, None, crc));
 
     app.end_link();
+    app.update(0.1);
+    assert!(app.wifi().held, "the Wi-Fi went before the goodbye could leave");
     until("the Wi-Fi let go", || {
         app.update(0.1);
         !app.wifi().held
@@ -636,6 +659,51 @@ fn a_second_refusal_asks_for_the_address() {
     app.apply(Action::GbaDown(Btn::A));
     settle(&mut app);
     assert_eq!(app.keyboard_for(), Some(&KeyboardFor::RetroArch));
+}
+
+#[test]
+fn a_game_that_cannot_be_read_says_so_and_is_read_again() {
+    let (mut app, d, asked) = playing(Core::Gpsp, |_| Err(RaFail::Password));
+    let rom = common::rom_path(&d, "Emerald");
+    let away = d.path().join("away");
+    std::fs::rename(&rom, &away).unwrap();
+    pick_retroarch(&mut app);
+    settle(&mut app);
+    assert_eq!(failed(&app), Some(LinkFail::RetroArch(RaFail::Unread)));
+    assert!(asked.lock().unwrap().is_empty());
+    std::fs::rename(&away, &rom).unwrap();
+    app.apply(Action::GbaDown(Btn::A));
+    app.apply(Action::GameMenu);
+    app.apply(Action::GbaDown(Btn::A));
+    settle(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 1, "the game was not read again");
+}
+
+#[test]
+fn another_game_starts_its_refusals_afresh() {
+    let (mut app, _d, asked) = playing(Core::Gpsp, |_| Err(RaFail::Password));
+    pick_retroarch(&mut app);
+    settle(&mut app);
+    app.apply(Action::GbaDown(Btn::A));
+    app.apply(Action::Eject);
+    for _ in 0..240 {
+        app.update(1.0 / 60.0);
+    }
+    app.apply(Action::GbaDown(Btn::Right));
+    app.apply(Action::GbaUp(Btn::Right));
+    app.update(0.5);
+    app.apply(Action::Insert);
+    app.set_core(Core::Gpsp);
+    app.on_core_ready();
+    for _ in 0..120 {
+        app.update(1.0 / 60.0);
+    }
+    app.apply(Action::GameMenu);
+    assert_eq!(app.game_menu(), Some(GameMenu::Pick(LinkRow::RetroArch)));
+    app.apply(Action::GbaDown(Btn::A));
+    settle(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 2);
+    assert_eq!(failed(&app), Some(LinkFail::RetroArch(RaFail::Password)));
 }
 
 /// The home network, slow to go down as the console's is.
@@ -691,8 +759,16 @@ impl Backend for Slow {
 fn a_network_going_down_is_not_used_for_the_next_try() {
     let (mut app, _d, asked) = playing(Core::Gpsp, |_| Err(RaFail::Game));
     app.set_wifi(Wifi::spawn(Box::new(Slow(Fake::joined(), false))));
+    until("the networks saved", || {
+        app.update(0.004);
+        !app.wifi().saved.is_empty()
+    });
     pick_retroarch(&mut app);
-    settle(&mut app);
+    // At the pace of the clock: the network comes up on a thread of its own.
+    until("the first try", || {
+        app.update(0.004);
+        failed(&app).is_some()
+    });
     assert_eq!(asked.lock().unwrap().len(), 1);
     app.apply(Action::GbaDown(Btn::A));
     app.update(0.1);

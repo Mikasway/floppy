@@ -90,19 +90,22 @@ pub enum RaFail {
     Version,
     /// Another game, or none.
     Game,
+    /// The game played here could not be read off the card.
+    Unread,
     /// Full, banned, or hung up on.
     Refused,
     Cancelled,
 }
 
 impl RaFail {
-    pub const SHOWN: [RaFail; 7] = [
+    pub const SHOWN: [RaFail; 8] = [
         RaFail::NoWifi,
         RaFail::Absent,
         RaFail::Password,
         RaFail::Core,
         RaFail::Version,
         RaFail::Game,
+        RaFail::Unread,
         RaFail::Refused,
     ];
 
@@ -114,6 +117,7 @@ impl RaFail {
             RaFail::Core => "RetroArch is not on gpSP",
             RaFail::Version => "The versions do not match",
             RaFail::Game => "RetroArch has another game",
+            RaFail::Unread => "Can't read this file",
             RaFail::Refused => "RetroArch refused the link",
             RaFail::Cancelled => "Cancelled",
         }
@@ -127,7 +131,7 @@ impl RaFail {
             RaFail::Version => Some("Update RetroArch and gpSP"),
             RaFail::Game => Some("Use the same game file"),
             RaFail::Refused => Some("Only one player can join"),
-            RaFail::NoWifi | RaFail::Cancelled => None,
+            RaFail::NoWifi | RaFail::Unread | RaFail::Cancelled => None,
         }
     }
 }
@@ -201,8 +205,14 @@ pub fn read_answer(from: Ipv4Addr, bytes: &[u8]) -> Option<Host> {
 }
 
 /// Asks `to` who hosts, and listens for `wait`: at once for the game played here, or else the
-/// best of the others.
-pub fn look_around(to: SocketAddrV4, crc: u32, wait: Duration, cancel: &Cancel) -> Option<Host> {
+/// best of the others. `refused` has said no already, and would hide another with the same game.
+pub fn look_around(
+    to: SocketAddrV4,
+    crc: u32,
+    refused: Option<SocketAddrV4>,
+    wait: Duration,
+    cancel: &Cancel,
+) -> Option<Host> {
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
     socket.set_broadcast(true).ok()?;
     socket.set_read_timeout(Some(TICK)).ok()?;
@@ -224,6 +234,9 @@ pub fn look_around(to: SocketAddrV4, crc: u32, wait: Duration, cancel: &Cancel) 
         };
         if !heard.contains(from.ip()) {
             heard.push(*from.ip());
+        }
+        if Some(host.at) == refused {
+            continue;
         }
         if host.gpsp && host.crc == crc {
             return Some(host);
@@ -249,7 +262,7 @@ pub fn find(
     cancel: &Cancel,
 ) -> Result<RaLink, RaFail> {
     let everyone = SocketAddrV4::new(Ipv4Addr::BROADCAST, PORT);
-    find_by(typed, kept, || look_around(everyone, me.crc, LOOK, cancel), me, cancel)
+    find_by(typed, kept, || look_around(everyone, me.crc, kept, LOOK, cancel), me, cancel)
 }
 
 /// [`find`], with `look` for the look around. The computer the player gave comes before whoever

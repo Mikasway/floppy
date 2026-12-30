@@ -907,6 +907,8 @@ pub struct App {
     join_wait: Option<Millis>,
     ra_join: Option<ra_join::RaJoin>,
     ra_refused: bool,
+    /// Until when the home Wi-Fi stays up for the goodbye to leave.
+    ra_bye: Option<Millis>,
     ra_reach: std::sync::Arc<ra_join::RaReach>,
     facts: Option<GameFacts>,
     link_spawn: LinkSpawn,
@@ -1602,6 +1604,7 @@ impl App {
             join_wait: None,
             ra_join: None,
             ra_refused: false,
+            ra_bye: None,
             ra_reach: ra_join::reach(),
             facts: None,
             link_spawn: Box::new(LinkStarter::spawn_held),
@@ -6321,9 +6324,12 @@ impl App {
         self.link = None;
         self.link_player = None;
         self.sync_link_badge();
+        let bye = Some(self.now() + RADIO_BYE_MS);
         // Over the home Wi-Fi there is no radio of the link's to put down.
-        if self.ra_join.take().is_none() {
-            self.radio_bye = Some(self.now() + RADIO_BYE_MS);
+        if self.ra_join.take().is_some() {
+            self.ra_bye = bye;
+        } else {
+            self.radio_bye = bye;
         }
         if !live {
             self.radio_down();
@@ -7199,6 +7205,8 @@ impl App {
             };
             let _ = tx.send(known);
         });
+        // What a computer refused was another game.
+        self.ra_refused = false;
         self.facts = Some(GameFacts {
             rom,
             rx,
@@ -13977,7 +13985,7 @@ impl App {
     }
 
     fn wifi_wanted(&self) -> bool {
-        if self.ra_join.is_some() {
+        if self.ra_join.is_some() || self.ra_bye.is_some_and(|at| self.now() < at) {
             return !self.state.wifi_off && self.has_saved() && !self.shutting_down();
         }
         matches!(
