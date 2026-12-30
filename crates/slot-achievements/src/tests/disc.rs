@@ -268,3 +268,79 @@ fn the_library_prepares_discs_once_and_leaves_pbp_out() {
     library::checked(d.path(), &disc, 1000);
     assert!(library::pending(d.path(), d.path(), 1001).is_empty());
 }
+
+
+/// A synthetic GD-ROM. The table is on track 3 and the executable can live on another track.
+fn dreamcast_track(first: u32, exe: u32) -> Vec<u8> {
+    use super::made_disc::record;
+    let mut disc = vec![0; 24 * 2048];
+    let mut put = |sector: usize, offset: usize, bytes: &[u8]| {
+        disc[sector * 2048 + offset..][..bytes.len()].copy_from_slice(bytes);
+    };
+    put(0, 0, b"SEGA SEGAKATANA ");
+    put(0, 96, b"1ST_READ.BIN    ");
+    put(16, 0, b"\x01CD001\x01");
+    put(16, 128, &2048u16.to_le_bytes());
+    put(16, 156, &record(b"\0", first + 18, 2048));
+    put(18, 0, &record(b"1ST_READ.BIN;1", exe, 4));
+    disc
+}
+
+#[test]
+fn dreamcast_hashes_the_ip_header_and_the_boot_file_across_tracks() {
+    let dir = tempfile::tempdir().unwrap();
+    let track = dreamcast_track(45000, 45100);
+    let mut expected = track[..256].to_vec();
+    expected.extend(b"boot");
+    let expected = crate::md5_hex(&expected);
+    put(dir.path(), "track03 with spaces.bin", track);
+    let exe = put(dir.path(), "track04.bin", [b"boot".as_slice(), &vec![0; 2044]].concat());
+    let gdi = put(dir.path(), "game.gdi", concat!(
+        "4\n1 0 0 2352 audio1.raw 0\n2 200 0 2352 audio2.raw 0\n",
+        "3 45000 4 2048 \"track03 with spaces.bin\" 0\n4 45100 4 2048 track04.bin 0\n",
+    ));
+    let m3u = put(dir.path(), "game.m3u", "game.gdi\nmissing.gdi\n");
+    for path in [&gdi, &m3u] {
+        assert_eq!(library::content_hash(path, 40).unwrap(), expected);
+    }
+    assert!(crate::disc::behind(&m3u).contains(&exe));
+    std::fs::write(&exe, b"boo").unwrap();
+    assert!(library::content_hash(&gdi, 40).is_err());
+    let bad = put(dir.path(), "bad.gdi", "1\n1 0 4 2048 ../track.bin 0\n");
+    assert!(library::content_hash(&bad, 40).is_err());
+}
+
+#[test]
+fn dreamcast_single_track_chd_keeps_the_same_game_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut disc = dreamcast_track(0, 20);
+    disc[20 * 2048..][..4].copy_from_slice(b"boot");
+    let mut expected = disc[..256].to_vec();
+    expected.extend(b"boot");
+    let expected = crate::md5_hex(&expected);
+    let hunk = 8 * 2448;
+    let mut data = Vec::new();
+    for sector in disc.chunks_exact(2048) {
+        data.extend(sector);
+        data.extend([0; 400]);
+    }
+    let metadata_at = hunk + data.len();
+    let mut chd = b"MComprHD".to_vec();
+    chd.extend([124u32, 5, 0, 0, 0, 0].map(u32::to_be_bytes).concat());
+    chd.extend([data.len() as u64, 124, metadata_at as u64].map(u64::to_be_bytes).concat());
+    chd.extend([hunk as u32, 2448].map(u32::to_be_bytes).concat());
+    chd.resize(124, 0);
+    chd.extend((1..=data.len().div_ceil(hunk) as u32).flat_map(u32::to_be_bytes));
+    chd.resize(hunk, 0);
+    chd.extend(&data);
+    let metadata = b"TRACK:1 TYPE:MODE1 SUBTYPE:NONE FRAMES:24\0";
+    chd.extend(b"CHTR");
+    chd.extend((metadata.len() as u32).to_be_bytes());
+    chd.extend(0u64.to_be_bytes());
+    chd.extend(metadata);
+    let path = put(dir.path(), "game.chd", &chd);
+    assert_eq!(library::content_hash(&path, 40).unwrap(), expected);
+    chd[metadata_at + 8..metadata_at + 16].copy_from_slice(&(metadata_at as u64).to_be_bytes());
+    std::fs::write(&path, &chd).unwrap();
+    assert!(library::content_hash(&path, 40).is_err());
+}

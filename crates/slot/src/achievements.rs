@@ -377,6 +377,13 @@ mod tests {
         }
         let disc = cart(Platform::Ps1, "Emerald");
         assert_eq!(followed(&disc, true, None), Some((12, disc.rom.clone())));
+        let dreamcast = cart(Platform::Dc, "Dreamcast");
+        assert_eq!(followed(&dreamcast, true, None), Some((40, dreamcast.rom.clone())));
+        #[cfg(feature = "nds")]
+        {
+            let ds = cart(Platform::Nds, "DS");
+            assert_eq!(followed(&ds, true, None), Some((18, ds.rom.clone())));
+        }
         assert_eq!(followed(&cart(Platform::Psp, "Emerald"), true, None), None);
         assert_eq!(followed(&cart(Platform::Gbav, "Emerald [FR]"), true, None), None);
     }
