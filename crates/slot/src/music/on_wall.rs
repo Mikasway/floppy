@@ -42,8 +42,10 @@ impl App {
         self.shows_music() && self.music.view() == View::Player && self.music.bad().is_none()
     }
 
-    fn music_may_play(&self) -> bool {
-        self.sound_is_free() && !self.kid_one_shelf()
+    /// The player's own, which alone goes on under a closed lid: the shelf's music never does.
+    pub(crate) fn music_may_play(&self) -> bool {
+        let lid = self.under_lid.on() && matches!(self.phase(), Phase::Doze { .. }) && self.sound_is_ours();
+        (self.sound_is_free() || lid) && !self.kid_one_shelf()
     }
 
     /// Never beside a game or in its place, nor once slot goes: those have the sound, and the card.
@@ -59,7 +61,11 @@ impl App {
                 | Phase::NetworkPage { .. }
                 | Phase::RommPair
         );
-        calm && !self.shutting_down() && !self.relaunching() && !self.server_open()
+        calm && self.sound_is_ours()
+    }
+
+    fn sound_is_ours(&self) -> bool {
+        !self.shutting_down() && !self.relaunching() && !self.server_open()
     }
 
     /// The track that must be in the ring now.
@@ -81,6 +87,7 @@ impl App {
         let now = self.now();
         // Asked of the card itself: only when a file fails, not at each frame.
         let card_in = heard.end != Some(End::Bad) || self.card_is_in();
+        self.hears_under_lid(&heard);
         self.music.heard(heard, now, card_in);
     }
 
@@ -90,6 +97,8 @@ impl App {
         }
         let (now, seen) = (self.now(), self.shows_music());
         self.music.tick(now, dt, seen);
+        // After the music has gone past a file that can't be read.
+        self.tick_under_lid();
         let on = self.shelf_music() > 0;
         let calm = on && self.sound_is_free();
         // On its own shelf the player is there for that.

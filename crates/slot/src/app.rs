@@ -1033,6 +1033,7 @@ pub struct App {
     /// Boxed: the app is moved whole, on a stack it nearly fills.
     pub(crate) music: Box<crate::music::Music>,
     pub(crate) music_face: Option<TexId>,
+    pub(crate) under_lid: crate::music::under_lid::UnderLid,
     name_pending: bool,
     slot_letter: Option<char>,
     shelf_named: Option<Millis>,
@@ -1727,6 +1728,7 @@ impl App {
             shelf_list: Default::default(),
             music: Box::new(crate::music::Music::new(None)),
             music_face: None,
+            under_lid: crate::music::under_lid::UnderLid::new(&run_dir(), "/proc/uptime".into()),
             name_pending: false,
             slot_letter: None,
             shelf_named: None,
@@ -7899,7 +7901,7 @@ impl App {
             self.hud.hush_notice();
         }
         match action {
-            Action::LidClose => return self.doze(),
+            Action::LidClose => return self.close_lid(),
             Action::LidOpen => return self.wake(),
             Action::PowerPress => {
                 if self.link_active() {
@@ -13630,7 +13632,7 @@ impl App {
         )
     }
 
-    fn doze(&mut self) {
+    pub(crate) fn doze(&mut self) {
         self.cancel_fetch_art();
         self.stop_romm();
         self.abandon_server();
@@ -13683,7 +13685,22 @@ impl App {
         self.dozed_at = self.now();
         self.radio.ask(RadioJob::Cool);
         if let Some(power) = &mut self.power {
-            power.on_close();
+            match self.under_lid.on() {
+                true => power.close_awake(),
+                false => power.on_close(),
+            }
+        }
+    }
+
+    /// The time before power off counts from now.
+    pub(crate) fn hold_doze(&mut self) {
+        self.dozed_at = self.now();
+    }
+
+    /// The rest of the sleep that [`Power::close_awake`] left out.
+    pub(crate) fn sleep_on(&mut self) {
+        if let Some(power) = &mut self.power {
+            power.sleep();
         }
     }
 

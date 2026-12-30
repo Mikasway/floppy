@@ -6,6 +6,8 @@ PSY="${AGS_PSY:-/sys/class/power_supply/axp2202-battery}"
 SLOT_STATE="${AGS_SLOT_STATE:-$SD/Config/slot.state}"
 TRACE="${AGS_TRACE:-$SD/Logs/ags-shutdown-trace.log}"
 CLOSED="${AGS_LID_CLOSED:-/run/slot-lid.closed}"
+MUSIC="${AGS_MUSIC:-/run/slot-music}"
+MUSIC_FRESH=20
 UPTIME="${AGS_UPTIME:-/proc/uptime}"
 INTERVAL="${AGS_LID_INTERVAL:-5}"
 GRACE="${AGS_LID_GRACE:-60}"
@@ -18,6 +20,15 @@ WIFI_WAIT="${AGS_WIFI_WAIT:-5}"
 now() {
 	read -r up _ < "$UPTIME" 2>/dev/null || up=0
 	echo "${up%%.*}"
+}
+
+# Whether slot has just noted, at $1, that music is heard. Anything else in the note is no music.
+music() {
+	[ -f "$MUSIC" ] && read -r noted < "$MUSIC" || return 1
+	case "$noted" in
+	'' | *[!0-9]* | 0?* | ??????????*) return 1 ;;
+	esac
+	[ "$noted" -le "$1" ] && [ $(($1 - noted)) -lt "$MUSIC_FRESH" ]
 }
 
 minutes() {
@@ -51,7 +62,7 @@ check() {
 		return 1
 	fi
 	t="$(now)"
-	if [ ! -s "$CLOSED" ]; then
+	if [ ! -s "$CLOSED" ] || music "$t"; then
 		echo "$t" > "$CLOSED"
 		return 1
 	fi

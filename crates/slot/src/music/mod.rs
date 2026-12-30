@@ -19,6 +19,7 @@ mod shelf;
 pub mod source;
 pub mod stream;
 pub mod tags;
+pub mod under_lid;
 pub mod wav;
 
 use std::path::{Path, PathBuf};
@@ -149,6 +150,11 @@ impl Music {
     /// The file that could not be read, while its message is up.
     pub fn bad(&self) -> Option<&str> {
         self.bad.as_ref().map(|b| b.file.as_str())
+    }
+
+    /// A file that could not be read is about to give way to the next.
+    pub(crate) fn passes(&self) -> bool {
+        self.bad.as_ref().is_some_and(|b| b.goes_on)
     }
 
     pub fn playing(&self) -> bool {

@@ -9,6 +9,8 @@ Leave it shut and slot powers off after 3 minutes. Next time you power on, it bo
 
 Change the wait with Lid Power Off in Settings → System. You can pick 1, 3, 5, 10, 15 or 30 minutes.
 
+If music is playing, it goes on with the screen off. The wait before power off starts when the music ends. See [Music](music.md).
+
 ## No lid?
 
 On devices without a lid, tap <kbd>POWER</kbd> to sleep and tap it again to wake. The Lid Power Off timer works the same

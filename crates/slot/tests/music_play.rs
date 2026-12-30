@@ -385,13 +385,13 @@ fn an_mp3_a_flac_an_ogg_and_an_m4a_are_heard() {
 }
 
 #[test]
-fn the_lid_stops_it_and_it_waits_for_the_player() {
+fn sleep_stops_it_and_it_waits_for_the_player() {
     let (_d, mut s, sink) = playing(&[("Album", "01 One.wav")]);
     until("the music", || {
         s.update(0.001);
         heard(&sink)
     });
-    s.app_mut().apply(Action::LidClose);
+    s.app_mut().apply(Action::PowerTap);
     assert!(matches!(s.app().phase(), Phase::Doze { .. }), "{:?}", s.app().phase());
     s.update(0.001);
     assert_eq!(s.app().music_order(), None);

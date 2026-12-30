@@ -48,6 +48,6 @@ The cassette turns, and the bars follow the sound, from the lows on the left to 
 
 Shuffle and Repeat are Off again when the console restarts.
 
-The next track follows by itself. The music goes on in Settings and on the other shelves. It stops when you start a game, when the console sleeps and when the web page is open. Press <kbd>START</kbd> on the Music shelf, then <kbd>A</kbd>, to go on from where it was.
+The next track follows by itself. The music goes on in Settings and on the other shelves. It goes on with the lid closed too, screen off; once it ends, the console powers off after the [usual wait](power.md). With Repeat on, it plays until the battery is low, 12 hours at most. It stops when you start a game, when you tap <kbd>POWER</kbd> and when the web page is open. Press <kbd>START</kbd> on the Music shelf, then <kbd>A</kbd>, to go on from where it was.
 
 Kid Mode set to one shelf doesn't show the Music shelf.
