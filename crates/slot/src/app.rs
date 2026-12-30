@@ -13590,10 +13590,10 @@ impl App {
     }
 
     fn doze(&mut self) {
-        let had_wifi = self.wifi_up();
         self.cancel_fetch_art();
         self.stop_romm();
         self.abandon_server();
+        let had_wifi = self.wifi_up();
         if !self.updating() {
             self.release_radio();
         }
