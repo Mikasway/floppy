@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- When the lid opens, slot now checks that the screen, the sound and the Wi-Fi came back, and starts again the one that did not, a few times at most. Each sleep is noted step by step, with its times, in the diagnostic report. It names no game and no network, and the time before power off does not change.
+
 - A GBA game on gpSP can host one RetroArch player on the same Wi-Fi. The link screen shows the address and port to enter on RetroArch.
 
 - Two players on one console: plug a USB gamepad into it during a NES, Super Nintendo, Mega Drive, Master System, Neo Geo or PlayStation game and it is player 2. Player 1 in MENU → More swaps the two until you leave the game, and is only there while a gamepad is. The gamepad only plays: menus and shortcuts stay on the console's own buttons. Its left stick works as the D-pad. Unplug it and plug it back at any time. It takes no part in a link between two consoles. Not tried yet with a real gamepad on the console.

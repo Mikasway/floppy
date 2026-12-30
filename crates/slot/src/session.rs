@@ -466,6 +466,10 @@ impl Session {
             self.app.music_heard(heard);
         }
         self.sink.ring().set_awake(self.app.expects_sound() || self.deck.sounding());
+        let still = self.observed_speed().is_none_or(|s| s == Speed::Paused);
+        if self.app.lid_sound(still && !self.deck.sounding(), self.sink.alive()) {
+            self.sink.revive();
+        }
         if let Some(sfx) = self.app.take_sfx() {
             self.play_sfx(sfx);
         }

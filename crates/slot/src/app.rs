@@ -859,7 +859,7 @@ pub struct App {
     delete_prompt: bool,
     delete_faces: Vec<(TexId, u32, u32)>,
     act_at: Millis,
-    root: Option<PathBuf>,
+    pub(crate) root: Option<PathBuf>,
     state: SlotState,
     left_stick: bool,
     controls: Controls,
@@ -1046,7 +1046,9 @@ pub struct App {
     device: Option<String>,
     game_ready: bool,
     clock: f64,
-    power: Option<Power>,
+    pub(crate) power: Option<Power>,
+    pub(crate) lid: crate::lid_watch::LidWatch,
+    pub(crate) lid_log: crate::lid_log::LidLog,
     dozed_at: Millis,
     woke_on_press: bool,
     autosave_at: Millis,
@@ -1077,8 +1079,8 @@ pub struct App {
     ds_landed: Option<f64>,
     card_writes: Arc<crate::card_log::CardWrites>,
     resume_unread: bool,
-    card_read_only: bool,
-    card_out: bool,
+    pub(crate) card_read_only: bool,
+    pub(crate) card_out: bool,
     failing_names: crate::failing_names::FailingNames,
     card_check_at: Millis,
     battery_at: Millis,
@@ -1116,7 +1118,7 @@ pub struct App {
     pair_screen: PairScreen,
     pair_faces: Option<PairFaces>,
     fetch_art: Option<FetchArt>,
-    wifi_held: bool,
+    pub(crate) wifi_held: bool,
     wifi_boot_blocked: bool,
     wifi_probe: Option<(PathBuf, Millis)>,
     core_stale: bool,
@@ -1738,6 +1740,8 @@ impl App {
             clock: 0.0,
             power: None,
             dozed_at: 0,
+            lid: Default::default(),
+            lid_log: Default::default(),
             woke_on_press: false,
             autosave_at: AUTOSAVE_MS,
             habits: crate::habits::Habits::default(),
@@ -10402,6 +10406,7 @@ impl App {
     }
 
     fn timers(&mut self) {
+        self.lid_tick();
         self.step_habits();
         self.step_mystery();
         self.step_first_steps();
@@ -13585,6 +13590,7 @@ impl App {
     }
 
     fn doze(&mut self) {
+        let had_wifi = self.wifi_up();
         self.cancel_fetch_art();
         self.stop_romm();
         self.abandon_server();
@@ -13614,9 +13620,11 @@ impl App {
         if matches!(self.phase, Phase::Doze { .. }) {
             return;
         }
+        let began = std::time::Instant::now();
         self.state_writer.flush();
         self.flush_resume();
         self.settle_habits();
+        let took = began.elapsed();
         let cart = match &mut self.phase {
             Phase::Playing { cart } | Phase::Polaroids { cart } => Some(std::mem::take(cart)),
             _ => None,
@@ -13628,12 +13636,14 @@ impl App {
             self.in_game_menu = Some(row);
         }
         self.polaroids = None;
+        let game = cart.is_some();
         self.phase = Phase::Doze { cart };
         self.dozed_at = self.now();
         self.radio.ask(RadioJob::Cool);
         if let Some(power) = &mut self.power {
             power.on_close();
         }
+        self.lid_closed(took, game, had_wifi);
     }
 
     fn wake(&mut self) {
@@ -13651,13 +13661,14 @@ impl App {
         if let Some(power) = &mut self.power {
             power.on_open();
         }
+        self.lid_opened();
     }
 
     pub fn on_doze_timeout(&mut self) {
         // Nobody is there to be told: it sleeps on, till the card takes the save or the state, or
         // the battery runs out.
         if !matches!(self.phase, Phase::Doze { .. }) || self.only_copy() {
-            return;
+            return self.lid_held_back();
         }
         self.finish_writes();
         if !self.only_copy() {
@@ -13671,7 +13682,10 @@ impl App {
         }
         match self.phase {
             Phase::Doze { .. } => self.wake(),
-            _ => self.doze(),
+            _ => {
+                self.lid.by_power();
+                self.doze()
+            }
         }
     }
 
@@ -13683,7 +13697,7 @@ impl App {
     }
 
     /// Something of the player's is nowhere but in memory: it goes if slot stops.
-    fn only_copy(&self) -> bool {
+    pub(crate) fn only_copy(&self) -> bool {
         self.only_in_memory()
     }
 
@@ -14030,12 +14044,16 @@ impl App {
         }
     }
 
+    pub(crate) fn wifi_busy(&self) -> bool {
+        self.wifi.as_ref().is_some_and(|(w, _, _)| w.busy())
+    }
+
     pub fn wifi_up(&self) -> bool {
         let snap = self.wifi();
         snap.status.state == crate::wifi::State::Completed && snap.status.ip.is_some()
     }
 
-    fn wifi_wanted(&self) -> bool {
+    pub(crate) fn wifi_wanted(&self) -> bool {
         if self.ra_join.is_some() || self.ra_bye.is_some_and(|at| self.now() < at) {
             return !self.state.wifi_off && self.has_saved() && !self.shutting_down();
         }
@@ -18622,6 +18640,7 @@ impl App {
             self.keyboard = None;
         }
         self.remember_shelf();
+        self.lid_power_off();
         self.powering_off = true;
         self.act_at = self.now() + SHUTDOWN_SHOW_MS;
         self.set_led(LedState::Off);
