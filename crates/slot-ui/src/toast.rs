@@ -116,7 +116,7 @@ pub enum Toast {
 }
 
 impl Toast {
-    const FIXED: [Toast; 95] = [
+    const FIXED: [Toast; 96] = [
         Toast::StateSaved,
         Toast::StateLoaded,
         Toast::StateLoadedNoWayBack,
