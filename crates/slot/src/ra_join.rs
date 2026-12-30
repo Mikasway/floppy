@@ -1,0 +1,183 @@
+//! Joining a RetroArch host from the link screen: the home Wi-Fi first, then the computer, asked
+//! for on the keyboard when it does not show itself.
+
+use std::net::SocketAddrV4;
+use std::path::Path;
+use std::sync::Arc;
+
+use slot_input::Millis;
+use slot_retro::LinkChannel;
+use slot_store::Core;
+
+use super::{App, GameMenu, KeyboardFor, LinkRow, LinkStarting};
+use crate::link_net::{Cancel, HOST_BOUND};
+use crate::link_start::{LinkFail, LinkStarter, LinkStep};
+use crate::ra_link::{self, Player, RaFail, RaLink};
+
+/// The computer last typed in, one line.
+const KEPT: &str = "Config/retroarch.txt";
+
+const TITLE: &str = "Computer Address";
+const EXAMPLE: &str = "Like 192.168.1.20";
+const NOT_FOUND: &str = "No RetroArch found nearby";
+
+/// The address typed, the one kept, who plays: the link, or why not.
+pub type RaReach = dyn Fn(Option<SocketAddrV4>, Option<SocketAddrV4>, &Player, &Cancel) -> Result<RaLink, RaFail>
+    + Send
+    + Sync;
+
+pub(super) fn reach() -> Arc<RaReach> {
+    Arc::new(ra_link::find)
+}
+
+/// While there is one, the home Wi-Fi stays up under the game.
+pub(super) struct RaJoin {
+    typed: Option<SocketAddrV4>,
+    /// Since when the network is waited for, before anything is sent.
+    waiting: Option<Millis>,
+}
+
+fn kept(root: &Path) -> Option<SocketAddrV4> {
+    ra_link::parse_address(&std::fs::read_to_string(root.join(KEPT)).ok()?)
+}
+
+impl App {
+    pub fn set_ra_reach(&mut self, reach: Arc<RaReach>) {
+        self.ra_reach = reach;
+    }
+
+    /// Only gpSP has packets RetroArch can carry, and a child is not asked for an address.
+    pub(super) fn offers_retroarch(&self) -> bool {
+        self.core == Core::Gpsp && !self.kid_locked()
+    }
+
+    pub(super) fn next_role(&self, role: LinkRow, forward: bool) -> LinkRow {
+        let rows = &LinkRow::ALL[..if self.offers_retroarch() { 3 } else { 2 }];
+        let step = if forward { 1 } else { rows.len() - 1 };
+        rows[(role.index() + step) % rows.len()]
+    }
+
+    pub(super) fn look_for_retroarch(&mut self, since: Millis) {
+        if self.art_busy() {
+            return self.refuse();
+        }
+        self.learn_game();
+        self.stop_romm();
+        let typed = self.ra_join.take().and_then(|j| j.typed);
+        self.ra_join = Some(RaJoin {
+            typed,
+            waiting: Some(self.now()),
+        });
+        self.game_menu = Some(GameMenu::Working {
+            role: LinkRow::RetroArch,
+            step: LinkStep::RetroArch,
+            since,
+        });
+    }
+
+    pub(super) fn poll_retroarch(&mut self) {
+        let Some(join) = &self.ra_join else {
+            return;
+        };
+        if self.game_menu.is_none() && self.starting.is_none() && !self.link_active() {
+            // The game left under the screen: the Wi-Fi goes back to what it was.
+            self.ra_join = None;
+            return;
+        }
+        let Some(asked) = join.waiting else {
+            return;
+        };
+        let typed = join.typed;
+        let crc = self.game_known().map(|(crc, _)| *crc);
+        let (true, Some(crc)) = (self.wifi_up(), crc) else {
+            let late = self.now().saturating_sub(asked) >= HOST_BOUND.as_millis() as Millis;
+            if self.wifi_is_off() || !self.has_saved() || (late && !self.wifi_up()) {
+                self.retroarch_failed(RaFail::NoWifi);
+            } else if late {
+                self.retroarch_failed(RaFail::Game);
+            }
+            return;
+        };
+        self.ra_join = Some(RaJoin {
+            typed,
+            waiting: None,
+        });
+        let me = Player {
+            crc,
+            nick: self.nickname(),
+        };
+        let kept = self.root.as_deref().and_then(kept);
+        let reach = self.ra_reach.clone();
+        self.starting = Some(LinkStarting {
+            starter: LinkStarter::over_wifi(LinkStep::RetroArch, move |cancel| {
+                match reach(typed, kept, &me, cancel) {
+                    Ok(link) => Ok(Box::new(link) as Box<dyn LinkChannel>),
+                    Err(RaFail::Cancelled) => Err(LinkFail::Cancelled),
+                    Err(why) => {
+                        eprintln!("slot: link: RetroArch: {why:?}");
+                        Err(LinkFail::RetroArch(why))
+                    }
+                }
+            }),
+            client_id: LinkRow::RetroArch.client_id(),
+        });
+    }
+
+    pub(super) fn retroarch_failed(&mut self, why: RaFail) {
+        let typed = match &mut self.ra_join {
+            Some(join) => {
+                join.waiting = None;
+                join.typed.take()
+            }
+            None => None,
+        };
+        if why == RaFail::Absent && typed.is_none() {
+            self.game_menu = Some(GameMenu::Pick(LinkRow::RetroArch));
+            let text = self.root.as_deref().and_then(kept).map(shown);
+            return self.open_keyboard(
+                TITLE,
+                Some(NOT_FOUND),
+                KeyboardFor::RetroArch,
+                slot_ui::Layout::Host,
+                &text.unwrap_or_default(),
+            );
+        }
+        let (role, worked) = self.working_role(LinkRow::RetroArch.client_id());
+        self.game_menu = Some(GameMenu::Failed {
+            role,
+            fail: LinkFail::RetroArch(why),
+            worked,
+            since: self.now(),
+        });
+    }
+
+    pub(super) fn retroarch_typed(&mut self, text: &str) {
+        let Some(at) = ra_link::parse_address(text) else {
+            if let Some((kb, _)) = &mut self.keyboard {
+                kb.refuse_for_now(EXAMPLE);
+            }
+            return;
+        };
+        self.keyboard = None;
+        if let Some(root) = &self.root {
+            let written = slot_store::atomic_write(&root.join(KEPT), format!("{at}\n").as_bytes());
+            self.card_writes.wrote("retroarch address", &written);
+            if let Err(e) = written {
+                eprintln!("slot: link: RetroArch address not kept: {e}");
+            }
+        }
+        self.ra_join = Some(RaJoin {
+            typed: Some(at),
+            waiting: None,
+        });
+        self.look_for_retroarch(self.now());
+    }
+}
+
+/// Without the port when it is the usual one.
+fn shown(at: SocketAddrV4) -> String {
+    match at.port() {
+        ra_link::PORT => at.ip().to_string(),
+        _ => at.to_string(),
+    }
+}

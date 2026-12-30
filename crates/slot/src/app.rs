@@ -324,10 +324,12 @@ pub enum GameMenu {
 pub enum LinkRow {
     Host,
     Join,
+    /// Joins a game hosted by RetroArch, on a computer of the home network.
+    RetroArch,
 }
 
 impl LinkRow {
-    pub const ALL: [LinkRow; 2] = [LinkRow::Host, LinkRow::Join];
+    pub const ALL: [LinkRow; 3] = [LinkRow::Host, LinkRow::Join, LinkRow::RetroArch];
 
     pub fn index(self) -> usize {
         self as usize
@@ -337,27 +339,29 @@ impl LinkRow {
         match self {
             LinkRow::Host => "Host",
             LinkRow::Join => "Join",
+            LinkRow::RetroArch => "RetroArch",
         }
     }
 
     pub fn role(self) -> LinkRole {
         match self {
             LinkRow::Host => LinkRole::Host,
-            LinkRow::Join => LinkRole::Join,
+            LinkRow::Join | LinkRow::RetroArch => LinkRole::Join,
         }
     }
 
     pub fn client_id(self) -> u16 {
         match self {
             LinkRow::Host => 0,
-            LinkRow::Join => 1,
+            LinkRow::Join | LinkRow::RetroArch => 1,
         }
     }
 
+    /// The other end of the link.
     pub fn other(self) -> LinkRow {
         match self {
             LinkRow::Host => LinkRow::Join,
-            LinkRow::Join => LinkRow::Host,
+            LinkRow::Join | LinkRow::RetroArch => LinkRow::Host,
         }
     }
 
@@ -506,6 +510,8 @@ pub enum KeyboardFor {
     Note,
     /// The name of a new collection, for the game in front.
     Collection,
+    /// Where the computer that runs RetroArch is.
+    RetroArch,
 }
 
 pub struct NetLegends {
@@ -899,6 +905,8 @@ pub struct App {
     session: Option<u16>,
     hosted: Option<HostAp>,
     join_wait: Option<Millis>,
+    ra_join: Option<ra_join::RaJoin>,
+    ra_reach: std::sync::Arc<ra_join::RaReach>,
     facts: Option<GameFacts>,
     link_spawn: LinkSpawn,
     prejoin: Option<Prejoin>,
@@ -1589,6 +1597,8 @@ impl App {
             session: None,
             hosted: None,
             join_wait: None,
+            ra_join: None,
+            ra_reach: ra_join::reach(),
             facts: None,
             link_spawn: Box::new(LinkStarter::spawn_held),
             prejoin: None,
@@ -6299,7 +6309,10 @@ impl App {
         self.link = None;
         self.link_player = None;
         self.sync_link_badge();
-        self.radio_bye = Some(self.now() + RADIO_BYE_MS);
+        // Over the home Wi-Fi there is no radio of the link's to put down.
+        if self.ra_join.take().is_none() {
+            self.radio_bye = Some(self.now() + RADIO_BYE_MS);
+        }
         if !live {
             self.radio_down();
         }
@@ -6909,6 +6922,7 @@ impl App {
                 }
             }
             LinkRow::Join => self.listen_for_host(since),
+            LinkRow::RetroArch => self.look_for_retroarch(since),
         }
     }
 
@@ -9852,6 +9866,7 @@ impl App {
         }
         self.timers();
         self.wall_tick(dt);
+        self.poll_retroarch();
         self.poll_link();
         self.poll_ble();
         self.keep_ble_warm();
@@ -11759,8 +11774,10 @@ impl App {
         if let Some(picker) = self.core_picker_shown() {
             self.draw_core_picker(&picker, out);
         }
-        if let Some(menu) = self.game_menu {
-            self.draw_game_menu(menu, out);
+        match self.game_menu {
+            Some(_) if self.keyboard.is_some() => self.draw_networks(out),
+            Some(menu) => self.draw_game_menu(menu, out),
+            None => {}
         }
         self.draw_said(out);
     }
@@ -13653,6 +13670,9 @@ impl App {
         self.radio_down();
         self.radio.ask(RadioJob::Warm);
         self.learn_game();
+        if self.last_role == LinkRow::RetroArch && !self.offers_retroarch() {
+            self.last_role = LinkRow::Host;
+        }
         self.game_menu = Some(GameMenu::Pick(self.last_role));
     }
 
@@ -13874,6 +13894,9 @@ impl App {
     }
 
     fn wifi_wanted(&self) -> bool {
+        if self.ra_join.is_some() {
+            return !self.state.wifi_off && self.has_saved() && !self.shutting_down();
+        }
         matches!(
             self.phase,
             Phase::Shelf
@@ -17018,6 +17041,7 @@ impl App {
             KeyboardFor::RaPassword { username } => self.ra_password_typed(username, text),
             KeyboardFor::Note => self.note_typed(&text),
             KeyboardFor::Collection => self.collection_typed(&text),
+            KeyboardFor::RetroArch => self.retroarch_typed(&text),
         }
     }
 
@@ -18145,9 +18169,9 @@ impl App {
         };
         match menu {
             GameMenu::Pick(role) => match action {
-                Action::GbaDown(Btn::Left) | Action::GbaDown(Btn::Right) => {
-                    self.last_role = role.other();
-                    self.game_menu = Some(GameMenu::Pick(role.other()));
+                Action::GbaDown(way @ (Btn::Left | Btn::Right)) => {
+                    self.last_role = self.next_role(role, way == Btn::Right);
+                    self.game_menu = Some(GameMenu::Pick(self.last_role));
                 }
                 Action::GbaDown(Btn::Select) => self.switch_hardware(),
                 Action::GbaDown(Btn::A) => self.pick_link(role),
@@ -18156,7 +18180,7 @@ impl App {
             },
             GameMenu::Working { .. } => {
                 if action == Action::GbaDown(Btn::B) {
-                    if self.join_wait.is_some() {
+                    if self.join_wait.is_some() || self.ra_join.is_some() {
                         return self.close_game_menu();
                     }
                     if let Some(starting) = &mut self.starting {
@@ -18296,6 +18320,9 @@ impl App {
     }
 
     fn begin_role(&mut self, role: LinkRow, join: Option<HostAp>, since: Millis) {
+        if role != LinkRow::RetroArch {
+            self.ra_join = None;
+        }
         match join {
             Some(ap) => self.start_join(ap, since),
             None => self.start_role(role, since),
@@ -18337,6 +18364,7 @@ impl App {
             starting.starter.cancel();
         }
         if !self.link_active() {
+            self.ra_join = None;
             self.radio.ask(RadioJob::Cool);
         }
         let uncollected =
@@ -18395,12 +18423,13 @@ impl App {
                     opened: false,
                 });
                 self.begin_link(starting.client_id);
-                self.link_transport = Some((starting.client_id, Box::new(link)));
+                self.link_transport = Some((starting.client_id, link));
             }
             Some(LinkProgress::Failed(LinkFail::Cancelled)) => {
                 self.ble_off();
                 self.game_menu = None;
             }
+            Some(LinkProgress::Failed(LinkFail::RetroArch(why))) => self.retroarch_failed(why),
             Some(LinkProgress::Failed(fail)) => {
                 self.ble_off();
                 let (role, worked) = self.working_role(starting.client_id);
@@ -20426,6 +20455,8 @@ fn ui_lang(language: Language) -> slot_ui::i18n::Lang {
 mod guide_open;
 #[path = "kid_games.rs"]
 mod kid_games;
+#[path = "ra_join.rs"]
+mod ra_join;
 #[path = "shelf_collections.rs"]
 mod shelf_collections;
 #[path = "collection_wall.rs"]

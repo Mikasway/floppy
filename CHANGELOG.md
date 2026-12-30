@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A GBA game on gpSP can link with RetroArch on a computer of the same home network: pick RetroArch on the link screen. slot finds the computer, or asks for its address and remembers it. The computer needs an up-to-date RetroArch, its gpSP core, the same game file and no netplay password. Your save follows the same rules as in the other links. Never tried with a real RetroArch yet, only with a stand-in.
 - Shelf Music in Settings → Shelf → Ambience plays the tracks of your `Music/` folder in a random order while you are on the shelf and in its menus, at its own volume. It is off until you turn it up. It fades out when a game starts and picks the track up where it was when you come back. The music player always goes first. With nothing to play on the card, the row says No Music.
 - Favorites and your collections are now in one place: the Collections shelf, after Recents. Favorites is a banner at the top, your collections are below it, three to a row, with their cover or their first games. A opens one, B comes back, START renames it, deletes it or changes its cover, and the last place makes a new one. An empty collection stays in sight: A ticks its games. Shelf Mode set to Collections still hides the systems, but no longer gives each collection its own place in the row. Nothing changes on the card or in Kid Mode, where this shelf never opens.
 - The Favorites shelf now has its red heart before its name, at the top.
