@@ -143,7 +143,7 @@ impl App {
                 .status
                 .ip
                 .as_deref()
-                .and_then(|ip| ra_link::parse_address(ip));
+                .and_then(ra_link::parse_address);
             let Some(at) = at else {
                 return self.retroarch_failed(RaFail::NoWifi);
             };
