@@ -291,24 +291,6 @@ pub fn find_by(
     }
 }
 
-/// Whether gpSP can be given `packet`. Its wireless adapter trusts what these three say of
-/// themselves, and would read or write past its own memory.
-fn sound(packet: &[u8]) -> bool {
-    if packet.len() < 12 || !packet.starts_with(b"RFU1") {
-        return true;
-    }
-    let (kind, about) = (word(packet, 4), word(packet, 8));
-    match kind {
-        // A host's announcement: six words after its head.
-        0 => packet.len() >= 36,
-        // A seat, one of four.
-        2 => about >> 16 < 4,
-        // A client's data, for a slot of 16 bytes.
-        6 => (about >> 24) as usize <= 16.min(packet.len() - 12),
-        _ => true,
-    }
-}
-
 /// The stream read whole pieces at a time, up to a moment.
 struct Wire<'a> {
     stream: &'a TcpStream,
@@ -562,8 +544,8 @@ fn listen(
             Ok((NETPACKET, len)) => wire.take::<4>().and_then(|from| {
                 let mut packet = vec![0; len];
                 wire.fill(&mut packet)?;
-                // Of the host only: gpSP knows no third player here.
-                if word(&from, 0) == 0 && len > 0 && sound(&packet) && packets.send(packet).is_err() {
+                // Of the host only: gpSP knows no third player here. Checked where the core is fed.
+                if word(&from, 0) == 0 && len > 0 && packets.send(packet).is_err() {
                     return Err(Cut::Stopped);
                 }
                 Ok(())
