@@ -110,6 +110,7 @@ pub mod outside_saves;
 pub mod outside_time;
 mod console_slot;
 mod custom_theme;
+mod nas;
 pub mod overlay;
 pub mod own_saves;
 pub mod pacer;

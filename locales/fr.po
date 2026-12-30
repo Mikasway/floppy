@@ -2575,3 +2575,45 @@ msgstr "1 jeu"
 
 msgid "Press Y on a game to add it"
 msgstr "Y sur un jeu pour l'ajouter"
+
+msgid "NAS copy"
+msgstr "Copie sur un NAS"
+
+msgid "Check NAS address"
+msgstr "Vérifiez l’adresse NAS"
+
+msgid "Check NAS login"
+msgstr "Vérifiez le compte NAS"
+
+msgid "NAS is full"
+msgstr "Le NAS est plein"
+
+msgid "NAS unreachable"
+msgstr "NAS injoignable"
+
+msgid "NAS refused the copy"
+msgstr "Copie refusée par le NAS"
+
+msgid "Card read or write failed"
+msgstr "Erreur de lecture ou d’écriture"
+
+msgid "NAS copy limit reached"
+msgstr "Limite de copie atteinte"
+
+msgid "Waiting for first copy"
+msgstr "En attente de la première copie"
+
+msgid "Last copy: {}"
+msgstr "Dernière copie : {}"
+
+msgid "NAS copy interrupted"
+msgstr "Copie NAS interrompue"
+
+msgid "Set it up in Gamebit"
+msgstr "À régler dans Gamebit"
+
+msgid "Paused. It goes on from the shelf."
+msgstr "En pause. Elle reprendra sur l’étagère."
+
+msgid "Partial copy. Files left out: {}"
+msgstr "Copie partielle. Fichiers manquants : {}"

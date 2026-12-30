@@ -612,6 +612,7 @@ enum UpdateState {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum NetNotice {
+    NasCopy,
     Password,
     ServerFailed,
     NoNetwork,
@@ -842,6 +843,7 @@ pub struct App {
     outside_saves: crate::outside_saves::OutsideSaves,
     /// The copy made while a game played outside goes in.
     day_copy: Option<DayCopy>,
+    nas_copy: crate::nas::Scheduler,
     last_copy: LastCopy,
     repairing: bool,
     repair_prompt: bool,
@@ -1546,6 +1548,7 @@ impl App {
             outside_at: None,
             outside_saves: Default::default(),
             day_copy: None,
+            nas_copy: Default::default(),
             last_copy: LastCopy::default(),
             repairing: false,
             repair_prompt: false,
@@ -3470,6 +3473,7 @@ impl App {
             | QuickRow::RommPort
             | QuickRow::RommPair
             | QuickRow::RommStatus
+            | QuickRow::NasCopy
             | QuickRow::RommPairedServer
             | QuickRow::RommDisconnect
             | QuickRow::Ra
@@ -8797,6 +8801,7 @@ impl App {
             QuickRow::RommDisconnect => {
                 self.romm_jobs.ask(RommJob::Disconnect(self.romm.clone()));
             }
+            QuickRow::NasCopy => self.set_update(Some(UpdateState::Notice(NetNotice::NasCopy))),
             QuickRow::RommStatus | QuickRow::RommPairedServer | QuickRow::SyncPeers => {}
             QuickRow::RaAccount | QuickRow::RaHardcoreInfo => {}
             QuickRow::RaHardcore => self.change_setting(row, true),
@@ -9513,6 +9518,7 @@ impl App {
             | QuickRow::RommSelfSigned
             | QuickRow::RommPair
             | QuickRow::RommStatus
+            | QuickRow::NasCopy
             | QuickRow::RommPairedServer
             | QuickRow::RommDisconnect
             | QuickRow::Ra
@@ -10360,6 +10366,9 @@ impl App {
         self.step_mystery();
         self.step_first_steps();
         self.step_server();
+        let copy = self.on_shelf() && self.seated_cart().is_none() && self.wifi_up()
+            && !self.kid_locked() && !self.shutting_down() && !self.card_out && self.panel_lit();
+        self.nas_copy.tick(self.root.as_deref(), copy);
         self.achievements_tick();
         self.notes_tick();
         self.status_tick();
@@ -17581,6 +17590,9 @@ impl App {
                 "Could not fetch update info".into(),
                 "Try again later.".into(),
             ),
+            UpdateState::Notice(NetNotice::NasCopy) => {
+                ("NAS copy".into(), self.nas_copy.status.console())
+            }
             UpdateState::Notice(NetNotice::Password) => ("Invalid Password".into(), String::new()),
             UpdateState::Notice(NetNotice::RommPort) => ("Invalid Port".into(), String::new()),
             UpdateState::Notice(NetNotice::RommNotSaved) => {
