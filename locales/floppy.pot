@@ -1350,6 +1350,57 @@ msgstr ""
 msgid "Waiting for a friend"
 msgstr ""
 
+msgid "Looking for RetroArch"
+msgstr ""
+
+msgid "Connect to your Wi-Fi first"
+msgstr ""
+
+msgid "No RetroArch at this address"
+msgstr ""
+
+msgid "RetroArch asks for a password"
+msgstr ""
+
+msgid "RetroArch is not on gpSP"
+msgstr ""
+
+msgid "The versions do not match"
+msgstr ""
+
+msgid "RetroArch has another game"
+msgstr ""
+
+msgid "RetroArch refused the link"
+msgstr ""
+
+msgid "Start a netplay host there"
+msgstr ""
+
+msgid "Remove it on the computer"
+msgstr ""
+
+msgid "Install its gpSP core"
+msgstr ""
+
+msgid "Update RetroArch and gpSP"
+msgstr ""
+
+msgid "Use the same game file"
+msgstr ""
+
+msgid "Only one player can join"
+msgstr ""
+
+msgid "Computer Address"
+msgstr ""
+
+msgid "Like 192.168.1.20"
+msgstr ""
+
+msgid "No RetroArch found nearby"
+msgstr ""
+
 msgid "Wallpaper"
 msgstr ""
 
