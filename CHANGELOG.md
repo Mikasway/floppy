@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- When the lid opens, slot now checks that the screen, the sound and the Wi-Fi came back, and starts again the one that did not, a few times at most. Each sleep is noted step by step, with its times, in the diagnostic report. It names no game and no network, and the time before power off does not change.
+
 - A GBA game on gpSP can host one RetroArch player on the same Wi-Fi. The link screen shows the address and port to enter on RetroArch.
 
 - A phone as player 2's gamepad, with nothing to install: Phone as Gamepad in MENU → More, during a game a second gamepad can play, brings your Wi-Fi back and shows a QR code, an address and a 4-digit code. The phone, on the same Wi-Fi, gets the buttons of that console in its browser, and nothing else of the card. One phone at a time. A gamepad plugged into the console plays instead of it. Off until you turn it on, and off again when the game ends. Not tried yet with a real phone on the console.

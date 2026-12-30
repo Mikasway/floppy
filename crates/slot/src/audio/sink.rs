@@ -27,4 +27,12 @@ pub trait AudioSink: Send {
     fn ring(&self) -> Arc<Ring>;
     fn close(&mut self) {}
     fn hold_open(&self, _held: bool) {}
+
+    /// Whether what is played can be heard. `None` when the output cannot tell.
+    fn alive(&self) -> Option<bool> {
+        None
+    }
+
+    /// Starts an output that stopped again. Never waits for one that still runs.
+    fn revive(&mut self) {}
 }

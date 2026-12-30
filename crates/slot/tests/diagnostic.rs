@@ -54,6 +54,13 @@ const CARD_LOG: &str = "\
 const CRASH_LOG: &str =
     "2026-12-17 22:01:45 pid=812 signal=11 thread=slot-emu exe=/mnt/sdcard/System/slot\n";
 
+const SLEEP_LOG: &str = "\
+2026-12-20_21-14-03 capot fermé : sauvegarde rangée en 84 ms, écran éteint en 16 ms, son coupé en 32 ms
+2026-12-20_21-18-15 réveil après 4 min 12 s : écran rallumé en 266 ms à l'essai 2, son prêt en 16 ms, Wi-Fi revenu en 6,2 s
+";
+
+const POWER_OFF_LOG: &str = "1766265600 poweroff: sync returned, about to signal init\n";
+
 /// Every secret of the fixtures: none may be read in a report.
 const SECRETS: [&str; 23] = [
     "Zorglub",
@@ -128,6 +135,8 @@ fn facts() -> Facts {
             external: Some(EXTERNAL_LOG.into()),
             card: Some(CARD_LOG.into()),
             crashes: Some(CRASH_LOG.into()),
+            sleep: Some(SLEEP_LOG.into()),
+            power_off: Some(POWER_OFF_LOG.into()),
         },
     }
 }
@@ -171,6 +180,9 @@ fn the_report_says_what_runs_and_what_went_wrong() {
         "could not reach the release: timed out",
         "Read-only file system",
         "signal=11 thread=slot-emu",
+        "réveil après 4 min 12 s : écran rallumé en 266 ms à l'essai 2, son prêt en 16 ms, Wi-Fi revenu en 6,2 s",
+        "poweroff: sync returned, about to signal init",
+        "  2 lignes lues dans slot-sleep.log",
         "  14 lignes lues dans slot.log",
         "  4 lignes lues dans slot-session.log",
     ] {
@@ -194,6 +206,7 @@ fn a_card_without_logs_still_gets_a_report() {
         "  état : non connecté",
         "  aucun dans les journaux",
         "  aucune trace dans les journaux",
+        "  aucune veille notée",
         "  absent, slot.log",
     ] {
         assert!(

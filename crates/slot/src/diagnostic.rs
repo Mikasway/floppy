@@ -13,6 +13,8 @@ const ERRORS_BEFORE: usize = 15;
 const UPDATE_LINES: usize = 8;
 const LAUNCH_LINES: usize = 8;
 const TAIL_LINES: usize = 12;
+const SLEEP_LINES: usize = 20;
+const POWER_OFF_LINES: usize = 6;
 
 const LOADING: &str = "emu: loading ";
 const READY: &str = "emu: ready";
@@ -79,6 +81,10 @@ pub struct Logs {
     pub external: Option<String>,
     pub card: Option<String>,
     pub crashes: Option<String>,
+    /// What sleep and waking did, step by step.
+    pub sleep: Option<String>,
+    /// The last steps of a power off, which nothing else can tell once slot is gone.
+    pub power_off: Option<String>,
 }
 
 pub fn report(facts: &Facts, mask: &Mask) -> String {
@@ -229,6 +235,14 @@ pub fn report(facts: &Facts, mask: &Mask) -> String {
     let crashes = logs.crashes.as_deref().unwrap_or_default();
     lines(&mut out, &tail(crashes, 5), "aucun plantage noté");
 
+    title(&mut out, "VEILLE ET EXTINCTION");
+    let sleep = logs.sleep.as_deref().unwrap_or_default();
+    lines(&mut out, &tail(sleep, SLEEP_LINES), "aucune veille notée");
+    if let Some(text) = &logs.power_off {
+        line(&mut out, "dernières étapes d'un arrêt :");
+        lines(&mut out, &tail(text, POWER_OFF_LINES), "(vide)");
+    }
+
     title(&mut out, "JOURNAUX LUS");
     for (name, text) in [
         ("slot.log", &logs.current),
@@ -238,6 +252,8 @@ pub fn report(facts: &Facts, mask: &Mask) -> String {
         ("external.log", &logs.external),
         ("slot-card.log", &logs.card),
         ("crash/cores.log", &logs.crashes),
+        (crate::lid_log::SLEEP_LOG, &logs.sleep),
+        ("ags-shutdown-trace.log", &logs.power_off),
     ] {
         match text {
             Some(text) => line(

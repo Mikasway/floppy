@@ -57,6 +57,11 @@ pub trait Platform: Send {
 
     fn set_bottom_backlight(&mut self, _on: bool) {}
 
+    /// Whether the panel is at this step. `None` when it cannot be read.
+    fn backlight_is(&self, _step: u8) -> Option<bool> {
+        None
+    }
+
     fn battery(&self) -> Option<Battery>;
     fn charge(&self) -> Charge;
     fn set_led(&mut self, state: LedState);

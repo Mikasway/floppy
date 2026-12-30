@@ -63,6 +63,17 @@ fn the_backlight_steps_span_whatever_range_the_kernel_reports() {
 }
 
 #[test]
+fn the_panel_says_whether_it_is_at_the_step_it_was_given() {
+    let d = sysfs("255", "87");
+    let mut p = platform(&d);
+    p.set_backlight(6);
+    assert_eq!(p.backlight_is(6), Some(true));
+    assert_eq!(p.backlight_is(0), Some(false));
+    fs::remove_file(d.path().join("class/backlight/backlight-lcd0/brightness")).unwrap();
+    assert_eq!(p.backlight_is(6), None);
+}
+
+#[test]
 fn step_one_is_the_dimmest_value_the_rg34xx_lights() {
     let d = sysfs("255", "87");
     let mut p = platform(&d);
