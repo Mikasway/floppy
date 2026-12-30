@@ -225,16 +225,13 @@ fn shake_guest(
 
 pub(super) fn guest_packet(wire: &mut Wire<'_>, len: usize) -> Result<Vec<u8>, Cut> {
     if len == 0 || len > MAX_PACKET {
-        return Err(Cut::Gone);
+        return Err(Cut::Refused);
     }
     if !matches!(word(&wire.take::<4>()?, 0), 0 | 65535) {
-        return Err(Cut::Gone);
+        return Err(Cut::Refused);
     }
     let mut data = vec![0; len];
     wire.fill(&mut data)?;
-    if !crate::link_packet::sound(&data) {
-        return Err(Cut::Gone);
-    }
     Ok(data)
 }
 

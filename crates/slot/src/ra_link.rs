@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 use slot_retro::LinkChannel;
 
 use crate::link_net::Cancel;
+use crate::link_packet::MAX_REFUSED;
 
 /// RetroArch's port, for the game over TCP and for the look around over UDP.
 pub const PORT: u16 = 55435;
@@ -64,10 +65,18 @@ const PAUSED: u32 = 1 << 31;
 
 const ANSWER_LEN: usize = 4 * 4 + NAME * 5 + 256 * 2;
 
-/// The largest packet of a core.
-pub const MAX_PACKET: usize = 64 * 1024;
+/// The largest packet taken off the network. Above gpSP's own, which `link_packet` holds to: one
+/// in between is left out, one past this ends the link. With [`INBOX`] and [`OUTBOX`] it bounds
+/// what waits, 256 KB in and 4 MB out.
+pub const MAX_PACKET: usize = 4096;
+const _: () = assert!(crate::link_packet::LONGEST <= MAX_PACKET);
 /// The most read and thrown away for a command of no use here.
 const MAX_SKIP: usize = 4 * 1024 * 1024;
+/// The same during the game, where nothing that long is due.
+const MAX_ASIDE: usize = 64 * 1024;
+/// Bytes read in a second, several times what a game sends. The rest waits on the network, and
+/// the host with it.
+const RATE: usize = 512 * 1024;
 /// Packets waiting for the game. Past them the network is not read, and the host waits.
 const INBOX: usize = 64;
 /// Packets waiting for the network, seconds of them. A host that lets them pile up is gone.
@@ -310,6 +319,8 @@ enum Cut {
     Gone,
     Late,
     Stopped,
+    /// Not what may be said here.
+    Refused,
 }
 
 impl Wire<'_> {
@@ -367,7 +378,7 @@ impl Wire<'_> {
 impl From<Cut> for RaFail {
     fn from(cut: Cut) -> RaFail {
         match cut {
-            Cut::Left | Cut::Gone => RaFail::Refused,
+            Cut::Left | Cut::Gone | Cut::Refused => RaFail::Refused,
             Cut::Late => RaFail::Absent,
             Cut::Stopped => RaFail::Cancelled,
         }
@@ -497,6 +508,7 @@ pub struct RaLink {
     stream: TcpStream,
     closed: Arc<AtomicBool>,
     ended: Arc<AtomicBool>,
+    refused: Arc<AtomicBool>,
 }
 
 impl RaLink {
@@ -506,12 +518,16 @@ impl RaLink {
         let (packets, inbox) = sync_channel(INBOX);
         let closed = Arc::new(AtomicBool::new(false));
         let ended = Arc::new(AtomicBool::new(false));
+        let refused = Arc::new(AtomicBool::new(false));
         let owed = Arc::new(AtomicBool::new(false));
 
         let (shut, said, owes, pongs) = (closed.clone(), ended.clone(), owed.clone(), outbox.clone());
+        let bad = refused.clone();
         std::thread::spawn(move || {
-            if listen(&reader, &packets, &pongs, &owes, &shut, hosting) {
-                said.store(true, Ordering::Release);
+            match listen(&reader, &packets, &pongs, &owes, &shut, hosting) {
+                Cut::Left => said.store(true, Ordering::Release),
+                Cut::Refused => bad.store(true, Ordering::Release),
+                Cut::Gone | Cut::Late | Cut::Stopped => {}
             }
             shut.store(true, Ordering::Release);
             if hosting {
@@ -529,11 +545,18 @@ impl RaLink {
             stream,
             closed,
             ended,
+            refused,
         })
     }
 }
 
-/// Reads the host until it leaves or goes quiet. Whether it said it was leaving.
+/// What a host may say during a game that is of no use here: the seats, a pause, a reset, a
+/// check, the settings, the chat. Its save, its state and what is unknown are refused.
+fn aside(command: u32) -> bool {
+    matches!(command, MODE | MODE_REFUSED | 0x0040 | 0x0043..=0x0046 | CHAT | PONG | 0x2000 | 0x2001)
+}
+
+/// Reads the other side until it leaves, goes quiet, or says too much that has no place here.
 fn listen(
     stream: &TcpStream,
     packets: &SyncSender<Vec<u8>>,
@@ -541,25 +564,34 @@ fn listen(
     owed: &AtomicBool,
     closed: &AtomicBool,
     hosting: bool,
-) -> bool {
+) -> Cut {
     let stop = || closed.load(Ordering::Acquire);
     let mut wire = Wire {
         stream,
         end: Instant::now(),
         stop: &stop,
     };
+    let mut refused = 0;
+    let (mut second, mut bytes) = (Instant::now(), 0);
     loop {
+        if second.elapsed() >= Duration::from_secs(1) {
+            (second, bytes) = (Instant::now(), 0);
+        } else if bytes >= RATE {
+            std::thread::sleep(TICK);
+            continue;
+        }
         wire.end = Instant::now() + SILENCE;
-        let read = match wire.command() {
+        let said = wire.command();
+        bytes += said.as_ref().map_or(0, |(_, len)| len.saturating_add(8));
+        let read = match said {
             // RetroArch leaves without a word: it hangs up between two commands.
-            Ok((NAK | DISCONNECT, len)) => return !hosting || len == 0,
-            Err(Cut::Left) => return true,
+            Ok((NAK | DISCONNECT, len)) if !hosting || len == 0 => return Cut::Left,
             Ok((NETPACKET, len)) if hosting => host::guest_packet(&mut wire, len)
                 .and_then(|packet| packets.send(packet).map_err(|_| Cut::Stopped)),
-            Ok((0x0024, 0)) if hosting => return true,
+            Ok((0x0024, 0)) if hosting => return Cut::Left,
             Ok((CHAT, len @ 1..=CHAT_MAX)) if hosting => wire.skip(len),
             Ok((PONG, 0)) => Ok(()),
-            Ok((NETPACKET, len)) if len > MAX_PACKET => return false,
+            Ok((NETPACKET, len)) if len > MAX_PACKET => Err(Cut::Refused),
             Ok((NETPACKET, len)) => wire.take::<4>().and_then(|from| {
                 let mut packet = vec![0; len];
                 wire.fill(&mut packet)?;
@@ -576,12 +608,19 @@ fn listen(
                 }
                 Ok(())
             }
-            Ok(_) if hosting => Err(Cut::Gone),
-            Ok((_, len)) => wire.skip(len),
+            Ok(_) if hosting => Err(Cut::Refused),
+            Ok((_, len)) if len > MAX_ASIDE => Err(Cut::Refused),
+            Ok((command, len)) => {
+                refused += u32::from(!aside(command));
+                match refused >= MAX_REFUSED {
+                    true => Err(Cut::Refused),
+                    false => wire.skip(len),
+                }
+            }
             Err(cut) => Err(cut),
         };
-        if read.is_err() {
-            return false;
+        if let Err(cut) = read {
+            return cut;
         }
     }
 }
@@ -649,6 +688,10 @@ impl LinkChannel for RaLink {
 
     fn peer_ended(&self) -> bool {
         self.ended.load(Ordering::Acquire)
+    }
+
+    fn gave_up(&self) -> bool {
+        self.refused.load(Ordering::Acquire)
     }
 }
 

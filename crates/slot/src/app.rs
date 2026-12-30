@@ -6401,6 +6401,11 @@ impl App {
         self.link_broke(Toast::LinkSplit);
     }
 
+    /// Too much of what the other side sent could not be used.
+    pub fn link_garbled(&mut self) {
+        self.link_broke(Toast::LinkGarbled);
+    }
+
     fn link_broke(&mut self, said: Toast) {
         if !self.link_active() {
             return;
@@ -6822,7 +6827,16 @@ impl App {
     }
 
     pub fn take_link_transport(&mut self) -> Option<(u16, Box<dyn LinkChannel>)> {
-        self.link_transport.take()
+        let (id, link) = self.link_transport.take()?;
+        // With a player, the link carries the buttons and not gpSP's packets.
+        let guarded = self.core == Core::Gpsp && self.link_player.is_none();
+        Some((
+            id,
+            match guarded {
+                true => Box::new(crate::link_guard::Guarded::new(link)),
+                false => link,
+            },
+        ))
     }
 
     pub fn take_link_reload(&mut self) -> Option<(String, &'static str)> {

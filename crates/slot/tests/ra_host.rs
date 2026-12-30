@@ -139,7 +139,8 @@ fn a_guest_with_invalid_packets_is_closed_without_delivering_them() {
     for (head, data) in [
         (vec![0x48, MAX_PACKET as u32 + 1, 0], vec![]),
         (vec![0x48, 1, 2], vec![0]),
-        (vec![0x48, 12, 0], [b"RFU1".as_slice(), &[0; 8]].concat()),
+        (vec![0x23, 4], vec![0; 4]),
+        (vec![0x42, 4], vec![0; 4]),
         (vec![0x0077, 0], vec![]),
         (vec![0x1000, 96], vec![]),
     ] {
@@ -149,7 +150,7 @@ fn a_guest_with_invalid_packets_is_closed_without_delivering_them() {
         send(&mut stream, &head, &data);
         until(|| link.is_closed().then_some(()));
         assert_eq!(link.try_recv(), None);
-        assert!(!link.peer_ended());
+        assert!(!link.peer_ended() && link.gave_up());
         let mut byte = [0];
         match stream.read(&mut byte) {
             Ok(0) => {}

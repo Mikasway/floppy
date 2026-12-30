@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use slot::app::{App, GameMenu, KeyboardFor, LinkRow};
 use slot::link_net::Cancel;
+use slot::link_packet::MAX_REFUSED;
 use slot::link_start::LinkFail;
 use slot::ra_link::{
     find_by, join, look_around, parse_address, read_answer, Player, RaFail, RaLink, CORE, CORE_LINK, MAX_PACKET,
@@ -411,6 +412,229 @@ fn what_is_unknown_empty_or_from_a_third_player_is_passed_over() {
     let mut link = joined(at);
     assert_eq!(next(&mut link), b"good");
     assert!(!link.is_closed());
+}
+
+/// A save, a state and what is unknown are read past, up to a point.
+#[test]
+fn commands_with_no_place_in_a_game_end_it_when_they_go_on() {
+    for command in [0x23, 0x42, 0x7777] {
+        let (at, _host) = Host::default().open(move |mut s, _| {
+            let one = [words(&[command, 6]), vec![9; 6]].concat();
+            s.write_all(&one.repeat(MAX_REFUSED as usize - 1)).unwrap();
+            s.write_all(&packet(0, b"still here")).unwrap();
+            assert_eq!(command_after_pong(&mut s), NETPACKET);
+            s.write_all(&one).unwrap();
+            s
+        });
+        let mut link = joined(at);
+        assert_eq!(next(&mut link), b"still here");
+        assert!(!link.is_closed() && !link.gave_up());
+        link.send(0, b"go on");
+        until("the end of the link", || link.is_closed());
+        assert!(link.gave_up() && !link.peer_ended());
+    }
+}
+
+fn command_after_pong(s: &mut TcpStream) -> u32 {
+    loop {
+        match command(s) {
+            (PONG, 0) => {}
+            (other, _) => return other,
+        }
+    }
+}
+
+/// The seats, a pause, a check, the settings, the chat: a host may go on with these all day.
+#[test]
+fn what_a_host_says_to_its_players_never_ends_the_game() {
+    let (at, _host) = Host::default().open(|mut s, _| {
+        for command in [0x26, 0x27, 0x40, 0x43, 0x44, 0x45, 0x46, 0x1000, 0x1101, 0x2000, 0x2001] {
+            let one = [words(&[command, 8]), vec![9; 8]].concat();
+            s.write_all(&one.repeat(MAX_REFUSED as usize * 2)).unwrap();
+        }
+        s.write_all(&packet(0, b"still here")).unwrap();
+        s
+    });
+    let mut link = joined(at);
+    assert_eq!(next(&mut link), b"still here");
+    assert!(!link.is_closed() && !link.gave_up());
+}
+
+#[test]
+fn what_comes_in_is_read_at_a_bounded_pace() {
+    let (at, _host) = Host::default().open(|mut s, _| {
+        // Two megabytes of chat, then a packet.
+        let chat = [words(&[0x1000, 1000]), vec![b'a'; 1000]].concat();
+        s.write_all(&chat.repeat(2100)).unwrap();
+        s.write_all(&packet(0, b"after")).unwrap();
+        s
+    });
+    let mut link = joined(at);
+    let began = Instant::now();
+    assert_eq!(next(&mut link), b"after");
+    assert!(began.elapsed() >= Duration::from_secs(3), "{:?}", began.elapsed());
+}
+
+/// `at` reached through a slow network: `trip` there and back, and once a second nothing moves for
+/// `hold`, then all of it at once.
+fn slowly(at: SocketAddrV4, trip: Duration, hold: Duration) -> SocketAddrV4 {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let SocketAddr::V4(here) = listener.local_addr().unwrap() else {
+        unreachable!()
+    };
+    std::thread::spawn(move || {
+        let (near, _) = listener.accept().unwrap();
+        let far = TcpStream::connect(at).unwrap();
+        let began = Instant::now();
+        for (mut from, mut to) in [(near.try_clone().unwrap(), far.try_clone().unwrap()), (far, near)] {
+            to.set_nodelay(true).unwrap();
+            let (tx, rx) = std::sync::mpsc::channel::<(Instant, Vec<u8>)>();
+            std::thread::spawn(move || {
+                let mut b = [0; 4096];
+                while let Ok(n @ 1..) = from.read(&mut b) {
+                    let mut due = Instant::now() + trip / 2;
+                    let into = Duration::from_nanos((due - began).subsec_nanos() as u64);
+                    if into < hold {
+                        due += hold - into;
+                    }
+                    if tx.send((due, b[..n].to_vec())).is_err() {
+                        return;
+                    }
+                }
+            });
+            std::thread::spawn(move || {
+                for (due, bytes) in rx {
+                    std::thread::sleep(due.saturating_duration_since(Instant::now()));
+                    if to.write_all(&bytes).is_err() {
+                        return;
+                    }
+                }
+                let _ = to.shutdown(std::net::Shutdown::Both);
+            });
+        }
+    });
+    here
+}
+
+/// Seen from the computer over one made-up game.
+struct Played {
+    trips: Vec<Duration>,
+    /// The longest the console's game went with nothing from the room.
+    quiet: Duration,
+    /// The most that came in between two frames of it.
+    heap: usize,
+}
+
+/// A room on the computer sends one packet a frame for `frames`, the console answers each one.
+/// Made-up packets in gpSP's own shape: no game and no core here.
+fn play_at_a_distance(trip: Duration, hold: Duration, frames: u32) -> Played {
+    const FRAME: Duration = Duration::from_micros(16_743);
+    const SEAT: u32 = 0xa001;
+    let radio = |kind: u32, about: u32, body: Vec<u8>| [b"RFU1".to_vec(), words(&[kind, about]), body].concat();
+    let numbered = |n: u32| [words(&[n]), vec![0; 88]].concat();
+    let (at, host) = Host::default().open(move |mut s, _| {
+        let sent = Arc::new(Mutex::new(Vec::new()));
+        let mut hears = s.try_clone().unwrap();
+        let times = sent.clone();
+        let hearing = std::thread::spawn(move || {
+            let mut trips: Vec<Duration> = Vec::new();
+            while trips.len() < frames as usize {
+                let (NETPACKET, len) = command(&mut hears) else {
+                    continue;
+                };
+                let body = read(&mut hears, len + 4).expect("the console left")[4..].to_vec();
+                if word(&body, 4) == 6 {
+                    let n = word(&body, 12);
+                    assert_eq!(n as usize, trips.len(), "an answer was lost, or came before its turn");
+                    let times: std::sync::MutexGuard<Vec<Instant>> = times.lock().unwrap();
+                    trips.push(times[n as usize].elapsed());
+                }
+            }
+            trips
+        });
+        s.write_all(&packet(0, &radio(0, 7, vec![0; 24]))).unwrap();
+        s.write_all(&packet(0, &radio(2, SEAT, vec![0; 4]))).unwrap();
+        for n in 0..frames {
+            sent.lock().unwrap().push(Instant::now());
+            s.write_all(&packet(0, &radio(5, 4, numbered(n)))).unwrap();
+            std::thread::sleep(FRAME);
+        }
+        hearing.join().unwrap()
+    });
+    let mut link = slot::link_guard::Guarded::new(Box::new(joined(slowly(at, trip, hold))));
+    // Asked at once: the room's own answer is on its way.
+    link.send(0, &radio(1, 7, vec![0; 4]));
+    let (mut heard, mut heap) = (0, 0);
+    let (mut last, mut quiet) = (None::<Instant>, Duration::ZERO);
+    while heard < frames {
+        let mut now = 0;
+        while let Some(p) = link.try_recv() {
+            if word(&p, 4) != 5 {
+                continue;
+            }
+            assert_eq!(word(&p, 12), heard, "a packet of the room was left out");
+            link.send(0, &radio(7, SEAT, vec![0; 4]));
+            link.send(0, &radio(6, 4 << 24 | SEAT, numbered(heard)));
+            quiet = quiet.max(last.map_or(Duration::ZERO, |l| l.elapsed()));
+            last = Some(Instant::now());
+            (heard, now) = (heard + 1, now + 1);
+        }
+        heap = heap.max(now);
+        assert!(!link.is_closed() && !link.gave_up(), "cut after {heard} packets");
+        std::thread::sleep(FRAME);
+    }
+    let trips = host.join().unwrap().unwrap();
+    assert!(!link.gave_up());
+    Played { trips, quiet, heap }
+}
+
+/// The figures are printed with `--nocapture`.
+#[test]
+fn a_slow_network_with_bursts_loses_nothing() {
+    let runs: Vec<_> = [20, 40, 80, 120]
+        .into_iter()
+        .flat_map(|trip| [0, 150].map(|hold| (trip, hold)))
+        .map(|(trip, hold)| {
+            let ms = Duration::from_millis;
+            (trip, hold, std::thread::spawn(move || play_at_a_distance(ms(trip), ms(hold), 600)))
+        })
+        .collect();
+    for (trip, hold, run) in runs {
+        let Played { mut trips, quiet, heap } = run.join().unwrap();
+        trips.sort();
+        let at = |part: usize| trips[(trips.len() - 1) * part / 100].as_millis();
+        println!(
+            "trip {trip} ms, held {hold} ms: answers {} ms, 95% {} ms, worst {} ms; quiet {} ms; {heap} at once",
+            at(50),
+            at(95),
+            at(100),
+            quiet.as_millis(),
+        );
+        assert!(trips[0] >= Duration::from_millis(trip), "the network was not that slow");
+    }
+}
+
+/// The link the game is given, not only the one the network gives.
+#[test]
+fn the_core_is_never_given_what_gpsp_does_not_write() {
+    let good = [b"MPK1".to_vec(), words(&[2]), vec![0; 16]].concat();
+    let sent = good.clone();
+    let (at, _host) = Host::default().open(move |mut s, _| {
+        s.write_all(&packet(0, b"RFU1 and nothing more")).unwrap();
+        s.write_all(&packet(0, &sent)).unwrap();
+        s.write_all(&packet(0, b"bad").repeat(MAX_REFUSED as usize)).unwrap();
+        s
+    });
+    let (mut app, _d, _) = playing(Core::Gpsp, move |_| Ok(joined(at)));
+    pick_retroarch(&mut app);
+    settle(&mut app);
+    let (_, mut link) = app.take_link_transport().expect("no transport for the core");
+    let mut got = Vec::new();
+    until("the end of it", || {
+        got.extend(link.try_recv());
+        link.gave_up()
+    });
+    assert_eq!(got, [good]);
 }
 
 #[test]

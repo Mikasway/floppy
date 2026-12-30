@@ -16,6 +16,11 @@ pub trait LinkChannel: Send {
     fn peer_ended(&self) -> bool {
         false
     }
+
+    /// Too much of what came in could not be used, and this side stops there.
+    fn gave_up(&self) -> bool {
+        false
+    }
 }
 
 #[derive(Default)]
