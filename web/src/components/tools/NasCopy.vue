@@ -7,7 +7,7 @@ import Input from '@/components/ui/Input.vue'
 import ErrorNote from '@/components/ui/ErrorNote.vue'
 
 type Fault = 'address' | 'credentials' | 'full' | 'unreachable' | 'refused' | 'card' | 'limit' | 'interrupted'
-interface Status { address: string | null; lastGood: string; error: Fault | null; pending: boolean }
+interface Status { address: string | null; lastGood: string; error: Fault | null; pending: boolean; paused: boolean; missing: number }
 
 const { t } = useI18n()
 const api = '/api/nas'
@@ -97,10 +97,13 @@ async function act(action: 'test' | 'copy' | 'remove') {
       </div>
     </form>
     <div aria-live="polite">
-      <p class="text-sm text-muted-foreground">
-        {{ !status.address ? $t('tools.nas.off') : status.lastGood
-          ? $t('tools.nas.lastGood', { date: status.lastGood }) : $t('tools.nas.first') }}
+      <p v-if="!status.address" class="text-sm text-muted-foreground">{{ $t('tools.nas.off') }}</p>
+      <p v-else-if="status.lastGood" class="text-sm text-muted-foreground">
+        {{ $t('tools.nas.lastGood', { date: status.lastGood }) }}
       </p>
+      <p v-else-if="!status.paused && !status.missing" class="text-sm text-muted-foreground">{{ $t('tools.nas.first') }}</p>
+      <p v-if="status.missing" class="text-sm">{{ $t('tools.nas.missing', { count: status.missing }) }}</p>
+      <p v-if="status.paused && !status.pending" class="text-sm text-muted-foreground">{{ $t('tools.nas.paused') }}</p>
       <p v-if="status.pending" class="text-sm text-muted-foreground">{{ $t('tools.nas.pending') }}</p>
       <ErrorNote v-if="error || status.error">{{ error || $t('tools.nas.errors.' + status.error) }}</ErrorNote>
     </div>

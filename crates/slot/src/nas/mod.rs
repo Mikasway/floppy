@@ -1,8 +1,10 @@
 //! One-way copies. The menu only polls a worker mailbox. Gamebit can request a copy but
 //! the console starts it only once it is on the shelf with an existing Wi-Fi connection.
 mod dav;
+#[cfg(test)]
+mod flow_tests;
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -20,11 +22,18 @@ use dav::{Dav, Settings};
 pub(crate) const SETTINGS: &str = "nas.conf";
 const BOOK: &str = "nas-copy.json";
 const MAX_BOOK: u64 = 4 << 20;
-const MAX_ENTRIES: usize = 4096;
+/// The longest card path that is copied, in bytes.
+const MAX_PATH: usize = 400;
+/// As many files as the book holds, were every path the longest.
+const MAX_ENTRIES: usize = 8192;
 const MAX_TOTAL: u64 = 512 << 20;
 const MAX_RUNTIME: Duration = Duration::from_secs(8 * 60);
 static EDIT: Mutex<()> = Mutex::new(());
 static ASK: Mutex<Option<PathBuf>> = Mutex::new(None);
+/// The cards whose copy is under way: their book says "interrupted" until the end, for a cut.
+static RUNNING: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+/// How long a failed request waits for word that the Wi-Fi went: it is asked every 3 s.
+const WIFI_WORD: Duration = Duration::from_secs(if cfg!(test) { 0 } else { 4 });
 static CARD_ERROR: Mutex<Option<PathBuf>> = Mutex::new(None);
 static REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -34,6 +43,12 @@ struct Book {
     attempted: String,
     last_good: String,
     error: Option<Fault>,
+    /// Stopped by a game, the lid or the Wi-Fi: the shelf goes on with it.
+    paused: bool,
+    /// Files the last copy had to leave behind.
+    missing: usize,
+    /// Files have left since `last_good`.
+    sent: bool,
     hashes: BTreeMap<String, String>,
 }
 
@@ -42,6 +57,8 @@ pub(crate) struct Status {
     address: Option<String>,
     last_good: String,
     error: Option<Fault>,
+    paused: bool,
+    missing: usize,
     pending: bool,
 }
 
@@ -50,6 +67,7 @@ impl Status {
         json!({
             "address": self.address, "lastGood": self.last_good,
             "error": self.error.map(Fault::code), "pending": self.pending,
+            "paused": self.paused, "missing": self.missing,
         })
     }
 
@@ -67,7 +85,12 @@ impl Status {
             })
             .into_owned()
         } else if self.address.is_none() {
-            slot_ui::i18n::tr("Off").into_owned()
+            slot_ui::i18n::tr("Set it up in Gamebit").into_owned()
+        } else if self.paused {
+            slot_ui::i18n::tr("Paused. It goes on from the shelf.").into_owned()
+        } else if self.missing > 0 {
+            slot_ui::i18n::tr(&format!("Partial copy. Files left out: {}", self.missing))
+                .into_owned()
         } else if self.last_good.is_empty() {
             slot_ui::i18n::tr("Waiting for first copy").into_owned()
         } else {
@@ -159,6 +182,9 @@ fn book(dir: &Path, settings: &Settings) -> Book {
         attempted: date("attempted"),
         last_good: date("lastGood"),
         error: value["error"].as_str().and_then(Fault::from_code),
+        paused: value["paused"] == true,
+        missing: value["missing"].as_u64().unwrap_or_default() as usize,
+        sent: value["sent"] == true,
         hashes: value["hashes"]
             .as_object()
             .into_iter()
@@ -182,9 +208,13 @@ pub(crate) fn status(root: &Path) -> Status {
         last_good: book.last_good,
         error: if lock(&CARD_ERROR).as_deref() == Some(root) {
             Some(Fault::Card)
+        } else if lock(&RUNNING).contains(root) {
+            None
         } else {
             book.error
         },
+        paused: book.paused,
+        missing: book.missing,
         pending: lock(&ASK).as_deref() == Some(root),
     }
 }
@@ -330,27 +360,30 @@ fn run(root: &Path, requested: bool, stop: &AtomicBool) {
     // A restart after a cut must not start another automatic upload on the same day.
     book.attempted = today.clone();
     book.error = Some(Fault::Interrupted);
+    book.paused = false;
     if !store_book(root, &dir, &book, &settings) {
         return;
     }
-    book.error = match copy(
-        root,
-        &settings,
-        &mut book.hashes,
-        &today,
-        epoch.as_nanos(),
-        &cancelled,
-    ) {
-        Ok(copied) if !cancelled() => {
-            if copied {
-                book.last_good = today;
-            }
-            None
+    lock(&RUNNING).insert(root.to_path_buf());
+    let result = copy(root, &settings, &mut book, &today, epoch.as_nanos(), &cancelled);
+    if result == Err(Fault::Unreachable) {
+        let failed = Instant::now();
+        while !cancelled() && failed.elapsed() < WIFI_WORD {
+            std::thread::sleep(Duration::from_millis(50));
         }
-        _ if cancelled() => Some(Fault::Interrupted),
-        result => result.err(),
-    };
+    }
+    book.error = result.err();
+    if result.is_err() && cancelled() {
+        // Nothing went wrong: the day keeps its attempt, and what has left is known.
+        book.attempted.clear();
+        book.error = None;
+        book.paused = true;
+    } else if result.is_ok() && book.missing == 0 && book.sent {
+        book.last_good = today;
+        book.sent = false;
+    }
     store_book(root, &dir, &book, &settings);
+    lock(&RUNNING).remove(root);
 }
 
 fn store_book(root: &Path, dir: &Path, book: &Book, settings: &Settings) -> bool {
@@ -365,38 +398,45 @@ fn store_book(root: &Path, dir: &Path, book: &Book, settings: &Settings) -> bool
         BOOK,
         &json!({
             "target": book.target, "attempted": book.attempted, "lastGood": book.last_good,
-            "error": book.error.map(Fault::code), "hashes": book.hashes,
+            "error": book.error.map(Fault::code), "paused": book.paused,
+            "missing": book.missing, "sent": book.sent, "hashes": book.hashes,
         }),
     );
     *lock(&CARD_ERROR) = result.as_ref().err().map(|_| root.to_path_buf());
     result.is_ok()
 }
 
+/// Sends what changed. A file that cannot go is counted in `book.missing`, and the others leave.
 fn copy(
     root: &Path,
     settings: &Settings,
-    hashes: &mut BTreeMap<String, String>,
+    book: &mut Book,
     today: &str,
     nonce: u128,
     stop: &impl Fn() -> bool,
-) -> Result<bool, Fault> {
+) -> Result<(), Fault> {
     let deadline = Instant::now() + MAX_RUNTIME;
     let mut files = Vec::new();
-    let mut visited = 0;
-    collect(root, "Saves", &mut files, &mut visited, deadline, stop)?;
-    collect(root, "States", &mut files, &mut visited, deadline, stop)?;
+    let mut missing = 0;
+    collect(root, "Saves", &mut files, &mut missing, deadline, stop)?;
+    collect(root, "States", &mut files, &mut missing, deadline, stop)?;
     files.sort_unstable();
+    missing += files.len().saturating_sub(MAX_ENTRIES);
+    files.truncate(MAX_ENTRIES);
+    let hashes = &mut book.hashes;
     hashes.retain(|name, _| files.binary_search(name).is_ok());
     let server = Dav::new(settings);
     let base = format!("Floppy/{today}/{nonce}");
     let mut folders = HashSet::new();
     let mut total = 0;
-    let mut copied = false;
     for name in files {
         if stop() || Instant::now() >= deadline {
             return Err(Fault::Limit);
         }
-        let bytes = read_plain(root, Path::new(&name), MAX_FILE).map_err(|_| Fault::Card)?;
+        let Ok(bytes) = read_plain(root, Path::new(&name), MAX_FILE) else {
+            missing += 1;
+            continue;
+        };
         let hash = sha(&bytes);
         if hashes.get(&name) != Some(&hash) {
             total += bytes.len() as u64;
@@ -418,30 +458,36 @@ fn copy(
                 }
                 let folder = &parents[..end];
                 if folders.insert(folder.to_owned()) {
-                    server.mkdir(folder, folder != base)?;
+                    server.mkdir(folder, folder != base, stop)?;
                 }
             }
             if stop() || Instant::now() >= deadline {
                 return Err(Fault::Limit);
             }
-            server.upload(
+            let sent = server.upload(
                 &format!("{parents}/.{}.part", sha(name.as_bytes())),
                 &path,
-                &bytes,
+                bytes,
+                deadline.saturating_duration_since(Instant::now()),
                 stop,
-            )?;
-            copied = true;
+            );
+            if sent == Err(Fault::Unreachable) && Instant::now() >= deadline {
+                return Err(Fault::Limit);
+            }
+            sent?;
+            book.sent = true;
         }
         hashes.insert(name, hash);
     }
-    Ok(copied)
+    book.missing = missing;
+    Ok(())
 }
 
 fn collect(
     root: &Path,
     name: &str,
     out: &mut Vec<String>,
-    visited: &mut usize,
+    missing: &mut usize,
     deadline: Instant,
     stop: &impl Fn() -> bool,
 ) -> Result<(), Fault> {
@@ -452,44 +498,67 @@ fn collect(
         Err(e) if e.kind() == io::ErrorKind::NotFound && matches!(name, "Saves" | "States") => {
             return Ok(())
         }
-        Err(_) => return Err(Fault::Card),
+        Err(_) => {
+            *missing += 1;
+            return Ok(());
+        }
     }
     // On the device, enumerate the directory we opened with O_NOFOLLOW. Its card
     // path could have been replaced between checking it and beginning the walk.
     #[cfg(target_os = "linux")]
     let directory = {
         use std::os::fd::AsRawFd;
-        let fd = open_plain(root, Path::new(name)).map_err(|_| Fault::Card)?;
-        if !fd.metadata().map_err(|_| Fault::Card)?.is_dir() {
-            return Err(Fault::Card);
-        }
+        let folder = open_plain(root, Path::new(name))
+            .and_then(|fd| Ok(fd.metadata()?.is_dir().then_some(fd)));
+        let Ok(Some(fd)) = folder else {
+            *missing += 1;
+            return Ok(());
+        };
         fs::read_dir(format!("/proc/self/fd/{}", fd.as_raw_fd()))
     };
     #[cfg(not(target_os = "linux"))]
     let directory = fs::read_dir(path);
-    for entry in directory.map_err(|_| Fault::Card)? {
-        *visited += 1;
-        if *visited > MAX_ENTRIES || Instant::now() >= deadline || stop() {
+    let Ok(directory) = directory else {
+        *missing += 1;
+        return Ok(());
+    };
+    for entry in directory {
+        if Instant::now() >= deadline || stop() {
             return Err(Fault::Limit);
         }
-        let entry = entry.map_err(|_| Fault::Card)?;
+        let Ok(entry) = entry else {
+            *missing += 1;
+            continue;
+        };
         let Ok(component) = entry.file_name().into_string() else {
             continue;
         };
-        if component.starts_with('.') || component.contains(['~', '\\', ':']) {
+        if component.starts_with('.') {
+            continue;
+        }
+        // Could be a short name. A console's folder never has one, a game's file may.
+        let barred = component.contains(['~', '\\', ':']);
+        if barred && name == "Saves" {
             continue;
         }
         if name == "Saves" && component.eq_ignore_ascii_case("RetroAchievements") {
             continue;
         }
         let child = format!("{name}/{component}");
-        if child.len() > 400 {
-            return Err(Fault::Limit);
+        let Ok(kind) = entry.file_type() else {
+            *missing += 1;
+            continue;
+        };
+        let wanted = kind.is_dir()
+            || kind.is_file() && (crate::server::bag_save_path(&child) || state_file(&child));
+        if !wanted {
+            continue;
         }
-        let kind = entry.file_type().map_err(|_| Fault::Card)?;
-        if kind.is_dir() {
-            collect(root, &child, out, visited, deadline, stop)?;
-        } else if kind.is_file() && (crate::server::bag_save_path(&child) || state_file(&child)) {
+        if barred || child.len() > MAX_PATH {
+            *missing += 1;
+        } else if kind.is_dir() {
+            collect(root, &child, out, missing, deadline, stop)?;
+        } else {
             out.push(child);
         }
     }
@@ -648,19 +717,21 @@ mod tests {
         let name = "Saves/GB/game.sav";
         fs::create_dir_all(dir.path().join("Saves/GB")).unwrap();
         fs::write(dir.path().join(name), b"already copied").unwrap();
-        let mut hashes = BTreeMap::from([(name.into(), sha(b"already copied"))]);
+        let mut book = Book {
+            hashes: BTreeMap::from([(name.into(), sha(b"already copied"))]),
+            ..Book::default()
+        };
         let settings = Settings {
             address: "invalid URL".into(),
             username: String::new(),
             password: String::new(),
         };
         assert_eq!(
-            copy(dir.path(), &settings, &mut hashes, "2026-12-30", 1, &|| {
-                false
-            }),
-            Ok(false)
+            copy(dir.path(), &settings, &mut book, "2026-12-30", 1, &|| false),
+            Ok(())
         );
-        assert_eq!(hashes.get(name), Some(&sha(b"already copied")));
+        assert!(!book.sent);
+        assert_eq!(book.hashes.get(name), Some(&sha(b"already copied")));
     }
 
     #[cfg(unix)]

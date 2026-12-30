@@ -11,7 +11,9 @@ use picture::{dress, save_png, shoot, up};
 use raster::Raster;
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Appearance, Language, SlotState};
-use slot_ui::{message_detail_face, message_title_face, QuickRow};
+use slot_ui::{
+    footer_ink, message_detail_face, message_title_face, update_legends, QuickRow, OUT_W,
+};
 
 #[test]
 fn the_nas_status_is_reachable_in_both_languages_and_themes() {
@@ -42,6 +44,11 @@ fn the_nas_status_is_reachable_in_both_languages_and_themes() {
                 let size = (app.canvas().w as u32, app.canvas().h as u32);
                 let mut raster = Raster::new();
                 dress(&mut app, &mut raster, size, true);
+                if light {
+                    let [back, front] = [slot_ui::slot_back_light(), slot_ui::slot_front_light()]
+                        .map(|p| raster.tex(OUT_W, p.len() as u32 / 4 / OUT_W, p.to_vec()));
+                    app.set_slot_faces(back, front);
+                }
                 app.apply(Action::QuickMenu);
                 for row in [QuickRow::Network, QuickRow::NasCopy] {
                     reach(
@@ -54,18 +61,30 @@ fn the_nas_status_is_reachable_in_both_languages_and_themes() {
                 }
                 let (title, detail) = app.update_text().expect("NAS status opens");
                 assert_eq!(title, "NAS copy");
-                assert_eq!(detail, slot_ui::i18n::tr("Off"));
-                app.set_update_faces(vec![
-                    up(&mut raster, message_title_face(&title)),
-                    up(&mut raster, message_detail_face(&detail)),
-                ]);
+                assert_eq!(detail, slot_ui::i18n::tr("Set it up in Gamebit"));
+                app.set_update_legends([false, true].map(|light| {
+                    update_legends(footer_ink(light)).map(|face| {
+                        let (tex, w, _) = up(&mut raster, face);
+                        (tex, w)
+                    })
+                }));
                 app.tick_ms(app.now() + 250);
-                let mut draws = Vec::new();
-                app.draw(&mut draws);
-                let pixels = shoot(&mut raster, &draws, size);
                 let lang = if fr { "fr" } else { "en" };
                 let theme = if light { "light" } else { "dark" };
-                save_png(&pixels, size, &format!("nas-{lang}-{theme}-{width}"));
+                for (name, detail) in [
+                    ("off", detail.as_str()),
+                    ("paused", "Paused. It goes on from the shelf."),
+                    ("partial", "Partial copy. Files left out: 12"),
+                ] {
+                    app.set_update_faces(vec![
+                        up(&mut raster, message_title_face(&title)),
+                        up(&mut raster, message_detail_face(detail)),
+                    ]);
+                    let mut draws = Vec::new();
+                    app.draw(&mut draws);
+                    let pixels = shoot(&mut raster, &draws, size);
+                    save_png(&pixels, size, &format!("nas-{name}-{lang}-{theme}-{width}"));
+                }
             }
         }
     }

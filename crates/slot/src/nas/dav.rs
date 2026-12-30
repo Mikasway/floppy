@@ -1,8 +1,44 @@
+use std::io::{self, Read};
 use std::net::IpAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc};
 use std::time::Duration;
+#[cfg(test)]
+use std::{collections::BTreeMap, sync::Mutex};
 
 use serde_json::{json, Value};
-use ureq::http::Uri;
+use ureq::{http::Uri, SendBody};
+
+/// How long a request without a body may take.
+const PATIENCE: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 20 });
+
+/// The slowest link a file is still sent over: this much each second.
+const SLOWEST: u64 = 256 << 10;
+/// How soon a stopped copy lets go of a request.
+const LET_GO: Duration = Duration::from_millis(50);
+
+fn allowance(bytes: usize) -> Duration {
+    PATIENCE + Duration::from_secs((bytes as u64).div_ceil(SLOWEST))
+}
+
+/// A file on its way out. It ends in an error once the copy has let go of it.
+struct Outgoing {
+    data: io::Cursor<Vec<u8>>,
+    dropped: Arc<AtomicBool>,
+}
+
+impl Read for Outgoing {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.dropped.load(Ordering::Relaxed) {
+            return Err(io::Error::other("copy stopped"));
+        }
+        self.data.read(buf)
+    }
+}
+
+/// The tests' servers, by the private address they stand for.
+#[cfg(test)]
+pub(super) static STAND_IN: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
 
 pub(super) struct Settings {
     pub address: String,
@@ -131,6 +167,9 @@ pub(super) struct Dav {
 
 impl Dav {
     pub fn new(settings: &Settings) -> Self {
+        let base = settings.address.trim_end_matches('/').to_owned();
+        #[cfg(test)]
+        let base = super::lock(&STAND_IN).get(&base).cloned().unwrap_or(base);
         Self {
             agent: ureq::Agent::config_builder()
                 .allow_non_standard_methods(true)
@@ -138,10 +177,10 @@ impl Dav {
                 .max_redirects(0)
                 .proxy(None)
                 .timeout_connect(Some(Duration::from_secs(3)))
-                .timeout_global(Some(Duration::from_secs(20)))
+                .timeout_per_write(Some(PATIENCE))
                 .build()
                 .into(),
-            base: settings.address.trim_end_matches('/').into(),
+            base,
             auth: (!settings.username.is_empty() || !settings.password.is_empty())
                 .then(|| basic(&format!("{}:{}", settings.username, settings.password))),
         }
@@ -152,7 +191,9 @@ impl Dav {
         method: &str,
         path: &str,
         dest: Option<&str>,
-        body: &[u8],
+        body: Vec<u8>,
+        within: Duration,
+        stopped: &dyn Fn() -> bool,
     ) -> Result<u16, Fault> {
         let url = format!("{}/{}", self.base, path);
         let mut req = ureq::http::Request::builder().method(method).uri(url);
@@ -160,7 +201,9 @@ impl Dav {
             req = req.header("Authorization", auth);
         }
         if method == "PUT" {
-            req = req.header("If-None-Match", "*");
+            req = req
+                .header("If-None-Match", "*")
+                .header("Content-Length", body.len());
         }
         if method == "PROPFIND" {
             req = req.header("Depth", "0");
@@ -170,11 +213,45 @@ impl Dav {
                 .header("Destination", format!("{}/{}", self.base, dest))
                 .header("Overwrite", "F");
         }
-        let response = self
-            .agent
-            .run(req.body(body).map_err(|_| Fault::Address)?)
+        // On its own thread: a silent NAS would hold a stopped copy until the time is up, and
+        // the game that stopped it may close slot before the card says where the copy was.
+        let (send, answer) = mpsc::channel();
+        let dropped = Arc::new(AtomicBool::new(false));
+        let (agent, put) = (self.agent.clone(), method == "PUT");
+        let outgoing = Outgoing {
+            data: io::Cursor::new(body),
+            dropped: dropped.clone(),
+        };
+        std::thread::Builder::new()
+            .name("nas-send".into())
+            .spawn(move || {
+                let body = match put {
+                    true => SendBody::from_owned_reader(outgoing),
+                    false => SendBody::none(),
+                };
+                let status = req.body(body).map_err(|_| Fault::Address).and_then(|req| {
+                    let req = agent
+                        .configure_request(req)
+                        .timeout_global(Some(within))
+                        .build();
+                    let response = agent.run(req).map_err(|_| Fault::Unreachable)?;
+                    Ok(response.status().as_u16())
+                });
+                let _ = send.send(status);
+            })
             .map_err(|_| Fault::Unreachable)?;
-        match response.status().as_u16() {
+        let status = loop {
+            match answer.recv_timeout(LET_GO) {
+                Ok(status) => break status?,
+                Err(mpsc::RecvTimeoutError::Disconnected) => return Err(Fault::Unreachable),
+                Err(mpsc::RecvTimeoutError::Timeout) if stopped() => {
+                    dropped.store(true, Ordering::Relaxed);
+                    return Err(Fault::Interrupted);
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+            }
+        };
+        match status {
             401 | 403 => Err(Fault::Credentials),
             507 => Err(Fault::Full),
             300..=399 => Err(Fault::Refused),
@@ -183,35 +260,43 @@ impl Dav {
     }
 
     pub fn probe(&self) -> Result<(), Fault> {
-        match self.send("PROPFIND", "", None, &[])? {
+        match self.send("PROPFIND", "", None, Vec::new(), PATIENCE, &|| false)? {
             207 => Ok(()),
             _ => Err(Fault::Refused),
         }
     }
 
-    pub fn mkdir(&self, path: &str, existing_ok: bool) -> Result<(), Fault> {
-        match self.send("MKCOL", path, None, &[])? {
+    pub fn mkdir(
+        &self,
+        path: &str,
+        existing_ok: bool,
+        stopped: &dyn Fn() -> bool,
+    ) -> Result<(), Fault> {
+        match self.send("MKCOL", path, None, Vec::new(), PATIENCE, stopped)? {
             201 => Ok(()),
             405 if existing_ok => Ok(()),
             _ => Err(Fault::Refused),
         }
     }
 
+    /// `left` is what remains of the whole copy's time.
     pub fn upload(
         &self,
         temp: &str,
         path: &str,
-        data: &[u8],
-        stopped: impl Fn() -> bool,
+        data: Vec<u8>,
+        left: Duration,
+        stopped: &dyn Fn() -> bool,
     ) -> Result<(), Fault> {
-        match self.send("PUT", temp, None, data)? {
+        let within = allowance(data.len()).min(left);
+        match self.send("PUT", temp, None, data, within, stopped)? {
             201 => {}
             _ => return Err(Fault::Refused),
         }
         if stopped() {
-            return Err(Fault::Limit);
+            return Err(Fault::Interrupted);
         }
-        match self.send("MOVE", temp, Some(path), &[])? {
+        match self.send("MOVE", temp, Some(path), Vec::new(), PATIENCE, stopped)? {
             201 => Ok(()),
             _ => Err(Fault::Refused),
         }
@@ -320,17 +405,10 @@ mod tests {
             }
             requests
         });
-        let mut dav = Dav::new(&settings);
-        dav.agent = ureq::Agent::config_builder()
-            .allow_non_standard_methods(true)
-            .http_status_as_error(false)
-            .max_redirects(0)
-            .proxy(None)
-            .timeout_global(Some(Duration::from_secs(1)))
-            .build()
-            .into();
+        let dav = Dav::new(&settings);
         let result = if try_upload {
-            dav.upload("temp", "Sauvegarde%20%231.sav", &[7; 4096], || false)
+            let data = vec![7; 4096];
+            dav.upload("temp", "Sauvegarde%20%231.sav", data, PATIENCE, &|| false)
         } else {
             dav.probe()
         };
@@ -342,10 +420,21 @@ mod tests {
         let (result, requests) = fake(&["201 Created", "201 Created"], true);
         assert_eq!(result, Ok(()));
         assert!(requests[0].starts_with("PUT /dav/temp "));
+        let put = requests[0].to_ascii_lowercase();
+        assert!(put.contains("content-length: 4096\r\n"));
+        assert!(!put.contains("transfer-encoding"));
         let moved = requests[1].to_ascii_lowercase();
         assert!(moved.starts_with("move /dav/temp "));
         assert!(moved.contains("overwrite: f\r\n"));
         assert!(moved.contains("/dav/sauvegarde%20%231.sav"));
+    }
+
+    #[test]
+    fn the_largest_file_has_its_time_within_that_of_a_copy() {
+        let largest = allowance(super::super::MAX_FILE as usize);
+        assert_eq!(largest - PATIENCE, Duration::from_secs(256));
+        assert!(Duration::from_secs(20 + 256) < super::super::MAX_RUNTIME);
+        assert_eq!(allowance(0), PATIENCE);
     }
 
     #[test]

@@ -12,6 +12,8 @@ export default {
     "lastGood": "Dernière copie réussie : {date}",
     "first": "En attente de la première copie.",
     "pending": "La copie démarrera à votre retour sur l’étagère.",
+    "paused": "La copie est en pause. Elle reprendra à votre retour sur l’étagère.",
+    "missing": "La dernière copie est partielle. Fichiers manquants : {count}",
     "failed": "Impossible de joindre la console.",
     errors: {
       "address": "Vérifiez l’adresse WebDAV.",

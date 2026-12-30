@@ -12,6 +12,8 @@ export default {
     "lastGood": "Last successful copy: {date}",
     "first": "Waiting for first copy.",
     "pending": "The copy will start when you return to the shelf.",
+    "paused": "The copy is paused. It goes on when you return to the shelf.",
+    "missing": "The last copy is partial. Files left out: {count}",
     "failed": "Could not reach the console.",
     errors: {
       "address": "Check the WebDAV address.",

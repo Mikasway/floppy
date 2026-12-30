@@ -3,6 +3,8 @@
 
 pub(crate) const EXACT: &[(&str, &str)] = &[
     ("NAS copy interrupted", "Copie NAS interrompue"),
+    ("Set it up in Gamebit", "À régler dans Gamebit"),
+    ("Paused. It goes on from the shelf.", "En pause. Elle reprendra sur l’étagère."),
     ("NAS copy", "Copie sur un NAS"),
     ("Check NAS address", "Vérifiez l’adresse NAS"),
     ("Check NAS login", "Vérifiez le compte NAS"),
@@ -795,6 +797,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[
     ("Last copy: {}", "Dernière copie : {}"),
+    ("Partial copy. Files left out: {}", "Copie partielle. Fichiers manquants : {}"),
     (
         "All {n} achievements unlocked",
         "Les {n} succès sont débloqués",

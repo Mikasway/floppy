@@ -2548,3 +2548,12 @@ msgstr "Dernière copie : {}"
 
 msgid "NAS copy interrupted"
 msgstr "Copie NAS interrompue"
+
+msgid "Set it up in Gamebit"
+msgstr "À régler dans Gamebit"
+
+msgid "Paused. It goes on from the shelf."
+msgstr "En pause. Elle reprendra sur l’étagère."
+
+msgid "Partial copy. Files left out: {}"
+msgstr "Copie partielle. Fichiers manquants : {}"

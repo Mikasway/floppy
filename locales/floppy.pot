@@ -2547,3 +2547,12 @@ msgstr ""
 
 msgid "NAS copy interrupted"
 msgstr ""
+
+msgid "Set it up in Gamebit"
+msgstr ""
+
+msgid "Paused. It goes on from the shelf."
+msgstr ""
+
+msgid "Partial copy. Files left out: {}"
+msgstr ""
