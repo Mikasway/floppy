@@ -546,7 +546,8 @@ fn listen(
         wire.end = Instant::now() + SILENCE;
         let read = match wire.command() {
             // RetroArch leaves without a word: it hangs up between two commands.
-            Ok((NAK | DISCONNECT, 0)) | Err(Cut::Left) => return true,
+            Ok((NAK | DISCONNECT, len)) => return !hosting || len == 0,
+            Err(Cut::Left) => return true,
             Ok((NETPACKET, len)) if hosting => host::guest_packet(&mut wire, len)
                 .and_then(|packet| packets.try_send(packet).map_err(|_| Cut::Gone)),
             Ok((0x0024, 0)) if hosting => return true,

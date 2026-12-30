@@ -565,7 +565,7 @@ fn only_gpsp_offers_retroarch() {
     app.apply(Action::GameMenu);
     for _ in 0..4 {
         app.apply(Action::GbaDown(Btn::Right));
-        assert_ne!(app.game_menu(), Some(GameMenu::Pick(LinkRow::RetroArch)));
+        assert!(!matches!(app.game_menu(), Some(GameMenu::Pick(LinkRow::RetroArch | LinkRow::RetroArchHost))));
     }
 }
 

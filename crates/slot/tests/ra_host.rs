@@ -177,3 +177,16 @@ fn cancellation_closes_waiting_and_half_open_connections() {
         assert!(TcpStream::connect_timeout(&at, Duration::from_millis(200)).is_err());
     }
 }
+
+#[test]
+fn the_host_refuses_a_socket_listening_on_all_interfaces() {
+    let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0)).unwrap();
+    let player = Player {
+        crc: CRC,
+        nick: "Floppy".into(),
+    };
+    assert_eq!(
+        host(listener, &player, &Cancel::new()).err(),
+        Some(RaFail::NoWifi)
+    );
+}
