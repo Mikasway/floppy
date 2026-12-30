@@ -632,6 +632,7 @@ pub fn app_playing_with(root: &Path, stem: &str, snapshot: Box<dyn Snapshot>) ->
         SlotState {
             cart: Some(stem.to_string()),
             clock_set: true,
+            zone: slot_store::read_slot_state(root).zone,
             ..Default::default()
         },
     )

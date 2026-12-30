@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use slot_input::Millis;
-use slot_store::format_stamp;
+use slot_store::{format_stamp, Zone};
 
 use crate::link_net::WIFI_BOUND;
 
@@ -79,6 +79,8 @@ struct Turn {
 
 #[derive(Default)]
 pub struct LidWatch {
+    /// The city the lines are dated in. The seconds given stay UTC: a sleep is measured with them.
+    pub zone: Zone,
     turn: Option<Turn>,
     lines: Vec<String>,
     asleep_at: i64,
@@ -193,7 +195,7 @@ impl LidWatch {
     fn start(&mut self, now: Millis, secs: i64, head: &str, steps: &[Step]) {
         self.cut();
         self.turn = Some(Turn {
-            head: format!("{} {head}", format_stamp(secs)),
+            head: format!("{} {head}", self.dated(secs)),
             began: now,
             done: Vec::new(),
             pending: steps
@@ -223,8 +225,12 @@ impl LidWatch {
         }
     }
 
+    fn dated(&self, secs: i64) -> String {
+        format_stamp(self.zone.local(secs))
+    }
+
     fn say(&mut self, secs: i64, text: &str) {
-        self.push(format!("{} {text}", format_stamp(secs)));
+        self.push(format!("{} {text}", self.dated(secs)));
     }
 
     fn push(&mut self, line: String) {
@@ -275,6 +281,19 @@ mod tests {
         assert!(lines[1].ends_with(
             " réveil après 4 min 12 s : écran rallumé en 16 ms, son prêt, sans pouvoir le vérifier, Wi-Fi revenu en 6,2 s"
         ));
+    }
+
+    #[test]
+    fn a_night_when_the_clocks_change_is_as_long_as_it_was() {
+        // Paris goes back an hour on 25 October 2026, at 01:00 UTC.
+        let change = slot_store::parse_stamp("2026-10-25_01-00-00").unwrap();
+        let mut l = LidWatch { zone: Zone::parse("Europe/Paris").unwrap(), ..LidWatch::default() };
+        l.close(0, change - 60, Saved::NoGame, false);
+        l.open(0, change + 60, false);
+        l.power_off(change + 120);
+        let lines = l.take_lines();
+        assert!(lines[0].starts_with("2026-10-25_02-59-00 "), "{lines:?}");
+        assert!(lines[1].starts_with("2026-10-25_02-01-00 réveil après 2 min 0 s"), "{lines:?}");
     }
 
     #[test]

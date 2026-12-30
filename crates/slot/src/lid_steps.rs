@@ -84,7 +84,8 @@ impl App {
         self.lid.look(now, Step::SoundOn, alive)
     }
 
-    fn lid_secs(&self) -> i64 {
+    fn lid_secs(&mut self) -> i64 {
+        self.lid.zone = self.zone();
         self.power.as_ref().map_or(0, |p| p.now())
     }
 }
