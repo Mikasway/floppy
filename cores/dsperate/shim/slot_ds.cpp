@@ -267,3 +267,9 @@ void slot_ds_close(slot_ds* ds) {
 }
 
 }
+
+// zig links a shared library without crtbeginS.o, which is what runs its static destructors on
+// dlclose. Without this they run when slot exits, in a library no longer there, and crash it.
+extern "C" void __cxa_finalize(void*);
+extern "C" __attribute__((visibility("hidden"))) void* __dso_handle;
+__attribute__((destructor)) static void slot_ds_unload() { __cxa_finalize(&__dso_handle); }
