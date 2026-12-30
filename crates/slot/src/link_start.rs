@@ -43,6 +43,7 @@ pub enum LinkStep {
     Radio,
     Waiting,
     RetroArch,
+    RetroArchHost,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,7 +59,7 @@ pub enum LinkFail {
 }
 
 impl LinkStep {
-    pub const ALL: [LinkStep; 3] = [LinkStep::Radio, LinkStep::Waiting, LinkStep::RetroArch];
+    pub const ALL: [LinkStep; 4] = [LinkStep::Radio, LinkStep::Waiting, LinkStep::RetroArch, LinkStep::RetroArchHost];
 
     pub fn index(self) -> usize {
         self as usize
@@ -69,6 +70,7 @@ impl LinkStep {
             LinkStep::Radio => "Waiting for a friend",
             LinkStep::Waiting => "Waiting for a friend",
             LinkStep::RetroArch => "Looking for RetroArch",
+            LinkStep::RetroArchHost => "Waiting for RetroArch",
         }
     }
 

@@ -75,7 +75,7 @@ slot looks for the computer by itself. If it finds nothing, or is refused twice 
 
 If you change the Mode with <kbd>SELECT</kbd> on the link screen, set Link Cable Connectivity to the same one in the gpSP core options on the computer.
 
-The console always joins and RetroArch always hosts, for two players. Your save follows the same rules as in any other link, below.
+To host on Floppy instead, start the same game on gpSP and select **Host for RetroArch** on the link screen. While Floppy is waiting, start the same game in RetroArch with gpSP and choose Netplay ? Connect to Netplay Host. Enter the Wi-Fi address and port shown by Floppy. Both devices must be on the same local network. One guest can join. Your save follows the same rules as in any other link, below.
 
 ## While you're linked
 

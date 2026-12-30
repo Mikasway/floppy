@@ -2616,3 +2616,9 @@ msgstr ""
 
 msgid "Partial copy. Files left out: {}"
 msgstr ""
+
+msgid "Host for RetroArch"
+msgstr ""
+
+msgid "Waiting for RetroArch"
+msgstr ""

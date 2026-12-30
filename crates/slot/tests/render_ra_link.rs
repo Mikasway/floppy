@@ -74,6 +74,12 @@ fn check(lang: Lang, light: bool, panel: (u32, u32)) {
     a.set_panel(panel);
     a.set_wifi(slot::wifi::Wifi::inline(Box::new(slot::wifi::Fake::joined())));
     let tries = Arc::new(AtomicUsize::new(0));
+    a.set_ra_host(Arc::new(|_, _, cancel| {
+        while !cancel.is_cancelled() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        Err(LinkFail::Cancelled)
+    }));
     a.set_ra_reach(Arc::new(move |_, _, _, _| {
         Err(match tries.fetch_add(1, Ordering::SeqCst) {
             0 => RaFail::Absent,
@@ -85,6 +91,7 @@ fn check(lang: Lang, light: bool, panel: (u32, u32)) {
     let mut r = Raster::new();
     dress(&mut a, &mut r, size, true);
     wear(&mut a, &mut r);
+    let fixture_hint = up(&mut r, menu_detail_face("192.168.1.42:55435"));
     let mut shot = |a: &mut App, name: &str| {
         let keys = a.keyboard().map(|kb| {
             keyboard_faces(kb, a.canvas(), a.light()).upload(|f| r.tex(f.w, f.h, f.rgba.clone()))
@@ -126,6 +133,23 @@ fn check(lang: Lang, light: bool, panel: (u32, u32)) {
     assert!(matches!(a.game_menu(), Some(GameMenu::Failed { .. })), "{what}: {:?}", a.game_menu());
     a.update(1.0);
     shot(&mut a, "4-refused");
+    a.apply(Action::GbaDown(Btn::A));
+    a.apply(Action::GameMenu);
+    a.apply(Action::GbaDown(Btn::Right));
+    assert_eq!(a.game_menu(), Some(GameMenu::Pick(LinkRow::RetroArchHost)));
+    shot(&mut a, "5-host-choice");
+    a.apply(Action::GbaDown(Btn::A));
+    let address = (0..1000).find_map(|_| {
+        a.update(0.01);
+        std::thread::sleep(Duration::from_millis(2));
+        a.ra_host_address()
+    }).expect("address while listening");
+    assert_eq!(address.to_string(), "192.168.1.42:55435");
+    a.set_ra_host_face(Some(fixture_hint));
+    shot(&mut a, "6-host-wait");
+    a.apply(Action::GbaDown(Btn::B));
+    assert!(a.ra_host_address().is_none());
+
 }
 
 #[test]

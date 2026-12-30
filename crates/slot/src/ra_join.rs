@@ -2,7 +2,7 @@
 //! for on the keyboard when it does not show itself.
 
 use std::io::Read;
-use std::net::SocketAddrV4;
+use std::net::{SocketAddrV4, TcpListener};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -27,6 +27,19 @@ pub type RaReach = dyn Fn(Option<SocketAddrV4>, Option<SocketAddrV4>, &Player, &
     + Send
     + Sync;
 
+pub type RaHost = dyn Fn(SocketAddrV4, &Player, &Cancel) -> Result<RaLink, LinkFail> + Send + Sync;
+
+pub(super) fn serve() -> Arc<RaHost> {
+    Arc::new(|at, me, cancel| {
+        let listener = TcpListener::bind(at).map_err(|_| LinkFail::Radio)?;
+        ra_link::host(listener, me, cancel).map_err(|why| match why {
+            RaFail::Cancelled => LinkFail::Cancelled,
+            RaFail::Absent => LinkFail::NobodyCame,
+            why => LinkFail::RetroArch(why),
+        })
+    })
+}
+
 pub(super) fn reach() -> Arc<RaReach> {
     Arc::new(ra_link::find)
 }
@@ -34,6 +47,7 @@ pub(super) fn reach() -> Arc<RaReach> {
 /// While there is one, the home Wi-Fi stays up under the game.
 pub(super) struct RaJoin {
     typed: Option<SocketAddrV4>,
+    bound: Option<SocketAddrV4>,
     /// Since when the network is waited for, before anything is sent.
     waiting: Option<Millis>,
 }
@@ -45,6 +59,10 @@ fn kept(root: &Path) -> Option<SocketAddrV4> {
 }
 
 impl App {
+    pub fn set_ra_host(&mut self, serve: Arc<RaHost>) {
+        self.ra_host = serve;
+    }
+
     pub fn set_ra_reach(&mut self, reach: Arc<RaReach>) {
         self.ra_reach = reach;
     }
@@ -55,12 +73,16 @@ impl App {
     }
 
     pub(super) fn next_role(&self, role: LinkRow, forward: bool) -> LinkRow {
-        let rows = &LinkRow::ALL[..if self.offers_retroarch() { 3 } else { 2 }];
+        let rows = &LinkRow::ALL[..if self.offers_retroarch() {
+            LinkRow::ALL.len()
+        } else {
+            2
+        }];
         let step = if forward { 1 } else { rows.len() - 1 };
         rows[(role.index() + step) % rows.len()]
     }
 
-    pub(super) fn look_for_retroarch(&mut self, since: Millis) {
+    pub(super) fn look_for_retroarch(&mut self, role: LinkRow, since: Millis) {
         if self.art_busy() {
             return self.refuse();
         }
@@ -69,11 +91,16 @@ impl App {
         let typed = self.ra_join.take().and_then(|j| j.typed);
         self.ra_join = Some(RaJoin {
             typed,
+            bound: None,
             waiting: Some(self.now()),
         });
         self.game_menu = Some(GameMenu::Working {
-            role: LinkRow::RetroArch,
-            step: LinkStep::RetroArch,
+            role,
+            step: if role == LinkRow::RetroArchHost {
+                LinkStep::RetroArchHost
+            } else {
+                LinkStep::RetroArch
+            },
             since,
         });
     }
@@ -108,14 +135,41 @@ impl App {
             }
             return;
         };
+        let (role, _) = self.working_role(1);
+        let hosting = role == LinkRow::RetroArchHost;
+        let bound = if hosting {
+            let at = self
+                .wifi()
+                .status
+                .ip
+                .as_deref()
+                .and_then(|ip| ra_link::parse_address(ip));
+            let Some(at) = at else {
+                return self.retroarch_failed(RaFail::NoWifi);
+            };
+            Some(at)
+        } else {
+            None
+        };
         self.ra_join = Some(RaJoin {
             typed,
+            bound,
             waiting: None,
         });
         let me = Player {
             crc,
             nick: self.nickname(),
         };
+        if let Some(at) = bound {
+            let serve = self.ra_host.clone();
+            self.starting = Some(LinkStarting {
+                starter: LinkStarter::over_wifi(LinkStep::RetroArchHost, move |cancel| {
+                    serve(at, &me, cancel).map(|link| Box::new(link) as Box<dyn LinkChannel>)
+                }),
+                client_id: role.client_id(),
+            });
+            return;
+        }
         let kept = self.root.as_deref().and_then(kept);
         let reach = self.ra_reach.clone();
         self.starting = Some(LinkStarting {
@@ -133,7 +187,36 @@ impl App {
         });
     }
 
+    pub fn ra_host_address(&self) -> Option<SocketAddrV4> {
+        if matches!(
+            self.game_menu,
+            Some(GameMenu::Working {
+                role: LinkRow::RetroArchHost,
+                ..
+            })
+        ) {
+            self.ra_join.as_ref().and_then(|join| join.bound)
+        } else {
+            None
+        }
+    }
+
+    pub fn set_ra_host_face(&mut self, face: Option<(slot_ui::TexId, u32, u32)>) {
+        self.ra_host_face = face;
+    }
+
     pub(super) fn retroarch_failed(&mut self, why: RaFail) {
+        let (role, worked) = self.working_role(1);
+        if role == LinkRow::RetroArchHost {
+            self.ra_join = None;
+            self.game_menu = Some(GameMenu::Failed {
+                role,
+                worked,
+                since: self.now(),
+                fail: LinkFail::RetroArch(why),
+            });
+            return;
+        }
         let typed = match &mut self.ra_join {
             Some(join) => {
                 join.waiting = None;
@@ -182,9 +265,10 @@ impl App {
         }
         self.ra_join = Some(RaJoin {
             typed: Some(at),
+            bound: None,
             waiting: None,
         });
-        self.look_for_retroarch(self.now());
+        self.look_for_retroarch(LinkRow::RetroArch, self.now());
     }
 }
 

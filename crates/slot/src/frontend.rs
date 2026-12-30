@@ -85,6 +85,7 @@ pub struct Frontend {
     print_stage_asked: bool,
     quick_clock: QuickClock,
     quick_network: QuickClock,
+    ra_host: QuickClock,
     quick_romm: [QuickClock; 4],
     quick_sync: [QuickClock; 3],
     quick_kid_shelf: QuickClock,
@@ -694,6 +695,7 @@ impl Frontend {
             print_stage_asked: false,
             quick_clock: QuickClock::default(),
             quick_network: QuickClock::default(),
+            ra_host: QuickClock::default(),
             quick_romm: Default::default(),
             quick_sync: Default::default(),
             quick_kid_shelf: Default::default(),
@@ -1406,6 +1408,7 @@ impl Frontend {
         }
         sync_quick_clock(self.session.app_mut(), compositor, &mut self.quick_clock);
         sync_quick_network(self.session.app_mut(), compositor, &mut self.quick_network);
+        sync_ra_host(self.session.app_mut(), compositor, &mut self.ra_host);
         sync_quick_romm(self.session.app_mut(), compositor, &mut self.quick_romm);
         sync_quick_sync(self.session.app_mut(), compositor, &mut self.quick_sync);
         sync_quick_kid_shelf(
@@ -2622,6 +2625,22 @@ fn sync_quick_clock(app: &mut App, compositor: &mut Compositor, state: &mut Quic
     let lit = upload(compositor, &mut state.lit, lit);
     app.set_quick_clock_faces((dim, dim_size.0, dim_size.1), (lit, lit_size.0, lit_size.1));
     state.shown = text;
+}
+
+fn sync_ra_host(app: &mut App, compositor: &mut Compositor, state: &mut QuickClock) {
+    let Some(address) = app.ra_host_address() else {
+        state.shown.clear();
+        app.set_ra_host_face(None);
+        return;
+    };
+    let text = address.to_string();
+    if text != state.shown {
+        let face = slot_ui::menu_detail_face(&text);
+        let (w, h) = (face.w, face.h);
+        let tex = upload(compositor, &mut state.dim, face);
+        app.set_ra_host_face(Some((tex, w, h)));
+        state.shown = text;
+    }
 }
 
 fn sync_quick_network(app: &mut App, compositor: &mut Compositor, state: &mut QuickClock) {

@@ -4,6 +4,9 @@
 //! Written from what RetroArch does on the wire, and never tried against a real one yet.
 //! Everything read here is a stranger's: sizes are checked before any room is made, every wait ends.
 
+mod host;
+pub use host::host;
+
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, SocketAddrV4, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -378,13 +381,16 @@ pub fn join(at: SocketAddrV4, me: &Player, cancel: &Cancel) -> Result<RaLink, Ra
     }
     let stream = TcpStream::connect_timeout(&SocketAddr::new(IpAddr::V4(*at.ip()), at.port()), CONNECT)
         .map_err(|_| RaFail::Absent)?;
-    let set = stream
-        .set_nodelay(true)
-        .and_then(|()| stream.set_read_timeout(Some(TICK)))
-        .and_then(|()| stream.set_write_timeout(Some(WRITE)));
-    set.map_err(|_| RaFail::Refused)?;
+    tune(&stream)?;
     shake(&stream, me, cancel)?;
-    RaLink::carry(stream).map_err(|_| RaFail::Refused)
+    RaLink::carry(stream, false).map_err(|_| RaFail::Refused)
+}
+
+fn tune(stream: &TcpStream) -> Result<(), RaFail> {
+    stream.set_nodelay(true)
+        .and_then(|()| stream.set_read_timeout(Some(TICK)))
+        .and_then(|()| stream.set_write_timeout(Some(WRITE)))
+        .map_err(|_| RaFail::Refused)
 }
 
 fn shake(stream: &TcpStream, me: &Player, cancel: &Cancel) -> Result<(), RaFail> {
@@ -491,7 +497,7 @@ pub struct RaLink {
 }
 
 impl RaLink {
-    fn carry(stream: TcpStream) -> std::io::Result<RaLink> {
+    fn carry(stream: TcpStream, hosting: bool) -> std::io::Result<RaLink> {
         let (reader, writer) = (stream.try_clone()?, stream.try_clone()?);
         let (outbox, orders) = sync_channel(OUTBOX);
         let (packets, inbox) = sync_channel(INBOX);
@@ -501,7 +507,7 @@ impl RaLink {
 
         let (shut, said, owes, pongs) = (closed.clone(), ended.clone(), owed.clone(), outbox.clone());
         std::thread::spawn(move || {
-            if listen(&reader, &packets, &pongs, &owes, &shut) {
+            if listen(&reader, &packets, &pongs, &owes, &shut, hosting) {
                 said.store(true, Ordering::Release);
             }
             shut.store(true, Ordering::Release);
@@ -528,6 +534,7 @@ fn listen(
     pongs: &SyncSender<Out>,
     owed: &AtomicBool,
     closed: &AtomicBool,
+    hosting: bool,
 ) -> bool {
     let stop = || closed.load(Ordering::Acquire);
     let mut wire = Wire {
@@ -539,7 +546,11 @@ fn listen(
         wire.end = Instant::now() + SILENCE;
         let read = match wire.command() {
             // RetroArch leaves without a word: it hangs up between two commands.
-            Ok((NAK | DISCONNECT, _)) | Err(Cut::Left) => return true,
+            Ok((NAK | DISCONNECT, 0)) | Err(Cut::Left) => return true,
+            Ok((NETPACKET, len)) if hosting => host::guest_packet(&mut wire, len)
+                .and_then(|packet| packets.try_send(packet).map_err(|_| Cut::Gone)),
+            Ok((0x0024, 0)) if hosting => return true,
+            Ok((PONG, 0)) => Ok(()),
             Ok((NETPACKET, len)) if len > MAX_PACKET => return false,
             Ok((NETPACKET, len)) => wire.take::<4>().and_then(|from| {
                 let mut packet = vec![0; len];
@@ -557,6 +568,7 @@ fn listen(
                 }
                 Ok(())
             }
+            Ok(_) if hosting => Err(Cut::Gone),
             Ok((_, len)) => wire.skip(len),
             Err(cut) => Err(cut),
         };

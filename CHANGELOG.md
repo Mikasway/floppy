@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A GBA game on gpSP can host one RetroArch player on the same Wi-Fi. The link screen shows the address and port to enter on RetroArch.
+
 - Copy changed saves and states to a WebDAV share from Gamebit. Copies go one way and run on the shelf when Wi-Fi is already connected. A copy that a game, the lid or the Wi-Fi stops goes on when you are back on the shelf. A file that cannot go is left out and counted, and the others are still copied.
 - A GBA game on gpSP can link with RetroArch on a computer of the same home network: pick RetroArch on the link screen. slot finds the computer, or asks for its address and remembers it. The computer needs an up-to-date RetroArch, its gpSP core, the same game file and no netplay password. Your save follows the same rules as in the other links. Never tried with a real RetroArch yet, only with a stand-in.
 - See what a game looks like before you play it: Preview in Settings → System shows its title screen, up to four pictures of it, then your latest screenshots. Put the pictures in `Previews/<system>/`, named `<game>.title.png`, `<game>.game.png`, `<game>.game2.png` and so on. The row is only there when the game has one, and not in Kid Mode. Pictures only, no video.
