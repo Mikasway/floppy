@@ -159,7 +159,7 @@ impl Shelf {
         }
     }
 
-    fn shell(&self, i: usize) -> Option<GbShell> {
+    pub(crate) fn shell(&self, i: usize) -> Option<GbShell> {
         self.old_shell(i).map_or_else(|| self.carts.get(i).and_then(|c| shelf_shape(c).0), |s| s.shell)
     }
 

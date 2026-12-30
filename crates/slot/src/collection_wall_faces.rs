@@ -6,22 +6,28 @@ use std::hash::Hash;
 
 use slot_gfx::TexId;
 use slot_ui::i18n::lang;
-use slot_ui::{wall_front_face, wall_ground_face, UndoFace, WallFront};
+use slot_ui::{
+    crate_back_face, crate_floor_face, crate_front_face, crate_halo_face, UndoFace, WallFront, WallHalo,
+};
 
 use crate::app::collection_wall::WallFaces;
 use crate::app::App;
 use crate::search_faces::Pictures;
 use crate::wallpaper::WallpaperLoader;
 
-type Cover = (String, (u32, u32));
-
 #[derive(Default)]
 pub struct WallSync {
-    grounds: HashMap<(usize, (u32, u32)), TexId>,
+    /// The floor, kept once made, and the screen it is for.
+    floor: Option<((u32, u32), TexId)>,
+    backs: HashMap<(usize, u32), TexId>,
     fronts: HashMap<WallFront, TexId>,
-    covers: HashMap<Cover, TexId>,
+    halos: HashMap<WallHalo, TexId>,
+    covers: HashMap<String, TexId>,
+    sizes: HashMap<String, (u32, u32)>,
+    /// The posters the app was given: the gold line goes round them.
+    shown: Vec<(usize, TexId)>,
     /// Asked for, whether it came or not: a picture that does not read is asked for once.
-    asked: Vec<Cover>,
+    asked: Vec<String>,
     loader: Option<WallpaperLoader>,
     spare: Vec<TexId>,
     look: Option<slot_ui::i18n::Lang>,
@@ -43,35 +49,50 @@ impl WallSync {
         let Some(wall) = app.wall_view() else {
             if self.look.take().is_some() {
                 self.release();
-                app.set_wall_faces(Vec::new());
+                app.set_wall_faces(Vec::new(), None);
             }
             return;
         };
         self.look = Some(lang());
         let fronts: Vec<WallFront> = wall.tiles.iter().map(|t| t.front()).collect();
-        let grounds: Vec<_> = wall.tiles.iter().map(|t| (t.tint, t.size)).collect();
-        let covers: Vec<Cover> =
-            wall.tiles.iter().filter_map(|t| t.cover.clone().map(|name| (name, t.picture))).collect();
+        let backs: Vec<_> = wall.tiles.iter().map(|t| (t.tint, t.w)).collect();
+        let halos: Vec<WallHalo> = wall.tiles.iter().filter_map(|t| t.halo.clone()).collect();
+        let covers: Vec<String> = wall.tiles.iter().filter_map(|t| t.cover.clone()).collect();
         keep(&mut self.fronts, &mut self.spare, &fronts);
-        keep(&mut self.grounds, &mut self.spare, &grounds);
+        keep(&mut self.backs, &mut self.spare, &backs);
+        keep(&mut self.halos, &mut self.spare, &halos);
         keep(&mut self.covers, &mut self.spare, &covers);
+        self.sizes.retain(|name, _| covers.contains(name));
+        if self.floor.is_none_or(|(canvas, _)| canvas != wall.canvas) {
+            let face = crate_floor_face(wall.canvas.0, wall.canvas.1);
+            self.floor = Some((wall.canvas, pictures.put(self.floor.map(|f| f.1), &face)));
+        }
         self.asked.retain(|key| covers.contains(key));
         self.read_covers(app, &covers, pictures);
-        let faces = wall.tiles.iter().zip(fronts).zip(grounds).map(|((tile, front), ground)| WallFaces {
+        let faces = wall.tiles.iter().zip(fronts).zip(backs).map(|((tile, front), back)| WallFaces {
             at: tile.at,
-            ground: Some(*self.grounds.entry(ground).or_insert_with_key(|&(tint, (w, h))| {
-                pictures.put(self.spare.pop(), &wall_ground_face(tint, w, h))
+            back: Some(*self.backs.entry(back).or_insert_with_key(|&(tint, w)| {
+                pictures.put(self.spare.pop(), &crate_back_face(tint, w))
             })),
             front: Some(*self.fronts.entry(front).or_insert_with_key(|f| {
-                pictures.put(self.spare.pop(), &wall_front_face(f))
+                pictures.put(self.spare.pop(), &crate_front_face(f))
             })),
-            cover: tile.cover.clone().and_then(|name| self.covers.get(&(name, tile.picture)).copied()),
+            halo: tile.halo.clone().map(|halo| {
+                *self.halos.entry(halo).or_insert_with_key(|h| pictures.put(self.spare.pop(), &crate_halo_face(h)))
+            }),
+            cover: tile.cover.as_ref().and_then(|name| Some((*self.covers.get(name)?, *self.sizes.get(name)?))),
         });
-        let faces = faces.collect();
-        app.set_wall_faces(faces);
+        let faces: Vec<WallFaces> = faces.collect();
+        let shown: Vec<(usize, TexId)> = faces.iter().filter_map(|f| Some((f.at, f.cover?.0))).collect();
+        app.set_wall_faces(faces, self.floor.map(|f| f.1));
+        // A poster that has just come is in the gold line at once, not a frame later.
+        if self.shown != shown {
+            self.shown = shown;
+            self.sync(app, pictures);
+        }
     }
 
-    fn read_covers(&mut self, app: &App, wanted: &[Cover], pictures: &mut impl Pictures) {
+    fn read_covers(&mut self, app: &App, wanted: &[String], pictures: &mut impl Pictures) {
         let Some(root) = app.root().filter(|_| !wanted.is_empty()) else {
             return;
         };
@@ -79,14 +100,15 @@ impl WallSync {
         for key in wanted {
             if !self.asked.contains(key) {
                 self.asked.push(key.clone());
-                loader.request(root, &key.0, key.1);
+                loader.request_poster(root, key);
             }
         }
         while let Some(done) = loader.take() {
-            let key = (done.name, done.size);
+            let key = done.name;
             if wanted.contains(&key) && !self.covers.contains_key(&key) {
                 let (w, h) = done.size;
                 let face = UndoFace { rgba: done.rgba, w, h };
+                self.sizes.insert(key.clone(), (w, h));
                 self.covers.insert(key, pictures.put(self.spare.pop(), &face));
             }
         }
@@ -94,7 +116,7 @@ impl WallSync {
 
     /// How many pictures it holds, those to draw over with them.
     pub fn held(&self) -> usize {
-        self.fronts.len() + self.grounds.len() + self.covers.len() + self.spare.len()
+        self.fronts.len() + self.backs.len() + self.halos.len() + self.covers.len() + self.spare.len() + usize::from(self.floor.is_some())
     }
 
     /// Every cover asked for came.
@@ -104,9 +126,11 @@ impl WallSync {
 
     fn release(&mut self) {
         keep(&mut self.fronts, &mut self.spare, &[]);
-        keep(&mut self.grounds, &mut self.spare, &[]);
+        keep(&mut self.backs, &mut self.spare, &[]);
+        keep(&mut self.halos, &mut self.spare, &[]);
         keep(&mut self.covers, &mut self.spare, &[]);
         self.asked.clear();
+        self.shown.clear();
         self.loader = None;
     }
 }

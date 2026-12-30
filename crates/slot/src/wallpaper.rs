@@ -14,11 +14,20 @@ pub struct LoadedWallpaper {
     pub cover: bool,
 }
 
+/// How a picture is made to its size.
+#[derive(Clone, Copy, PartialEq)]
+enum Made {
+    Wallpaper,
+    Cover,
+    /// Whole, on paper: its size is its own.
+    Poster,
+}
+
 struct LoadRequest {
     root: PathBuf,
     name: String,
     size: (u32, u32),
-    cover: bool,
+    made: Made,
 }
 
 pub(crate) fn load(root: &Path, name: &str, size: (u32, u32)) -> Option<Vec<u8>> {
@@ -45,20 +54,20 @@ impl WallpaperLoader {
             .name("slot-wallpaper".into())
             .spawn(move || {
                 while let Ok(req) = inbox.recv() {
-                    let rgba = if req.cover {
-                        let file = req.root.join("Wallpapers").join(&req.name);
-                        slot_ui::collection_cover(&file, req.size.0, req.size.1)
-                    } else {
-                        load(&req.root, &req.name, req.size)
+                    let file = req.root.join("Wallpapers").join(&req.name);
+                    let picture = match req.made {
+                        Made::Cover => slot_ui::collection_cover(&file, req.size.0, req.size.1).map(|p| (p, req.size)),
+                        Made::Wallpaper => load(&req.root, &req.name, req.size).map(|p| (p, req.size)),
+                        Made::Poster => slot_ui::crate_poster_face(&file).map(|f| (f.rgba, (f.w, f.h))),
                     };
-                    let Some(rgba) = rgba else {
+                    let Some((rgba, size)) = picture else {
                         continue;
                     };
                     let done = LoadedWallpaper {
                         name: req.name,
-                        size: req.size,
+                        size,
                         rgba,
-                        cover: req.cover,
+                        cover: req.made == Made::Cover,
                     };
                     if outbox.send(done).is_err() {
                         return;
@@ -72,7 +81,12 @@ impl WallpaperLoader {
     }
 
     pub fn request(&self, root: &Path, name: &str, size: (u32, u32)) {
-        self.request_image(root, name, size, false);
+        self.request_image(root, name, size, Made::Wallpaper);
+    }
+
+    /// The picture as the poster of a crate, at the size that comes with it.
+    pub fn request_poster(&self, root: &Path, name: &str) {
+        self.request_image(root, name, (0, 0), Made::Poster);
     }
 
     pub fn request_cover(&self, root: &Path, name: &str, size: (u32, u32)) {
@@ -80,16 +94,16 @@ impl WallpaperLoader {
         if !file_name.contains(['/', '\\'])
             && Path::new(file_name).file_name().is_some_and(|file| file == file_name)
         {
-            self.request_image(root, name, size, true);
+            self.request_image(root, name, size, Made::Cover);
         }
     }
 
-    fn request_image(&self, root: &Path, name: &str, size: (u32, u32), cover: bool) {
+    fn request_image(&self, root: &Path, name: &str, size: (u32, u32), made: Made) {
         let _ = self.requests.send(LoadRequest {
             root: root.to_path_buf(),
             name: name.to_owned(),
             size,
-            cover,
+            made,
         });
     }
 

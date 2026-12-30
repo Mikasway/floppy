@@ -152,15 +152,15 @@ fn up_and_down_go_by_rows_and_keep_the_column() {
     let mut a = boot_with(d.path(), loved());
     to_wall(&mut a);
     for (btn, want) in [
+        (Btn::Down, "Vide"),
+        (Btn::Right, "Zelda"),
         (Btn::Down, "Courses"),
-        (Btn::Right, "Mix"),
-        (Btn::Down, "New Collection"),
+        (Btn::Down, "Zelda"),
+        (Btn::Right, "New Collection"),
         (Btn::Up, "Mix"),
-        (Btn::Up, "Favorites"),
-        (Btn::Down, "Mix"),
-        (Btn::Up, "Favorites"),
         (Btn::Up, "New Collection"),
-        (Btn::Down, "Favorites"),
+        (Btn::Left, "Zelda"),
+        (Btn::Up, "Courses"),
     ] {
         press(&mut a, btn);
         assert_eq!(picked(&a), want, "{btn:?}");
@@ -174,6 +174,7 @@ fn a_opens_and_b_comes_back_to_the_same_tile() {
     to_wall(&mut a);
     pick(&mut a, "Mix");
     press(&mut a, Btn::A);
+    common::crate_opens(&mut a);
     assert_eq!(a.shelf_key(), "collection/Mix");
     assert_eq!(a.shelf_stems(), ["Catrap", "Charlie"]);
     assert!(matches!(a.phase(), slot::app::Phase::Shelf), "the press that opens starts no game");
@@ -183,9 +184,42 @@ fn a_opens_and_b_comes_back_to_the_same_tile() {
     assert_eq!(a.shelf_key(), WALL, "nothing above the wall");
     pick(&mut a, "Favorites");
     press(&mut a, Btn::A);
+    common::crate_opens(&mut a);
     assert_eq!((a.shelf_key().as_str(), a.shelf_header_view().as_deref()), ("favorites", Some("Favorites")));
     press(&mut a, Btn::B);
     assert_eq!((a.shelf_key().as_str(), picked(&a).as_str()), (WALL, "Favorites"));
+}
+
+/// The games come up in a few pictures, and a press does not wait for them.
+#[test]
+fn a_crate_opens_in_a_few_pictures_and_no_press_is_lost() {
+    let d = card();
+    let mut a = boot_with(d.path(), loved());
+    to_wall(&mut a);
+    pick(&mut a, "Mix");
+    let halo = |a: &App| a.wall_view().and_then(|w| w.tiles.into_iter().find_map(|t| t.halo));
+    press(&mut a, Btn::A);
+    let (mut pictures, mut frames) = (vec![halo(&a)], 0);
+    while a.shelf_key() == WALL {
+        frames += 1;
+        assert!(frames < 15, "a quarter of a second at most");
+        a.update(1.0 / 60.0);
+        if a.shelf_key() == WALL && pictures.last() != Some(&halo(&a)) {
+            pictures.push(halo(&a));
+        }
+    }
+    assert_eq!((pictures.len(), a.shelf_key().as_str()), (2, "collection/Mix"));
+    press(&mut a, Btn::B);
+    // Two presses in a row: the second one is for the shelf.
+    press(&mut a, Btn::A);
+    press(&mut a, Btn::Right);
+    assert_eq!((a.shelf_key().as_str(), a.selected_stem()), ("collection/Mix", Some("Charlie")));
+    // With reduced motion there is nothing to wait for.
+    drop(a);
+    let state = SlotState { reduced_motion: true, shelf: Some(WALL.into()), collection: Some("collection/Mix".into()), ..loved() };
+    let mut a = boot_with(d.path(), state);
+    press(&mut a, Btn::A);
+    assert_eq!(a.shelf_key(), "collection/Mix");
 }
 
 /// B held draws a game at random, and its release does not leave the collection.
@@ -214,6 +248,7 @@ fn a_collection_keeps_its_view_and_the_others_theirs() {
     assert_eq!(a.shelf_view(), ShelfView::Carts);
     pick(&mut a, "Mix");
     press(&mut a, Btn::A);
+    common::crate_opens(&mut a);
     assert!(a.list_shown());
     press(&mut a, Btn::B);
     assert_eq!(a.shelf_key(), WALL, "B leaves a list too");
@@ -281,6 +316,7 @@ fn the_console_starts_where_it_was_left() {
     let mut a = App::boot(d.path());
     assert_eq!((a.shelf_key().as_str(), picked(&a).as_str()), (WALL, "Mix"));
     press(&mut a, Btn::A);
+    common::crate_opens(&mut a);
     a.flush_state();
     drop(a);
     let mut a = App::boot(d.path());
@@ -423,6 +459,7 @@ fn a_new_collection_is_made_from_the_wall_then_filled_there() {
     press(&mut a, Btn::B);
     assert_eq!((a.shelf_key().as_str(), picked(&a).as_str()), (WALL, "ok"));
     press(&mut a, Btn::A);
+    common::crate_opens(&mut a);
     assert_eq!((a.shelf_key().as_str(), a.shelf_stems()), ("collection/ok", vec!["Alpha"]));
     assert!(!d.path().join("Collections/Kid Games.txt").exists(), "the child's list is not touched");
 }

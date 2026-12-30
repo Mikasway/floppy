@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 use crate::bitmaps;
 use crate::cart::{CART_H, CART_W, GB_CART_H, GB_CART_W};
 
-#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+#[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
 pub enum GbShell {
     Notched,
     Rounded,

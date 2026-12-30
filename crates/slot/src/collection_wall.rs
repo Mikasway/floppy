@@ -2,7 +2,10 @@
 //! player's. It has no game of its own. A opens a tile on the shelf it stands for, where B comes
 //! back. A locked child has no wall: what they may open stays a shelf of the row, or their one shelf.
 
-use slot_ui::{draw_wall, wall_tint, WallFront, WallKind, WallPlan, WallTile, BANNER_GAMES, TILE_GAMES};
+use slot_ui::{
+    crate_games, draw_wall, poster_rect, wall_tint, CrateGame, WallFront, WallHalo, WallKind, WallPlan, WallTile,
+    CRATE_GAMES,
+};
 
 use super::*;
 use crate::collection_list::{CollectionList, NEW};
@@ -25,18 +28,22 @@ pub struct CollectionWall {
     first: usize,
     scroll: f32,
     faces: Vec<WallFaces>,
+    floor: Option<TexId>,
+    pub(super) opening: wall_opening::WallOpening,
 }
 
-/// The pictures of a tile in sight.
+/// The pictures of a crate in sight.
 #[derive(Clone, Copy, Default)]
 pub struct WallFaces {
     pub at: usize,
-    pub ground: Option<TexId>,
+    pub back: Option<TexId>,
     pub front: Option<TexId>,
-    pub cover: Option<TexId>,
+    pub halo: Option<TexId>,
+    /// The poster of its cover, and its size.
+    pub cover: Option<(TexId, (u32, u32))>,
 }
 
-/// A tile in sight, as the player reads it.
+/// A crate in sight, as the player reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WallTileView {
     pub at: usize,
@@ -47,9 +54,10 @@ pub struct WallTileView {
     pub picked: bool,
     pub cover: Option<String>,
     pub tint: usize,
-    pub size: (u32, u32),
-    /// Where a cover goes.
-    pub picture: (u32, u32),
+    /// How wide the crate is.
+    pub w: u32,
+    /// The gold line, around the one picked.
+    pub halo: Option<WallHalo>,
 }
 
 impl WallTileView {
@@ -67,16 +75,16 @@ impl WallTileView {
                 _ => slot_ui::i18n::tr(&self.name).into_owned(),
             },
             games,
-            free: self.count == 0 && self.cover.is_none(),
-            picked: self.picked,
-            w: self.size.0,
-            h: self.size.1,
+            tint: self.tint,
+            w: self.w,
         }
     }
 }
 
 pub struct WallView {
     pub tiles: Vec<WallTileView>,
+    /// The size of the screen the floor is made for.
+    pub canvas: (u32, u32),
 }
 
 impl App {
@@ -117,8 +125,7 @@ impl App {
     }
 
     fn wall_plan(&self, shelves: &[usize]) -> WallPlan {
-        let banner = shelves.first().is_some_and(|&at| self.shelves[at].0 == Rack::Favorites);
-        WallPlan::new(self.canvas(), banner, shelves.len() + 1)
+        WallPlan::new(self.canvas(), shelves.len() + 1)
     }
 
     fn wall_picked(&self, shelves: &[usize]) -> usize {
@@ -177,6 +184,9 @@ impl App {
         if !self.wall_there() {
             return self.leave_shut_wall();
         }
+        if self.wall_opening_input(action) {
+            return;
+        }
         match action {
             Action::PreviousShelf => self.switch_shelf(-1),
             Action::NextShelf => self.switch_shelf(1),
@@ -197,8 +207,7 @@ impl App {
             return self.name_from_the_wall();
         };
         if !self.shelves[at].1.carts.is_empty() {
-            self.land_on(at);
-            return self.note_shelf();
+            return self.start_wall_opening();
         }
         match self.shelves[at].0 {
             Rack::Collection(i) => {
@@ -210,6 +219,16 @@ impl App {
                 }
             }
             _ => self.say_collection(slot_ui::i18n::tr(NO_FAVORITE).into_owned()),
+        }
+    }
+
+    /// The shelf of the crate picked in front, when it has a game.
+    pub(super) fn land_on_wall_tile(&mut self) {
+        let shelves = self.wall_shelves();
+        let picked = shelves.get(self.wall_picked(&shelves)).copied();
+        if let Some(at) = picked.filter(|&at| !self.shelves[at].1.carts.is_empty()) {
+            self.land_on(at);
+            self.note_shelf();
         }
     }
 
@@ -270,8 +289,9 @@ impl App {
     pub(super) fn wall_tick(&mut self, dt: f32) {
         self.leave_shut_wall();
         if !self.on_collection_wall() {
-            return;
+            return self.collection_wall.opening.stop();
         }
+        self.wall_opening_tick(dt);
         let shelves = self.wall_shelves();
         let (plan, at) = (self.wall_plan(&shelves), self.wall_picked(&shelves));
         let still = self.state.reduced_motion;
@@ -285,12 +305,34 @@ impl App {
         };
     }
 
-    /// The first games of a shelf to show on its tile. A gift is not given away there.
+    /// The first games of a shelf to show in its crate. A gift is not given away there.
     fn wall_games(&self, shelf: usize) -> Vec<usize> {
-        let (rack, row) = &self.shelves[shelf];
-        let most = if *rack == Rack::Favorites { BANNER_GAMES } else { TILE_GAMES };
+        let row = &self.shelves[shelf].1;
         let shown = |i: &usize| row.wrapped(*i).is_none() && !self.gifts.holds(row.carts[*i].platform, &row.carts[*i].stem);
-        (0..row.carts.len()).filter(shown).take(most).collect()
+        (0..row.carts.len()).filter(shown).take(CRATE_GAMES).collect()
+    }
+
+    /// The same, where they stand. None under a cover.
+    fn wall_crate(&self, shelf: usize, w: u32, picked: bool) -> Vec<CrateGame> {
+        if self.wall_cover(shelf).is_some() {
+            return Vec::new();
+        }
+        crate_games(&self.shelves[shelf].1, &self.wall_games(shelf), w, self.wall_rise(picked))
+    }
+
+    fn wall_rise(&self, picked: bool) -> i32 {
+        if picked { self.collection_wall.opening.rise() } else { 0 }
+    }
+
+    fn wall_faces(&self, at: usize) -> WallFaces {
+        self.collection_wall.faces.iter().find(|f| f.at == at).copied().unwrap_or_default()
+    }
+
+    /// The gold line of the crate picked, around the poster once it is there.
+    fn wall_halo(&self, at: usize, shelf: Option<usize>, w: u32) -> WallHalo {
+        let games = shelf.map_or(Vec::new(), |s| self.wall_crate(s, w, true));
+        let poster = self.wall_faces(at).cover.map(|(_, size)| (None, poster_rect(size, w, self.wall_rise(true))));
+        WallHalo { w, inside: games.into_iter().map(|g| (Some(g.shape), g.rect)).chain(poster).collect() }
     }
 
     fn wall_in_sight(&self, shelves: &[usize]) -> std::ops::Range<usize> {
@@ -303,9 +345,7 @@ impl App {
             return Vec::new();
         }
         let shelves = self.wall_shelves();
-        let plan = self.wall_plan(&shelves);
         self.wall_in_sight(&shelves)
-            .filter(|&at| plan.games_in_sight(at, self.collection_wall.scroll))
             .filter_map(|at| shelves.get(at).copied())
             .filter(|&shelf| self.wall_cover(shelf).is_none())
             .flat_map(|shelf| self.wall_games(shelf).into_iter().map(move |i| (shelf, i)))
@@ -329,14 +369,13 @@ impl App {
         let collections = shelves.iter().filter(|&&at| self.shelves[at].0 != Rack::Favorites).count();
         let before = shelves.len() - collections;
         let tiles = self.wall_in_sight(&shelves).map(|at| {
-            let rect = plan.rect(at, 0.0);
+            let w = plan.crate_w();
             let shelf = shelves.get(at).copied();
             let kind = match shelf.map(|s| self.shelves[s].0) {
                 None => WallKind::New,
                 Some(Rack::Favorites) => WallKind::Favorites,
                 Some(_) => WallKind::Collection,
             };
-            let [.., pw, ph] = WallPlan::picture(rect);
             WallTileView {
                 at,
                 kind,
@@ -345,42 +384,37 @@ impl App {
                 picked: at == picked,
                 cover: shelf.and_then(|s| self.wall_cover(s)),
                 tint: wall_tint(kind, at.saturating_sub(before)),
-                size: (rect[2] as u32, rect[3] as u32),
-                picture: (pw as u32, ph as u32),
+                w,
+                halo: (at == picked).then(|| self.wall_halo(at, shelf, w)),
             }
         });
-        Some(WallView { tiles: tiles.collect() })
+        Some(WallView { tiles: tiles.collect(), canvas: self.wallpaper_size() })
     }
 
-    pub fn set_wall_faces(&mut self, faces: Vec<WallFaces>) {
+    pub fn set_wall_faces(&mut self, faces: Vec<WallFaces>, floor: Option<TexId>) {
         self.collection_wall.faces = faces;
+        self.collection_wall.floor = floor;
     }
 
     pub(super) fn draw_collection_wall(&self, out: &mut Vec<Draw>) {
         let shelves = self.wall_shelves();
         let (plan, scroll) = (self.wall_plan(&shelves), self.collection_wall.scroll);
-        let sight: Vec<(usize, Option<usize>, Vec<usize>)> = self
-            .wall_in_sight(&shelves)
-            .map(|at| (at, shelves.get(at).copied()))
-            .map(|(at, shelf)| (at, shelf, shelf.map_or(Vec::new(), |s| self.wall_games(s))))
-            .collect();
-        let shake = self.shelf_shake().round();
-        let tiles: Vec<WallTile> = sight
-            .iter()
-            .map(|(at, shelf, games)| {
-                let faces = self.collection_wall.faces.iter().find(|f| f.at == *at).copied().unwrap_or_default();
-                let [x, y, w, h] = plan.rect(*at, scroll);
-                WallTile {
-                    rect: [x + shake, y, w, h],
-                    banner: shelf.is_some_and(|s| self.shelves[s].0 == Rack::Favorites),
-                    games: shelf.map(|s| (&self.shelves[s].1, games.as_slice())),
-                    cover: faces.cover,
-                    ground: faces.ground,
-                    front: faces.front,
-                }
-            })
-            .collect();
-        draw_wall(&plan, scroll, &tiles, out);
+        let (picked, w) = (self.wall_picked(&shelves), plan.crate_w());
+        let tiles = self.wall_in_sight(&shelves).map(|at| {
+            let faces = self.wall_faces(at);
+            let picked = at == picked;
+            WallTile {
+                at,
+                picked,
+                games: shelves.get(at).map(|&s| (&self.shelves[s].1, self.wall_crate(s, w, picked))),
+                cover: faces.cover.map(|(tex, size)| (tex, poster_rect(size, w, self.wall_rise(picked)))),
+                back: faces.back,
+                front: faces.front,
+                halo: faces.halo.filter(|_| picked),
+            }
+        });
+        let tiles: Vec<WallTile> = tiles.collect();
+        draw_wall(&plan, scroll, self.shelf_shake().round(), self.collection_wall.floor, &tiles, out);
         draw_empty_slot(self.canvas(), self.slot_faces, out);
     }
 }
