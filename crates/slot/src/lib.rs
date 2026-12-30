@@ -91,6 +91,7 @@ pub mod lid_log;
 mod lid_steps;
 pub mod lid_watch;
 pub mod link_art_builder;
+pub mod link_guard;
 pub mod link_kind;
 pub mod link_net;
 pub mod link_packet;

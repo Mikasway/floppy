@@ -974,3 +974,15 @@ fn a_host_on_another_bios_ends_the_session_and_says_so() {
     assert!(!app.link_active());
     assert_eq!(app.toast(), Some(Toast::BiosMismatch));
 }
+
+#[test]
+fn unreadable_packets_end_the_session_and_say_so() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let mut app = common::app_playing_in(d.path(), "Emerald");
+    app.begin_link(1);
+    app.link_garbled();
+
+    assert!(!app.link_active());
+    assert_eq!(app.link_badge(), LinkBadge::Off);
+    assert_eq!(app.toast(), Some(Toast::LinkGarbled));
+}

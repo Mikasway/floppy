@@ -136,6 +136,7 @@ struct Shared {
     link_lost: AtomicBool,
     linked: AtomicU64,
     peer_ended: AtomicBool,
+    gave_up: AtomicBool,
     bios_mismatch: AtomicBool,
     split: AtomicBool,
     driven: AtomicBool,
@@ -254,6 +255,7 @@ impl EmuHandle {
             link_lost: AtomicBool::new(false),
             linked: AtomicU64::new(0),
             peer_ended: AtomicBool::new(false),
+            gave_up: AtomicBool::new(false),
             bios_mismatch: AtomicBool::new(false),
             split: AtomicBool::new(false),
             driven: AtomicBool::new(false),
@@ -312,6 +314,11 @@ impl EmuHandle {
 
     pub fn peer_ended(&self) -> bool {
         self.shared.peer_ended.load(Ordering::Relaxed)
+    }
+
+    /// The link is still up, but what comes in could not be used.
+    pub fn link_gave_up(&self) -> bool {
+        self.shared.gave_up.load(Ordering::Relaxed)
     }
 
     /// Preemptive Frames for this game: 0 off, 1 or 2 frames. Only played at normal speed,
@@ -870,6 +877,9 @@ impl Worker {
                     }
                     None => drain_transport(t.as_mut(), &link, MAX_LINK_PACKETS_PER_PRESENT),
                 }
+                if t.gave_up() {
+                    self.shared.gave_up.store(true, Ordering::Relaxed);
+                }
                 if ended {
                     self.shared.peer_ended.store(true, Ordering::Relaxed);
                 }
@@ -1304,6 +1314,7 @@ impl Worker {
             Cmd::BeginLink(client_id, t) => {
                 self.shared.link_lost.store(false, Ordering::Relaxed);
                 self.shared.peer_ended.store(false, Ordering::Relaxed);
+                self.shared.gave_up.store(false, Ordering::Relaxed);
                 self.shared.bios_mismatch.store(false, Ordering::Relaxed);
                 self.shared.split.store(false, Ordering::Relaxed);
                 link.clear();
@@ -1314,6 +1325,7 @@ impl Worker {
             Cmd::BeginCable(mut c, t) => {
                 self.shared.link_lost.store(false, Ordering::Relaxed);
                 self.shared.peer_ended.store(false, Ordering::Relaxed);
+                self.shared.gave_up.store(false, Ordering::Relaxed);
                 self.shared.bios_mismatch.store(false, Ordering::Relaxed);
                 self.shared.split.store(false, Ordering::Relaxed);
                 let mut wire = t;
@@ -1345,6 +1357,7 @@ impl Worker {
             Cmd::EndLink => {
                 self.shared.link_lost.store(false, Ordering::Relaxed);
                 self.shared.peer_ended.store(false, Ordering::Relaxed);
+                self.shared.gave_up.store(false, Ordering::Relaxed);
                 self.shared.bios_mismatch.store(false, Ordering::Relaxed);
                 self.shared.split.store(false, Ordering::Relaxed);
                 *cable = None;
@@ -1571,9 +1584,7 @@ fn drain_transport(transport: &mut dyn LinkChannel, link: &Link, cap: u32) {
         let Some(packet) = transport.try_recv() else {
             break;
         };
-        if crate::link_packet::sound(&packet) {
-            link.push_inbound(packet);
-        }
+        link.push_inbound(packet);
     }
 }
 
@@ -1815,29 +1826,6 @@ mod tests {
             Some(vec![4]),
             "packets past the cap must stay queued in the transport, not be dropped"
         );
-    }
-
-    #[test]
-    fn drain_transport_leaves_out_a_malformed_packet() {
-        let packet = |kind: u32, about: u32, body: usize| {
-            [&b"RFU1"[..], &kind.to_be_bytes(), &about.to_be_bytes(), &vec![5; body]].concat()
-        };
-        let bad = [
-            packet(6, 255 << 24, 255),
-            packet(6, 17 << 24, 20),
-            packet(6, 16 << 24, 8),
-            packet(0, 1, 20),
-            packet(2, 4 << 16, 0),
-        ];
-        let good = [packet(6, 16 << 24, 16), packet(0, 1, 24), packet(2, 3 << 16, 0), packet(5, 90, 90), b"RFU1".to_vec()];
-        let mut transport = LoopbackLink::default();
-        for p in bad.iter().chain(&good) {
-            transport.send(0, p);
-        }
-        let link = Link::default();
-        drain_transport(&mut transport, &link, MAX_LINK_PACKETS_PER_PRESENT);
-        let got: Vec<_> = std::iter::from_fn(|| link.take_inbound()).collect();
-        assert_eq!(got, good);
     }
 
     #[test]

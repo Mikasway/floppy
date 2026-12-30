@@ -459,6 +459,8 @@ impl Session {
                 self.bridge_link(|app| app.bios_mismatch());
             } else if self.emu.as_ref().is_some_and(EmuHandle::split) {
                 self.bridge_link(|app| app.link_split());
+            } else if self.emu.as_ref().is_some_and(EmuHandle::link_gave_up) {
+                self.bridge_link(|app| app.link_garbled());
             } else if self.emu.as_ref().is_some_and(EmuHandle::peer_ended) {
                 self.bridge_link(|app| app.peer_ended());
             } else if self.emu.as_ref().is_some_and(EmuHandle::link_lost) {

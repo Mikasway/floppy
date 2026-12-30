@@ -41,7 +41,7 @@ fn the_link_ending_says_who_ended_it() {
 #[test]
 fn the_banner_says_what_happened_and_never_what_is_on_screen() {
     let all = Toast::all();
-    const FIXED: usize = 96;
+    const FIXED: usize = 97;
     for (index, toast) in all.iter().enumerate() {
         assert_eq!(toast.index(), index, "wrong face for {toast:?}");
     }
@@ -64,6 +64,7 @@ fn the_banner_says_what_happened_and_never_what_is_on_screen() {
             Toast::PeerEnded,
             Toast::BiosMismatch,
             Toast::LinkSplit,
+            Toast::LinkGarbled,
             Toast::ColourOn,
             Toast::ColourOff,
             Toast::ShaderOff,

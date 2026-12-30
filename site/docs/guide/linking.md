@@ -118,3 +118,4 @@ slot never deletes the copies in `Backups/link`. Remove old ones from a computer
 | The versions do not match | RetroArch or its gpSP core is too old or too new for this slot. Update both. |
 | RetroArch has another game | The two game files are not the same. |
 | RetroArch refused the link | Someone else already joined, or RetroArch turned the console away. |
+| Link stopped: unreadable data | Too much of what the other side sent was not something gpSP sends. Update both and link again. |

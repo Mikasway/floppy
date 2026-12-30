@@ -841,6 +841,27 @@ fn a_transport_that_closes_is_reported_as_a_lost_link() {
 }
 
 #[test]
+fn a_link_given_up_on_is_reported_until_it_ends() {
+    struct GaveUp;
+    impl LinkChannel for GaveUp {
+        fn send(&mut self, _flags: i32, _buf: &[u8]) {}
+        fn try_recv(&mut self) -> Option<Vec<u8>> {
+            None
+        }
+        fn gave_up(&self) -> bool {
+            true
+        }
+    }
+    let emu = spawn();
+    assert!(!emu.link_gave_up());
+    emu.begin_link(0, Box::new(GaveUp));
+    assert!(wait_for(|| emu.link_gave_up()), "nobody was told");
+    assert!(!emu.link_lost());
+    emu.end_link();
+    assert!(wait_for(|| !emu.link_gave_up()), "the flag outlived the session");
+}
+
+#[test]
 fn ending_or_beginning_a_link_clears_the_lost_flag() {
     let emu = spawn();
     let closed = Arc::new(AtomicBool::new(true));

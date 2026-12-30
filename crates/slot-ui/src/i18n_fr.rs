@@ -546,6 +546,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("WarioWare smoke", "WarioWare fumé"),
     ("BIOS does not match", "BIOS différent"),
     ("The games went out of step", "Les deux parties ne sont plus d'accord"),
+    ("Link stopped: unreadable data", "Lien arrêté : données illisibles"),
     ("SNES Core", "Cœur SNES"),
     ("Neo Geo BIOS", "BIOS Neo Geo"),
     ("Neo Geo Region", "Région Neo Geo"),
