@@ -18,6 +18,7 @@ use raster::Raster;
 use slot::app::App;
 use slot::booklet::BookletSync;
 use slot::screen::Screen;
+use slot_gfx::OUT_W;
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Appearance, Language, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
@@ -73,6 +74,11 @@ fn check(lang: Lang, light: bool, panel: (u32, u32)) {
     let size = (a.canvas().w as u32, a.canvas().h as u32);
     let mut r = Raster::new();
     dress(&mut a, &mut r, size, true);
+    if light {
+        let [back, front] = [slot_ui::slot_back_light(), slot_ui::slot_front_light()]
+            .map(|p| r.tex(OUT_W, p.len() as u32 / 4 / OUT_W, p.to_vec()));
+        a.set_slot_faces(back, front);
+    }
     let carts = slot_store::scan(d.path()).unwrap();
     let carts = carts.iter().map(cart_face).map(|f| r.tex(f.w, f.h, f.rgba)).collect();
     a.set_faces(carts);
