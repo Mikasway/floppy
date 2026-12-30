@@ -739,6 +739,7 @@ fn tools_holds_the_online_tools() {
             QuickRow::Sync,
             #[cfg(feature = "nds")]
             QuickRow::FetchBoxArt,
+            QuickRow::NasCopy,
         ]
     );
     assert_eq!(
@@ -752,6 +753,7 @@ fn tools_holds_the_online_tools() {
             "Sync",
             #[cfg(feature = "nds")]
             "Fetch Box Art",
+            "NAS copy",
         ]
     );
     assert_eq!(QuickRow::WIFI.map(QuickRow::label), ["Wi-Fi", "Network"]);

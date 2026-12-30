@@ -554,13 +554,13 @@ impl QuickRow {
     pub const NETWORK: [QuickRow; 7 + cfg!(feature = "nds") as usize] = [
         QuickRow::Server,
         QuickRow::Romm,
-        QuickRow::NasCopy,
         QuickRow::Ra,
         QuickRow::FetchArt,
         QuickRow::ReplaceArt,
         QuickRow::Sync,
         #[cfg(feature = "nds")]
         QuickRow::FetchBoxArt,
+        QuickRow::NasCopy,
     ];
 
     pub const ROMM: [QuickRow; 8] = [

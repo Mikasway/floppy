@@ -1,4 +1,4 @@
-﻿//! The console status uses the regular pixel message and is reachable from Network.
+//! The console status uses the regular pixel message and is reachable from Network.
 mod common;
 #[path = "common/picture.rs"]
 mod picture;
@@ -70,4 +70,3 @@ fn the_nas_status_is_reachable_in_both_languages_and_themes() {
         }
     }
 }
-

@@ -1032,6 +1032,7 @@ fn tools_labels() -> Vec<&'static str> {
     if cfg!(feature = "nds") {
         labels.push("Fetch Box Art");
     }
+    labels.push("NAS copy");
     labels
 }
 
