@@ -392,7 +392,7 @@ it will come with the next one. There are no dates here, and the list can change
 <!-- roadmap:start -->
 **Updated: 30 December 2026**
 
-✅ **41 done**, in the next version · 🔨 **18 in progress** · 📝 **16 to come**
+✅ **41 done**, in the next version · 🔨 **20 in progress** · 📝 **14 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 6 · 🔨 1</summary>
@@ -493,27 +493,27 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>Playing together</b> · ✅ 1 · 🔨 3 · 📝 3</summary>
+<summary><b>Playing together</b> · ✅ 1 · 🔨 4 · 📝 2</summary>
 
 - ✅ **Protected linked games.** Each player’s save is copied and checked. If the link drops, Floppy tells you.
 - 🔨 **Several controllers.** Connect controllers and choose who is player 1. NES first.<br>*Already there:* connecting a controller and picking who is player 1. *Still to do:* a test with real controllers.
+- 🔨 **Your phone as a controller.** Player 2 plays from their browser, with nothing to install.<br>*Already there:* the controller page, opened with a QR code and a 4-digit code. *Still to do:* a test on the console with a real phone.
 - 🔨 **Two players, a console each.** On NES, Super Nintendo and Neo Geo.<br>*Already there:* the two-player game, over the same link as Game Boy. *Still to do:* a test with a real game, on two consoles.
 - 🔨 **Play with a computer.** A GBA game between Floppy and RetroArch, on the same Wi-Fi.<br>*Already there:* Floppy joins a game hosted by RetroArch, or hosts its own. *Still to do:* a test with a real RetroArch.
-- 📝 **Your phone as a controller.** Player 2 plays from their browser, with nothing to install.
 - 📝 **Link two consoles with a cable.** Over USB-C, if the model allows it. Wi-Fi stays available.
 - 📝 **Invite friends online.** Private rooms and friend codes. Showing up online stays optional.
 
 </details>
 
 <details open>
-<summary><b>The console and its accessories</b> · ✅ 2 · 🔨 2 · 📝 8</summary>
+<summary><b>The console and its accessories</b> · ✅ 2 · 🔨 3 · 📝 7</summary>
 
 - ✅ **A report for when you need help.** Download it from the web page, with no password or account name in it.
 - ✅ **A finer kids mode.** A parent ticks the allowed games one by one, and the settings are protected.
 - 🔨 **An easier first start.** Language, time, Wi-Fi and adding games, step by step.<br>*Already there:* Wi-Fi and adding games are offered after the clock. *Still to do:* a full test on device.
+- 🔨 **Sleep that recovers.** If sleep gets stuck, the screen, sound and Wi-Fi come back by themselves.<br>*Already there:* the screen, sound and Wi-Fi are checked on waking, and each sleep is noted in the diagnostic report. *Still to do:* a test on the console.
 - 🔨 **Buttons and rumble for each game.** Choose the buttons and the rumble for one game or a whole console.<br>*Already there:* buttons and rumble for each game or console, put back in one press. *Still to do:* a test in the hand.
 - 📝 **Reliable sleep and resume.** Close the lid, open it and carry on, checked model by model.
-- 📝 **Sleep that recovers.** If sleep gets stuck, the screen, sound and Wi-Fi come back by themselves.
 - 📝 **Startup and battery.** Measure both, then start faster and last longer.
 - 📝 **Bluetooth headphones.** Connect them, find them again, and go back to the speaker when they turn off.
 - 📝 **Play on the TV.** Check picture, sound and controllers, model by model.
