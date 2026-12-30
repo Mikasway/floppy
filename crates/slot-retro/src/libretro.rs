@@ -3351,7 +3351,7 @@ mod tests {
             if asked {
                 core.plug_second_pad();
             }
-            core.load(Path::new("Game.sfc")).unwrap();
+            core.load(Path::new("Game.iso")).unwrap();
             assert_eq!(std::mem::take(&mut *PLUGGED.lock().unwrap()), ports);
         }
     }

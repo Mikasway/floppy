@@ -62,6 +62,15 @@ pub fn match_crc(root: &Path, platform: Platform, core: Core) -> u32 {
         all.update(key.as_bytes());
         all.update(value.as_bytes());
     }
+    if platform == Platform::NeoGeo {
+        let bios = crate::root::bios_dir(root);
+        for name in ["fbneo/neogeo.zip", "neogeo.zip", "aes.zip"] {
+            if name.starts_with("fbneo") && core != Core::Fbneo {
+                continue;
+            }
+            all.update(&file_crc(&bios.join(name)).unwrap_or(0).to_le_bytes());
+        }
+    }
     all.finalize().max(1)
 }
 
@@ -105,6 +114,21 @@ mod tests {
         assert_eq!(one, crc());
         std::fs::write(&file, b"another build").unwrap();
         assert_ne!(one, crc());
+    }
+
+    #[test]
+    fn a_neo_geo_with_another_bios_does_not_match() {
+        let d = tempfile::tempdir().unwrap();
+        let put = |file: std::path::PathBuf, bytes: &[u8]| {
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, bytes).unwrap();
+        };
+        let bios = crate::root::bios_dir(d.path()).join("neogeo.zip");
+        put(d.path().join("System").join(crate::core::dylib_name(Core::Geolith)), b"core");
+        put(bios.clone(), b"one");
+        let one = match_crc(d.path(), Platform::NeoGeo, Core::Geolith);
+        put(bios, b"two");
+        assert_ne!(one, match_crc(d.path(), Platform::NeoGeo, Core::Geolith));
     }
 
     #[test]

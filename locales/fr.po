@@ -777,8 +777,8 @@ msgstr "Ce n'est pas le même jeu"
 msgid "Not the same emulator"
 msgstr "Émulateur différent"
 
-msgid "Update both consoles"
-msgstr "Mettez les deux consoles à jour"
+msgid "Check versions and BIOS"
+msgstr "Vérifiez versions et BIOS"
 
 msgid "None"
 msgstr "Aucun"

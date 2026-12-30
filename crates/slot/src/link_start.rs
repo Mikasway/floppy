@@ -101,7 +101,7 @@ impl LinkFail {
     pub fn hint(self) -> Option<&'static str> {
         match self {
             LinkFail::Radio => Some("Check logs"),
-            LinkFail::OtherCore => Some("Update both consoles"),
+            LinkFail::OtherCore => Some("Check versions and BIOS"),
             _ => None,
         }
     }

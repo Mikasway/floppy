@@ -293,8 +293,10 @@ fn failed(app: &App) -> Option<LinkFail> {
 
 /// `App` alone, `heard` in its ears for a while.
 fn listens(app: &mut App, ble: &FakeBleRemote, heard: &Heard) -> Option<LinkFail> {
-    let end = Instant::now() + Duration::from_millis(600);
-    while failed(app).is_none() && Instant::now() < end {
+    for _ in 0..240 {
+        if failed(app).is_some() {
+            break;
+        }
         ble.hear(Heard { at: slot::ble::clock(), ..heard.clone() });
         app.update(1.0 / 60.0);
         std::thread::sleep(Duration::from_millis(2));
@@ -303,7 +305,7 @@ fn listens(app: &mut App, ble: &FakeBleRemote, heard: &Heard) -> Option<LinkFail
 }
 
 #[test]
-fn a_host_on_another_build_of_the_core_is_refused_at_once_and_says_why() {
+fn a_host_on_another_build_of_the_core_is_refused_and_says_why() {
     for (platform, core, rom) in CONSOLES {
         let (mut app, d, ble) = playing(platform, core, rom);
         join_alone(&mut app);
@@ -323,6 +325,51 @@ fn a_host_on_another_build_of_the_core_is_refused_at_once_and_says_why() {
         app.update(1.0 / 60.0);
         assert_eq!(app.take_link_reload(), None, "loaded again and again");
     }
+}
+
+/// Shut while waiting, or while linked: the guest's core still has to go once the lid opens.
+#[test]
+fn a_lid_shut_on_a_joiner_brings_its_own_game_back_as_it_opens() {
+    for linked in [false, true] {
+        let (platform, core, rom) = CONSOLES[2];
+        let (mut app, d, ble) = playing(platform, core, rom);
+        join_alone(&mut app);
+        if linked {
+            listens(&mut app, &ble, &heard(d.path(), platform, core, rom));
+            assert_eq!(app.link_core(), Some(core));
+            app.begin_link(1);
+        }
+        app.apply(Action::LidClose);
+        for _ in 0..10 {
+            app.update(1.0 / 60.0);
+        }
+        assert_eq!(app.take_link_reload(), None);
+        app.apply(Action::LidOpen);
+        app.update(1.0 / 60.0);
+        assert!(matches!(app.phase(), Phase::Playing { .. }));
+        assert_eq!(app.take_link_reload().map(|(stem, _)| stem).as_deref(), Some("Slug"), "linked: {linked}");
+        assert_eq!(app.link_player(), None);
+    }
+}
+
+#[test]
+fn a_hardcore_game_is_never_loaded_again_for_a_link() {
+    let (platform, core, rom) = CONSOLES[0];
+    let d = card(rom, SlotState { ra_hardcore: true, ..SlotState::default() });
+    let mut app = App::boot(d.path());
+    app.apply(Action::Insert);
+    app.set_snapshot(common::StubSnapshot::boxed());
+    app.set_core(core);
+    app.set_platform(platform);
+    app.on_core_ready();
+    for _ in 0..240 {
+        app.update(1.0 / 60.0);
+    }
+    assert!(matches!(app.phase(), Phase::Playing { .. }) && !app.may_load_state());
+    app.apply(Action::GameMenu);
+    assert!(!app.game_menu_open());
+    assert_eq!(app.toast(), Some(slot_ui::Toast::HardcoreBlocked));
+    assert_eq!(app.take_link_reload(), None);
 }
 
 #[test]

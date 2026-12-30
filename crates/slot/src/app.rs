@@ -6285,6 +6285,10 @@ impl App {
 
     pub fn end_link(&mut self) {
         let live = self.link.is_some();
+        if live && crate::two_players::shares(self.core) {
+            // Turned off for the two machines to be the same.
+            self.cheats_wanted = self.saved_cheat_codes();
+        }
         self.ble_off();
         self.end_switch();
         self.join_target = None;
@@ -6934,6 +6938,13 @@ impl App {
     }
 
     fn join_host(&mut self, heard: Heard) {
+        if self.seated().is_some()
+            && crate::two_players::shares(heard.advert.core)
+            && !self.allow_aid(crate::hardcore::Aid::LoadState)
+        {
+            self.close_game_menu();
+            return self.drop_prejoin();
+        }
         let ap = HostAp {
             freq_mhz: heard.advert.freq_mhz,
             bssid: heard.advert.bssid,
@@ -7022,6 +7033,10 @@ impl App {
     fn settle_switch(&mut self) {
         if self.join_later.is_some() && !matches!(self.phase, Phase::Inserting { .. }) {
             self.drop_pending_switch();
+        }
+        // The game is still in its core under a shut lid: what it needs is done as it opens.
+        if matches!(self.phase, Phase::Doze { .. }) {
+            return;
         }
         let busy = self.link_active()
             || self.starting.is_some()
@@ -7275,9 +7290,11 @@ impl App {
         if let Some(heard) = self.matching_host(clock) {
             return self.join_host(heard);
         }
-        let over = self.now().saturating_sub(waited) >= crate::link_net::HOST_BOUND.as_millis() as Millis;
+        let waited = self.now().saturating_sub(waited);
+        let over = waited >= crate::link_net::HOST_BOUND.as_millis() as Millis;
         let fail = match self.unmatched_host(clock) {
-            Some(LinkFail::OtherCore) => Some(LinkFail::OtherCore),
+            // Not before a host that matches had the time to be heard too.
+            Some(LinkFail::OtherCore) if waited >= crate::invite::FRESH_MS => Some(LinkFail::OtherCore),
             // The friend may still be about to host this one.
             why if over => why.or(Some(LinkFail::NobodyCame)),
             _ => None,
@@ -7659,6 +7676,9 @@ impl App {
 
     pub fn link_reload_done(&mut self) {
         self.reloading_back = false;
+        if crate::two_players::shares(self.core) {
+            self.cheats_wanted = self.saved_cheat_codes();
+        }
         let Some(reload) = self.reload.take() else {
             return;
         };
@@ -13693,7 +13713,9 @@ impl App {
             return Some(Toast::NoWifi);
         }
         if crate::two_players::shares(self.core) {
-            return None;
+            // A link loads the game again, and hardcore would start it over.
+            let barred = !self.permits(crate::hardcore::Aid::LoadState);
+            return barred.then_some(Toast::HardcoreBlocked);
         }
         if self.core == Core::Gambatte {
             return Some(Toast::NeedsMgba);

@@ -258,7 +258,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("No one joined, try again", "Personne n'a rejoint, réessayez"),
     ("Not the same game", "Ce n'est pas le même jeu"),
     ("Not the same emulator", "Émulateur différent"),
-    ("Update both consoles", "Mettez les deux consoles à jour"),
+    ("Check versions and BIOS", "Vérifiez versions et BIOS"),
     ("None", "Aucun"),
     ("Not Connected", "Non connecté"),
     ("Not connected", "Non connecté"),
