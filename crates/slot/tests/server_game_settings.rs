@@ -100,6 +100,15 @@ fn a_renamed_game_keeps_its_box() {
 }
 
 #[test]
+fn a_renamed_game_keeps_its_previews_and_a_purged_one_leaves_none() {
+    for picture in ["title.png", "game.jpg", "game4.webp"] {
+        let from = format!("Previews/GBA/Alpha.{picture}");
+        assert_eq!(after(&from, RENAME, &format!("Previews/GBA/Zeta.{picture}")), "kept", "{picture}");
+        assert_eq!(after(&from, PURGE, &from), "", "{picture}");
+    }
+}
+
+#[test]
 fn a_renamed_game_keeps_its_card_photo() {
     assert_eq!(after("Labels/GBA/Alpha.card.png", RENAME, "Labels/GBA/Zeta.card.png"), "kept");
 }

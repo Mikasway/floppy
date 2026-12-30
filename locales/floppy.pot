@@ -2166,6 +2166,15 @@ msgstr ""
 msgid "Side"
 msgstr ""
 
+msgid "Preview"
+msgstr ""
+
+msgid "Preview Help"
+msgstr ""
+
+msgid "Picture"
+msgstr ""
+
 msgid "This picture is too big"
 msgstr ""
 
