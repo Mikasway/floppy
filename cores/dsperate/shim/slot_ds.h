@@ -24,6 +24,10 @@ void slot_ds_skip_draw(slot_ds* ds, int skip);
 const uint32_t* slot_ds_screens(slot_ds* ds);
 size_t slot_ds_take_audio(slot_ds* ds, int16_t* dst, size_t max_frames);
 
+/* What RetroAchievements reads: part 0 the DS's 4 MB of main RAM, part 1 the 16 KB data TCM.
+   NULL and 0 for any other part. The memory lives until slot_ds_close. */
+const uint8_t* slot_ds_ram(slot_ds* ds, int part, size_t* n);
+
 size_t slot_ds_save_size(slot_ds* ds);
 size_t slot_ds_save_read(slot_ds* ds, uint8_t* dst, size_t n);
 int slot_ds_save_write(slot_ds* ds, const uint8_t* src, size_t n);

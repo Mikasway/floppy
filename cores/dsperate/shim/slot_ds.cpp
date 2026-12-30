@@ -2,6 +2,7 @@
 
 #include "core/host_cores.h"
 #include "core/input/input_log.h"
+#include "core/mem/bus.h"
 #include "core/nds.h"
 #include "core/state/state.h"
 #include "blip_buf/blip_buf.h"
@@ -198,6 +199,15 @@ size_t slot_ds_take_audio(slot_ds* ds, int16_t* dst, size_t max_frames) {
   const int got = blip_read_samples(ds->left, dst, want, 1);
   blip_read_samples(ds->right, dst + 1, got, 1);
   return static_cast<size_t>(got);
+}
+
+const uint8_t* slot_ds_ram(slot_ds* ds, int part, size_t* n) {
+  ds::mem::Bus& bus = ds->nds.bus;
+  switch (part) {
+    case 0: *n = ds::mem::Bus::MAIN_RAM_SIZE; return bus.main_ram.get();
+    case 1: *n = ds::mem::Bus::DTCM_SIZE; return bus.dtcm.get();
+    default: *n = 0; return nullptr;
+  }
 }
 
 size_t slot_ds_save_size(slot_ds* ds) { return ds->nds.cart ? ds->nds.cart->sram().size() : 0; }
