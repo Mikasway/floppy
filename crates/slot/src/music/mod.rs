@@ -15,6 +15,7 @@ pub mod playlist;
 mod on_wall;
 mod scene;
 mod screen;
+mod shelf;
 pub mod source;
 pub mod stream;
 pub mod tags;
@@ -53,6 +54,8 @@ struct Loaded {
     list: Playlist,
     ms: u64,
     playing: bool,
+    /// The player paused it, and nothing takes its place until it plays again.
+    held: bool,
     /// It has its place in the ring, playing or paused. Without: it starts again from `ms`.
     live: bool,
 }
@@ -75,6 +78,8 @@ pub struct Music {
     row: usize,
     row_since: Millis,
     loaded: Option<Loaded>,
+    shelf: shelf::ShelfMusic,
+    /// The last start, of the player's track or of the shelf's: never both at once.
     turn: u64,
     bad: Option<Bad>,
     shuffle: bool,
@@ -105,6 +110,7 @@ impl Music {
             row: 0,
             row_since: 0,
             loaded: None,
+            shelf: Default::default(),
             turn: 0,
             bad: None,
             shuffle: false,
@@ -180,6 +186,7 @@ impl Music {
             path: loaded.list.track().path.clone(),
             from_ms: loaded.ms,
             paused: !loaded.playing,
+            soft: false,
         })
     }
 
@@ -198,8 +205,10 @@ impl Music {
         };
         self.bad = None;
         loaded.playing = true;
+        loaded.held = false;
         if !loaded.live {
             loaded.live = true;
+            self.shelf.live = false;
             self.turn += 1;
         }
     }
@@ -219,7 +228,7 @@ impl Music {
     fn load(&mut self, album: Arc<Album>, at: usize) {
         let mut list = Playlist::new(album, at);
         list.shuffle(self.shuffle.then(seed));
-        self.loaded = Some(Loaded { list, ms: 0, playing: false, live: false });
+        self.loaded = Some(Loaded { list, ms: 0, playing: false, held: false, live: false });
         self.play();
     }
 
@@ -269,6 +278,9 @@ impl Music {
     pub fn heard(&mut self, heard: Heard, now: Millis, card_in: bool) {
         if heard.turn != self.turn {
             return;
+        }
+        if self.shelf.live {
+            return self.shelf_heard(heard, now, card_in);
         }
         let Some(loaded) = self.loaded.as_mut().filter(|l| l.live) else {
             return;

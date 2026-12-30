@@ -312,7 +312,7 @@ fn unpacked_on(mine: Option<KidMode>, theirs: KidMode) -> (KidMode, String, Stri
     let (status, seen) = call(&s, "POST /api/bag", &bag);
     assert_eq!(status, 200, "{seen}");
     assert_eq!(apply(&s, &seen).0, 200);
-    assert!(d.path().join("Config/series.txt").is_file(), "the rest comes");
+    assert!(!d.path().join("Config/series.txt").exists(), "nothing reads it any more");
     let hidden = std::fs::read_to_string(d.path().join("Config/visibility.txt")).unwrap();
     let state = read_slot_state(d.path());
     let left = ["ignored", "hidden_kept"].map(|n| seen[n].as_u64().expect(n));
@@ -330,6 +330,25 @@ fn a_bag_leaves_kid_mode_and_what_it_hides() {
     let (mode, shelf, hidden, volume, left) = unpacked_on(Some(KidMode::Off), KidMode::Shelves);
     assert_eq!((mode, shelf.as_str(), hidden.as_str(), volume), (KidMode::Off, "gba", "game=gba/Beta\n", 12));
     assert_eq!(left, [0, 0]);
+}
+
+/// The games picked for the child on this card are not added to by a bag, unless the mode is off.
+#[test]
+fn a_bag_leaves_the_games_picked_for_the_child() {
+    // The second name starts with the Kelvin sign: in small letters, it is the same.
+    for (kid_mode, theirs, list) in [
+        (KidMode::OneShelf, "kid games", "gba/Alpha\n"),
+        (KidMode::OneShelf, "\u{212A}id Games", "gba/Alpha\n"),
+        (KidMode::Off, "kid games", "gba/Alpha\ngba/Beta\n"),
+    ] {
+        let (d, s) = card(&[("Collections/Kid Games.txt", b"gba/Alpha\n"), ("Config/visibility.txt", b"")]);
+        write_slot_state(d.path(), &SlotState { kid_mode, kid_shelf: "picked".into(), ..SlotState::default() }).unwrap();
+        let (status, seen) = call(&s, "POST /api/bag", &zip_of(&[MANIFEST, (&format!("Collections/{theirs}.txt"), b"gba/Beta\n")]));
+        assert_eq!(status, 200, "{seen}");
+        assert_eq!(apply(&s, &seen).0, 200);
+        assert_eq!(std::fs::read_to_string(d.path().join("Collections/Kid Games.txt")).unwrap(), list, "{kid_mode:?}");
+        assert_eq!(seen["collections_left"], u64::from(kid_mode != KidMode::Off));
+    }
 }
 
 /// Whether the mode is on is not known.

@@ -7,14 +7,17 @@ use std::time::Duration;
 
 use image_webp::{ColorType, WebPEncoder};
 use slot_store::{Cart, Platform};
-use slot_ui::{cart_backing, cart_interior, gb_shell_of, shows_interior, CartFace};
+use slot_ui::{
+    cart_backing, cart_face_fitted, cart_interior, gb_shell_of, label_art_from, label_size,
+    shows_interior, CartFace,
+};
 
 use super::games::{modified_ms, IMMUTABLE};
 use super::{Reply, Request};
 use crate::cart_build;
 
 const MAX_RENDERS: usize = 2;
-const RENDER_VERSION: u32 = 3;
+const RENDER_VERSION: u32 = 4;
 const STOP_POLL: Duration = Duration::from_millis(50);
 const HASH_LEN: usize = 16;
 
@@ -44,12 +47,16 @@ fn stem_prefix(stem: &str) -> String {
     format!("{:016x}-", fnv(stem.as_bytes()))
 }
 
-pub(super) fn key(cart: &Cart) -> String {
+pub(super) fn key(root: &Path, cart: &Cart) -> String {
     let mtime = cart.label.as_deref().map_or(0, modified_ms);
+    let front = slot_ui::disc_case(cart.platform)
+        .then(|| slot_store::box_front(root, cart.platform, &cart.stem))
+        .flatten()
+        .map_or(0, |path| modified_ms(&path));
     let shell = cart
         .shell
         .map_or_else(|| "auto".to_string(), |c| c.to_value());
-    let state = format!("{RENDER_VERSION}\0{}\0{mtime}\0{shell}", cart.stem);
+    let state = format!("{RENDER_VERSION}\0{}\0{mtime}\0{front}\0{shell}", cart.stem);
     format!("{}{:016x}", stem_prefix(&cart.stem), fnv(state.as_bytes()))
 }
 
@@ -105,13 +112,28 @@ fn draw(root: &Path, cart: &Cart) -> CartFace {
     let mut cart = cart.clone();
     cart.read_header();
     let face = cart_build::face(root, &cart);
-    if !shows_interior(&cart) {
+    inside_out(&cart, face)
+}
+
+fn inside_out(cart: &Cart, face: CartFace) -> CartFace {
+    if !shows_interior(cart) {
         return face;
     }
-    let mut out = cart_interior(&cart);
-    over(&mut out.rgba, &cart_backing(gb_shell_of(&cart)).rgba);
+    let mut out = cart_interior(cart);
+    over(&mut out.rgba, &cart_backing(gb_shell_of(cart)).rgba);
     over(&mut out.rgba, &face.rgba);
     out
+}
+
+/// A cart with a label that is not its own yet, past the cache of the shelf's.
+pub(super) fn worn(cart: &Cart) -> Option<Vec<u8>> {
+    let mut cart = cart.clone();
+    cart.read_header();
+    cart_build::caught(|| {
+        let (w, h) = label_size(&cart);
+        let art = label_art_from(&cart, cart.label.as_deref()?, w, h);
+        encode(&inside_out(&cart, cart_face_fitted(&cart, art).0))
+    })?
 }
 
 fn encode(face: &CartFace) -> Option<Vec<u8>> {
@@ -187,7 +209,7 @@ pub fn cart(root: &Path, cart: &Cart, req: &Request) -> Reply {
     if req.method != "GET" && req.method != "HEAD" {
         return Reply::error(405, "method not allowed");
     }
-    let key = key(cart);
+    let key = key(root, cart);
     let Some(dest) = file_for(root, cart.platform, &key) else {
         return Reply::error(500, "cart render failed");
     };

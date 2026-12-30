@@ -120,49 +120,50 @@ fn kid_mode_is_not_sent_where_it_cannot_go() {
     assert!(said.iter().any(|line| line.contains("Gamebit")), "{said:?}");
 }
 
-/// Collections alone on the wall, and none with a game: from the start, or once its last game or
-/// its series is hidden. Hiding is not refused there, the consoles' shelves still have games.
+/// A collection with the one game.
+fn collection_of_one(root: &std::path::Path) {
+    std::fs::create_dir_all(root.join("Collections")).unwrap();
+    std::fs::write(root.join("Collections/Solo.txt"), "gba/Golden Sun (France)\n").unwrap();
+}
+
+/// Collections alone on the wall, and none with a game: from the start, or once its last game
+/// is hidden. Hiding is not refused there, the consoles' shelves still have games.
 #[test]
 fn collections_mode_with_no_collection_says_so() {
     let d = tmp_root_with_carts(&["Golden Sun (France)", "Golden Sun - L'Age Perdu (France)"]);
-    std::fs::create_dir_all(d.path().join("Config")).unwrap();
-    std::fs::write(d.path().join("Config/series.txt"), "Golden Sun\n").unwrap();
+    collection_of_one(d.path());
     let state = SlotState { clock_set: true, shelf_mode: ShelfMode::Collections, ..SlotState::default() };
     let favorites = vec![Recent { platform: Platform::Gba, stem: "Golden Sun (France)".into() }];
     write_slot_state(d.path(), &SlotState { favorites, ..state.clone() }).unwrap();
     let mut a = App::boot(d.path());
-    if a.shelf_stems().len() == 2 {
-        through(&mut a, Btn::R1);
-    }
-    assert_eq!(a.shelf_stems(), ["Golden Sun (France)"], "on Favorites, beside the series");
+    common::to_shelf(&mut a, "favorites");
+    assert_eq!(a.shelf_stems(), ["Golden Sun (France)"], "on Favorites, beside the collection");
     hold(&mut a, Btn::Select, 800);
     through(&mut a, Btn::Select);
     through(&mut a, Btn::X);
     assert_eq!(a.collection_said().map(|(_, said)| said), Some("Games hidden"));
     through(&mut a, Btn::B);
-    assert!(a.shelf_stems().is_empty(), "one game is no series: {:?}", a.shelf_stems());
-    assert_eq!(a.empty_shelf(), Some(EmptyShelf::NoCollections));
+    assert!(a.shelf_stems().is_empty(), "still there: {:?}", a.shelf_stems());
+    assert!(a.empty_shelf().is_none() && a.wall_view().is_some(), "the emptied collection is still on the wall");
 
     let d = tmp_root_with_carts(&["Apotris"]);
     write_slot_state(d.path(), &state).unwrap();
     assert_eq!(App::boot(d.path()).empty_shelf(), Some(EmptyShelf::NoCollections));
 }
 
-/// The consoles hidden, a series alone keeps the wall: hiding one of its two games would take it
-/// away with the last shelf, and is refused.
+/// The consoles hidden, a collection alone keeps the wall: hiding its game would take it away with
+/// the last shelf, and is refused.
 #[test]
-fn a_series_of_two_keeps_both_when_it_is_the_last_shelf() {
+fn a_collection_keeps_its_game_when_it_is_the_last_shelf() {
     let d = tmp_root_with_carts(&["Golden Sun (France)", "Golden Sun - L'Age Perdu (France)"]);
     let mut hidden = Visibility::default();
     hidden.set_shelf("gba", true);
     hidden.save(d.path()).unwrap();
-    std::fs::write(d.path().join("Config/series.txt"), "Golden Sun\n").unwrap();
+    collection_of_one(d.path());
     let favorites = vec![Recent { platform: Platform::Gba, stem: "Golden Sun (France)".into() }];
     write_slot_state(d.path(), &SlotState { clock_set: true, favorites, ..SlotState::default() }).unwrap();
     let mut a = App::boot(d.path());
-    if a.shelf_stems().len() == 2 {
-        a.apply(slot_input::Action::NextCollection);
-    }
+    common::to_shelf(&mut a, "favorites");
     assert_eq!(a.shelf_stems(), ["Golden Sun (France)"], "on Favorites");
     hold(&mut a, Btn::Select, 800);
     through(&mut a, Btn::Select);
@@ -218,36 +219,34 @@ fn every_line_fits_at_its_own_size() {
         return;
     }
     const ROOM: u32 = 640 - 2 * 32;
-    let whys = [EmptyShelf::NoGames, EmptyShelf::AllHidden, EmptyShelf::NoCollections];
+    let whys = [EmptyShelf::NoGames, EmptyShelf::AllHidden, EmptyShelf::NoCollections, EmptyShelf::NoKidGames];
     let mut wrong = Vec::new();
     for lang in [Lang::Fr, Lang::En] {
         set_lang(lang);
-        for pixel in [false, true] {
-            slot_ui::text::set_pixel(pixel);
-            let font = slot_ui::text::label_font().unwrap();
-            for why in whys {
-                for (i, line) in why.words(false).iter().enumerate() {
-                    let shown = tr(line);
-                    assert!(lang == Lang::En || shown != *line, "{line:?} has no French");
-                    let px = if i == 0 { 30.0 } else { 24.0 };
-                    let full = slot_ui::lettering::fit(font, &shown, 4096.0, 1, px, px);
-                    let want = slot_ui::lettering::width(font, &full, &full.lines[0]).ceil() as u32;
-                    // The menus' face has a pad on each side.
-                    let pad = if i == 0 { 2 * slot_ui::MENU_PAD } else { 0 };
-                    let got = slot_ui::empty_shelf_line(i, line).w - pad;
-                    println!("{lang:?} pixel={pixel} {shown}: {got} px of {ROOM}, {want} at {px}");
-                    if got.abs_diff(want) > 2 || got > ROOM {
-                        wrong.push(format!("{lang:?} pixel={pixel} {shown}: {got} px, {want} at {px}"));
-                    }
+
+        let font = slot_ui::text::label_font().unwrap();
+        for why in whys {
+            for (i, line) in why.words(false).iter().enumerate() {
+                let shown = tr(line);
+                assert!(lang == Lang::En || shown != *line, "{line:?} has no French");
+                let px = if i == 0 { 30.0 } else { 24.0 };
+                let full = slot_ui::lettering::fit(font, &shown, 4096.0, 1, px, px);
+                let want = slot_ui::lettering::width(font, &full, &full.lines[0]).ceil() as u32;
+                // The menus' face has a pad on each side.
+                let pad = if i == 0 { 2 * slot_ui::MENU_PAD } else { 0 };
+                let got = slot_ui::empty_shelf_line(i, line).w - pad;
+                println!("{lang:?} {shown}: {got} px of {ROOM}, {want} at {px}");
+                if got.abs_diff(want) > 2 || got > ROOM {
+                    wrong.push(format!("{lang:?} {shown}: {got} px, {want} at {px}"));
                 }
-                let face = slot_ui::empty_shelf_face(why.words(false));
-                assert!(face.w <= ROOM + 4 * slot_ui::MENU_PAD, "{why:?}: {} px", face.w);
             }
-            let toast = slot_ui::toast_face_text(Toast::Collection, &tr("Keep one shelf visible"));
-            println!("{lang:?} pixel={pixel} toast: {} px", toast.w);
-            assert!(toast.w <= ROOM, "{} px of toast", toast.w);
+            let face = slot_ui::empty_shelf_face(why.words(false));
+            assert!(face.w <= ROOM + 4 * slot_ui::MENU_PAD, "{why:?}: {} px", face.w);
         }
+        let toast = slot_ui::toast_face_text(Toast::Collection, &tr("Keep one shelf visible"));
+        println!("{lang:?} toast: {} px", toast.w);
+        assert!(toast.w <= ROOM, "{} px of toast", toast.w);
     }
-    slot_ui::text::set_pixel(false);
+
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

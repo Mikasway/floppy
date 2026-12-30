@@ -327,6 +327,8 @@ fn nothing_is_open_without_the_pin() {
         ("GET", ""),
         ("POST", "/0/art?rom=Alpha.sfc&new"),
         ("GET", "/0/about?rom=Alpha.sfc"),
+        ("GET", "/0/pictures?rom=Alpha.sfc"),
+        ("POST", "/0/pictures?rom=Alpha.sfc&find=launchbox"),
         ("POST", "/0/about?rom=Alpha.sfc&new"),
         ("DELETE", "/0/about?rom=Alpha.sfc"),
     ] {

@@ -18,8 +18,7 @@ fn put(root: &Path, rel: &str, body: &str) {
 fn card() -> TempDir {
     let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
     write_gb_cart(&d, "Alleyway", "ALLEYWAY");
-    // Finished ticked: a shelf of the automatic collections, holding Fusion.
-    put(d.path(), "Config/series.txt", "Finished Games\n");
+    put(d.path(), "Collections/Done.txt", "gba/Fusion\n");
     d
 }
 
@@ -191,7 +190,7 @@ fn kid_shelf_steps_through_all_games_then_each_shelf() {
     a.unlock_kid_mode();
     let choices = a.kid_shelf_choices();
     assert_eq!(choices[0], "all");
-    for key in ["auto/finished", "gba", "gb"] {
+    for key in ["collection/Done", "gba", "gb"] {
         assert!(
             choices.iter().any(|c| c == key),
             "{key} missing: {choices:?}"
@@ -207,18 +206,18 @@ fn kid_shelf_steps_through_all_games_then_each_shelf() {
 }
 
 #[test]
-fn kid_shelf_names_an_automatic_collection_by_its_name() {
+fn kid_shelf_names_a_collection_by_its_name() {
     let d = card();
     let (mut a, _clock) = boot_on(
         &d,
         SlotState {
             kid_mode: KidMode::OneShelf,
-            kid_shelf: "auto/finished".into(),
+            kid_shelf: "collection/Done".into(),
             ..SlotState::default()
         },
     );
     a.unlock_kid_mode();
-    assert_eq!(a.kid_shelf_text(), "Completed");
+    assert_eq!(a.kid_shelf_text(), "Done");
 }
 
 fn favorites(d: &TempDir) -> usize {
@@ -477,16 +476,16 @@ fn one_shelf_ignores_the_shoulders() {
 #[test]
 fn one_shelf_can_be_a_collection() {
     let d = card();
-    let a = one_shelf(&d, "auto/finished");
-    assert_eq!(a.shelf_key(), "auto/finished");
+    let a = one_shelf(&d, "collection/Done");
+    assert_eq!(a.shelf_key(), "collection/Done");
     assert_eq!(a.shelf_stems(), ["Fusion"]);
 }
 
 #[test]
-fn a_missing_kid_shelf_falls_back_to_all_games_and_is_kept() {
+fn a_missing_kid_shelf_is_kept() {
     let d = card();
     let a = one_shelf(&d, "collection/Gone");
-    assert_eq!(a.shelf_key(), "all");
+    a.flush_state();
     assert_eq!(saved(&d).kid_shelf, "collection/Gone");
 }
 
@@ -606,15 +605,15 @@ fn an_unlocked_resume_keeps_the_game_on_its_own_shelf() {
 }
 
 #[test]
-fn ejecting_a_cart_off_the_kid_collection_lands_on_the_kid_shelf() {
+fn ejecting_a_cart_of_the_kid_collection_lands_on_the_kid_shelf() {
     let d = card();
     write_slot_state(
         d.path(),
         &SlotState {
-            cart: Some("Emerald".into()),
+            cart: Some("Fusion".into()),
             clock_set: true,
             kid_mode: KidMode::OneShelf,
-            kid_shelf: "auto/finished".into(),
+            kid_shelf: "collection/Done".into(),
             finished: fusion_finished(),
             ..SlotState::default()
         },
@@ -632,7 +631,7 @@ fn ejecting_a_cart_off_the_kid_collection_lands_on_the_kid_shelf() {
     a.apply(Action::QuickMenu);
     settle(&mut a);
     assert!(matches!(a.phase(), Phase::Shelf), "{:?}", a.phase());
-    assert_eq!(a.shelf_key(), "auto/finished");
+    assert_eq!(a.shelf_key(), "collection/Done");
     assert_eq!(a.shelf_stems(), ["Fusion"]);
 }
 
@@ -764,4 +763,45 @@ fn an_unlocked_shelf_has_no_kid_icon() {
     a.set_kid_icon_faces([(KID_TEX, 20, 20); 2]);
     a.unlock_kid_mode();
     assert!(!shows_the_kid_icon(&a));
+}
+
+/// A shelf emptied, or that the card does not have, opens nothing else to the child.
+#[test]
+fn a_kid_shelf_with_nothing_on_it_opens_no_other() {
+    for shelf in ["collection/Gone", "collection/Empty", "favorites", "nes", "series/Mario"] {
+        let d = card();
+        put(d.path(), "Collections/Empty.txt", "");
+        let mut a = one_shelf(&d, shelf);
+        assert!(a.kid_locked(), "{shelf}");
+        assert_eq!(a.shelf_stems(), [""; 0], "{shelf}");
+        assert_eq!(a.empty_shelf(), Some(slot::empty_shelf::EmptyShelf::KidShelfGone), "{shelf}");
+        for btn in [Btn::L1, Btn::R1, Btn::L2, Btn::R2, Btn::A] {
+            common::through(&mut a, btn);
+            assert_eq!(a.shelf_stems(), [""; 0], "{shelf}, {btn:?}");
+        }
+        a.unlock_kid_mode();
+        assert!(!a.shelf_stems().is_empty() || a.wall_view().is_some(), "{shelf}: the parent has the wall back");
+    }
+}
+
+/// The game a parent left in the slot is not the child's to go on with.
+#[test]
+fn a_game_off_the_kid_shelf_does_not_resume() {
+    for (shelf, stem, plays) in [
+        ("collection/Done", "Emerald", false),
+        ("collection/Done", "Fusion", true),
+        ("collection/Gone", "Emerald", false),
+        ("all", "Emerald", true),
+    ] {
+        let d = card();
+        let state = SlotState { cart: Some(stem.into()), kid_shelf: shelf.into(), ..kid(KidMode::OneShelf) };
+        let (mut a, _clock) = boot_on(&d, state);
+        assert_eq!(!matches!(a.phase(), Phase::Shelf), plays, "{stem} on {shelf}: {:?}", a.phase());
+        if !plays {
+            // The buttons a parent holds at start are read after the boot: their game goes on.
+            a.unlock_kid_mode();
+            assert!(matches!(a.phase(), Phase::Inserting { cart, resumed: true, .. } if cart == stem), "{:?}", a.phase());
+            assert_eq!((a.shelf_key().as_str(), a.playing_platform()), ("gba", slot_store::Platform::Gba));
+        }
+    }
 }

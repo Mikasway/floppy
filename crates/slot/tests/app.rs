@@ -2555,7 +2555,7 @@ impl slot::update::UpdateJobs for UpdateQueue {
 }
 
 #[test]
-fn the_baseos_update_board_seats_its_sockets_and_chip_where_the_picker_does() {
+fn the_baseos_update_keeps_its_mark_in_place_while_installing() {
     use slot::update::{Kind, Release, UpdateEvent};
     use slot_ui::QuickRow;
     let d = common::tmp_root_with_carts(&["Emerald", "Fusion"]);
@@ -2603,50 +2603,20 @@ fn the_baseos_update_board_seats_its_sockets_and_chip_where_the_picker_does() {
         face: id(1202),
     };
     a.set_update_scene(slot::app::UpdateScene {
-        carts: [cart, cart],
+        carts: [slot::app::UpdateCart { face: id(1206), ..cart }, cart],
         chip: id(1203),
         board: id(1204),
         logo: (id(1205), 10, 10),
         logo_ground: [0.0; 4],
     });
-    let sockets: Vec<TexId> = (0..Core::ALL.len())
-        .map(|i| TexId::from_raw(1300 + i))
-        .collect();
-    let chips: Vec<TexId> = (0..Core::ALL.len())
-        .map(|i| TexId::from_raw(1400 + i))
-        .collect();
-    a.set_update_chips(sockets.clone(), chips.clone());
     for _ in 0..(slot::core_picker::OPEN_MS / 25 + 4) {
         a.tick_ms(a.now() + 25);
     }
 
     let out = frame(&a);
-    let board = board_at(a.canvas(), 1.0);
-    let (_, drawn) = tex_at(&out, id(1204)).expect("no update board");
-    assert!(
-        near(drawn, [board.x, board.y, board.w, board.h]),
-        "the update board is at {drawn:?}, not open at {board:?}"
-    );
-    let seats = slot_ui::seats(None);
-    let pair = Core::pair(Platform::Gba);
-    for (place, core) in pair.into_iter().enumerate() {
-        let (_, at) = tex_at(&out, sockets[core.index()])
-            .unwrap_or_else(|| panic!("no {core:?} socket on the update board"));
-        assert!(
-            near(at, socket_rect(seats, board, place)),
-            "the {core:?} socket is at {at:?}, not {:?}",
-            socket_rect(seats, board, place)
-        );
-    }
-    let seated = a.update_chip().expect("no chip seated on the update board");
-    let place = pair
-        .iter()
-        .position(|c| c.index() == seated)
-        .expect("the chip sits in no socket of the pair");
-    let (_, chip, _) = turned_at(&out, chips[seated]).expect("no chip on the update board");
-    assert!(
-        near(chip, chip_rect(seats, board, place)),
-        "the chip is at {chip:?}, not {:?}",
-        chip_rect(seats, board, place)
-    );
+    let mark = slot_ui::shelf_cart(a.canvas());
+    let (_, drawn) = tex_at(&out, id(1202)).expect("no BaseOS mark");
+    assert_eq!(drawn, [mark.x.round(), mark.y.round(), mark.w.round(), mark.h.round()]);
+    assert!(tex_at(&out, id(1204)).is_none(), "the board covers the mark");
+    assert!(tex_at(&out, id(1206)).is_none(), "the Floppy mark replaced BaseOS");
 }

@@ -375,7 +375,9 @@ mod tests {
             assert_eq!(followed(cart, false, None), None, "a core nobody knows");
             assert_eq!(followed(cart, true, Some(0)), None, "a link game");
         }
-        assert_eq!(followed(&cart(Platform::Ps1, "Emerald"), true, None), None);
+        let disc = cart(Platform::Ps1, "Emerald");
+        assert_eq!(followed(&disc, true, None), Some((12, disc.rom.clone())));
+        assert_eq!(followed(&cart(Platform::Psp, "Emerald"), true, None), None);
         assert_eq!(followed(&cart(Platform::Gbav, "Emerald [FR]"), true, None), None);
     }
 

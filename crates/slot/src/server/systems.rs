@@ -1,6 +1,6 @@
 //! Which systems the page may ask about. It manages the handhelds' carts, and does everything with
-//! them; for the games of the others it reads the list, brings a picture to one that has none, and
-//! keeps its description. The rest of those is managed on the card.
+//! them; for the games of the others it reads the list, brings a picture to one that has none, has
+//! another chosen, and keeps its description. The rest of those is managed on the card.
 
 use slot_store::Platform;
 
@@ -38,6 +38,7 @@ fn open_to_all(req: &Request) -> bool {
     match (req.method.as_str(), &what[..]) {
         ("GET" | "HEAD", []) => true,
         ("GET" | "HEAD" | "POST" | "DELETE", [_, "about"]) => true,
+        ("GET" | "HEAD" | "POST", [_, "pictures"]) => true,
         ("POST", [_, "art"]) => {
             let named = |asked: &String| NEW_ART.contains(&asked.as_str());
             req.query.contains_key("new") && req.query.keys().all(named)

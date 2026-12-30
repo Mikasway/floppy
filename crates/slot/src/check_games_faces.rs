@@ -17,7 +17,6 @@ use crate::search_faces::{reuse, turnover, Pictures};
 /// All that is on the page: its faces are made again when it changes.
 #[derive(PartialEq)]
 struct Shown {
-    pixel: bool,
     lang: Lang,
     width: u32,
     page: Page,
@@ -26,12 +25,13 @@ struct Shown {
     first: usize,
     count: usize,
     notice: Option<LaunchNotice>,
+    legend: [&'static str; 2],
 }
 
 impl Shown {
     /// Whether the faces made for `other` still say the same words the same way.
     fn alike(&self, other: &Shown) -> bool {
-        (self.pixel, self.lang, self.width) == (other.pixel, other.lang, other.width)
+        (self.lang, self.width) == (other.lang, other.width)
     }
 }
 
@@ -58,11 +58,10 @@ impl CheckSync {
         let canvas = app.canvas();
         let (count, selected) = check
             .place()
-            .filter(|_| page == Page::List)
+            .filter(|_| page.lists())
             .unwrap_or((0, 0));
         let (first, len) = net_window(canvas, count, selected);
         let now = Shown {
-            pixel: slot_ui::text::pixel(),
             lang: lang(),
             width: canvas.w as u32,
             page,
@@ -71,20 +70,20 @@ impl CheckSync {
             first,
             count,
             notice: check.notice(),
+            legend: check.legend_words(),
         };
         if self.shown.as_ref() == Some(&now) {
             return;
         }
-        let legend_words = check.legend_words();
         let before = self.shown.take();
         let alike = before.as_ref().is_some_and(|b| b.alike(&now));
         if !alike {
             self.release_rows();
         }
-        if !alike || before.as_ref().is_none_or(|b| b.page != now.page) {
+        if !alike || before.as_ref().is_none_or(|b| b.legend != now.legend) {
             let old = self.legends.take().into_iter().flatten().flatten();
             self.spare.extend(old.map(|l| l.0));
-            let [no, yes] = legend_words;
+            let [no, yes] = now.legend;
             self.legends = Some([false, true].map(|light| {
                 prompt_legends(footer_ink(light), no, yes).map(|face| {
                     let (id, w, _) = reuse(pictures, &mut self.spare, &face);
@@ -107,7 +106,7 @@ impl CheckSync {
             }
         }
         // A page without rows keeps the list's: B comes back to them.
-        if page == Page::List {
+        if page.lists() {
             let (gone, fresh) = turnover(self.rows.keys(), &now.rows);
             for row in &gone {
                 let pair = self.rows.remove(row);

@@ -182,16 +182,10 @@ fn the_rack_name_gives_way_to_the_title_on_a_rack_change() {
         "the title showed while the rack name held"
     );
     tick(&mut a, 0.8);
-    let mid = title_alpha(&a).unwrap_or(0.0);
-    assert!(
-        mid > 0.0 && mid < 1.0,
-        "the title did not fade in once the name was gone: {mid}"
-    );
-    tick(&mut a, 1.0);
     assert_eq!(
         title_alpha(&a),
         Some(1.0),
-        "the title did not settle after the rack name"
+        "the title did not take the place of the rack name at once"
     );
 }
 
@@ -231,7 +225,7 @@ fn the_slots_word_and_the_title_are_never_up_together() {
                 break;
             }
         }
-        for shelf in ["Recents", "Favorites", "Game Boy Advance", "Game Boy"] {
+        for shelf in ["Recents", "Game Boy Advance", "Game Boy"] {
             assert!(
                 named.iter().any(|n| n == shelf),
                 "{shelf} is not among {named:?}"
@@ -265,11 +259,12 @@ fn the_change_is_no_longer_and_the_name_reads_as_long() {
         settled.is_some_and(|ms| ms <= CHANGE_MS),
         "the title settled at {settled:?}"
     );
-    let read = seen.iter().filter(|(word, _)| *word >= 0.5).count() * STEP_MS;
     assert!(
-        read >= 1_700,
-        "the name is only half up or more for {read} ms"
+        seen.iter().all(|(word, title)| [*word, *title].iter().all(|a| [0.0, 1.0].contains(a))),
+        "half-faded letters"
     );
+    let read = seen.iter().filter(|(word, _)| *word == 1.0).count() * STEP_MS;
+    assert!(read >= 1_590, "the name is only up for {read} ms");
 }
 
 #[test]

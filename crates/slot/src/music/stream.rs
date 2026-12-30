@@ -55,6 +55,8 @@ pub struct Stream {
     shared: Arc<Shared>,
     feeder: Option<JoinHandle<()>>,
     ring: Arc<Ring>,
+    /// It fades when it is dropped, rather than being cut.
+    pub soft: bool,
 }
 
 impl Stream {
@@ -75,7 +77,7 @@ impl Stream {
         let feeder = std::thread::Builder::new()
             .name("slot-music".into())
             .spawn(move || feed(&rx, &told, &out, from_ms))?;
-        Ok(Stream { shared, feeder: Some(feeder), ring })
+        Ok(Stream { shared, feeder: Some(feeder), ring, soft: false })
     }
 
     pub fn set_paused(&self, paused: bool) {
@@ -105,14 +107,16 @@ impl Stream {
 
 impl Drop for Stream {
     /// The ring is given back before this returns: nothing of the track goes in it any more, and
-    /// one stopped on its way is silent at once.
+    /// one stopped on its way is silent at once, or over what the ring still holds if it is soft.
     fn drop(&mut self) {
         self.shared.stop.store(true, Ordering::Relaxed);
         if let Some(feeder) = self.feeder.take() {
             let _ = feeder.join();
         }
-        if self.end() != Some(End::Done) {
-            self.ring.hush();
+        match self.end() {
+            Some(End::Done) => {}
+            _ if self.soft => self.ring.fade(),
+            _ => self.ring.hush(),
         }
     }
 }

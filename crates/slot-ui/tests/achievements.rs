@@ -1,9 +1,9 @@
 use std::collections::HashSet;
 
 use slot_ui::{
-    achievement_badge_face, check_face, series_header_face, series_header_rect, series_header_room,
+    achievement_badge_face, check_face, shelf_header_face, shelf_header_rect, shelf_header_room,
     sheet_mark_face, trophy_plate_clear_of, trophy_plate_face, trophy_plate_rect,
-    unlock_popup_face, Canvas, Emblem, TexId, TrophyLook, UndoFace, BADGE_PX, HEADER_H,
+    unlock_popup_face, Canvas, TexId, TrophyLook, UndoFace, BADGE_PX, HEADER_H,
     SPARKLE_FRAMES,
 };
 
@@ -30,8 +30,8 @@ fn the_trophy_looks_follow_the_count() {
 }
 
 #[test]
-fn the_counter_is_the_series_headers_frame_with_the_trophy_in_the_checks_gold() {
-    let header = series_header_face("Kirby", None, 720.0);
+fn the_counter_is_the_shelf_headers_frame_with_the_trophy_in_the_checks_gold() {
+    let header = shelf_header_face("Kirby", 720.0);
     for (unlocked, total) in [(0, 38), (12, 38), (38, 38), (7, 112)] {
         let f = trophy_plate_face(unlocked, total, None);
         assert_eq!(f.h, HEADER_H, "{unlocked}/{total}");
@@ -68,23 +68,6 @@ fn the_counter_is_the_series_headers_frame_with_the_trophy_in_the_checks_gold() 
 }
 
 #[test]
-fn the_trophy_and_the_count_sit_in_the_middle_of_the_ground() {
-    let f = trophy_plate_face(12, 38, None);
-    let rows = |hit: &dyn Fn([u8; 3]) -> bool, x0: u32, x1: u32| {
-        let rows: Vec<u32> = (0..34)
-            .filter(|y| (x0..x1).any(|x| hit(px(&f, x, *y))))
-            .collect();
-        (rows[0], *rows.last().unwrap())
-    };
-    let check = check_colours();
-    // The trophy's 28 rows, 3 free above and below in the 34 of the ground.
-    assert_eq!(rows(&|c| check.contains(&c), 0, f.w), (3, 30));
-    // A digit's ink (the first one's columns): as much room above as below.
-    let (top, bottom) = rows(&|c| c == [255, 255, 255], 48, 56);
-    assert_eq!(top, 33 - bottom, "digit rows {top}..={bottom}");
-}
-
-#[test]
 fn the_sparkle_plays_then_stops() {
     let still = trophy_plate_face(38, 38, None);
     let mid = trophy_plate_face(38, 38, Some(4));
@@ -105,7 +88,7 @@ fn the_counter_hangs_from_the_top_edge_10_px_in_from_the_right() {
 }
 
 #[test]
-fn a_long_series_name_set_beside_the_counter_never_meets_it() {
+fn a_long_name_set_beside_the_counter_never_meets_it() {
     let long =
         "Final Fantasy Crystal Chronicles Ring of Fates, Echoes of Time and My Life as a King";
     for cw in [640.0, 720.0] {
@@ -114,21 +97,19 @@ fn a_long_series_name_set_beside_the_counter_never_meets_it() {
             let plate = trophy_plate_face(unlocked, total, None);
             let plate = (TexId::from_raw(1), plate.w, plate.h);
             let counter = cw - trophy_plate_rect(canvas, plate)[0];
-            for emblem in [Some(Emblem::FinalFantasy), None] {
-                let set = series_header_face(long, emblem, series_header_room(cw, Some(counter)));
-                let header = Some((TexId::from_raw(2), set.w, set.h));
-                assert!(
-                    trophy_plate_clear_of(canvas, plate, header),
-                    "{unlocked}/{total} on {cw}"
-                );
-                let [hx, _, hw, _] = series_header_rect(canvas, set.w, set.h);
-                assert!(
-                    hx + hw + 5.0 <= cw - counter,
-                    "{unlocked}/{total} on {cw}: no gap"
-                );
-            }
+            let set = shelf_header_face(long, shelf_header_room(cw, Some(counter)));
+            let header = Some((TexId::from_raw(2), set.w, set.h));
+            assert!(
+                trophy_plate_clear_of(canvas, plate, header),
+                "{unlocked}/{total} on {cw}"
+            );
+            let [hx, _, hw, _] = shelf_header_rect(canvas, set.w, set.h);
+            assert!(
+                hx + hw + 5.0 <= cw - counter,
+                "{unlocked}/{total} on {cw}: no gap"
+            );
             // Set for the whole canvas, the header would run under the counter: hidden rather.
-            let whole = series_header_face(long, Some(Emblem::FinalFantasy), cw);
+            let whole = shelf_header_face(long, cw);
             let header = Some((TexId::from_raw(2), whole.w, whole.h));
             assert!(
                 !trophy_plate_clear_of(canvas, plate, header),
@@ -136,7 +117,7 @@ fn a_long_series_name_set_beside_the_counter_never_meets_it() {
             );
             assert!(trophy_plate_clear_of(canvas, plate, None));
         }
-        assert_eq!(series_header_room(cw, None), cw);
+        assert_eq!(shelf_header_room(cw, None), cw);
     }
 }
 

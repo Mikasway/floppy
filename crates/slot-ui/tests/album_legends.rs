@@ -9,8 +9,8 @@ mod legend_ink;
 use legend_ink::legend_ink;
 use slot_store::{Moment, ShotEntry, StateEntry, PROTECTED_MAX, RING_MAX};
 use slot_ui::{
-    album_legend_face, check_face, keyboard_faces, protect_tag_face, undo_legend_face, word_face, Canvas, Draw, Gauge,
-    Guide, Keyboard, Layout, Polaroids, Printed, ShotViewer, TexId, UndoFace, DOT, DOTS_MAX, GUIDE_HELP_HINT,
+    album_legend_face, check_face, protect_tag_face, undo_legend_face, word_face, Canvas, Draw, Gauge,
+    Guide, Polaroids, Printed, ShotViewer, TexId, UndoFace, DOT, DOTS_MAX, GUIDE_HELP_HINT,
     GUIDE_HINTS, LEGEND, LEGEND_MARGIN, PLATE_H, SHOT_HINTS, TICK_SCALE,
 };
 
@@ -201,9 +201,6 @@ fn measure(at: &str, canvas: Canvas) {
         check(&format!("{at} {screen}"), canvas, &spans, 6.0);
         g.toggle_help();
     }
-
-    let kb = keyboard_faces(&Keyboard::new(Layout::General, "Name", None, ""), canvas, false);
-    faces.bake("keyboard help", kb.help_back);
 }
 
 /// Pixel mode and the language are global: this test runs again in a process of its own.
@@ -229,13 +226,11 @@ fn no_old_key_and_no_overlap_on_the_album_screens() {
     }
     let check = check_face(TICK_SCALE);
     assert!(!white_key(check.w, check.h, &check.rgba), "a ticked shot wears an old white key");
-    for pixel in [true, false] {
-        slot_ui::text::set_pixel(pixel);
-        for lang in [slot_ui::i18n::Lang::Fr, slot_ui::i18n::Lang::En] {
-            slot_ui::i18n::set_lang(lang);
-            for w in [640, 720] {
-                measure(&format!("pixel {pixel} {lang:?} {w}"), Canvas::of((w, 480)));
-            }
+
+    for lang in [slot_ui::i18n::Lang::Fr, slot_ui::i18n::Lang::En] {
+        slot_ui::i18n::set_lang(lang);
+        for w in [640, 720] {
+            measure(&format!("{lang:?} {w}"), Canvas::of((w, 480)));
         }
     }
 }

@@ -20,7 +20,7 @@ use slot::server::Space;
 use slot_gfx::{Draw, OUT_H, OUT_W};
 use slot_store::{write_slot_state, Appearance, Core, Platform, SlotState};
 use slot_ui::i18n::{set_lang, tr, Lang};
-use slot_ui::text::{label_font, set_pixel};
+use slot_ui::text::{label_font};
 use slot_ui::{alarm_face, lettering, CartFace, Toast};
 
 const NAMES: [&str; 3] =
@@ -137,8 +137,8 @@ fn dress(a: &mut App, raster: &mut Raster, w: u32, pixel: bool, light: bool) {
     a.set_wallpaper(ground);
     a.set_ground_width(w);
     let (back, front) = match (pixel, light) {
-        (true, false) => (slot_ui::slot_back_pixel(), slot_ui::slot_front_pixel()),
-        (true, true) => (slot_ui::slot_back_light_pixel(), slot_ui::slot_front_light_pixel()),
+        (true, false) => (slot_ui::slot_back(), slot_ui::slot_front()),
+        (true, true) => (slot_ui::slot_back_light(), slot_ui::slot_front_light()),
         (false, false) => (slot_ui::slot_back(), slot_ui::slot_front()),
         (false, true) => (slot_ui::slot_back_light(), slot_ui::slot_front_light()),
     };
@@ -170,9 +170,9 @@ fn check(stem: &str, why: Why, lang: Lang, pixel: bool, light: bool, w: u32) {
     let (d, own) = (tmp_root_with_carts(&[]), tempfile::tempdir().unwrap());
     let appearance = if light { Appearance::Light } else { Appearance::Dark };
     std::env::set_var("SLOT_LANG", if lang == Lang::Fr { "fr" } else { "en" });
-    let state = SlotState { pixel_ui: pixel, appearance, ..SlotState::default() };
+    let state = SlotState { appearance, ..SlotState::default() };
     let mut a = alarmed(own.path(), d.path(), stem, state, why);
-    set_pixel(pixel);
+
     set_lang(lang);
     assert_eq!(a.alarm_toast(), Some(why.toast()), "{what}");
     let (file, cause) = a.failing_save().unwrap_or_else(|| panic!("{what}: nothing said"));
@@ -180,7 +180,9 @@ fn check(stem: &str, why: Why, lang: Lang, pixel: bool, light: bool, w: u32) {
     assert_ne!((lang, tr(cause).as_ref()), (Lang::Fr, cause), "{what}: still in English");
     // The cause and a short name are whole; a long name gives way, never the cause.
     let colon = if lang == Lang::Fr { " :" } else { ":" };
-    let said = format!("{file}{colon} {}", tr(cause));
+    // The game, not its file.
+    let game = file.strip_suffix(".sav").or(file.strip_suffix(".state")).unwrap_or(&file);
+    let said = format!("{game}{colon} {}", tr(cause));
     let font = label_font().unwrap();
     let line = lettering::fit_verbatim(font, &said, f32::MAX, 1, LINE_PX, LINE_PX);
     let whole = lettering::width(font, &line, &line.lines[0]);
@@ -225,15 +227,14 @@ fn check(stem: &str, why: Why, lang: Lang, pixel: bool, light: bool, w: u32) {
 #[test]
 fn the_alarm_says_whole_that_the_card_is_not_the_one() {
     for lang in [Lang::Fr, Lang::En] {
-        for pixel in [false, true] {
-            for (light, w) in [(false, 640), (true, 640), (false, 720), (true, 720)] {
-                for (stem, why) in NAMES.iter().flat_map(|n| Why::ALL.map(|why| (*n, why))) {
-                    check(stem, why, lang, pixel, light, w);
-                }
+        let pixel = true;
+        for (light, w) in [(false, 640), (true, 640), (false, 720), (true, 720)] {
+            for (stem, why) in NAMES.iter().flat_map(|n| Why::ALL.map(|why| (*n, why))) {
+                check(stem, why, lang, pixel, light, w);
             }
         }
     }
-    set_pixel(false);
+
     alarm_motion();
 }
 
@@ -259,7 +260,11 @@ fn alarm_motion() {
             let mut out = Vec::new();
             app.draw(&mut out);
             let colour = out.iter().find_map(|draw| match *draw {
-                Draw::Rect { h, colour, .. } if h == slot_ui::ALARM_BAND_H && colour[0] > 0.3 => Some(colour),
+                Draw::Rect { h, colour, .. }
+                    if h == slot_ui::ALARM_BAND_H - 2.0 * slot_ui::FRAME_BORDER && colour[0] > 2.0 * colour[1] =>
+                {
+                    Some(colour)
+                }
                 _ => None,
             }).expect("the red alarm band is visible");
             colours.push(colour);

@@ -1,4 +1,6 @@
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -43,7 +45,6 @@ pub struct Session {
     reloading: bool,
     driven: bool,
     fixed_present: bool,
-    sunlight_sent: Option<u8>,
     buzz_ends: Option<Instant>,
 }
 
@@ -83,7 +84,6 @@ impl Session {
             reloading: false,
             driven: false,
             fixed_present: false,
-            sunlight_sent: None,
             buzz_ends: None,
         };
         // A game left running comes straight back. Its core loads on its own thread, so start it
@@ -101,9 +101,29 @@ impl Session {
         if rate == 0 {
             return;
         }
-        let mut samples = sfx.render(rate);
+        let samples = sfx.render(rate);
+        self.mix_at(samples, self.app.cart_sounds());
+    }
+
+    /// A sound of slot's own over what plays, at its volume under the console's.
+    fn mix_at(&self, mut samples: Vec<i16>, level: u8) {
+        crate::audio::volume::apply(&mut samples, level.saturating_mul(100 / slot_store::SOUND_MAX));
         crate::audio::volume::apply(&mut samples, self.app.output_volume());
-        ring.mix(&samples);
+        self.sink.ring().mix(&samples);
+    }
+
+    /// The click of a button on the shelf and in the menus. In a game the buttons are the game's.
+    fn click(&self, action: Action) {
+        let (Action::GbaDown(btn), level) = (action, self.app.button_sounds()) else {
+            return;
+        };
+        let rate = self.sink.ring().sample_rate();
+        if level == 0 || rate == 0 || self.playing() {
+            return;
+        }
+        if let Some(click) = crate::audio::Click::of(btn) {
+            self.mix_at(click.render(rate), level);
+        }
     }
 
     fn play_print_cue(&mut self, cue: Cue) {
@@ -283,7 +303,7 @@ impl Session {
             self.pad.apply(Action::GbaUp(btn));
         }
         if let Some(emu) = &self.emu {
-            let mut mask = self.pad.mask(&self.app.controls());
+            let mut mask = self.pad.mask(&self.app.playing_controls());
             if self.app.console_triggers() {
                 mask.0 |= self.pad.triggers();
             }
@@ -311,13 +331,16 @@ impl Session {
         }
         let menu_open = self.app.in_game_menu().is_some();
         match action {
-            Action::RewindStart if !menu_open => self.rewinding = true,
+            Action::RewindStart if !menu_open && self.app.permits(crate::hardcore::Aid::Rewind) => {
+                self.rewinding = true;
+            }
             Action::RewindStop => self.rewinding = false,
             Action::FfStart if !menu_open => self.fast = true,
             Action::FfStop => self.fast = false,
             _ => {}
         }
         let menu = self.overlaid();
+        self.click(action);
         self.bridge_link(|app| app.apply(action));
         if matches!(
             action,
@@ -347,6 +370,9 @@ impl Session {
         }
         if let Some((client_id, transport)) = self.app.take_link_transport() {
             match &self.emu {
+                Some(_) if self.app.link_player().is_some() && !self.app.allow_aid(crate::hardcore::Aid::LoadState) => {
+                    self.app.end_link();
+                }
                 Some(emu) => match self.app.link_player() {
                     Some(player) => emu.begin_cable(player, transport),
                     None => emu.begin_link(client_id, transport),
@@ -373,12 +399,6 @@ impl Session {
                 }
             }
         }
-        if let (Some(level), Some(emu)) = (self.app.sunlight(), &self.emu) {
-            if self.sunlight_sent != Some(level) {
-                emu.set_option(crate::core::SUNLIGHT_OPTION, &level.to_string());
-                self.sunlight_sent = Some(level);
-            }
-        }
         if recoloured && self.held() && !self.app.link_active() {
             if let Some(emu) = &self.emu {
                 emu.refresh();
@@ -386,6 +406,7 @@ impl Session {
         }
         if let Some(emu) = &self.emu {
             emu.set_preemptive(self.app.preemptive_frames());
+            self.app.set_eased(emu.eased());
             if let Some(offered) = emu.take_option_cheats() {
                 self.app.adopt_option_cheats(&offered);
             }
@@ -413,7 +434,7 @@ impl Session {
             }
         }
         // Before the core: a game that starts finds the ring free of the music.
-        let (order, volume) = (self.app.music_order(), self.app.output_volume());
+        let (order, volume) = (self.app.music_order(), self.app.music_volume());
         if let Some(heard) = self.deck.sync(order, &self.sink.ring(), volume) {
             self.app.music_heard(heard);
         }
@@ -642,6 +663,8 @@ impl Session {
         let chosen = self.app.gb_colors();
         let colour = self.app.colour_correction_for(platform);
         let here = self.app.held_saves().card_in();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = Arc::clone(&stop);
         let join = std::thread::Builder::new()
             .name("slot-open".into())
             .spawn(move || {
@@ -664,7 +687,7 @@ impl Session {
                 // A patched game is made there too, or does not start.
                 let dir = std::env::temp_dir().join("slot-rom");
                 let rom = match (crate::patch::shelf::is_patched(&cart), platform.takes_zip()) {
-                    (true, _) => crate::patch::launch::playable(&root, &cart, &dir)?,
+                    (true, _) => crate::patch::launch::playable(&root, &cart, &dir, &stopped)?,
                     (false, true) => {
                         slot_store::archive::playable_rom(&rom, &stem, &dir).unwrap_or_else(|e| {
                             eprintln!("slot: could not unpack {}: {e}", rom.display());
@@ -673,10 +696,26 @@ impl Session {
                     }
                     (false, false) => rom,
                 };
+                #[cfg(target_os = "linux")]
+                let rom = match core {
+                    slot_store::Core::Nodosumi => {
+                        let system = std::path::Path::new(crate::dreamcast::SYSTEM);
+                        crate::dreamcast::playable(&rom, system).unwrap_or_else(|e| {
+                            eprintln!("slot: could not prepare {}: {e}", rom.display());
+                            rom
+                        })
+                    }
+                    _ => rom,
+                };
                 launch("rom ready");
                 let palette = crate::core::palette_for(chosen, platform, &rom, player);
                 let mut opened = open_core(&root, core, platform, serial, colour, palette, player);
                 crate::core::apply_game_boy_player(&mut *opened.core, core, platform, &rom);
+                if core == slot_store::Core::Nodosumi {
+                    for (key, value) in crate::dreamcast::region_options(&stem) {
+                        opened.core.set_option(key, value);
+                    }
+                }
                 launch("core opened");
                 let sav = match held_sav {
                     Some(sav) => Ok(Some(sav)),
@@ -703,7 +742,7 @@ impl Session {
                 })
             })
             .ok();
-        self.opening = join.map(|join| Opening { join: Some(join) });
+        self.opening = join.map(|join| Opening { join: Some(join), stop });
     }
 
     fn finish_opening(&mut self) -> bool {
@@ -763,13 +802,15 @@ impl Session {
         self.app.set_resume_unread(resume_unread || loaded.switched);
         emu.set_volume(self.app.output_volume());
         emu.set_driven(self.driven);
+        if self.reloading {
+            emu.set_eased(self.app.eased());
+        }
         emu.set_fixed_present(self.fixed_present);
         self.app.set_snapshot(Box::new(emu.snapshot()));
         // The same game loaded again for a link is still the same session.
         self.app.begin_session(loaded.start.filter(|_| !self.reloading));
         self.emu = Some(emu);
         self.launches += 1;
-        self.sunlight_sent = None;
         true
     }
 
@@ -825,10 +866,13 @@ struct Loaded {
 struct Opening {
     /// The words of a patched game that could not be made, in place of it.
     join: Option<JoinHandle<Result<Loaded, slot_ui::LaunchNotice>>>,
+    /// Set when it is given up: a patched game made on the card takes a while.
+    stop: Arc<AtomicBool>,
 }
 
 impl Drop for Opening {
     fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
         if let Some(join) = self.join.take() {
             let _ = join.join();
         }

@@ -39,6 +39,36 @@ fn a_latin1_guide_reads_as_latin1() {
 }
 
 #[test]
+fn a_guide_of_windows_keeps_its_quotes_and_its_dashes() {
+    let lines = decode_guide(b"L\x92\xe9p\xe9e \x96 \x9cuf \x85 5 \x80\n\x81end");
+    assert_eq!(lines, ["L’épée – œuf … 5 €", "end"]);
+}
+
+#[test]
+fn what_is_no_text_is_refused() {
+    let d = tempdir().unwrap();
+    let path = d.path().join("g.txt");
+    let max = slot_store::GUIDE_MAX as usize;
+    std::fs::write(&path, vec![b'a'; max]).unwrap();
+    assert!(read_guide(&path).is_ok());
+    for bytes in [vec![b'a'; max + 1], b"a\0b".to_vec(), Vec::new(), b" \r\n\n".to_vec()] {
+        std::fs::write(&path, &bytes).unwrap();
+        assert!(read_guide(&path).is_err(), "{} bytes", bytes.len());
+    }
+    assert!(read_guide(d.path()).is_err());
+    assert!(read_guide(&d.path().join("none.txt")).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_is_not_followed() {
+    let d = tempdir().unwrap();
+    std::fs::write(d.path().join("real.txt"), "text").unwrap();
+    std::os::unix::fs::symlink(d.path().join("real.txt"), d.path().join("g.txt")).unwrap();
+    assert!(read_guide(&d.path().join("g.txt")).is_err());
+}
+
+#[test]
 fn a_box_drawn_table_keeps_its_characters() {
     let lines = decode_guide("\u{250c}\u{2500}\u{2510}\n\u{2502}A\u{2502}".as_bytes());
     assert_eq!(lines[1].chars().count(), 3);

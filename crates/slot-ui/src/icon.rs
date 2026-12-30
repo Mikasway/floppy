@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use fontdue::{Font, FontSettings};
 
-use crate::{pixel_icon, text, CartFace};
+use crate::{pixel_icon, CartFace};
 
 const SYMBOLS_TTF: &[u8] = include_bytes!("../assets/SymbolsNerdFontMono-Regular.ttf");
 
@@ -22,7 +22,6 @@ pub enum Icon {
     Headphones,
     HeadphonesMuted,
     Camera,
-    Sunlight,
     Backspace,
     Return,
     Shift,
@@ -31,7 +30,7 @@ pub enum Icon {
 }
 
 impl Icon {
-    pub const ALL: [Icon; 19] = [
+    pub const ALL: [Icon; 18] = [
         Icon::Volume,
         Icon::VolumeZero,
         Icon::VolumeMuted,
@@ -45,7 +44,6 @@ impl Icon {
         Icon::Headphones,
         Icon::HeadphonesMuted,
         Icon::Camera,
-        Icon::Sunlight,
         Icon::Backspace,
         Icon::Return,
         Icon::Shift,
@@ -72,7 +70,6 @@ impl Icon {
             Icon::Headphones => '\u{f025}',
             Icon::HeadphonesMuted => '\u{f07ce}',
             Icon::Camera => '\u{f030}',
-            Icon::Sunlight => '\u{f0a72}',
             Icon::Backspace => '\u{f0b5c}',
             Icon::Return => '\u{f0311}',
             Icon::Shift => '\u{f0636}',
@@ -89,11 +86,8 @@ pub const WARNING_INK: [u8; 3] = [0xff, 0xb8, 0x2e];
 
 /// The ink of something yellow: the finished check's gold in the pixel style, which has only
 /// that one, `normal` in the normal style.
-pub fn gold_ink(normal: [u8; 3]) -> [u8; 3] {
-    match crate::text::pixel() {
-        true => CHECK_INK,
-        false => normal,
-    }
+pub fn gold_ink(_normal: [u8; 3]) -> [u8; 3] {
+    CHECK_INK
 }
 
 pub fn haloed(cov: &[u8], cw: u32, ch: u32, colour: [u8; 3]) -> CartFace {
@@ -164,9 +158,6 @@ pub fn icon_face(icon: Icon, px: f32, colour: [u8; 3]) -> CartFace {
 
 /// The charging bolt beside the battery, in the pixel style exactly the size it is drawn at.
 pub fn bolt_face(colour: [u8; 3]) -> CartFace {
-    if !text::pixel() {
-        return icon_face(Icon::Charging, crate::BOLT_PX, colour);
-    }
     let (w, h) = (crate::battery::BOLT_W as u32, crate::battery::BOLT_H as u32);
     let cov = pixel_icon::coverage(pixel_icon::icon(Icon::Charging), w, h);
     let rgba = cov.iter().flat_map(|a| [colour[0], colour[1], colour[2], *a]).collect();
@@ -226,9 +217,13 @@ pub const CHECK_SHADE: [u8; 3] = [0xd8, 0x96, 0x00];
 /// The dark rim round the check, and round everything else drawn in its gold.
 pub(crate) const CHECK_RIM: [u8; 3] = [0x2b, 0x1d, 0x00];
 
+const HEART_LIGHT: [u8; 3] = [0xff, 0x9a, 0x94];
+const HEART_SHADE: [u8; 3] = [0xa8, 0x1c, 0x2b];
+const HEART_RIM: [u8; 3] = [0x2b, 0x04, 0x08];
+
 /// The check's gold for one cell of a shape, by whether the shape goes on above and below it:
-/// light on the shape's top row, shade on its bottom row. The one gold of the finished check,
-/// the trophy counter and the Finished shelf's emblem.
+/// light on the shape's top row, shade on its bottom row. The one gold of the finished check
+/// and the trophy counter.
 pub(crate) fn check_gold(inked_above: bool, inked_below: bool) -> [u8; 3] {
     match (inked_above, inked_below) {
         (false, _) => CHECK_LIGHT,
@@ -237,45 +232,33 @@ pub(crate) fn check_gold(inked_above: bool, inked_below: bool) -> [u8; 3] {
     }
 }
 
-/// Repaints pixel art drawn on a grid of `cell`-pixel squares (bright ink in a dark rim, as the
-/// Finished shelf's emblem) in the check's gold: each inked cell by [`check_gold`], every other
-/// opaque pixel in [`CHECK_RIM`].
-pub(crate) fn gild(rgba: &mut [u8], w: u32, h: u32, cell: u32) {
-    let at = |x: u32, y: u32| ((y * w + x) * 4) as usize;
-    let inked = |cx: i64, cy: i64| {
-        let (x, y) = (cx * cell as i64, cy * cell as i64);
-        if x < 0 || y < 0 || x >= w as i64 || y >= h as i64 {
-            return false;
-        }
-        let p = &rgba[at(x as u32, y as u32)..][..4];
-        p[3] >= 128 && p[..3].iter().any(|c| *c >= 0x40)
-    };
-    let tone: Vec<Option<[u8; 3]>> = (0..w * h)
-        .map(|i| {
-            let (cx, cy) = (((i % w) / cell) as i64, ((i / w) / cell) as i64);
-            if rgba[i as usize * 4 + 3] < 128 {
-                None
-            } else if inked(cx, cy) {
-                Some(check_gold(inked(cx, cy - 1), inked(cx, cy + 1)))
-            } else {
-                Some(CHECK_RIM)
-            }
-        })
-        .collect();
-    for (i, c) in tone.into_iter().enumerate() {
-        if let Some(c) = c {
-            rgba[i * 4..i * 4 + 3].copy_from_slice(&c);
-        }
-    }
-}
-
 /// A yellow pixel-art check with a dark rim and a drop shadow, for a game marked finished.
 pub fn check_face(scale: u32) -> CartFace {
-    let (gw, gh) = (CHECK[0].len() as i32, CHECK.len() as i32);
+    mark_face(&CHECK, scale, CHECK_RIM, check_gold)
+}
+
+/// The heart of a favorite, drawn as the check is: lit on top, darker underneath.
+pub fn heart_face(scale: u32, colour: [u8; 3]) -> CartFace {
+    mark_face(&HEART, scale, HEART_RIM, |above, below| match (above, below) {
+        (false, _) => HEART_LIGHT,
+        (_, false) => HEART_SHADE,
+        _ => colour,
+    })
+}
+
+/// `cells` with a rim and a drop shadow, each inked one coloured by whether the shape goes on
+/// above and below it.
+fn mark_face(
+    cells: &[&str],
+    scale: u32,
+    edge: [u8; 3],
+    colour: impl Fn(bool, bool) -> [u8; 3],
+) -> CartFace {
+    let (gw, gh) = (cells[0].len() as i32, cells.len() as i32);
     let ink = |x: i32, y: i32| {
         (0..gw).contains(&x)
             && (0..gh).contains(&y)
-            && CHECK[y as usize].as_bytes()[x as usize] == b'#'
+            && cells[y as usize].as_bytes()[x as usize] == b'#'
     };
     let rim = |x: i32, y: i32| {
         !ink(x, y) && (-1..=1).any(|dy| (-1..=1).any(|dx| ink(x + dx, y + dy)))
@@ -288,41 +271,14 @@ pub fn check_face(scale: u32) -> CartFace {
         for px in 0..w {
             let (x, y) = ((px / scale) as i32 - 1, (py / scale) as i32 - 1);
             let c = if ink(x, y) {
-                let colour = check_gold(ink(x, y - 1), ink(x, y + 1));
-                [colour[0], colour[1], colour[2], 255]
+                let [r, g, b] = colour(ink(x, y - 1), ink(x, y + 1));
+                [r, g, b, 255]
             } else if rim(x, y) {
-                [CHECK_RIM[0], CHECK_RIM[1], CHECK_RIM[2], 255]
+                [edge[0], edge[1], edge[2], 255]
             } else if rim(x - 1, y - 1) || ink(x - 1, y - 1) {
                 [0, 0, 0, 110]
             } else {
                 continue;
-            };
-            let o = ((py * w + px) * 4) as usize;
-            rgba[o..o + 4].copy_from_slice(&c);
-        }
-    }
-    CartFace { rgba, w, h }
-}
-
-pub fn heart_face(scale: u32, colour: [u8; 3]) -> CartFace {
-    let (gw, gh) = (HEART[0].len() as i32, HEART.len() as i32);
-    let ink = |x: i32, y: i32| {
-        (0..gw).contains(&x)
-            && (0..gh).contains(&y)
-            && HEART[y as usize].as_bytes()[x as usize] == b'#'
-    };
-    let (w, h) = ((gw + 2) as u32 * scale, (gh + 2) as u32 * scale);
-    let mut rgba = vec![0u8; (w * h * 4) as usize];
-    for py in 0..h {
-        for px in 0..w {
-            let (x, y) = ((px / scale) as i32 - 1, (py / scale) as i32 - 1);
-            let rim = [(0, -1), (0, 1), (-1, 0), (1, 0)]
-                .iter()
-                .any(|(dx, dy)| ink(x + dx, y + dy));
-            let c = match (ink(x, y), rim) {
-                (true, _) => [colour[0], colour[1], colour[2], 255],
-                (false, true) => [HALO[0], HALO[1], HALO[2], 255],
-                _ => continue,
             };
             let o = ((py * w + px) * 4) as usize;
             rgba[o..o + 4].copy_from_slice(&c);
@@ -340,24 +296,8 @@ pub fn badge_face(badge: Badge, px: f32, colour: [u8; 3]) -> CartFace {
         };
     };
     let f = frame(font, px);
-    if text::pixel() {
-        let cov = pixel_icon::coverage(pixel_icon::badge(badge), f.w, f.h);
-        return haloed(&cov, f.w, f.h, colour);
-    }
-    let (m, cov) = font.rasterize(badge.glyph(), px);
-    let x0 = m.xmin - f.left;
-    let y0 = f.top - (m.ymin + m.height as i32);
-    let mut out = vec![0u8; (f.w * f.h) as usize];
-    for gy in 0..m.height {
-        for gx in 0..m.width {
-            let (dx, dy) = (x0 + gx as i32, y0 + gy as i32);
-            if dx < 0 || dy < 0 || dx >= f.w as i32 || dy >= f.h as i32 {
-                continue;
-            }
-            out[(dy as u32 * f.w + dx as u32) as usize] = cov[gy * m.width + gx];
-        }
-    }
-    haloed(&out, f.w, f.h, colour)
+    let cov = pixel_icon::coverage(pixel_icon::badge(badge), f.w, f.h);
+    haloed(&cov, f.w, f.h, colour)
 }
 
 struct Raster {
@@ -366,7 +306,7 @@ struct Raster {
     h: u32,
 }
 
-type Cache = Mutex<HashMap<(Icon, u32, bool), Arc<Raster>>>;
+type Cache = Mutex<HashMap<(Icon, u32), Arc<Raster>>>;
 
 pub(crate) fn icon_coverage(icon: Icon, px: f32) -> Option<(Vec<u8>, u32, u32)> {
     raster(icon, px).map(|r| (r.cov.clone(), r.w, r.h))
@@ -375,7 +315,7 @@ pub(crate) fn icon_coverage(icon: Icon, px: f32) -> Option<(Vec<u8>, u32, u32)> 
 fn raster(icon: Icon, px: f32) -> Option<Arc<Raster>> {
     static CACHE: OnceLock<Cache> = OnceLock::new();
     let cache = CACHE.get_or_init(Mutex::default);
-    let key = (icon, px.to_bits(), text::pixel());
+    let key = (icon, px.to_bits());
     let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(r) = cache.get(&key) {
         return Some(r.clone());
@@ -388,26 +328,8 @@ fn raster(icon: Icon, px: f32) -> Option<Arc<Raster>> {
 fn rasterise(icon: Icon, px: f32) -> Option<Raster> {
     let font = symbols_font()?;
     let f = frame(font, px);
-    if text::pixel() {
-        return Some(Raster {
-            cov: pixel_icon::coverage(pixel_icon::icon(icon), f.w, f.h),
-            w: f.w,
-            h: f.h,
-        });
-    }
-    let (m, cov) = font.rasterize(icon.glyph(), px);
-    let x0 = m.xmin - f.left;
-    let y0 = f.top - (m.ymin + m.height as i32);
-
-    let mut out = vec![0u8; (f.w * f.h) as usize];
-    for gy in 0..m.height {
-        for gx in 0..m.width {
-            let (dx, dy) = ((x0 + gx as i32) as u32, (y0 + gy as i32) as u32);
-            out[(dy * f.w + dx) as usize] = cov[gy * m.width + gx];
-        }
-    }
     Some(Raster {
-        cov: out,
+        cov: pixel_icon::coverage(pixel_icon::icon(icon), f.w, f.h),
         w: f.w,
         h: f.h,
     })
@@ -416,8 +338,6 @@ fn rasterise(icon: Icon, px: f32) -> Option<Raster> {
 struct Frame {
     w: u32,
     h: u32,
-    left: i32,
-    top: i32,
 }
 
 fn frame(font: &Font, px: f32) -> Frame {
@@ -431,12 +351,10 @@ fn frame(font: &Font, px: f32) -> Frame {
     }
     let (w, h) = ((right - left).max(1) as u32, (top - bottom).max(1) as u32);
     // An even box is centred on whole pixels: half a pixel off, every edge would soften.
-    let even = |v: u32| if text::pixel() { v.next_multiple_of(2) } else { v };
+    let even = |v: u32| v.next_multiple_of(2);
     Frame {
         w: even(w),
         h: even(h),
-        left,
-        top,
     }
 }
 

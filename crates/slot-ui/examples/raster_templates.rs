@@ -73,7 +73,7 @@ fn main() {
         268,
         182,
     );
-    // Size template only. The live sticker is assets/sticker.png.
+    // Size template only.
     save(
         "sticker.png",
         render(&assets.join("sticker.svg"), 660, 228),
@@ -120,9 +120,6 @@ fn main() {
         }
     }
 
-    let (back, front) = slot_bands();
-    save("slot_back.png", back, 720, 58);
-    save("slot_front.png", front, 720, 58);
 }
 
 fn with_viewbox(svg: &str, view_box: &str) -> String {
@@ -220,105 +217,4 @@ fn write_png(path: &std::path::Path, rgba: &[u8], w: u32, h: u32) {
     enc.set_color(png::ColorType::Rgba);
     enc.set_depth(png::BitDepth::Eight);
     enc.write_header().unwrap().write_image_data(rgba).unwrap();
-}
-
-fn slot_bands() -> (Vec<u8>, Vec<u8>) {
-    const W: u32 = 720;
-    const H: u32 = 58;
-    const BAND_Y: f32 = 422.0;
-    const MOUTH_W: f32 = 254.0;
-    const MOUTH_X: f32 = (720.0 - MOUTH_W) / 2.0;
-    const LIP_H: f32 = 2.0;
-    const BAY_W: f32 = MOUTH_W + 18.0;
-    const BAY_X: f32 = (720.0 - BAY_W) / 2.0;
-    const BAY_Y: f32 = BAND_Y + LIP_H;
-    const SLIT_H: f32 = 9.0;
-    const SLIT_Y: f32 = BAY_Y + 5.0;
-    const RECESS_H: f32 = 42.0;
-    const SCOOP_W: f32 = MOUTH_W * 0.88;
-    const SCOOP_Y: f32 = SLIT_Y + SLIT_H;
-    const SCOOP_D: f32 = RECESS_H - (SCOOP_Y - BAY_Y);
-    const RIM_W: f32 = 2.0;
-    const CX: f32 = 360.0;
-    const SCOOP_FLAT: f32 = 4.0;
-    let housing = [0x24, 0x24, 0x29, 255];
-    let recess = [0x1a, 0x1a, 0x1d, 255];
-    let opening = [0x05, 0x05, 0x08, 255];
-    let edge = [0x4d, 0x4d, 0x57, 255];
-
-    let mut back = vec![0u8; (W * H * 4) as usize];
-    let mut front = vec![0u8; (W * H * 4) as usize];
-    let paint = |buf: &mut [u8], x: f32, y: f32, w: f32, h: f32, c: [u8; 4]| {
-        let x0 = x.round() as i32;
-        let y0 = (y - BAND_Y).round() as i32;
-        let x1 = (x + w).round() as i32;
-        let y1 = (y - BAND_Y + h).round() as i32;
-        for yy in y0.max(0)..y1.min(H as i32) {
-            for xx in x0.max(0)..x1.min(W as i32) {
-                let i = ((yy as u32 * W + xx as u32) * 4) as usize;
-                buf[i..i + 4].copy_from_slice(&c);
-            }
-        }
-    };
-    let scoop = |buf: &mut [u8], c: [u8; 4], rim: bool| {
-        let hw = SCOOP_W / 2.0;
-        let depth = |x: f32| SCOOP_D * (1.0 - (x.abs() / hw).powf(SCOOP_FLAT)).max(0.0);
-        let mut x = -hw;
-        while x < hw {
-            let d = depth(x + 0.5).round();
-            let start = x;
-            while x < hw && depth(x + 0.5).round() == d {
-                x += 1.0;
-            }
-            if rim {
-                paint(buf, CX + start, SCOOP_Y + d, x - start, RIM_W, c);
-            } else {
-                paint(buf, CX + start, SCOOP_Y, x - start, d, c);
-            }
-        }
-    };
-
-    paint(&mut back, BAY_X, BAND_Y, BAY_W, LIP_H, housing);
-    paint(&mut back, MOUTH_X, BAND_Y, MOUTH_W, LIP_H, edge);
-    paint(&mut back, BAY_X, BAY_Y, BAY_W, RECESS_H, recess);
-    paint(&mut back, MOUTH_X, SLIT_Y, MOUTH_W, SLIT_H, opening);
-    scoop(&mut back, opening, false);
-
-    let right = BAY_X + BAY_W;
-    let floor = SCOOP_Y + SCOOP_D + RIM_W;
-    paint(&mut front, 0.0, BAND_Y, BAY_X, 58.0, housing);
-    paint(&mut front, right, BAND_Y, 720.0 - right, 58.0, housing);
-    let near = CX - SCOOP_W / 2.0;
-    paint(
-        &mut front,
-        BAY_X,
-        SCOOP_Y,
-        near - BAY_X,
-        floor - SCOOP_Y,
-        housing,
-    );
-    let far = CX + SCOOP_W / 2.0;
-    paint(
-        &mut front,
-        far,
-        SCOOP_Y,
-        right - far,
-        floor - SCOOP_Y,
-        housing,
-    );
-    let hw = SCOOP_W / 2.0;
-    let depth = |x: f32| SCOOP_D * (1.0 - (x.abs() / hw).powf(SCOOP_FLAT)).max(0.0);
-    let mut x = -hw;
-    while x < hw {
-        let d = depth(x + 0.5).round();
-        let start = x;
-        while x < hw && depth(x + 0.5).round() == d {
-            x += 1.0;
-        }
-        let top = SCOOP_Y + d + RIM_W;
-        paint(&mut front, CX + start, top, x - start, floor - top, housing);
-        paint(&mut front, CX + start, SCOOP_Y + d, x - start, RIM_W, edge);
-    }
-    paint(&mut front, 0.0, floor, 720.0, 480.0 - floor, housing);
-    (back, front)
 }

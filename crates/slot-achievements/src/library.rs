@@ -37,7 +37,7 @@ fn writing() -> MutexGuard<'static, ()> {
 
 /// The RetroAchievements console a Floppy platform's ROM is identified as. Every Game Boy ROM
 /// is taken as a Game Boy Color one: its memory is the Color's at the same addresses, and a
-/// Color ROM accepts both consoles' sets. Discs (PlayStation, PSP) are not tracked.
+/// Color ROM accepts both consoles' sets. PSP, DS and Dreamcast games are not tracked yet.
 pub fn console_for(platform: Platform) -> Option<u32> {
     match platform {
         Platform::Gba => Some(5),
@@ -48,11 +48,23 @@ pub fn console_for(platform: Platform) -> Option<u32> {
         Platform::Sms => Some(11),
         Platform::Gg => Some(15),
         Platform::NeoGeo => Some(27),
+        Platform::Ps1 => Some(12),
         _ => None,
     }
 }
 
+/// The size and date of a ROM. A disc sheet's count the image it names, too: a patch can change
+/// the .bin alone.
 fn fingerprint(path: &Path) -> Result<(u64, u128), String> {
+    let mut whole = file_fingerprint(path)?;
+    for file in crate::disc::behind(path) {
+        let (size, modified) = file_fingerprint(&file)?;
+        whole = (whole.0.wrapping_add(size), whole.1.wrapping_add(modified));
+    }
+    Ok(whole)
+}
+
+fn file_fingerprint(path: &Path) -> Result<(u64, u128), String> {
     let metadata = path.metadata().map_err(|_| "Cannot read ROM metadata")?;
     let modified = metadata
         .modified()
@@ -154,6 +166,8 @@ pub(crate) fn pending(root: &Path, dir: &Path, now: u64) -> VecDeque<(PathBuf, u
         .unwrap_or_default()
         .into_iter()
         .filter_map(|cart| Some((cart.rom, console_for(cart.platform)?)))
+        // RetroAchievements has no hash for a PlayStation .pbp: it would fail on every scan.
+        .filter(|(path, console)| *console != 12 || !crate::disc::has_ext(path, "pbp"))
         .filter(|(path, _)| {
             let Some(entry) = index.get(path) else {
                 return true;
@@ -231,8 +245,12 @@ fn header_skip(name: &str, size: u64, head: &[u8]) -> usize {
 }
 
 /// A ROM's RetroAchievements hash: its decompressed bytes for a cartridge kept in a .zip, the
-/// set's name for an arcade (Neo Geo) .zip, which FinalBurn Neo plays as a romset.
+/// set's name for an arcade (Neo Geo) .zip, which FinalBurn Neo plays as a romset, the boot
+/// executable for a disc.
 pub(crate) fn content_hash(path: &Path, console: u32) -> Result<String, String> {
+    if console == 12 {
+        return crate::disc_hash::playstation(path);
+    }
     let size = path
         .metadata()
         .map_err(|_| "Cannot read ROM metadata")?
@@ -373,12 +391,12 @@ mod tests {
     }
 
     #[test]
-    fn every_achievement_platform_has_a_console_and_discs_have_none() {
+    fn every_achievement_platform_has_a_console() {
         assert_eq!(console_for(Platform::Gba), Some(5));
         assert_eq!(console_for(Platform::Gb), Some(6));
         assert_eq!(console_for(Platform::Snes), Some(3));
         assert_eq!(console_for(Platform::NeoGeo), Some(27));
-        assert_eq!(console_for(Platform::Ps1), None);
+        assert_eq!(console_for(Platform::Ps1), Some(12));
         assert_eq!(console_for(Platform::Psp), None);
         assert_eq!(console_for(Platform::Gbav), None);
     }

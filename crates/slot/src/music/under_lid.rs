@@ -96,9 +96,9 @@ impl App {
         self.doze();
     }
 
-    /// A track plays, and not on mute.
+    /// A track of the player's plays, and not on mute.
     fn sounds(&self) -> bool {
-        self.output_volume() > 0 && self.music_order().is_some_and(|order| !order.paused)
+        self.output_volume() > 0 && self.music_may_play() && self.music.order().is_some_and(|order| !order.paused)
     }
 
     pub(crate) fn hears_under_lid(&mut self, heard: &Heard) {

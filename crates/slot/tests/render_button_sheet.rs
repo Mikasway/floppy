@@ -27,7 +27,7 @@ use slot_store::{
     ShortcutKeys, SlotState,
 };
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
+
 use slot_ui::{
     album_legend_face, cart_face, clock_legend_faces, footer_ink, quick_legend_faces,
     quick_row_top, sheet_rows, Canvas, QuickRow, TexId, UndoFace, LEGEND_MARGIN, MENU_PAD,
@@ -127,7 +127,7 @@ fn on_shelf(look: Look, platform: Platform, light: bool) -> Console {
     let mut c = dressed(look, d, a);
     if light {
         let [back, front] = match look.pixel {
-            true => [slot_ui::slot_back_light_pixel(), slot_ui::slot_front_light_pixel()],
+            true => [slot_ui::slot_back_light(), slot_ui::slot_front_light()],
             false => [slot_ui::slot_back_light(), slot_ui::slot_front_light()],
         }
         .map(|p| c.r.tex(OUT_W, p.len() as u32 / 4 / OUT_W, p.to_vec()));
@@ -179,19 +179,19 @@ fn on_music(look: Look) -> Console {
 
 /// A card with one game, and what slot keeps on it.
 fn card(look: Look, platform: Platform, keys: ShortcutKeys) -> (tempfile::TempDir, SlotState) {
-    let Look { lang, pixel, .. } = look;
+    let Look { lang, pixel: _, .. } = look;
     let d = tmp_root_with_carts(&[]);
     let ext = if platform == Platform::Ps1 { "iso" } else { platform.extensions()[0] };
     let rom = d.path().join(format!("Games/{}/Jeu.{ext}", platform.dir_name()));
     std::fs::create_dir_all(rom.parent().unwrap()).unwrap();
     let file = if platform == Platform::Port { b"blobbyvolley2\n".to_vec() } else { vec![0u8; 0x200] };
-    std::fs::write(rom, file).unwrap();
+    std::fs::write(&rom, file).unwrap();
+    common::ready_dreamcast(d.path(), &rom);
     std::fs::create_dir_all(d.path().join("BIOS")).unwrap();
     std::fs::write(d.path().join("BIOS/neogeo.zip"), b"zip").unwrap();
     write_shortcuts(d.path(), &keys).unwrap();
     let state = SlotState {
         clock_set: true,
-        pixel_ui: pixel,
         language: if lang == Lang::Fr { Language::French } else { Language::English },
         language_picked: true,
         ..SlotState::default()
@@ -205,7 +205,7 @@ fn dressed(look: Look, d: tempfile::TempDir, mut a: App) -> Console {
     a.set_two_panels(two);
     a.set_panel((w, h));
     set_lang(lang);
-    set_pixel(pixel);
+
     let mut r = Raster::new();
     dress(&mut a, &mut r, (w, h), pixel);
     let carts = slot_store::scan(d.path()).unwrap();

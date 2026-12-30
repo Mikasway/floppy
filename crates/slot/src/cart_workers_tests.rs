@@ -34,7 +34,7 @@ pub(crate) fn meanwhile(cart: &Cart) {
 }
 
 /// A graphics driver that draws nothing and says yes to everything.
-struct NoScreen;
+pub(crate) struct NoScreen;
 
 extern "system" fn nothing() -> usize {
     0

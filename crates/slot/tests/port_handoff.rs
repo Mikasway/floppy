@@ -97,8 +97,8 @@ fn a_port_goes_to_its_launcher_and_no_core_ever_plays_it() {
     assert!(matches!(App::boot(d.path()).phase(), Phase::Shelf));
 
     // A game deleted while it was played, or a marker naming none: the shelf, and no marker left.
-    let back = run_dir.path().join("slot-port-back");
-    std::fs::write(&back, "Gone").unwrap();
+    let back = run_dir.path().join("slot-back");
+    std::fs::write(&back, "PORTS\nGone").unwrap();
     assert!(matches!(App::boot(d.path()).phase(), Phase::Shelf));
     assert!(!back.exists());
 

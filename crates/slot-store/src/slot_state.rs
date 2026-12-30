@@ -15,7 +15,6 @@ pub const DIM_MAX: u8 = 6;
 pub const BLUE_LIGHT_MAX: u8 = 9;
 pub const SATURATION_MAX: u8 = 9;
 pub const CONTRAST_MAX: u8 = 9;
-pub const SUNLIGHT_MAX: u8 = 10;
 pub const VOLUME_MAX: u8 = 100;
 
 const UTC_OFFSET_MIN: i16 = -720;
@@ -122,6 +121,10 @@ impl KidMode {
 }
 
 pub const KID_SHELF_ALL: &str = "all";
+/// The games the parent picked one by one, kept as the collection [`KID_GAMES`]. A version of slot
+/// that does not know it finds no such shelf, and opens none.
+pub const KID_SHELF_PICKED: &str = "picked";
+pub const KID_GAMES: &str = "Kid Games";
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
 pub enum Appearance {
@@ -469,6 +472,7 @@ impl Blending {
         match core {
             Core::Mgba | Core::Gpsp | Core::Gambatte => &Blending::ALL,
             Core::Pcsx
+            | Core::Nodosumi
             | Core::Snes9x
             | Core::Snes9x2005
             | Core::Fceumm
@@ -593,10 +597,19 @@ pub struct SlotState {
     pub wallpapers_given: bool,
     pub show_recents: bool,
     pub show_titles: bool,
+    pub ra_hardcore: bool,
+    pub shelf_tv: bool,
     pub large_text: bool,
     pub high_contrast: bool,
     pub reduced_motion: bool,
-    pub pixel_ui: bool,
+    pub menu_colors: crate::MenuColors,
+    /// The cartridges' and the printer's sounds, up to `SOUND_MAX`.
+    pub cart_sounds: u8,
+    /// The clicks of the buttons on the shelf and in the menus, up to `SOUND_MAX`.
+    pub button_sounds: u8,
+    /// The tracks of `Music/` played under the shelf, up to `SOUND_MAX`.
+    pub shelf_music: u8,
+    pub silent_start: bool,
     pub boot_screen: String,
     pub pixel_wallpapers_given: bool,
     /// The Castlevania, Mario and Zelda collection art was copied to the card once.
@@ -902,7 +915,7 @@ impl Default for SlotState {
             clock_set: false,
             zone: Zone::default(),
             clock_24h: true,
-            network_time: false,
+            network_time: true,
             rumble: true,
             ff_speed: FF_SPEED_DEFAULT,
             ff_sound: false,
@@ -927,10 +940,16 @@ impl Default for SlotState {
             wallpapers_given: false,
             show_recents: false,
             show_titles: false,
+            ra_hardcore: false,
+            shelf_tv: false,
             large_text: false,
             high_contrast: false,
             reduced_motion: false,
-            pixel_ui: false,
+            menu_colors: crate::MenuColors::Original,
+            cart_sounds: crate::SOUND_MAX,
+            button_sounds: 0,
+            shelf_music: 0,
+            silent_start: false,
             boot_screen: String::new(),
             pixel_wallpapers_given: false,
             collection_wallpapers_given: false,
@@ -1282,11 +1301,25 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
     text.push_str(&format!("wallpapers_given={}\n", s.wallpapers_given as u8));
     text.push_str(&format!("show_recents={}\n", s.show_recents as u8));
     text.push_str(&format!("show_titles={}\n", s.show_titles as u8));
+    text.push_str(&format!("ra_hardcore={}\n", s.ra_hardcore as u8));
+    text.push_str(&format!("shelf_tv={}\n", s.shelf_tv as u8));
     text.push_str(&format!("large_text={}\n", s.large_text as u8));
     text.push_str(&format!("high_contrast={}\n", s.high_contrast as u8));
     text.push_str(&format!("reduced_motion={}\n", s.reduced_motion as u8));
-    if s.pixel_ui {
-        text.push_str("pixel_ui=1\n");
+    if s.menu_colors != crate::MenuColors::Original {
+        text.push_str(&format!("menu_colors={}\n", s.menu_colors.key()));
+    }
+    if s.cart_sounds != crate::SOUND_MAX {
+        text.push_str(&format!("cart_sounds={}\n", s.cart_sounds));
+    }
+    if s.button_sounds != 0 {
+        text.push_str(&format!("button_sounds={}\n", s.button_sounds));
+    }
+    if s.shelf_music != 0 {
+        text.push_str(&format!("shelf_music={}\n", s.shelf_music));
+    }
+    if s.silent_start {
+        text.push_str("silent_start=1\n");
     }
     if !s.boot_screen.is_empty() {
         text.push_str(&format!("boot_screen={}\n", s.boot_screen));
@@ -1450,10 +1483,16 @@ fn parse(text: &str) -> Option<SlotState> {
     let mut wallpaper_tint = None;
     let mut show_recents = None;
     let mut show_titles = None;
+    let mut ra_hardcore = false;
+    let mut shelf_tv = None;
     let mut large_text = None;
     let mut high_contrast = None;
     let mut reduced_motion = None;
-    let mut pixel_ui = None;
+    let mut menu_colors = None;
+    let mut cart_sounds = None;
+    let mut button_sounds = None;
+    let mut shelf_music = None;
+    let mut silent_start = None;
     let mut boot_screen = None;
     let mut pixel_wallpapers_given = None;
     let mut collection_wallpapers_given = None;
@@ -1536,10 +1575,16 @@ fn parse(text: &str) -> Option<SlotState> {
             "wallpaper_tint" => wallpaper_tint = WallpaperTint::parse(value),
             "show_recents" => show_recents = flag(value),
             "show_titles" => show_titles = flag(value),
+            "ra_hardcore" => ra_hardcore = flag(value).unwrap_or_default(),
+            "shelf_tv" => shelf_tv = flag(value),
             "large_text" => large_text = flag(value),
             "high_contrast" => high_contrast = flag(value),
             "reduced_motion" => reduced_motion = flag(value),
-            "pixel_ui" => pixel_ui = flag(value),
+            "menu_colors" => menu_colors = crate::MenuColors::parse(value),
+            "cart_sounds" => cart_sounds = level(value, crate::SOUND_MAX),
+            "button_sounds" => button_sounds = level(value, crate::SOUND_MAX),
+            "shelf_music" => shelf_music = level(value, crate::SOUND_MAX),
+            "silent_start" => silent_start = flag(value),
             "boot_screen" => boot_screen = Some(value.to_string()),
             "pixel_wallpapers_given" => pixel_wallpapers_given = flag(value),
             "collection_wallpapers_given" => collection_wallpapers_given = flag(value),
@@ -1651,10 +1696,16 @@ fn parse(text: &str) -> Option<SlotState> {
         wallpapers_given: wallpapers_given.unwrap_or(fallback.wallpapers_given),
         show_recents: show_recents.unwrap_or(fallback.show_recents),
         show_titles: show_titles.unwrap_or(fallback.show_titles),
+        ra_hardcore,
+        shelf_tv: shelf_tv.unwrap_or_default(),
         large_text: large_text.unwrap_or(fallback.large_text),
         high_contrast: high_contrast.unwrap_or(fallback.high_contrast),
         reduced_motion: reduced_motion.unwrap_or(fallback.reduced_motion),
-        pixel_ui: pixel_ui.unwrap_or(fallback.pixel_ui),
+        menu_colors: menu_colors.unwrap_or(fallback.menu_colors),
+        cart_sounds: cart_sounds.unwrap_or(fallback.cart_sounds),
+        button_sounds: button_sounds.unwrap_or(fallback.button_sounds),
+        shelf_music: shelf_music.unwrap_or(fallback.shelf_music),
+        silent_start: silent_start.unwrap_or(fallback.silent_start),
         boot_screen: boot_screen.unwrap_or_default(),
         pixel_wallpapers_given: pixel_wallpapers_given.unwrap_or(false),
         collection_wallpapers_given: collection_wallpapers_given.unwrap_or(false),

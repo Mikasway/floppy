@@ -11,13 +11,15 @@ All settings save as soon as you change an option.
 | Theme | Dark, Light | Dark | The look of the shelf and menus |
 | Wallpaper | None, Random, Per Shelf, any file in `Wallpapers/` | Slot | What's behind the shelf |
 | Wallpaper Tint | Off, 25%, 45%, 65% | Off | Darkens the wallpaper so carts stand out. Hidden for None |
-| Shelf Mode | All, Collections | All | Collections hides the system shelves and puts your [collections](collections.md) in the row |
+| Shelf Mode | All, Collections | All | Collections hides the system shelves and keeps your [collections](collections.md) |
 | Sort By | Name, Last Played, Play Time, Recently Added | Name | The order of the games on each shelf. The ones you never played, or that were on the card before slot kept the list, follow by name |
 | Shelf View | Cartridges, List, Grid | Cartridges | How the shelf you're on is shown, see [List and grid views](shelf.md#list-and-grid-views). Each shelf keeps its own. Hidden on the Music shelf |
+| Mystery Box | | | Starts a game you never played. After five minutes, keep it or go on to the next |
 | Recents | Show, Hide | Hide | A shelf of your last 10 games |
 | Game Titles | Show, Hide | Hide | Shows the name of the cart you're on |
 | Kid Mode | Off, One Shelf, Shelves | Off | Locks slot so a kid can only pick a game and play it, see [Kid Mode](#kid-mode) |
-| Kid Shelf | All Games, any shelf | All Games | The one shelf a kid sees.<br>Only shows for One Shelf |
+| Kid Shelf | All Games, Kid Games, any shelf | All Games | The one shelf a kid sees.<br>Only shows for One Shelf |
+| Choose Games | | | The games a kid has, picked one by one.<br>Only shows for Kid Games |
 
 Random picks a different wallpaper each boot.
 
@@ -30,7 +32,7 @@ Kid Mode lets them have fun retro gaming without the fear of messing up any sett
 When kid mode is enabled a teddy bear will appear in the status bar.
 
 - **One Shelf** shows a single shelf. Pick it with Kid Shelf: All Games puts every game on one shelf, in the order Sort By gives, or
-  choose one of your shelves or collections.
+  choose one of your shelves or collections. Kid Games shows only the games you pick, see [below](#kid-games).
 - **Shelves** keeps the shelves you have now, and L1, R1, L2 and R2 still move between them.
 
 On the shelf, the menu, favoriting, collections, the core picker and Cart Studio are all disabled. 
@@ -42,6 +44,12 @@ is off until the next restart, so you can change settings or turn it off for goo
 locks again.
 
 A slot device in Kid Mode can still link up with other slot devices, see [Linking with Kid Mode](linking.md#linking-with-kid-mode).
+
+#### Kid Games
+
+Set Kid Shelf to Kid Games, then open Choose Games under it. <kbd>A</kbd> ticks a game or takes it out, left and right go to the next letter, and <kbd>L1</kbd> / <kbd>R1</kbd> jump six rows. The kid has the ticked games and no other: an invite to link can't start one you didn't pick. With no game ticked, the shelf stays closed.
+
+The list is the collection `Kid Games`, so you can also fill it by holding <kbd>Y</kbd> on a game, or from Gamebit. Keep its name: under another one, Kid Games is empty. There is one list for the console.
 
 ## Gameplay
 
@@ -93,7 +101,7 @@ See [The Screen](screen.md) for what Overlay, Scale, Stretch, Frame Blending, Sa
 | --- | --- |
 | Gamebit | See [Gamebit](gamebit.md) |
 | RomM | Pairs slot with your RomM server. Games you send from RomM install by themselves, and their saves go to the server after you play, then to your other consoles. When two consoles played the same game, the later save is kept and the other stays on the card, in the copies of the game. For a game already on the card, send it from RomM once: when the file there has the same name and size, nothing is downloaded and its save is shared too. This does not work for a game that is zipped on the server. Famicom disks, Neo Geo and PSP games share their saves too, but not a PSP game in `.chd`, nor two with the same disc number; ports do not. The folders of a PSP game travel together. The point where you left a game goes with its save: another console adds it to the states of the game, unless its save is a different one, its core is another version, or the game already has ten states. PSP games do not send that point. A console paired before saves were sent must disconnect and pair again |
-| Fetch Missing Art | Downloads labels for carts that have none |
+| Fetch Missing Art | Downloads labels for carts that have none, and the box of PlayStation and Dreamcast games |
 
 All three need Wi-Fi.
 
@@ -108,6 +116,7 @@ All three need Wi-Fi.
 | Battery Display | Both, Icon, Percentage | Both | Whether the battery shows as an icon, a percentage or both |
 | Notes | | | Your [notes](playing.md#notes) on the game in front, for every game |
 | Box | | | The [box](game-guides.md#boxes) of the game in front, when it has a picture |
+| Guide | | | The [text guide](game-guides.md) of the game in front, when it has one |
 | Booklet | | | The [booklet](game-guides.md#booklets) of the game in front, when it has one |
 | Kept Copies | | | Lists the older saves of the game in front, and puts one back. The save it replaces is kept. See [Kept copies](#kept-copies) |
 | Check for Updates | | | Downloads and installs a new version of slot |

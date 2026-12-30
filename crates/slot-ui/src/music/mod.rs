@@ -16,6 +16,7 @@ pub use player_view::{PlayerView, Repeat, VOLUMES};
 pub use shelf_view::{ShelfView, Tape};
 
 use crate::bitmaps::{self, ButtonLegend, SLOT_H, SLOT_W};
+use crate::console_slot::ConsoleSlot;
 use crate::hud::footer_ink;
 use crate::i18n::{lang, tr, Lang};
 use crate::plate::UndoFace;
@@ -41,6 +42,8 @@ pub struct Scene {
     /// The canvas, in its own pixels.
     pub canvas: (u32, u32),
     pub light: bool,
+    /// The slot on the bar: the last game's, there is no cart here.
+    pub slot: ConsoleSlot,
     pub clock: String,
     pub page: Page,
     pub strip: Option<Strip>,
@@ -113,7 +116,7 @@ impl Scene {
             Page::Player(view) => room.floor + view.out,
             _ => room.floor,
         };
-        slot_bar(&mut sheet, floor, self.light);
+        slot_bar(&mut sheet, floor, self.slot, self.light);
         let ink = footer_ink(self.light);
         if self.back {
             let end = button(&mut sheet, ButtonLegend::B, 7, floor);
@@ -141,7 +144,7 @@ fn on_a(word: &str) -> String {
     }
 }
 
-/// The frame hung from the top edge, as the series have. `taken`: what the clock takes of the
+/// The frame hung from the top edge, as the shelf header does. `taken`: what the clock takes of the
 /// right side, and the frame leaves on the left too.
 fn header(sheet: &mut Sheet, name: &str, taken: i32) {
     const PAD: i32 = 33;
@@ -181,13 +184,9 @@ fn draw_strip(sheet: &mut Sheet, y: i32, strip: &Strip) {
 }
 
 /// The pixel slot, taken from the bar every other shelf has: one square in four of its pixels.
-fn slot_bar(sheet: &mut Sheet, y: i32, light: bool) {
-    let (back, front) = match light {
-        true => (bitmaps::slot_back_light_pixel(), bitmaps::slot_front_light_pixel()),
-        false => (bitmaps::slot_back_pixel(), bitmaps::slot_front_pixel()),
-    };
+fn slot_bar(sheet: &mut Sheet, y: i32, slot: ConsoleSlot, light: bool) {
     let side = (SLOT_W as i32 / 2 - sheet.w) / 2;
-    for layer in [back, front] {
+    for layer in &slot.faces(light) {
         for (x, j) in (0..sheet.w).flat_map(|x| (0..BAR).map(move |j| (x, j))) {
             // A wider screen goes on with the bar's own ends.
             let from = (x + side).clamp(0, SLOT_W as i32 / 2 - 1);

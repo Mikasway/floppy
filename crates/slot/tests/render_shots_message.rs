@@ -17,7 +17,7 @@ use slot::screen::Screen;
 use slot_input::{Action, Btn};
 use slot_store::{Platform, ShotDir};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
+
 use slot_ui::{
     album_legend_face, album_title_face, hud_word, toast_face, word_face, Draw, QuickRow, ShotMode, TexId, Toast,
     SHOT_HINTS,
@@ -45,7 +45,7 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     let mut a = app_playing_in(d.path(), "Emerald");
     a.set_two_panels(panel.0 == 1024);
     a.set_panel(panel);
-    set_pixel(pixel);
+
     set_lang(lang);
     let size = (a.canvas().w as u32, a.canvas().h as u32);
     let mut r = Raster::new();
@@ -135,9 +135,8 @@ fn a_message_takes_the_place_of_the_title_of_the_screenshots() {
     };
     for &panel in panels {
         for lang in [Lang::Fr, Lang::En] {
-            for pixel in [false, true] {
-                check(lang, pixel, panel);
-            }
+            let pixel = true;
+            check(lang, pixel, panel);
         }
     }
 }

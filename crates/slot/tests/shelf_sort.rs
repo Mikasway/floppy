@@ -74,13 +74,7 @@ fn pick(a: &mut App, stem: &str) {
 }
 
 fn go_to(a: &mut App, shelf: &str) {
-    for _ in 0..20 {
-        if a.shelf_platform_name() == Some(shelf) {
-            return;
-        }
-        press(a, Btn::R1);
-    }
-    panic!("never reached {shelf}");
+    common::to_shelf(a, shelf);
 }
 
 fn start(a: &mut App, stem: &str) {
@@ -267,7 +261,7 @@ fn a_file_that_does_not_read_leaves_the_shelf_by_name() {
 }
 
 #[test]
-fn favorites_follow_and_recents_finished_and_series_do_not() {
+fn favorites_follow_and_recents_and_collections_do_not() {
     let d = card();
     let series = ["Golden Sun (France)", "Golden Sun - L'Age Perdu (France)"];
     for stem in series {
@@ -280,12 +274,17 @@ fn favorites_follow_and_recents_finished_and_series_do_not() {
     std::fs::write(d.path().join("Config/added.txt"), added).unwrap();
     let both = vec![game(Platform::Gba, "Apotris"), game(Platform::Gba, "Fusion"), game(Platform::Gb, "Wario")];
     let recents = vec![game(Platform::Gba, "Apotris"), game(Platform::Gb, "Wario"), game(Platform::Gba, "Fusion")];
-    std::fs::write(d.path().join("Config/series.txt"), "Finished Games\nGolden Sun\n").unwrap();
+    std::fs::create_dir_all(d.path().join("Collections")).unwrap();
+    for (name, body) in [
+        ("Mix", "gba/Apotris\ngba/Fusion\ngb/Wario\n".to_string()),
+        ("Golden Sun", format!("gba/{}\ngba/{}\n", series[0], series[1])),
+    ] {
+        std::fs::write(d.path().join(format!("Collections/{name}.txt")), body).unwrap();
+    }
     let state = |sort| SlotState {
         show_recents: true,
         recents: recents.clone(),
         favorites: both.clone(),
-        finished: both.clone(),
         ..sorted(sort)
     };
     for sort in ShelfSort::ALL {
@@ -306,7 +305,7 @@ fn favorites_follow_and_recents_finished_and_series_do_not() {
         drop(a);
         let state = SlotState { shelf_mode: ShelfMode::Collections, ..state(sort) };
         let mut a = boot_with(d.path(), state);
-        go_to(&mut a, "Completed");
+        go_to(&mut a, "Mix");
         assert_eq!(a.shelf_stems(), ["Apotris", "Fusion", "Wario"], "{sort:?}");
         go_to(&mut a, "Golden Sun");
         assert_eq!(a.shelf_stems(), series, "{sort:?}");
@@ -319,7 +318,9 @@ fn with_collections_alone_the_favorites_still_follow() {
     put_played(d.path(), "9 1 gba/Fusion\n");
     let favorites = vec![game(Platform::Gba, "Apotris"), game(Platform::Gba, "Fusion")];
     let state = SlotState { favorites, shelf_mode: ShelfMode::Collections, ..sorted(ShelfSort::LastPlayed) };
-    assert_eq!(boot_with(d.path(), state).shelf_stems(), ["Fusion", "Apotris"]);
+    let mut a = boot_with(d.path(), state);
+    go_to(&mut a, "Favorites");
+    assert_eq!(a.shelf_stems(), ["Fusion", "Apotris"]);
 }
 
 #[test]
@@ -486,4 +487,32 @@ fn the_reason_is_drawn_with_the_title_or_without_and_by_name_the_title_has_not_m
     assert!(title.0 < title_rest && title.0 < under.0, "{title:?} {under:?}");
     assert_eq!((title.1, under.1), (1.0, 1.0));
     assert_eq!(settled(false, reason), [None, Some(under)]);
+}
+
+/// Hidden on another console, and played longer there, while it is in the slot here: it leaves its
+/// shelf once it is ejected, and its time is counted until then.
+#[test]
+fn a_sync_leaves_the_game_in_the_slot_on_its_shelf() {
+    let d = card();
+    let mut a = boot_with(d.path(), sorted(ShelfSort::LastPlayed));
+    start(&mut a, "Zelda");
+    // The start is written by a thread: it must not land over what the sync brings below.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !played(d.path()).iter().any(|l| l.ends_with("gba/Zelda")) {
+        assert!(std::time::Instant::now() < deadline, "the start was never written");
+        a.tick_ms(1);
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    std::fs::write(d.path().join("Config/visibility.txt"), "game=gba/Zelda\n").unwrap();
+    put_played(d.path(), "500 1790000000 gba/Fusion\n100 0 gba/Zelda\n");
+    a.reload_synced();
+    settle(&mut a);
+    assert_eq!(a.seated_cart().map(|c| c.stem.as_str()), Some("Zelda"));
+    a.apply(Action::Eject);
+    settle(&mut a);
+    settle(&mut a);
+    assert!(a.seated_cart().is_none());
+    a.tick_ms(1);
+    assert!(!a.shelf_stems().contains(&"Zelda"), "{:?}", a.shelf_stems());
+    assert_eq!(a.shelf_stems()[0], "Fusion");
 }

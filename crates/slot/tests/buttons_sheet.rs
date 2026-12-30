@@ -46,7 +46,8 @@ fn game(root: &Path, platform: Platform) -> App {
     let ext = if platform == Platform::Ps1 { "iso" } else { platform.extensions()[0] };
     let rom = root.join(format!("Games/{}/Jeu.{ext}", platform.dir_name()));
     std::fs::create_dir_all(rom.parent().unwrap()).unwrap();
-    std::fs::write(rom, vec![0u8; 0x200]).unwrap();
+    std::fs::write(&rom, vec![0u8; 0x200]).unwrap();
+    common::ready_dreamcast(root, &rom);
     std::fs::create_dir_all(root.join("BIOS")).unwrap();
     std::fs::write(root.join("BIOS/neogeo.zip"), b"zip").unwrap();
     let mut a = app_playing_in(root, "Jeu");
@@ -200,7 +201,6 @@ fn everything(keys: ShortcutKeys, platform: Platform) -> (Vec<Line>, Vec<Row>) {
         fast_forward: true,
         palette: true,
         colour: true,
-        sunlight: true,
         link_menu: true,
         shoulders: vec![Btn::L1, Btn::R1],
     });
@@ -384,6 +384,7 @@ fn the_rows_of_the_shelf_say_every_line_once() {
     let mut a = shelf_in(d.path(), SlotState {
         shelf_mode: slot_store::ShelfMode::Collections,
         shelf: Some("collection/Mix".into()),
+        shelf_cart: Some(Recent { platform: Platform::Gba, stem: "Birch".into() }),
         ..Default::default()
     });
     assert_eq!(a.shelf_key(), "collection/Mix");
@@ -451,10 +452,12 @@ fn full_shelf(keys: &CarouselKeys, list: bool) -> (Vec<Line>, Vec<Row>) {
         other_shelf: true,
         other_collection: true,
         recents: false,
-        auto: false,
+        collection: false,
         resume_insert: true,
         draws: true,
         moves: false,
+        wall: false,
+        under_wall: false,
         music: None,
     });
     let lines = buttons_here(&table.entries(), &shelf, None);

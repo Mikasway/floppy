@@ -19,12 +19,11 @@ pub struct Row {
 }
 
 /// Two that go together, and what they change.
-const PAIRS: [(Does, Does, &str); 11] = [
+const PAIRS: [(Does, Does, &str); 10] = [
     (Does::Action(Action::BrightnessDown), Does::Action(Action::BrightnessUp), "Brightness"),
     (Does::Action(Action::BlueLightDown), Does::Action(Action::BlueLightUp), "Blue Light"),
     (Does::Action(Action::PalettePrev), Does::Action(Action::PaletteNext), "Palette"),
     (Does::Action(Action::ShaderPrev), Does::Action(Action::ShaderNext), "Shader"),
-    (Does::Action(Action::SunlightDown), Does::Action(Action::SunlightUp), "Sunlight"),
     (Does::Action(Action::PreviousShelf), Does::Action(Action::NextShelf), "Shelf"),
     (Does::Action(Action::PreviousCollection), Does::Action(Action::NextCollection), "Collection"),
     (Does::PreviousLetter, Does::NextLetter, "Letter"),
@@ -69,6 +68,9 @@ fn words(does: Does, home_console: bool) -> Option<&'static str> {
         Does::Play => "Play",
         Does::PlayFromStart => "Play from Start",
         Does::DrawGame => "Random Game",
+        Does::OpenCollection => "Open",
+        Does::CollectionPage => "Options",
+        Does::BackToWall => "Back",
         Does::PreviousLetter => "Previous Letter",
         Does::NextLetter => "Next Letter",
         Does::ChooseCore => "Emulator",
@@ -107,8 +109,6 @@ fn words(does: Does, home_console: bool) -> Option<&'static str> {
             Action::PaletteNext => "Palette Next",
             Action::ShaderPrev => "Shader Back",
             Action::ShaderNext => "Shader Next",
-            Action::SunlightDown => "Sunlight Down",
-            Action::SunlightUp => "Sunlight Up",
             Action::RepairCard => "Repair",
             Action::QuickMenu => "Menu",
             Action::Polaroids => "States",

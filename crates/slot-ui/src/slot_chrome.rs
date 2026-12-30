@@ -1,10 +1,14 @@
 use slot_gfx::{Canvas, Draw, TexId, OUT_H};
-use slot_store::{Cart, Platform};
+use slot_store::Cart;
 
 use crate::cart::{cart_box, label_colour, label_text, seated_box, SEATED_W};
+use crate::cd_case::in_case;
 use crate::footer::Printed;
+use crate::home::{home_mould_of, HomeMould};
 use crate::icon::icon_box;
+use crate::message_frame::FRAME_MARGIN;
 use crate::plate::HINT_H;
+use crate::readable;
 use crate::shelf::foot_y;
 
 pub const ALERT_PX: f32 = 44.0;
@@ -104,8 +108,8 @@ pub struct SlotChrome<'a> {
     pub game: bool,
     /// When set, the picture opens behind a fading slot. A resumed boot, the picture opening, and the eject back to the shelf keep the cart between the slot back and front.
     pub over: bool,
-    /// The back plastic and the board a see-through cart shows under its front shell; or what a PC
-    /// game's CD case holds (`cd_case::case_inside`).
+    /// The back plastic and the board a see-through cart shows under its front shell; or what a CD
+    /// case holds (`cd_case::case_inside`) and its shadow (`cd_case::case_shadow`).
     pub behind: [Option<TexId>; 2],
     pub slot: Option<(TexId, TexId)>,
     pub canvas: Canvas,
@@ -113,6 +117,21 @@ pub struct SlotChrome<'a> {
 
 impl SlotChrome<'_> {
     pub fn draw(&self, out: &mut Vec<Draw>) {
+        self.draw_as(home_mould_of(self.cart), out);
+    }
+
+    /// The game home in its slot, under a question asked during it: a CD case is away, its CD is in.
+    pub fn draw_mouth(&self, mould: Option<HomeMould>, out: &mut Vec<Draw>) {
+        if !in_case(self.cart.platform) {
+            return self.draw_as(mould, out);
+        }
+        draw_slot_back(self.canvas, self.slot, 1.0, out);
+        crate::cd_case::draw_seated_cd(self, out);
+        draw_slot_front(self.canvas, self.slot, 1.0, out);
+    }
+
+    /// `mould` is the one the face was drawn with: a label that has just changed may give another.
+    pub fn draw_as(&self, mould: Option<HomeMould>, out: &mut Vec<Draw>) {
         let canvas = self.canvas;
         let seat = self.seat.clamp(0.0, 1.0);
         let dim = self.dim.clamp(0.0, 1.0);
@@ -137,8 +156,14 @@ impl SlotChrome<'_> {
 
         draw_slot_back(canvas, self.slot, slot_alpha, out);
 
-        if self.cart.platform == Platform::Port {
+        if in_case(self.cart.platform) {
             crate::cd_case::draw_case(self, slot_alpha, out);
+            if let Some((tex, alpha)) = self.alert {
+                let (cw, ch) = cart_box(self.cart.platform);
+                let (cw, ch) = (cw as f32, ch as f32);
+                let y = foot_y(canvas, ch) - ch;
+                out.push(alert_on([canvas.w / 2.0 - cw / 2.0, y, cw, ch], tex, alpha));
+            }
             draw_slot_front(canvas, self.slot, slot_alpha, out);
             if self.game && opening && !self.over {
                 out.push(Draw::Game);
@@ -155,7 +180,7 @@ impl SlotChrome<'_> {
         let (sw, sh) = (sw as f32, sh as f32);
         // A shorter home mould stands at the foot of its console's tallest canvas: it seats with
         // its own top, not the canvas's transparent one, at the slot's, or it sinks out of sight.
-        let share = crate::home::home_mould_of(self.cart).map_or(0.0, |m| m.top_share());
+        let share = mould.map_or(0.0, |m| m.top_share());
         let lift = share * sh;
         let (foot0, seated_foot) = (foot_y(canvas, ch), SEATED_Y + drop(canvas) + sh - lift);
         let catch = catch_at(LIP_Y + drop(canvas), foot0, seated_foot);
@@ -204,16 +229,7 @@ impl SlotChrome<'_> {
         });
 
         if let Some((tex, alpha)) = self.alert {
-            let (w, h) = icon_box(ALERT_PX);
-            let (w, h) = (w as f32, h as f32);
-            out.push(Draw::Tex {
-                x: x + (cw - w) / 2.0,
-                y: y + (ch - h) / 2.0,
-                w,
-                h,
-                tex,
-                alpha,
-            });
+            out.push(alert_on([x, y, cw, ch], tex, alpha));
         }
 
         if self.over && chrome < 1.0 && self.slot.is_none() {
@@ -237,6 +253,20 @@ impl SlotChrome<'_> {
         if self.game && opening && !self.over {
             out.push(Draw::Game);
         }
+    }
+}
+
+/// The alert in the middle of the cart drawn there.
+fn alert_on([x, y, cw, ch]: [f32; 4], tex: TexId, alpha: f32) -> Draw {
+    let (w, h) = icon_box(ALERT_PX);
+    let (w, h) = (w as f32, h as f32);
+    Draw::Tex {
+        x: x + (cw - w) / 2.0,
+        y: y + (ch - h) / 2.0,
+        w,
+        h,
+        tex,
+        alpha,
     }
 }
 
@@ -381,7 +411,15 @@ pub fn slot_name_y(canvas: Canvas) -> f32 {
 
 /// `h` is the title face's own height: a face drawn before pixel mode changed keeps its own.
 pub fn draw_slot_title(canvas: Canvas, title: Printed, h: u32, alpha: f32, out: &mut Vec<Draw>) {
+    // Up from the line it stands on.
+    let s = readable::scale(title.w as f32, h as f32, canvas.w - 2.0 * FRAME_MARGIN, f32::INFINITY);
+    let from = out.len();
     draw_words(canvas, title, h, 0.0, alpha, out);
+    if let (true, Some(Draw::Tex { x, y, w, h, .. })) = (s > 1.0, out.get_mut(from)) {
+        *y = (*y - *h * (s - 1.0)).round();
+        (*w, *h) = (*w * s, *h * s);
+        *x = canvas.centred(*w).round();
+    }
 }
 
 /// `drop` below the title's place, or above it.
@@ -401,6 +439,7 @@ fn draw_words(canvas: Canvas, title: Printed, h: u32, drop: f32, alpha: f32, out
 }
 
 /// The game's title with the reason's line under it, or that line alone where it always stands.
+/// Never larger: under the tallest cartridges, two lines have no more room.
 pub fn draw_title_over_reason(
     canvas: Canvas,
     title: Option<(Printed, u32)>,

@@ -20,7 +20,11 @@ pub fn purge(root: &Path, under: &str, path: &str) {
     let len = std::fs::metadata(&own).map_or(0, |m| m.len());
     let is_state = path.starts_with("States/") || len > crate::sync::files::MAX_FILE;
     let any = |file: &Path| std::fs::metadata(file).ok().map(|m| m.len() > 0);
+    // Notes, or a list, all taken away: an empty file is what the player left.
+    let is_text = path.starts_with("Notes/")
+        || ["Config/status.txt", "Config/visibility.txt", "Config/played.txt"].contains(&path);
     let there = match is_state {
+        _ if is_text => own.is_file(),
         true => any(&own) == Some(true),
         false => read_save_file(&own).is_ok_and(|sav| !sav.is_empty()),
     };

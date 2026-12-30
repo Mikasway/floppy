@@ -16,6 +16,8 @@ pub struct Order {
     pub path: PathBuf,
     pub from_ms: u64,
     pub paused: bool,
+    /// It fades when it is stopped, rather than being cut.
+    pub soft: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -44,7 +46,10 @@ impl Deck {
         let order = order?;
         if self.stream.is_none() {
             match Stream::start(&order.path, order.from_ms, volume, ring.clone()) {
-                Ok(stream) => self.stream = Some((order.turn, stream)),
+                Ok(mut stream) => {
+                    stream.soft = order.soft;
+                    self.stream = Some((order.turn, stream));
+                }
                 Err(e) => {
                     eprintln!("slot: music: {e}");
                     let (turn, ms) = (order.turn, order.from_ms);

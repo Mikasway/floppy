@@ -1,0 +1,736 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 106bc17..42f3623 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -855,6 +855,10 @@ add_library(Common STATIC
+ 	Common/Render/ManagedTexture.h
+ 	Common/Render/Text/draw_text.cpp
+ 	Common/Render/Text/draw_text.h
++	Common/Render/Text/FloppyFont.cpp
++	Common/Render/Text/FloppyFont.h
++	Common/Render/Text/FloppyTextDrawer.cpp
++	Common/Render/Text/FloppyTextDrawer.h
+ 	Common/Render/Text/draw_text_android.cpp
+ 	Common/Render/Text/draw_text_android.h
+ 	Common/Render/Text/draw_text_sdl.cpp
+@@ -1633,6 +1637,16 @@ list(APPEND NativeAppSource
+ 	UI/MiscScreens.cpp
+ 	UI/MiscViews.h
+ 	UI/MiscViews.cpp
++	UI/FloppyCanvas.cpp
++	UI/FloppyCanvas.h
++	UI/FloppyHold.cpp
++	UI/FloppyHold.h
++	UI/FloppyMenuView.cpp
++	UI/FloppyMenuView.h
++	UI/FloppyResume.cpp
++	UI/FloppyResume.h
++	UI/FloppyStatus.cpp
++	UI/FloppyStatus.h
+ 	UI/PauseScreen.h
+ 	UI/PauseScreen.cpp
+ 	UI/SimpleDialogScreen.h
+@@ -2886,6 +2900,7 @@ if(WIN32)
+ endif()
+ 
+ set(BigFontAssets
++	assets/floppy-menu.png
+ 	assets/font_atlas.zim
+ 	assets/font_atlas.meta
+ )
+diff --git a/Common/Render/Text/draw_text.cpp b/Common/Render/Text/draw_text.cpp
+index 6b13389..497678c 100644
+--- a/Common/Render/Text/draw_text.cpp
++++ b/Common/Render/Text/draw_text.cpp
+@@ -114,6 +114,9 @@ void TextDrawer::DrawString(DrawBuffer &target, std::string_view str, float x, f
+ 	float u = (float)entry->width / (float)entry->bmWidth;
+ 	float v = (float)entry->height / (float)entry->bmHeight;
+ 	DrawBuffer::DoAlign(align, &x, &y, &w, &h);
++	// Floppy: a letter always starts on a whole pixel.
++	x = roundf(x * g_display.pixel_in_dps_x) * g_display.dpi_scale_x;
++	y = roundf(y * g_display.pixel_in_dps_y) * g_display.dpi_scale_y;
+ 
+ 	target.DrawTexRect(x, y, x + w, y + h, 0.0f, 0.0f, u, v, color);
+ 	target.Flush(true);
+diff --git a/Common/Render/Text/draw_text.h b/Common/Render/Text/draw_text.h
+index 901b870..d239c05 100644
+--- a/Common/Render/Text/draw_text.h
++++ b/Common/Render/Text/draw_text.h
+@@ -48,7 +48,7 @@ class TextDrawer {
+ 	virtual bool IsReady() const { return true; }
+ 	virtual void SetOrCreateFont(const FontStyle &style) = 0;
+ 
+-	void SetFontScale(float xscale, float yscale);
++	virtual void SetFontScale(float xscale, float yscale);
+ 	void MeasureString(std::string_view str, float *w, float *h);
+ 	void MeasureStringRect(std::string_view str, float maxWidth, float *w, float *h, int align = ALIGN_TOPLEFT);
+ 
+diff --git a/Common/UI/Context.cpp b/Common/UI/Context.cpp
+index d6e8702..15033a2 100644
+--- a/Common/UI/Context.cpp
++++ b/Common/UI/Context.cpp
+@@ -9,6 +9,7 @@
+ #include "Common/UI/Context.h"
+ #include "Common/Render/DrawBuffer.h"
+ #include "Common/Render/Text/draw_text.h"
++#include "Common/Render/Text/FloppyTextDrawer.h"
+ #include "Common/Render/ManagedTexture.h"
+ #include "Common/Log.h"
+ #include "Common/TimeUtil.h"
+@@ -37,7 +38,7 @@ void UIContext::Init(Draw::DrawContext *thin3d, Draw::Pipeline *uipipe, Draw::Pi
+ 	ui_pipeline_ = uipipe;
+ 	ui_pipeline_notex_ = uipipenotex;
+ 	uidrawbuffer_ = uidrawbuffer;
+-	textDrawer_ = TextDrawer::Create(thin3d);  // May return nullptr if no implementation is available for this platform.
++	textDrawer_ = new FloppyTextDrawer(thin3d);
+ }
+ 
+ void UIContext::BeginFrame() {
+@@ -255,7 +256,7 @@ static FontID AtlasFontFromStyle(const FontStyle &style) {
+ 
+ void UIContext::MeasureText(const FontStyle &style, float scaleX, float scaleY, std::string_view str, float *x, float *y, int align) const {
+ 	_dbg_assert_(str.data() != nullptr);
+-	if (!textDrawer_ || (align & FLAG_DYNAMIC_ASCII)) {
++	if (!FloppyTextDrawer::Covers(str) || (align & FLAG_DYNAMIC_ASCII)) {
+ 		float sizeFactor = (float)style.sizePts / 24.0f;
+ 		Draw()->SetFontScale(scaleX * sizeFactor, scaleY * sizeFactor);
+ 		Draw()->MeasureText(AtlasFontFromStyle(style), str, x, y);
+@@ -269,7 +270,7 @@ void UIContext::MeasureText(const FontStyle &style, float scaleX, float scaleY,
+ 
+ void UIContext::MeasureTextRect(const FontStyle &style, float scaleX, float scaleY, std::string_view str, float maxWidth, float *x, float *y, int align) const {
+ 	_dbg_assert_(str.data() != nullptr);
+-	if (!textDrawer_ || (align & FLAG_DYNAMIC_ASCII)) {
++	if (!FloppyTextDrawer::Covers(str) || (align & FLAG_DYNAMIC_ASCII)) {
+ 		float sizeFactor = (float)style.sizePts / 24.0f;
+ 		Draw()->SetFontScale(scaleX * sizeFactor, scaleY * sizeFactor);
+ 		Draw()->MeasureTextRect(AtlasFontFromStyle(style), str, maxWidth, x, y, align);
+@@ -283,7 +284,7 @@ void UIContext::MeasureTextRect(const FontStyle &style, float scaleX, float scal
+ 
+ void UIContext::DrawText(std::string_view str, float x, float y, uint32_t color, int align) {
+ 	_dbg_assert_(str.data() != nullptr);
+-	if (!textDrawer_ || (align & FLAG_DYNAMIC_ASCII)) {
++	if (!FloppyTextDrawer::Covers(str) || (align & FLAG_DYNAMIC_ASCII)) {
+ 		// Use the font texture if this font is in that texture instead.
+ 		bool useFontTexture = Draw()->GetFontAtlas()->getFont(AtlasFontFromStyle(*fontStyle_)) != nullptr;
+ 		if (useFontTexture) {
+@@ -309,7 +310,7 @@ void UIContext::DrawTextShadow(std::string_view str, float x, float y, uint32_t
+ }
+ 
+ void UIContext::DrawTextRect(std::string_view str, const Bounds &bounds, uint32_t color, int align) {
+-	if (!textDrawer_ || (align & FLAG_DYNAMIC_ASCII)) {
++	if (!FloppyTextDrawer::Covers(str) || (align & FLAG_DYNAMIC_ASCII)) {
+ 		// Use the font texture if this font is in that texture instead.
+ 		bool useFontTexture = Draw()->GetFontAtlas()->getFont(AtlasFontFromStyle(*fontStyle_)) != nullptr;
+ 		if (useFontTexture) {
+diff --git a/Common/UI/Notice.cpp b/Common/UI/Notice.cpp
+index 60d304b..9af2971 100644
+--- a/Common/UI/Notice.cpp
++++ b/Common/UI/Notice.cpp
+@@ -10,9 +10,9 @@ uint32_t GetNoticeBackgroundColor(NoticeLevel type) {
+ 	switch (type) {
+ 	case NoticeLevel::ERROR: return 0x3530d5;  // danger-darker
+ 	case NoticeLevel::WARN: return 0x009ed9;  // warning-darker
+-	case NoticeLevel::INFO: return 0x706760;  // gray-700
++	case NoticeLevel::INFO: return 0x302A2A;  // Floppy's grey
+ 	case NoticeLevel::SUCCESS: return 0x008b00;  // nice green
+-	default: return 0x606770;
++	default: return 0x302A2A;
+ 	}
+ }
+ 
+diff --git a/Core/Dialog/PSPMsgDialog.cpp b/Core/Dialog/PSPMsgDialog.cpp
+index 4375cd1..e5e6143 100755
+--- a/Core/Dialog/PSPMsgDialog.cpp
++++ b/Core/Dialog/PSPMsgDialog.cpp
+@@ -300,7 +300,7 @@ int PSPMsgDialog::Update(int animSpeed) {
+ 		// a = 255 - w + b = 158, x = b * 255 / a = ?
+ 		// but is not drawn using x * a + y * (255 - a) here?
+ 		//PPGeDrawRect(0, 0, 480, 272, CalcFadedColor(0x9EF2D8D0));
+-		PPGeDrawRect(0, 0, 480, 272, CalcFadedColor(0xC0C8B2AC));
++		PPGeDrawRect(0, 0, 480, 272, CalcFadedColor(0xC01D1A1A));
+ 
+ 		if ((flag & DS_MSG) || (flag & DS_ERRORMSG))
+ 			DisplayMessage(msgText, (flag & DS_YESNO) != 0, (flag & DS_OK) != 0);
+diff --git a/Core/Dialog/PSPNetconfDialog.cpp b/Core/Dialog/PSPNetconfDialog.cpp
+index 303779d..ebed64b 100644
+--- a/Core/Dialog/PSPNetconfDialog.cpp
++++ b/Core/Dialog/PSPNetconfDialog.cpp
+@@ -87,7 +87,7 @@ int PSPNetconfDialog::Init(u32 paramAddr) {
+ }
+ 
+ void PSPNetconfDialog::DrawBanner() {
+-	PPGeDrawRect(0, 0, 480, 22, CalcFadedColor(0x65636358));
++	PPGeDrawRect(0, 0, 480, 22, CalcFadedColor(0x651D1A1A));
+ 
+ 	PPGeStyle textStyle = FadedStyle(PPGeAlign::BOX_VCENTER, 0.6f);
+ 	textStyle.hasShadow = false;
+@@ -166,7 +166,7 @@ int PSPNetconfDialog::Update(int animSpeed) {
+ 			}
+ 		} else {
+ 			int state = NetApctl_GetState();
+-			PPGeDrawRect(0, 0, 480, 272, CalcFadedColor(0xC0C8B2AC));
++			PPGeDrawRect(0, 0, 480, 272, CalcFadedColor(0xC01D1A1A));
+ 			DrawBanner();
+ 			DrawIndicator();
+ 
+@@ -206,7 +206,7 @@ int PSPNetconfDialog::Update(int animSpeed) {
+ 
+ 		UpdateFade(animSpeed);
+ 		StartDraw();
+-		PPGeDrawRect(0, 0, 480, 272, CalcFadedColor(0xC0C8B2AC));
++		PPGeDrawRect(0, 0, 480, 272, CalcFadedColor(0xC01D1A1A));
+ 		DrawBanner();
+ 		DrawIndicator();
+ 
+diff --git a/Core/Dialog/PSPNpSigninDialog.cpp b/Core/Dialog/PSPNpSigninDialog.cpp
+index 977cf08..c76dc81 100644
+--- a/Core/Dialog/PSPNpSigninDialog.cpp
++++ b/Core/Dialog/PSPNpSigninDialog.cpp
+@@ -64,7 +64,7 @@ int PSPNpSigninDialog::Init(u32 paramAddr) {
+ }
+ 
+ void PSPNpSigninDialog::DrawBanner() {
+-	PPGeDrawRect(0, 0, 480, 22, CalcFadedColor(0x65636358));
++	PPGeDrawRect(0, 0, 480, 22, CalcFadedColor(0x651D1A1A));
+ 
+ 	PPGeStyle textStyle = FadedStyle(PPGeAlign::BOX_VCENTER, 0.6f);
+ 	textStyle.hasShadow = false;
+@@ -100,7 +100,7 @@ int PSPNpSigninDialog::Update(int animSpeed) {
+ 		UpdateFade(animSpeed);
+ 		StartDraw();
+ 
+-		PPGeDrawRect(0, 0, 480, 272, CalcFadedColor(0xC0C8B2AC));
++		PPGeDrawRect(0, 0, 480, 272, CalcFadedColor(0xC01D1A1A));
+ 		DrawBanner();
+ 		DrawIndicator();
+ 
+diff --git a/Core/Dialog/PSPSaveDialog.cpp b/Core/Dialog/PSPSaveDialog.cpp
+index 07ed871..f56977b 100755
+--- a/Core/Dialog/PSPSaveDialog.cpp
++++ b/Core/Dialog/PSPSaveDialog.cpp
+@@ -364,7 +364,7 @@ std::string PSPSaveDialog::GetSelectedSaveDirName() const
+ void PSPSaveDialog::DisplayBanner(int which)
+ {
+ 	auto di = GetI18NCategory(I18NCat::DIALOG);
+-	PPGeDrawRect(0, 0, 480, 23, CalcFadedColor(0x65636358));
++	PPGeDrawRect(0, 0, 480, 23, CalcFadedColor(0x651D1A1A));
+ 
+ 	PPGeStyle textStyle = FadedStyle(PPGeAlign::BOX_VCENTER, 0.6f);
+ 	textStyle.hasShadow = false;
+diff --git a/UI/Background.cpp b/UI/Background.cpp
+index 73be05b..826f193 100644
+--- a/UI/Background.cpp
++++ b/UI/Background.cpp
+@@ -390,7 +390,7 @@ void DrawBackground(UIContext &dc, float alpha, Lin::Vec3 focus) {
+ 
+ 		switch (g_CurBackgroundAnimation) {
+ 		case BackgroundAnimation::FLOATING_SYMBOLS:
+-			g_Animation.reset(new FloatingSymbolsAnimation(false));
++			g_Animation.reset(nullptr);  // Floppy: the default stays still.
+ 			break;
+ 		case BackgroundAnimation::RECENT_GAMES:
+ 			g_Animation.reset(new RecentGamesAnimation());
+diff --git a/UI/EmuScreen.cpp b/UI/EmuScreen.cpp
+index b294842..3bc7f7d 100644
+--- a/UI/EmuScreen.cpp
++++ b/UI/EmuScreen.cpp
+@@ -80,6 +80,7 @@ using namespace std::placeholders;
+ #include "UI/BackgroundAudio.h"
+ #include "UI/GamepadEmu.h"
+ #include "UI/PauseScreen.h"
++#include "UI/FloppyResume.h"
+ #include "UI/MainScreen.h"
+ #include "UI/Background.h"
+ #include "UI/EmuScreen.h"
+@@ -392,6 +393,11 @@ void EmuScreen::bootComplete() {
+ 	if (!Achievements::HardcoreModeActive() && !bootIsReset_) {
+ 		// Don't auto-load savestates in hardcore mode.
+ 		AutoLoadSaveState();
++	} else if (FloppyResumeStateEnabled() && g_paramSFO.IsValid()) {
++		// Floppy: a session that cannot resume (hardcore mode, a reset) still uses up the state.
++		const Path path = FloppyResumeStatePath(SaveState::GetGamePrefix(g_paramSFO));
++		if (!path.empty())
++			File::Delete(path, true);
+ 	}
+ 
+ #ifndef MOBILE_DEVICE
+@@ -1484,7 +1490,7 @@ void EmuScreen::update() {
+ 		return;
+ 	}
+ 
+-	if (pauseTrigger_) {
++	if (pauseTrigger_ || g_floppyStateRefused) {
+ 		pauseTrigger_ = false;
+ 		screenManager()->push(new GamePauseScreen(gamePath_, bootPending_));
+ 	}
+@@ -1789,7 +1795,7 @@ ScreenRenderFlags EmuScreen::RunEmulation(bool skipBufferEffects) {
+ 			if (info.type != MIPSExceptionType::NONE) {
+ 				// Clear to blue background screen
+ 				bool dangerousSettings = !Reporting::IsSupported();
+-				clearColor_ = dangerousSettings ? 0xFF900050 : 0xFF900000;
++				clearColor_ = 0xFF15121A;  // Floppy: dark, not blue.
+ 			} else {
+ 				// If we're stepping, it's convenient not to clear the screen entirely, so we copy display to output.
+ 				// This won't work in non-buffered, but that's fine.
+@@ -2033,6 +2039,33 @@ void EmuScreen::AutoLoadSaveState() {
+ 		return;
+ 	}
+ 
++	if (FloppyResumeStateEnabled()) {
++		// Floppy: only the state written when this game was last ejected, and only once. Never a
++		// state of the player's: a session left another way starts the game as usual.
++		if (!g_paramSFO.IsValid()) {
++			return;
++		}
++		const Path path = FloppyResumeStatePath(SaveState::GetGamePrefix(g_paramSFO));
++		if (path.empty() || !File::Exists(path)) {
++			return;
++		}
++		if (!NetworkAllowSaveState() || !FloppyResumeStateUsable(path)) {
++			File::Delete(path, true);
++			return;
++		}
++		SaveState::Load(path, -1, [this, path](SaveState::Status status, std::string_view message) {
++			File::Delete(path);
++			AfterSaveStateAction(status, message);
++			if (status == SaveState::Status::FAILURE) {
++				autoLoadFailed_ = true;
++			} else {
++				auto sy = GetI18NCategory(I18NCat::SYSTEM);
++				g_OSD.Show(OSDType::MESSAGE_SUCCESS, sy->T("Auto Load Savestate"), 2.0f, "autoload");
++			}
++		});
++		return;
++	}
++
+ 	int autoSlot = -1;
+ 
+ 	std::string gamePrefix = SaveState::GetGamePrefix(g_paramSFO);
+@@ -2077,5 +2110,5 @@ bool MustRunBehind() {
+ 
+ bool ShouldRunBehind() {
+ 	// Enforce run-behind if ad-hoc connected
+-	return g_Config.bRunBehindPauseMenu || MustRunBehind();
++	return MustRunBehind();  // Floppy: the game always stops under its menu.
+ }
+diff --git a/UI/NativeApp.cpp b/UI/NativeApp.cpp
+index 4a26924..a600785 100644
+--- a/UI/NativeApp.cpp
++++ b/UI/NativeApp.cpp
+@@ -124,6 +124,7 @@
+ #include "UI/DevScreens.h"
+ #include "UI/DiscordIntegration.h"
+ #include "UI/EmuScreen.h"
++#include "UI/FloppyHold.h"
+ #include "UI/GameInfoCache.h"
+ #include "UI/GameSettingsScreen.h"
+ #include "UI/DeveloperToolsScreen.h"
+@@ -1287,6 +1288,7 @@ static void ProcessWheelRelease(InputKeyCode keyCode, double now, bool keyPress)
+ }
+ 
+ bool NativeKey(const KeyInput &key) {
++	FloppyHoldKey(key);
+ 	double now = time_now_d();
+ 
+ 	// VR actions
+diff --git a/UI/OnScreenDisplay.cpp b/UI/OnScreenDisplay.cpp
+index 1cc1923..db9043c 100644
+--- a/UI/OnScreenDisplay.cpp
++++ b/UI/OnScreenDisplay.cpp
+@@ -55,8 +55,8 @@ static void RenderOSDEntry(UIContext &dc, const OnScreenDisplay::Entry &entry, B
+ static void RenderOSDProgressBar(UIContext &dc, const OnScreenDisplay::Entry &entry, Bounds bounds, int align, float alpha) {
+ 	dc.DrawRectDropShadow(bounds, 12.0f, 0.7f * alpha);
+ 
+-	uint32_t backgroundColor = colorAlpha(0x806050, alpha);
+-	uint32_t progressBackgroundColor = colorAlpha(0xa08070, alpha);
++	uint32_t backgroundColor = colorAlpha(0x302A2A, alpha);
++	uint32_t progressBackgroundColor = colorAlpha(0x0096D8, alpha);
+ 
+ 	if (entry.maxValue > entry.minValue) {
+ 		// Normal progress bar
+@@ -97,7 +97,7 @@ static void MeasureLeaderboardTracker(UIContext &dc, const std::string &text, fl
+ 
+ static void RenderLeaderboardTracker(UIContext &dc, const Bounds &bounds, const std::string &text, float alpha) {
+ 	// TODO: Awful color.
+-	uint32_t backgroundColor = colorAlpha(0x806050, alpha);
++	uint32_t backgroundColor = colorAlpha(0x302A2A, alpha);
+ 	UI::Drawable background = UI::Drawable(backgroundColor);
+ 	dc.DrawRectDropShadow(bounds, 12.0f, 0.7f * alpha);
+ 	dc.FillRect(background, bounds);
+diff --git a/UI/PauseScreen.cpp b/UI/PauseScreen.cpp
+index 12b9d00..dfdc6d5 100644
+--- a/UI/PauseScreen.cpp
++++ b/UI/PauseScreen.cpp
+@@ -31,6 +31,7 @@
+ #include "Common/Data/Text/Parsers.h"
+ #include "Common/StringUtils.h"
+ #include "Common/System/OSD.h"
++#include "Common/File/FileUtil.h"
+ #include "Common/System/Request.h"
+ #include "Common/VR/PPSSPPVR.h"
+ #include "Common/UI/AsyncImageFileView.h"
+@@ -57,6 +58,9 @@
+ 
+ #include "UI/EmuScreen.h"
+ #include "UI/PauseScreen.h"
++#include "UI/FloppyHold.h"
++#include "UI/FloppyMenuView.h"
++#include "UI/FloppyResume.h"
+ #include "UI/GameSettingsScreen.h"
+ #include "UI/ReportScreen.h"
+ #include "UI/CwCheatScreen.h"
+@@ -152,9 +156,16 @@ class ScreenshotViewScreen : public UI::PopupScreen {
+ 
+ void ScreenshotViewScreen::OnSaveState(UI::EventParams &e) {
+ 	if (!NetworkWarnUserIfOnlineAndCantSavestate()) {
+-		g_Config.iCurrentStateSlot = slot_;
+-		SaveState::SaveSlot(saveStatePrefix_, slot_, &AfterSaveStateAction);
+-		TriggerFinish(DR_OK); //OK will close the pause screen as well
++		// A state is only ever replaced once the player has said so.
++		auto pa = GetI18NCategory(I18NCat::PAUSE);
++		screenManager()->push(new UI::MessagePopupScreen(ApplySafeSubstitutions(pa->T("Floppy Overwrite", "Overwrite slot %1?"), slot_ + 1), title_,
++			pa->T("Floppy Overwrite Button", "Overwrite"), pa->T("Floppy Cancel", "Cancel"), [this](bool result) {
++			if (result) {
++				g_Config.iCurrentStateSlot = slot_;
++				SaveState::SaveSlot(saveStatePrefix_, slot_, &AfterSaveStateAction);
++				TriggerFinish(DR_OK); //OK will close the pause screen as well
++			}
++		}));
+ 	}
+ }
+ 
+@@ -223,9 +234,6 @@ class SaveSlotView : public UI::LinearLayout {
+ 	void OnSaveState(UI::EventParams &e);
+ 	void OnLoadState(UI::EventParams &e);
+ 
+-	UI::Button *saveStateButton_ = nullptr;
+-	UI::Button *loadStateButton_ = nullptr;
+-
+ 	int slot_;
+ 	std::string saveStatePrefix_;
+ 	Path screenshotFilename_;
+@@ -247,35 +255,22 @@ SaveSlotView::SaveSlotView(std::string_view saveStatePrefix, int slot, UI::Layou
+ 		OnSelected.Trigger(e);
+ 	});
+ 
+-	AsyncImageFileView *fv = Add(new AsyncImageFileView(screenshotFilename_, IS_DEFAULT, new UI::LayoutParams(82 * 2, 47 * 2)));
++	AsyncImageFileView *fv = Add(new AsyncImageFileView(screenshotFilename_, IS_DEFAULT, new UI::LayoutParams(96, 55)));
+ 
+ 	auto pa = GetI18NCategory(I18NCat::PAUSE);
+ 	auto sy = GetI18NCategory(I18NCat::SYSTEM);
+ 
+-	LinearLayout *lines = new LinearLayout(ORIENT_VERTICAL, new LinearLayoutParams(WRAP_CONTENT, WRAP_CONTENT));
++	LinearLayout *lines = new LinearLayout(ORIENT_VERTICAL, new LinearLayoutParams(WRAP_CONTENT, WRAP_CONTENT, 1.0f));
+ 	lines->SetSpacing(2.0f);
+ 
+ 	Add(lines);
+ 
+-	LinearLayout *buttons = new LinearLayout(ORIENT_HORIZONTAL, new LinearLayoutParams(WRAP_CONTENT, WRAP_CONTENT));
+-	buttons->SetSpacing(10.0f);
+-
+-	lines->Add(buttons);
+-
+-	saveStateButton_ = buttons->Add(new Button(pa->T("Save State"), new LinearLayoutParams(0.0, Gravity::G_VCENTER)));
+-	saveStateButton_->OnClick.Handle(this, &SaveSlotView::OnSaveState);
+-
+ 	fv->OnClick.Add([this](UI::EventParams &e) {
+ 		e.v = this;
+ 		OnScreenshotClicked.Trigger(e);
+ 	});
+ 
+ 	if (SaveState::HasSaveInSlot(saveStatePrefix_, slot_)) {
+-		if (!Achievements::HardcoreModeActive()) {
+-			loadStateButton_ = buttons->Add(new Button(pa->T("Load State"), new LinearLayoutParams(0.0, Gravity::G_VCENTER)));
+-			loadStateButton_->OnClick.Handle(this, &SaveSlotView::OnLoadState);
+-		}
+-
+ 		std::string dateStr = SaveState::GetSlotDateAsString(saveStatePrefix_, slot_);
+ 
+ 		if (slot_ == g_Config.iAutoLoadSaveState - 3) {
+@@ -283,7 +278,7 @@ SaveSlotView::SaveSlotView(std::string_view saveStatePrefix, int slot, UI::Layou
+ 		}
+ 
+ 		if (!dateStr.empty()) {
+-			TextView *dateView = new TextView(dateStr, new LinearLayoutParams(0.0, Gravity::G_VCENTER));
++			TextView *dateView = new TextView(dateStr, FLAG_WRAP_TEXT, true, new LinearLayoutParams(0.0, Gravity::G_VCENTER));
+ 			dateView->SetSmall(true);
+ 			lines->Add(dateView)->SetShadow(true);
+ 		}
+@@ -327,8 +322,15 @@ void GamePauseScreen::update() {
+ 	if (finishNextFrame_) {
+ 		TriggerFinish(finishNextFrameResult_);
+ 		finishNextFrame_ = false;
++	} else if (g_floppyStateRefused || (!bootPending_ && FloppyMenuHeld())) {
++		floppyHeld_ = !g_floppyStateRefused;
++		UI::EventParams e{};
++		OnExit(e);
+ 	}
+ 
++	if (!floppyAdvanced_)
++		return;
++
+ 	const bool networkConnected = IsNetworkConnected();
+ 	const InfraDNSConfig &dnsConfig = GetInfraDNSConfig();
+ 	if (g_netInited != lastNetInited_ || netInetInited != lastNetInetInited_ || lastAdhocServerConnected_ != g_adhocServerConnected || lastOnline_ != networkConnected || lastDNSConfigLoaded_ != dnsConfig.loaded) {
+@@ -354,8 +356,10 @@ GamePauseScreen::GamePauseScreen(const Path &filename, bool bootPending)
+ 	// So we can tell if something blew up while on the pause screen.
+ 	std::string assertStr = "PauseScreen: " + filename.GetFilename();
+ 	SetExtraAssertInfo(assertStr.c_str());
+-	saveStatePrefix_ = SaveState::GetGamePrefix(g_paramSFO);
+-	SaveState::Rescan(saveStatePrefix_);
++	if (!bootPending_ && PSP_IsInited()) {
++		saveStatePrefix_ = SaveState::GetGamePrefix(g_paramSFO);
++		SaveState::Rescan(saveStatePrefix_);
++	}
+ 	g_controlMapper.AddListener(this);
+ 	createdTime_ = time_now_d();
+ }
+@@ -391,6 +395,9 @@ void GamePauseScreen::CreateSavestateControls(UI::LinearLayout *leftColumnItems,
+ 
+ 	leftColumnItems->SetSpacing(10.0);
+ 	for (int i = 0; i < g_Config.iSaveStateSlotCount; i++) {
++		// The picture opens what can be done with a state. A new one is made from Floppy's menu.
++		if (!SaveState::HasSaveInSlot(saveStatePrefix_, i))
++			continue;
+ 		SaveSlotView *slot = leftColumnItems->Add(new SaveSlotView(saveStatePrefix_, i, new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT, Gravity::G_HCENTER, Margins(0,0,0,0))));
+ 		slot->OnStateLoaded.Handle(this, &GamePauseScreen::OnState);
+ 		slot->OnStateSaved.Handle(this, &GamePauseScreen::OnState);
+@@ -414,7 +421,7 @@ void GamePauseScreen::CreateSavestateControls(UI::LinearLayout *leftColumnItems,
+ 
+ 	*extraRow = nullptr;
+ 
+-	LinearLayout *buttonRow = new LinearLayout(ORIENT_HORIZONTAL, new LinearLayoutParams(Margins(10, 0, 0, 10)));
++	LinearLayout *buttonRow = new LinearLayout(ORIENT_VERTICAL, new LinearLayoutParams(Margins(10, 0, 0, 10)));
+ 	if (g_Config.bEnableStateUndo && !Achievements::HardcoreModeActive() && NetworkAllowSaveState()) {
+ 		UI::Choice *saveUndoButton = buttonRow->Add(new Choice(pa->T("Undo last save"), ImageID("I_NAVIGATE_BACK"), new LinearLayoutParams(WRAP_CONTENT, WRAP_CONTENT)));
+ 		saveUndoButton->SetEnabled(SaveState::HasUndoLastSave(saveStatePrefix_));
+@@ -457,9 +464,91 @@ UI::Margins GamePauseScreen::RootMargins() const {
+ 	}
+ }
+ 
++// `agreed`: the player has said to leave whatever becomes of the state. Otherwise the game is only
++// left once it is written.
++bool GamePauseScreen::SaveFloppyResumeThenExit(bool agreed) {
++	if (!FloppyResumeStateEnabled())
++		return false;
++
++	const Path path = FloppyResumeStatePath(saveStatePrefix_);
++	if (path.empty())
++		return false;
++	// Whatever happens below, an older session must not stay behind to resume.
++	File::Delete(path, true);
++	if (!g_Config.bPauseMenuExitsEmulator || !CanUseFloppyState(true))
++		return false;
++	SaveState::Save(path, -1, [path, agreed](SaveState::Status status, std::string_view message) {
++		const bool written = status == SaveState::Status::SUCCESS && FloppyResumeStateWritten(path);
++		if (!written)
++			File::Delete(path, true);
++		if (written || agreed)
++			System_ExitApp();
++		else
++			g_floppyStateRefused = true;
++	});
++	// States are written by the game screen before its next frame.
++	finishNextFrameResult_ = DR_BACK;
++	finishNextFrame_ = true;
++	return true;
++}
++
++bool GamePauseScreen::CanUseFloppyState(bool save) const {
++	if (bootPending_ || !PSP_IsInited() || coreState == CORE_RUNTIME_ERROR || saveStatePrefix_.empty() || !g_paramSFO.IsValid() || !NetworkAllowSaveState())
++		return false;
++	return !Achievements::HardcoreModeActive() || (save && g_Config.bAchievementsSaveStateInHardcoreMode);
++}
++
++void GamePauseScreen::RunFloppyState(int slot, bool save) {
++	if (!CanUseFloppyState(save))
++		return;
++
++	if (save) {
++		SaveState::SaveSlot(saveStatePrefix_, slot, &AfterSaveStateAction);
++	} else {
++		if (!SaveState::HasSaveInSlot(saveStatePrefix_, slot))
++			return;
++		SaveState::LoadSlot(saveStatePrefix_, slot, &AfterSaveStateAction);
++	}
++	g_Config.iCurrentStateSlot = slot;
++	finishNextFrame_ = true;
++}
++
++bool GamePauseScreen::key(const KeyInput &key) {
++	if (floppyAdvanced_ && (key.flags & KeyInputFlags::DOWN) && UI::IsEscapeKey(key)) {
++		floppyAdvanced_ = false;
++		RecreateViews();
++		UI::PlayUISound(UI::UISound::BACK);
++		return true;
++	}
++	return UIBaseDialogScreen::key(key);
++}
++
+ void GamePauseScreen::CreateViews() {
+ 	using namespace UI;
+ 
++	if (!floppyAdvanced_) {
++		FloppyMenuActions actions;
++		actions.statePrefix = saveStatePrefix_;
++		actions.canLeave = !bootPending_;
++		if (PSP_CoreParameter().compat.flags().SaveStatesNotRecommended)
++			actions.warning = GetI18NCategory(I18NCat::PAUSE)->T("Using save states is not recommended in this game");
++		actions.canUseState = [this](bool save) { return CanUseFloppyState(save); };
++		actions.runState = [this](int slot, bool save) { RunFloppyState(slot, save); };
++		actions.resume = [this] { TriggerFinish(DR_BACK); };
++		actions.more = [this] {
++			floppyAdvanced_ = true;
++			RecreateViews();
++		};
++		actions.eject = [this] {
++			EventParams e{};
++			OnExit(e);
++		};
++		root_ = new AnchorLayout();
++		auto *menu = root_->Add(new FloppyMenuView(std::move(actions)));
++		root_->SetDefaultFocusView(menu);
++		return;
++	}
++
+ 	bool portrait = GetDeviceOrientation() == DeviceOrientation::Portrait;
+ 
+ 	Margins scrollMargins(0, 10, 0, 0);
+@@ -711,19 +800,7 @@ void GamePauseScreen::CreateViews() {
+ 
+ 	if (middleColumn) {
+ 		middleColumn->SetSpacing(portrait ? 8.0f : 0.0f);
+-		playButton_ = middleColumn->Add(new Choice(g_Config.bRunBehindPauseMenu ? ImageID("I_PAUSE_LINE") : ImageID("I_PLAY_LINE"), new LinearLayoutParams(64, 64)));
+-		playButton_->OnClick.Add([this](UI::EventParams &e) {
+-			g_Config.bRunBehindPauseMenu = !g_Config.bRunBehindPauseMenu;
+-			playButton_->SetIconLeft(g_Config.bRunBehindPauseMenu ? ImageID("I_PAUSE_LINE") : ImageID("I_PLAY_LINE"));
+-		});
+-
+-		bool mustRunBehind = MustRunBehind();
+-		playButton_->SetEnabled(!mustRunBehind);
+-
+-		if (!portrait) {
+-			middleColumn->Add(new Spacer(20.0f));
+-		}
+-
++		// Nothing runs behind Floppy's menu: no button to let the game run (playButton_ stays null).
+ 		Choice *infoButton = middleColumn->Add(new Choice(ImageID("I_INFO"), new LinearLayoutParams(64, 64)));
+ 		infoButton->OnClick.Add([this](UI::EventParams &e) {
+ 			screenManager()->push(new GameScreen(gamePath_, true));
+@@ -860,13 +937,32 @@ std::string GetConfirmExitMessage() {
+ 
+ void GamePauseScreen::OnExit(UI::EventParams &e) {
+ 	std::string confirmExitMessage = GetConfirmExitMessage();
++	const bool held = floppyHeld_;
++	floppyHeld_ = false;
++
++	if (g_floppyStateRefused) {
++		g_floppyStateRefused = false;
++		auto sy = GetI18NCategory(I18NCat::SYSTEM);
++		confirmExitMessage = std::string(sy->T("Failed to save state. Error in the file system.")) + "\n" + confirmExitMessage;
++	} else if (!IsNetworkConnected() && CanUseFloppyState(false)
++		&& !PSP_CoreParameter().compat.flags().SaveStatesNotRecommended && SaveFloppyResumeThenExit(false)) {
++		// Floppy: the next launch goes on from this state, so there is nothing to ask. Not in hardcore
++		// mode, where it could be written but never loaded, nor in a game states do not suit.
++		return;
++	} else if (held && confirmExitMessage.empty() && coreState != CORE_RUNTIME_ERROR) {
++		// PPSSPP lets a few unsaved minutes go without a word. A button held may be an accident.
++		auto di = GetI18NCategory(I18NCat::DIALOG);
++		confirmExitMessage = ApplySafeSubstitutions(di->T("You haven't saved your progress for %1."), NiceTimeFormat(std::max(0, (int)GetUnsavedProgressSeconds())));
++	}
+ 
+ 	if (!confirmExitMessage.empty()) {
+ 		auto di = GetI18NCategory(I18NCat::DIALOG);
+ 		std::string_view title = di->T("Are you sure you want to exit?");
+ 		screenManager()->push(new UI::MessagePopupScreen(title, confirmExitMessage, di->T("Exit"), di->T("Cancel"), [this](bool result) {
+ 			if (result) {
+-				if (g_Config.bPauseMenuExitsEmulator) {
++				if (SaveFloppyResumeThenExit(true)) {
++					// Leaves once Floppy's state is written.
++				} else if (g_Config.bPauseMenuExitsEmulator) {
+ 					System_ExitApp();
+ 				} else {
+ 					finishNextFrameResult_ = DR_OK;  // exit game
+@@ -875,7 +971,9 @@ void GamePauseScreen::OnExit(UI::EventParams &e) {
+ 			}
+ 		}));
+ 	} else {
+-		if (g_Config.bPauseMenuExitsEmulator) {
++		if (SaveFloppyResumeThenExit(true)) {
++			// Leaves once Floppy's state is written.
++		} else if (g_Config.bPauseMenuExitsEmulator) {
+ 			System_ExitApp();
+ 		} else {
+ 			TriggerFinish(DR_OK);
+diff --git a/UI/PauseScreen.h b/UI/PauseScreen.h
+index 5cf57ac..7707d59 100644
+--- a/UI/PauseScreen.h
++++ b/UI/PauseScreen.h
+@@ -36,6 +36,9 @@ class GamePauseScreen : public UIBaseDialogScreen, protected ControlListener {
+ 	void dialogFinished(const Screen *dialog, DialogResult dr) override;
+ 
+ 	const char *tag() const override { return "GamePause"; }
++	bool key(const KeyInput &key) override;
++	// Floppy's menu dims the game itself.
++	bool wantBrightBackground() const override { return !floppyAdvanced_; }
+ 
+ protected:
+ 	void CreateViews() override;
+@@ -61,6 +64,9 @@ class GamePauseScreen : public UIBaseDialogScreen, protected ControlListener {
+ 	void OnDeleteConfig(UI::EventParams &e);
+ 
+ 	void OnState(UI::EventParams &e);
++	bool CanUseFloppyState(bool save) const;
++	void RunFloppyState(int slot, bool save);
++	bool SaveFloppyResumeThenExit(bool agreed);
+ 	void ShowContextMenu(UI::View *menuButton, bool portrait);
+ 
+ 	void AddExtraOptions(UI::ViewGroup *parent);
+@@ -79,6 +85,8 @@ class GamePauseScreen : public UIBaseDialogScreen, protected ControlListener {
+ 	bool lastDNSConfigLoaded_ = false;
+ 
+ 	bool bootPending_ = false;
++	bool floppyAdvanced_ = false;
++	bool floppyHeld_ = false;  // Leaving because MENU was held.
+ 
+ 	std::string saveStatePrefix_;
+ 	double createdTime_ = 0.0;
+diff --git a/UI/RetroAchievementScreens.cpp b/UI/RetroAchievementScreens.cpp
+index 3e6d519..d27467f 100644
+--- a/UI/RetroAchievementScreens.cpp
++++ b/UI/RetroAchievementScreens.cpp
+@@ -523,7 +523,7 @@ void RenderAchievement(UIContext &dc, const rc_client_achievement_t *achievement
+ 	if (!achievement->unlocked && !hasFocus) {
+ 		// Make the background color gray.
+ 		// TODO: Different colors in hardcore mode, or even in the "re-take achievements" mode when we add that?
+-		background.color = (background.color & 0xFF000000) | 0x706060;
++		background.color = (background.color & 0xFF000000) | 0x302A2A;
+ 	}
+ 
+ 	int iconState = achievement->state;
+diff --git a/assets/lang/fr_FR.ini b/assets/lang/fr_FR.ini
+index 00aa139..a76af8d 100644
+--- a/assets/lang/fr_FR.ini
++++ b/assets/lang/fr_FR.ini
+@@ -1062,6 +1062,21 @@ You're in Offline Mode, go to lobby or online hall = Vous êtes en mode hors lig
+ [Pause]
+ Cheats = Codes de triche
+ Continue = Continuer
++Floppy Resume = Reprendre
++Floppy Save State = Sauvegarder
++Floppy Load State = Charger
++Floppy More = Plus
++Floppy Eject = Éjecter
++Floppy Choose = Choisir
++Floppy Back = Retour
++Floppy Cancel = Annuler
++Floppy Slot = Emplacement %1
++Floppy Empty Slot = Vide
++Floppy No Picture = Pas d'image
++Floppy Overwrite = Écraser l'emplacement %1 ?
++Floppy Overwrite Button = Écraser
++Floppy State Of Lost = L'état du %1 sera perdu.
++Floppy State Lost = Son état sera perdu.
+ Create Game Config = Créer config. de jeu
+ Delete Game Config = Supprimer config. de jeu
+ Exit to menu = Retour au menu

@@ -1,11 +1,13 @@
 //! A list of rows to tick: a check box, the row's name and a count on the right, in the quick
-//! menu's type, pointer, rows and scroll bar (the Auto Collections screen).
+//! menu's type, pointer, rows and scroll bar (the player's collections).
 
 use crate::draw::{Canvas, Draw};
 use crate::icon::gold_ink;
+use crate::list_parts::{draw_row_label, draw_row_value, ink_w};
 use crate::network_menu::{net_row_top, net_window, NetFace};
 use crate::plate::UndoFace;
 use crate::power_menu::{MENU_H, MENU_PAD};
+use crate::readable;
 use crate::quick_menu::{
     draw_menu_ground, row_ink, POINTER_BLEED, POINTER_GAP, QUICK_VALUE_GAP, TYPE_DROP,
 };
@@ -96,17 +98,16 @@ impl CheckList<'_> {
         let (start, len) = net_window(self.canvas, count, self.selected);
         for at in start..start + len {
             let line = &self.lines[at];
-            let top = net_row_top(self.canvas, count, self.selected, at);
+            let top = net_row_top(self.canvas, count, self.selected, at) + readable::lead(readable::pitch());
             let lit = at == self.selected;
             let y = top + TYPE_DROP;
+            let label = line.label[lit as usize];
             let count_x = match line.count {
                 Some(count) => {
-                    let count = count[lit as usize];
-                    let x = right - (count.1 as f32 - pad);
-                    push(out, count, x, y);
-                    x
+                    let room = right - CHECK_LABEL_X - ink_w(label) - QUICK_VALUE_GAP;
+                    draw_row_value(out, count[lit as usize], right, y, room)
                 }
-                None => right,
+                None => right + pad,
             };
             let label_x = match line.on {
                 Some(on) => {
@@ -117,11 +118,8 @@ impl CheckList<'_> {
                 }
                 None => CHECK_BOX_X,
             };
-            let (tex, w, h) = line.label[lit as usize];
-            let room = count_x + pad - QUICK_VALUE_GAP - label_x;
-            crate::list_parts::draw_fitted_label(
-                out, (tex, w, h), &line.cuts, label_x, y, room, lit,
-            );
+            let room = count_x - QUICK_VALUE_GAP - label_x;
+            draw_row_label(out, label, &line.cuts, label_x, y, room, lit, None);
             if let (true, Some(pointer)) = (lit, self.pointer) {
                 let px = CHECK_BOX_X - POINTER_GAP - pointer.1 as f32;
                 push(out, pointer, px, y - POINTER_BLEED as f32);

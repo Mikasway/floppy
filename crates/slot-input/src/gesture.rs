@@ -39,8 +39,6 @@ pub enum Action {
     BrightnessDown,
     BlueLightUp,
     BlueLightDown,
-    SunlightUp,
-    SunlightDown,
     Reset,
     Guide,
     VolumeUp,

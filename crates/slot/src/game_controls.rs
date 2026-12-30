@@ -1,0 +1,208 @@
+use std::{collections::BTreeMap, io, path::Path};
+
+use slot_store::{Binding, Controls, GameButton, Platform};
+
+pub(crate) const FILE: &str = "Config/game_controls.json";
+const MAX_FILE: u64 = 1024 * 1024;
+
+#[derive(Clone, Default, PartialEq, Eq)]
+pub(crate) struct Options(BTreeMap<String, String>);
+
+impl Options {
+    fn valid(&self) -> bool {
+        self.0.iter().all(|(key, value)| {
+            if key == "rumble" {
+                matches!(value.as_str(), "on" | "off")
+            } else {
+                GameButton::ALL
+                    .into_iter()
+                    .any(|button| button.key() == key)
+                    && Binding::parse(value).is_some_and(|binding| {
+                        binding.is_none_or(|b| {
+                            matches!(b.modifier, None | Some(slot_store::Modifier::Menu))
+                        })
+                    })
+            }
+        })
+    }
+
+    pub fn bind(&mut self, button: GameButton, binding: Option<Binding>) {
+        self.0.insert(button.key().into(), Binding::key(binding));
+    }
+
+    pub fn set_rumble(&mut self, on: bool) {
+        self.0
+            .insert("rumble".into(), if on { "on" } else { "off" }.into());
+    }
+
+    fn apply(&self, controls: &mut Controls, rumble: &mut bool) {
+        for button in GameButton::ALL {
+            if let Some(binding) = self
+                .0
+                .get(button.key())
+                .and_then(|value| Binding::parse(value))
+            {
+                controls.set_game(button, binding);
+            }
+        }
+        if let Some(on) = self.0.get("rumble") {
+            *rumble = on == "on";
+        }
+    }
+}
+
+type Settings = BTreeMap<String, BTreeMap<String, BTreeMap<String, String>>>;
+#[derive(Clone, Default)]
+pub(crate) struct GameControls(BTreeMap<String, BTreeMap<String, Options>>);
+
+impl GameControls {
+    pub fn load(root: &Path) -> Self {
+        Self::reload(root).unwrap_or_default()
+    }
+
+    pub fn reload(root: &Path) -> Option<Self> {
+        match slot_store::plain_file::read(&root.join(FILE), MAX_FILE) {
+            Ok(bytes) => {
+                let raw: Settings = serde_json::from_slice(&bytes).ok()?;
+                let settings = Self(
+                    raw.into_iter()
+                        .map(|(platform, games)| {
+                            (
+                                platform,
+                                games
+                                    .into_iter()
+                                    .map(|(stem, options)| (stem, Options(options)))
+                                    .collect(),
+                            )
+                        })
+                        .collect(),
+                );
+                settings
+                    .0
+                    .values()
+                    .flat_map(|games| games.values())
+                    .all(Options::valid)
+                    .then_some(settings)
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Some(Self::default()),
+            Err(_) => None,
+        }
+    }
+
+    pub fn own(&self, platform: Platform, stem: &str) -> Option<&Options> {
+        self.0.get(platform.dir_name())?.get(stem)
+    }
+
+    pub fn effective(
+        &self,
+        platform: Platform,
+        stem: &str,
+        mut controls: Controls,
+        mut rumble: bool,
+    ) -> (Controls, bool) {
+        if let Some(console) = self.own(platform.hardware(), "") {
+            console.apply(&mut controls, &mut rumble);
+        }
+        if !stem.is_empty() {
+            if let Some(game) = self.own(platform, stem) {
+                game.apply(&mut controls, &mut rumble);
+            }
+        }
+        (controls, rumble)
+    }
+
+    pub fn write(
+        &mut self,
+        root: &Path,
+        platform: Platform,
+        stem: &str,
+        settings: Options,
+    ) -> io::Result<()> {
+        let _one = crate::save_backup::exclusive();
+        // Keep an unreadable or newer file on the card, and keep playing with defaults.
+        let mut next =
+            Self::reload(root).ok_or_else(|| io::Error::other("unreadable game controls"))?;
+        let games = next.0.entry(platform.dir_name().into()).or_default();
+        if settings == Options::default() {
+            games.remove(stem);
+        } else {
+            games.insert(stem.into(), settings);
+        }
+        next.0.retain(|_, games| !games.is_empty());
+        let path = root.join(FILE);
+        let raw: BTreeMap<_, BTreeMap<_, _>> = next
+            .0
+            .iter()
+            .map(|(platform, games)| {
+                (
+                    platform,
+                    games
+                        .iter()
+                        .map(|(stem, options)| (stem, &options.0))
+                        .collect(),
+                )
+            })
+            .collect();
+        if path.is_file() {
+            slot_store::atomic_copy(&path, &path.with_extension("before.json"))?;
+        }
+        slot_store::atomic_write(
+            &root.join(FILE),
+            &serde_json::to_vec_pretty(&raw).map_err(io::Error::other)?,
+        )?;
+        *self = next;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use slot_store::Device;
+
+    #[test]
+    fn overrides_reach_the_game_mask_without_changing_general_controls() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir(root.path().join("Config")).unwrap();
+        let mut settings = GameControls::default();
+        let mut console = Options::default();
+        console.bind(GameButton::A, Binding::plain(Device::L1));
+        console.set_rumble(false);
+        settings
+            .write(root.path(), Platform::Gba, "", console)
+            .unwrap();
+        let mut game = Options::default();
+        game.bind(GameButton::A, Binding::plain(Device::R1));
+        game.bind(GameButton::B, None);
+        settings
+            .write(root.path(), Platform::Gba, "Emerald", game)
+            .unwrap();
+
+        let general = Controls::default();
+        let (controls, rumble) =
+            GameControls::load(root.path()).effective(Platform::Gba, "Emerald", general, true);
+        let mut pad = crate::input::Pad::default();
+        pad.apply(slot_input::Action::GbaDown(slot_input::Btn::R1));
+        pad.apply(slot_input::Action::GbaDown(slot_input::Btn::B));
+        assert_eq!(
+            pad.mask(&controls).0 & (slot_retro::ButtonMask::A | slot_retro::ButtonMask::B),
+            slot_retro::ButtonMask::A
+        );
+        assert!(!rumble);
+        assert_eq!(general.game(GameButton::A), Binding::plain(Device::A));
+        let (other, _) = settings.effective(Platform::Gba, "Other", general, true);
+        assert_eq!(other.game(GameButton::A), Binding::plain(Device::L1));
+        let (other_console, _) = settings.effective(Platform::Gb, "Emerald", general, true);
+        assert_eq!(other_console.game(GameButton::A), Binding::plain(Device::A));
+
+        std::fs::write(
+            root.path().join(FILE),
+            br#"{"GBA":{"Emerald":{"a":"unknown"}}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            GameControls::load(root.path()).effective(Platform::Gba, "Emerald", general, true),
+            (general, true)
+        );
+    }
+}

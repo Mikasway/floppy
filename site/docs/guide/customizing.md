@@ -59,6 +59,7 @@ Per Shelf changes the wallpaper as you move between shelves. Name a file after e
 | Game Boy Color         | `GBC.png`                       |
 | Game Boy Advance       | `GBA.png`                       |
 | Game Boy Advance Video | `GBAV.png`, otherwise `GBA.png` |
+| Collections            | `Collections.png`               |
 | Favorites              | `Favorites.png`                 |
 | Recents                | `Recents.png`                   |
 | All Games (Kid Mode)   | `ALL.png`                       |

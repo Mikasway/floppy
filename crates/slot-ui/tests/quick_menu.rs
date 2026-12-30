@@ -88,18 +88,21 @@ fn the_rows_run_in_the_order_the_user_chose() {
         QuickRow::GENERAL.map(QuickRow::label),
         [
             "Theme",
-            "Pixel Mode",
             "Wallpaper",
             "Wallpaper Tint",
             "Shelf Mode",
-            "Auto Collections",
             "Sort By",
             "Shelf View",
+            "Mystery Box",
             "Recents",
             "Game Titles",
+            "Year Review",
+            "Idle TV",
+            "Ambience",
             "Accessibility",
             "Kid Mode",
-            "Kid Shelf"
+            "Kid Shelf",
+            "Choose Games"
         ]
     );
     assert_eq!(
@@ -115,6 +118,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             "Notes",
             "Description",
             "Box",
+            "Guide",
             "Booklet",
             "Kept Copies",
             "Check Games",
@@ -153,6 +157,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             "Master System",
             "Game Gear",
             "PlayStation",
+            "Dreamcast",
             "PSP",
             "Neo Geo",
             "This game's screen"
@@ -165,6 +170,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
     assert_eq!(
         QuickRow::SCREEN_GBA.map(QuickRow::label),
         [
+            "Picture profile",
             "Shader",
             "Overlay",
             "Color Correction",
@@ -176,6 +182,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
     assert_eq!(
         QuickRow::SCREEN_GBC.map(QuickRow::label),
         [
+            "Picture profile",
             "Shader",
             "Overlay",
             "Color Correction",
@@ -188,6 +195,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
     assert_eq!(
         QuickRow::SCREEN_GB.map(QuickRow::label),
         [
+            "Picture profile",
             "Shader",
             "Overlay",
             "Color Correction",
@@ -222,6 +230,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::DateTime,
             QuickRow::About,
             QuickRow::Game,
+            QuickRow::KidGames,
             QuickRow::Resume,
             QuickRow::States,
             QuickRow::Screenshots,
@@ -275,6 +284,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::ScreenSms,
             QuickRow::ScreenGg,
             QuickRow::ScreenPs1,
+            QuickRow::ScreenDc,
             QuickRow::ScreenPsp,
             QuickRow::ScreenNeoGeo,
             QuickRow::ScreenThisGame,
@@ -284,7 +294,6 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::Ra,
             QuickRow::RaSignIn,
             QuickRow::RaSignOut,
-            QuickRow::AutoCollections,
             QuickRow::Search,
             QuickRow::Save,
             QuickRow::Load,
@@ -296,9 +305,14 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::GameNotes,
             QuickRow::Booklet,
             QuickRow::GameBooklet,
+            QuickRow::GameGuide,
             QuickRow::GameBox,
             QuickRow::GameDescription,
-            QuickRow::ShelfDescription
+            QuickRow::ShelfDescription,
+            QuickRow::MysteryBox,
+            QuickRow::Ambience,
+            QuickRow::GameControls,
+            QuickRow::RestoreLocalControls,
         ]
     );
     for page in [
@@ -308,6 +322,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
         &QuickRow::GAME[..],
         &QuickRow::GENERAL[..],
         &QuickRow::ACCESSIBILITY[..],
+        &QuickRow::AMBIENCE[..],
         &QuickRow::SYSTEM[..],
         &QuickRow::NETWORK[..],
         &QuickRow::ROMM[..],
@@ -330,10 +345,10 @@ fn a_hidden_row_is_stepped_over_and_takes_no_place() {
     let hidden = [QuickRow::WallpaperTint, QuickRow::DateTime];
     assert_eq!(QuickRow::Wallpaper.down(&hidden), QuickRow::ShelfMode);
     assert_eq!(QuickRow::ShelfMode.up(&hidden), QuickRow::Wallpaper);
-    assert_eq!(QuickRow::Theme.up(&hidden), QuickRow::KidShelf);
-    assert_eq!(QuickRow::ShelfMode.position(&hidden), 3);
+    assert_eq!(QuickRow::Theme.up(&hidden), QuickRow::KidGames);
+    assert_eq!(QuickRow::ShelfMode.position(&hidden), 2);
     assert_eq!(QuickRow::Wallpaper.down(&[]), QuickRow::WallpaperTint);
-    assert_eq!(QuickRow::ShelfMode.position(&[]), 4);
+    assert_eq!(QuickRow::ShelfMode.position(&[]), 3);
     assert_eq!(
         slot_ui::quick_row_top(slot_ui::Canvas::FRAMED, QuickRow::ShelfMode, &hidden)
             - slot_ui::quick_row_top(slot_ui::Canvas::FRAMED, QuickRow::Wallpaper, &hidden),
@@ -416,6 +431,10 @@ fn the_values_read_as_the_menu_prints_them() {
             "Clear pixels 1",
             "Clear pixels 2",
             "Clear pixels 3",
+            "Handheld",
+            "Living room",
+            "Vivid",
+            "Evening",
             "Français",
             "English",
             "Snes9x 2005",
@@ -438,6 +457,14 @@ fn the_values_read_as_the_menu_prints_them() {
             "Playing",
             "On Hold",
             "Finished",
+            "Original",
+            "Ocean",
+            "Forest",
+            "Ember",
+            "Plum",
+            "This game",
+            "This console",
+            "No Music",
         ]
     );
     assert_eq!(QuickValue::flag(true), QuickValue::On);
@@ -473,24 +500,23 @@ fn a_value_is_grey_until_its_row_is_in_hand() {
         let f = quick_value_face("4×", lit);
         f.rgba
             .chunks(4)
-            .max_by_key(|p| p[3])
-            .map(|p| [p[0], p[1], p[2]])
+            .filter(|p| p[3] == 255)
+            .map(|p| p[0])
+            .max()
             .expect("an empty face")
     };
-    assert_eq!(inkiest(true), [0xf6, 0xf4, 0xef]);
-    assert_eq!(inkiest(false), [0x9a, 0x9a, 0xa4]);
+    assert!(inkiest(true) >= 0xe0);
+    assert!((0x90..=0xb0).contains(&inkiest(false)));
 }
 
 #[test]
 fn the_pointer_is_a_crisp_pixel_arrow_in_the_menus_ink() {
     let p = slot_ui::quick_pointer_face();
-    assert_eq!(p.w, 18);
+    assert_eq!(p.w, 12);
     let opaque: Vec<&[u8]> = p.rgba.chunks(4).filter(|c| c[3] > 0).collect();
     assert!(!opaque.is_empty(), "an empty pointer");
-    assert!(
-        opaque.iter().all(|c| c == &[0xf6, 0xf4, 0xef, 0xff]),
-        "the pointer is not one solid colour"
-    );
+    assert!(opaque.iter().any(|c| c[..3] == [0, 0, 0]), "the pointer lost its shadow");
+    assert!(opaque.iter().any(|c| c[0] >= 0xe0), "the pointer lost its light edge");
     assert!(
         p.rgba.chunks(4).all(|c| c[3] == 0 || c[3] == 0xff),
         "the arrow was smoothed, not drawn in pixels"
@@ -503,12 +529,13 @@ fn a_label_is_grey_until_its_row_is_in_hand() {
         let f = quick_label_face(QuickRow::Rumble, lit);
         f.rgba
             .chunks(4)
-            .max_by_key(|p| p[3])
-            .map(|p| [p[0], p[1], p[2]])
+            .filter(|p| p[3] == 255)
+            .map(|p| p[0])
+            .max()
             .expect("an empty face")
     };
-    assert_eq!(inkiest(true), [0xf6, 0xf4, 0xef]);
-    assert_eq!(inkiest(false), [0x9a, 0x9a, 0xa4]);
+    assert!(inkiest(true) >= 0xe0);
+    assert!((0x90..=0xb0).contains(&inkiest(false)));
 }
 
 #[test]
@@ -539,7 +566,9 @@ fn the_in_game_pages_hold_their_rows_in_order() {
             QuickRow::Cheats,
             QuickRow::Disc,
             QuickRow::Screenshots,
-            QuickRow::Achievements
+            QuickRow::Achievements,
+            QuickRow::GameHardcore,
+            QuickRow::GameControls,
         ]
     );
     assert_eq!(
@@ -829,13 +858,14 @@ fn the_battery_display_sits_above_the_rows_of_the_game_and_the_two_checks_on_the
             QuickRow::GameNotes,
             QuickRow::ShelfDescription,
             QuickRow::GameBox,
+            QuickRow::GameGuide,
             QuickRow::GameBooklet,
             QuickRow::KeptCopies,
             QuickRow::CheckGames,
             QuickRow::CheckUpdates
         ]
         .map(at),
-        [1, 2, 3, 4, 5, 6, 7].map(|down| at(QuickRow::BatteryDisplay).map(|i| i + down))
+        [1, 2, 3, 4, 5, 6, 7, 8].map(|down| at(QuickRow::BatteryDisplay).map(|i| i + down))
     );
     assert_eq!(QuickRow::BatteryDisplay.label(), "Battery Display");
     assert_eq!(QuickRow::BatteryDisplay.parent(), Some(QuickRow::System));

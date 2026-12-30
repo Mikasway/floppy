@@ -37,7 +37,7 @@ fn card() -> TempDir {
     d
 }
 
-/// Only the collections on the row, so that R1 goes through each of them.
+/// The wall alone in the row.
 fn collections() -> SlotState {
     SlotState { shelf_mode: ShelfMode::Collections, favorites: vec![game("Alpha")], ..SlotState::default() }
 }
@@ -53,13 +53,7 @@ fn press(a: &mut App, btn: Btn) {
 }
 
 fn go_to(a: &mut App, key: &str) {
-    for _ in 0..12 {
-        if a.shelf_key() == key {
-            return;
-        }
-        common::through(a, Btn::R1);
-    }
-    panic!("no {key} shelf");
+    common::to_shelf(a, key);
 }
 
 fn select(a: &mut App, stem: &str) {
@@ -114,6 +108,9 @@ fn write(a: &mut App, text: &str) {
 
 /// START on the collection of this row.
 fn options(a: &mut App, row: usize) {
+    if a.wall_view().is_some() {
+        go_to(a, "favorites");
+    }
     common::hold(a, Btn::Y, FAVORITE_HOLD_MS);
     (0..row).for_each(|_| press(a, Btn::Down));
     press(a, Btn::Start);
@@ -239,14 +236,10 @@ fn a_card_that_refuses_puts_the_game_back_and_says_so() {
 fn only_a_collection_with_two_games_has_an_order() {
     let d = card();
     put(d.path(), "Collections/One.txt", "gba/Alpha\n");
-    put(d.path(), "Config/series.txt", "Finished Games\n");
-    let finished = vec![game("Alpha"), game("Bravo")];
-    let mut a = boot_with(d.path(), SlotState { finished, ..collections() });
-    for key in ["collection/One", "auto/finished"] {
-        go_to(&mut a, key);
-        common::hold(&mut a, Btn::Select, SELECT_HOLD_MS);
-        assert!(a.edit().is_none(), "{key}");
-    }
+    let mut a = boot_with(d.path(), collections());
+    go_to(&mut a, "collection/One");
+    common::hold(&mut a, Btn::Select, SELECT_HOLD_MS);
+    assert!(a.edit().is_none());
     go_to(&mut a, "favorites");
     common::hold(&mut a, Btn::Select, SELECT_HOLD_MS);
     assert!(matches!(a.edit(), Some(Edit::Selecting { .. })));
@@ -270,7 +263,7 @@ fn start_opens_only_on_a_collection_and_b_goes_back_to_it() {
     put(d.path(), "Collections/Solo.txt", "gba/Alpha\n");
     let mut a = boot_with(d.path(), collections());
     options(&mut a, 1);
-    assert_eq!(a.series_header_view().map(|(name, _)| name).as_deref(), Some("Solo"), "the page says whose it is");
+    assert_eq!(a.shelf_header_view().as_deref(), Some("Solo"), "the page says whose it is");
     press(&mut a, Btn::B);
     assert_eq!((labels(&a), a.tick_list_view().unwrap().1), (vec!["Mix".into(), "Solo".into(), "New Collection".into()], 1));
     press(&mut a, Btn::Down);
@@ -402,10 +395,10 @@ fn deleted_from_its_own_shelf_another_one_comes() {
     delete(&mut a, 0);
     press(&mut a, Btn::B);
     assert!(matches!(a.phase(), Phase::Shelf));
-    assert_eq!(a.shelf_key(), "favorites");
+    assert_eq!(a.shelf_key(), "collections");
     a.flush_state();
     let kept = read_slot_state(d.path());
-    assert_eq!((kept.shelf.as_deref(), kept.collection), (Some("favorites"), None));
+    assert_eq!((kept.shelf.as_deref(), kept.collection), (Some("collections"), None));
 }
 
 #[test]

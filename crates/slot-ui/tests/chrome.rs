@@ -47,7 +47,7 @@ fn label_band(c: &Cart) -> (f32, f32) {
         #[cfg(feature = "nds")]
         Platform::Nds => (slot_ui::DS_LABEL_Y as f32, slot_ui::DS_LABEL_H as f32),
         Platform::Gb | Platform::Gbc => (GB_LABEL_Y as f32, GB_LABEL_H as f32),
-        Platform::Ps1 => (0.0, slot_ui::DISC_H as f32),
+        Platform::Ps1 | Platform::Dc => (slot_ui::CASE_WELL.1 as f32, slot_ui::FRONT as f32),
         Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => {
             let (_, (_, y, _, h)) = slot_ui::label_geometry(c);
             (y as f32, h as f32)
@@ -242,133 +242,120 @@ fn a_cart_the_row_had_not_finished_moving_slides_across_as_it_goes_in() {
 
 #[test]
 fn optical_media_slide_through_the_slot_at_native_size() {
-    let case = [
-        (
-            Platform::Ps1,
-            212.0,
-            [134.0, 175.0, 216.0, 225.0, 329.5, 434.0],
-        ),
-        (
-            Platform::Psp,
-            224.0,
-            [102.0, 153.0, 204.0, 213.96, 323.98, 434.0],
-        ),
-    ];
-    for (platform, size, tops) in case {
-        let disc = Cart { platform, ..cart() };
-        for width in [640, 720] {
-            let canvas = Canvas::of((width, 480));
-            let face = TexId::from_raw(3);
-            let back = TexId::from_raw(4);
-            let front = TexId::from_raw(5);
-            let mut chrome = SlotChrome {
-                cart: &disc,
-                face: Some(face),
-                rest: canvas.centred(size),
-                scale: 1.0,
-                seat: 0.0,
-                alert: None,
-                dim: 0.0,
-                screen: 0.0,
-                game: false,
-                over: true,
-                behind: [None, None],
-                slot: Some((back, front)),
-                canvas,
+    let (platform, size) = (Platform::Psp, 224.0);
+    let tops = [102.0, 153.0, 204.0, 213.96, 323.98, 434.0];
+    let disc = Cart { platform, ..cart() };
+    for width in [640, 720] {
+        let canvas = Canvas::of((width, 480));
+        let face = TexId::from_raw(3);
+        let back = TexId::from_raw(4);
+        let front = TexId::from_raw(5);
+        let mut chrome = SlotChrome {
+            cart: &disc,
+            face: Some(face),
+            rest: canvas.centred(size),
+            scale: 1.0,
+            seat: 0.0,
+            alert: None,
+            dim: 0.0,
+            screen: 0.0,
+            game: false,
+            over: true,
+            behind: [None, None],
+            slot: Some((back, front)),
+            canvas,
+        };
+        let sample = |chrome: &SlotChrome<'_>| {
+            let mut out = Vec::new();
+            chrome.draw(&mut out);
+            let [back_layer, disc_layer, front_layer] = out.as_slice() else {
+                panic!("expected a disc between two slot layers: {out:?}");
             };
-            let sample = |chrome: &SlotChrome<'_>| {
-                let mut out = Vec::new();
-                chrome.draw(&mut out);
-                let [back_layer, disc_layer, front_layer] = out.as_slice() else {
-                    panic!("expected a disc between two slot layers: {out:?}");
-                };
-                assert!(
-                    matches!(back_layer, Draw::Tex { tex, .. } | Draw::Part { tex, .. } if *tex == back)
-                );
-                assert!(
-                    matches!(front_layer, Draw::Tex { tex, .. } | Draw::Part { tex, .. } if *tex == front)
-                );
-                assert!(matches!(disc_layer, Draw::Tex { tex, .. } if *tex == face));
-                quad(disc_layer)
-            };
-            let frames = [0.0, 0.21, 0.42, 0.62, 0.81, 1.0];
-            let inserted = frames.map(|seat| {
-                chrome.seat = seat;
-                sample(&chrome)
-            });
-            for (q, y) in inserted.into_iter().zip(tops) {
-                assert_eq!((q.x, q.w, q.h), (canvas.centred(size), size, size));
-                assert!(
-                    (q.y - y).abs() < 0.01,
-                    "{platform:?}, {width}: {q:?} at y={y}"
-                );
-            }
-            chrome.over = false;
-            for (seat, q) in frames.into_iter().zip(inserted).rev() {
-                chrome.seat = seat;
-                assert_eq!(sample(&chrome), q);
-            }
+            assert!(
+                matches!(back_layer, Draw::Tex { tex, .. } | Draw::Part { tex, .. } if *tex == back)
+            );
+            assert!(
+                matches!(front_layer, Draw::Tex { tex, .. } | Draw::Part { tex, .. } if *tex == front)
+            );
+            assert!(matches!(disc_layer, Draw::Tex { tex, .. } if *tex == face));
+            quad(disc_layer)
+        };
+        let frames = [0.0, 0.21, 0.42, 0.62, 0.81, 1.0];
+        let inserted = frames.map(|seat| {
+            chrome.seat = seat;
+            sample(&chrome)
+        });
+        for (q, y) in inserted.into_iter().zip(tops) {
+            assert_eq!((q.x, q.w, q.h), (canvas.centred(size), size, size));
+            assert!(
+                (q.y - y).abs() < 0.01,
+                "{platform:?}, {width}: {q:?} at y={y}"
+            );
+        }
+        chrome.over = false;
+        for (seat, q) in frames.into_iter().zip(inserted).rev() {
+            chrome.seat = seat;
+            assert_eq!(sample(&chrome), q);
         }
     }
 }
 
 #[test]
 fn optical_media_grow_from_the_moving_shelf_to_native_size_at_the_lip() {
-    for (platform, size) in [(Platform::Ps1, 212.0), (Platform::Psp, 224.0)] {
-        let disc = Cart { platform, ..pak() };
-        let face = TexId::from_raw(3);
-        let mut shelf = Shelf::new(vec![cart(), disc.clone()]);
-        shelf.set_face(1, face);
-        shelf.right();
-        shelf.update(1.0 / 30.0);
-        for width in [640, 720] {
-            let canvas = Canvas::of((width, 480));
-            let (rest, scale) = shelf.selected_at(canvas);
-            assert!(scale < 0.95);
-            let face_quad = |out: &[Draw]| {
-                out.iter()
-                    .filter(|draw| matches!(draw, Draw::Tex { tex, .. } if *tex == face))
-                    .map(quad)
-                    .min_by(|a, b| (a.x - rest).abs().total_cmp(&(b.x - rest).abs()))
-                    .expect("the selected disc should be visible")
-            };
-            let mut shelf_draws = Vec::new();
-            shelf.draw_row(canvas, None, 0.0, 0.0, 1.0, &mut shelf_draws);
-            let mut prev = face_quad(&shelf_draws);
-            let offset = |q: Quad| (q.x + q.w / 2.0 - canvas.w / 2.0).abs();
-            let mut chrome = SlotChrome {
-                cart: &disc,
-                face: Some(face),
-                rest,
-                scale,
-                seat: 0.0,
-                alert: None,
-                dim: 0.0,
-                screen: 0.0,
-                game: false,
-                over: true,
-                behind: [None, None],
-                slot: None,
-                canvas,
-            };
-            assert!(offset(prev) > 10.0);
-            for seat in [0.0, 0.105, 0.21, 0.315, 0.42, 0.62, 0.81, 1.0] {
-                chrome.seat = seat;
-                let mut out = Vec::new();
-                chrome.draw(&mut out);
-                let q = face_quad(&out);
-                if seat == 0.0 {
-                    assert_eq!(q, prev);
-                }
-                assert!(q.w >= prev.w && q.h == q.w && offset(q) <= offset(prev) + 0.01);
-                if seat >= 0.42 {
-                    assert_eq!((q.x, q.w, q.h), (canvas.centred(size), size, size));
-                }
-                if seat == 0.42 {
-                    assert_eq!(q.y + q.h, 428.0);
-                }
-                prev = q;
+    let (platform, size) = (Platform::Psp, 224.0);
+    let disc = Cart { platform, ..pak() };
+    let face = TexId::from_raw(3);
+    let mut shelf = Shelf::new(vec![cart(), disc.clone()]);
+    shelf.set_face(1, face);
+    shelf.right();
+    shelf.update(1.0 / 30.0);
+    for width in [640, 720] {
+        let canvas = Canvas::of((width, 480));
+        let (rest, scale) = shelf.selected_at(canvas);
+        assert!(scale < 0.95);
+        let face_quad = |out: &[Draw]| {
+            out.iter()
+                .filter(|draw| matches!(draw, Draw::Tex { tex, .. } if *tex == face))
+                .map(quad)
+                .min_by(|a, b| (a.x - rest).abs().total_cmp(&(b.x - rest).abs()))
+                .expect("the selected disc should be visible")
+        };
+        let mut shelf_draws = Vec::new();
+        shelf.draw_row(canvas, None, 0.0, 0.0, 1.0, &mut shelf_draws);
+        let mut prev = face_quad(&shelf_draws);
+        let offset = |q: Quad| (q.x + q.w / 2.0 - canvas.w / 2.0).abs();
+        let mut chrome = SlotChrome {
+            cart: &disc,
+            face: Some(face),
+            rest,
+            scale,
+            seat: 0.0,
+            alert: None,
+            dim: 0.0,
+            screen: 0.0,
+            game: false,
+            over: true,
+            behind: [None, None],
+            slot: None,
+            canvas,
+        };
+        assert!(offset(prev) > 10.0);
+        for seat in [0.0, 0.105, 0.21, 0.315, 0.42, 0.62, 0.81, 1.0] {
+            chrome.seat = seat;
+            let mut out = Vec::new();
+            chrome.draw(&mut out);
+            let q = face_quad(&out);
+            if seat == 0.0 {
+                assert_eq!(q, prev);
             }
+            assert!(q.w >= prev.w && q.h == q.w && offset(q) <= offset(prev) + 0.01);
+            if seat >= 0.42 {
+                assert_eq!((q.x, q.w, q.h), (canvas.centred(size), size, size));
+            }
+            if seat == 0.42 {
+                assert_eq!(q.y + q.h, 428.0);
+            }
+            prev = q;
         }
     }
 }
@@ -377,20 +364,19 @@ fn optical_media_grow_from_the_moving_shelf_to_native_size_at_the_lip() {
 fn only_optical_media_change_their_seated_size() {
     for platform in Platform::ALL {
         let expected = match platform {
-            Platform::Ps1 => (212, 212),
             Platform::Psp => (224, 224),
             Platform::Gba | Platform::Gbav => (240, 141),
             // The CD, out of its case.
-            Platform::Port => (180, 180),
+            Platform::Ps1 | Platform::Dc | Platform::Port => (180, 180),
             Platform::Gb | Platform::Gbc => (240, 259),
             #[cfg(feature = "nds")]
             Platform::Nds => (133, 141),
             Platform::Gg => (240, 282),
             Platform::Nes => (240, 271),
             Platform::Sms => (240, 277),
-            Platform::Snes => (240, 165),
+            Platform::Snes => (290, 200),
             Platform::Md => (240, 235),
-            Platform::NeoGeo => (240, 174),
+            Platform::NeoGeo => (290, 210),
         };
         assert_eq!(seated_box(platform), expected, "{platform:?}");
     }
@@ -910,14 +896,31 @@ fn a_clear_carts_board_goes_into_the_slot_and_comes_out_with_it() {
     }
 }
 
+/// A cart goes in between the back and the front: what the front holds over the mouth stays on it.
+#[test]
+fn nothing_of_the_slot_front_crosses_a_cart_going_in() {
+    let w = slot_ui::SLOT_W as usize;
+    for (name, back, front) in [
+        ("pixel dark", slot_ui::slot_back(), slot_ui::slot_front()),
+        ("pixel light", slot_ui::slot_back_light(), slot_ui::slot_front_light()),
+    ] {
+        for y in 0..20 {
+            for x in 240..480 {
+                let i = (y * w + x) * 4 + 3;
+                assert_eq!((back[i], front[i]), (255, 0), "{name}: {x},{y}");
+            }
+        }
+    }
+}
+
 #[test]
 fn pixel_slot_has_32_centered_contacts_in_both_themes() {
     for (back, front, plugged) in [
-        (slot_ui::slot_back_pixel(), slot_ui::slot_front_pixel(), slot_ui::slot_plugged_pixel()),
+        (slot_ui::slot_back(), slot_ui::slot_front(), slot_ui::slot_plugged()),
         (
-            slot_ui::slot_back_light_pixel(),
-            slot_ui::slot_front_light_pixel(),
-            slot_ui::slot_plugged_light_pixel(),
+            slot_ui::slot_back_light(),
+            slot_ui::slot_front_light(),
+            slot_ui::slot_plugged_light(),
         ),
     ] {
         let w = slot_ui::SLOT_W as usize;
@@ -939,70 +942,12 @@ fn pixel_slot_has_32_centered_contacts_in_both_themes() {
     }
 }
 
-/// The normal slot is the pixel one with smooth edges: same pins, same bar, a mouth as wide.
-#[test]
-fn the_normal_slot_is_the_pixel_slot_smoothed() {
-    let w = slot_ui::SLOT_W as usize;
-    let gold = |px: &[u8], y: usize| -> Vec<usize> {
-        (0..w)
-            .filter(|&x| [slot_ui::CHECK_INK, slot_ui::CHECK_SHADE].iter().any(|c| px[(y * w + x) * 4..][..3] == *c))
-            .collect()
-    };
-    for (back, front, pixel_back, pixel_front) in [
-        (slot_ui::slot_back(), slot_ui::slot_front(), slot_ui::slot_back_pixel(), slot_ui::slot_front_pixel()),
-        (
-            slot_ui::slot_back_light(),
-            slot_ui::slot_front_light(),
-            slot_ui::slot_back_light_pixel(),
-            slot_ui::slot_front_light_pixel(),
-        ),
-    ] {
-        for y in 0..slot_ui::SLOT_H as usize {
-            assert_eq!(gold(back, y), gold(pixel_back, y), "pins differ on row {y}");
-        }
-        let open = |px: &[u8]| -> Vec<usize> { (0..w).filter(|&x| px[(10 * w + x) * 4 + 3] == 0).collect() };
-        assert_eq!(open(front), open(pixel_front), "the mouths differ");
-        let at = |px: &[u8], x: usize, y: usize| -> [u8; 3] { px[(y * w + x) * 4..][..3].try_into().unwrap() };
-        assert_eq!(at(back, 360, 32), at(pixel_back, 360, 32), "the scoops differ");
-        // Under a seated cart, which hides the back, a dark line still parts it from the lit lip.
-        for x in [300, 360, 420] {
-            let y = (30..48).find(|&y| front[(y * w + x) * 4 + 3] == 255).unwrap();
-            let sum = |y| at(front, x, y).iter().map(|&c| c as u32).sum::<u32>();
-            assert!(sum(y) < 75, "no dark line under the mouth at {x},{y}: {:?}", at(front, x, y));
-            assert!((y..y + 4).any(|y| sum(y) > 200), "no lit lip under the mouth at {x}");
-        }
-        // The grain stays a grain: the bar keeps the pixel bar's colour.
-        for c in 0..3 {
-            let mean = (0..200).map(|x| front[(40 * w + x) * 4 + c] as f32).sum::<f32>() / 200.0;
-            let flat = pixel_front[(40 * w + 100) * 4 + c] as f32;
-            assert!((mean - flat).abs() < 4.0, "bar {mean}, pixel bar {flat}");
-        }
-        assert!(
-            (0..w * slot_ui::SLOT_H as usize).all(|i| back[i * 4 + 3] == 255 || front[i * 4 + 3] == 255),
-            "a hole through the bar"
-        );
-    }
-}
-
-/// Every pin of the slot, in either style and theme, RG DS+ included, is the gold of the
+/// Every pin of the plain slot, in either theme, is the gold of the
 /// Finished check: its ink, or its shade underneath. Nothing warm in the bar is any other colour.
 #[test]
-fn every_slot_pin_is_the_finished_check_gold() {
+fn every_plain_slot_pin_is_the_finished_check_gold() {
     let gold = [slot_ui::CHECK_INK, slot_ui::CHECK_SHADE];
-    #[allow(unused_mut)]
-    let mut faces: Vec<(&str, &[u8])> = vec![
-        ("normal dark", slot_ui::slot_back()),
-        ("normal light", slot_ui::slot_back_light()),
-        ("pixel dark", slot_ui::slot_back_pixel()),
-        ("pixel light", slot_ui::slot_back_light_pixel()),
-    ];
-    #[cfg(feature = "nds")]
-    faces.extend([
-        ("ds normal dark", slot_ui::ds_slot_back()),
-        ("ds normal light", slot_ui::ds_slot_back_light()),
-        ("ds pixel dark", slot_ui::ds_slot_back_pixel()),
-        ("ds pixel light", slot_ui::ds_slot_back_light_pixel()),
-    ]);
+    let faces = [("dark", slot_ui::slot_back()), ("light", slot_ui::slot_back_light())];
     for (name, face) in faces {
         let mut pins = 0;
         for p in face.chunks_exact(4).filter(|p| p[3] > 0) {

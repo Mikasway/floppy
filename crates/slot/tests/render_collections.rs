@@ -16,18 +16,18 @@ use common::{tmp_root_with_carts, write_gb_cart};
 use picture::{dress, save_png, shoot, up};
 use raster::Raster;
 use slot::app::App;
-use slot::auto_collections::AutoListFaces;
+use slot::collection_shelves::TickListFaces;
 use slot::collection_list::{delete_faces, OPTIONS};
 use slot::screen::Screen;
-use slot::series_header_faces::HeaderKey;
+use slot::shelf_header_faces::HeaderKey;
 use slot::wallpaper::WallpaperLoader;
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Language, SlotState, COLLECTION_LETTERS};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
+
 use slot_ui::{
     album_legend_face, cart_face, check_box_face, clock_legend_faces, footer_ink, keyboard_faces, prompt_legends, quick_name_cuts,
-    net_row_top, net_window, quick_name_face, series_header_face, title_line_face, CheckLine, TexId, MOUTH_H,
+    net_row_top, net_window, quick_name_face, title_line_face, CheckLine, TexId, MOUTH_H,
     QUICK_PITCH,
 };
 
@@ -60,8 +60,8 @@ fn faces(a: &mut App, r: &mut Raster, carts: &mut HashMap<String, TexId>) {
     a.set_clock_legend_faces(inks.map(|ink| clock_legend_faces(ink).map(&mut legend)));
     let question = delete_faces().into_iter().map(|f| up(r, f)).collect();
     a.set_delete_collection_faces(question);
-    let header = HeaderKey::of(a).map(|k| up(r, series_header_face(&k.name, k.emblem, k.canvas_w as f32)));
-    a.set_series_header_face(header);
+    let header = HeaderKey::of(a).map(|k| up(r, k.face()));
+    a.set_shelf_header_face(header);
     if let Some(text) = a.slot_text() {
         let (tex, w, h) = up(r, title_line_face(&text));
         a.set_shelf_platform_face(tex, w, h);
@@ -93,7 +93,7 @@ fn faces(a: &mut App, r: &mut Raster, carts: &mut HashMap<String, TexId>) {
         })
     };
     let (tick, create) = (legends("Tick"), legends("Create").map(|[_, yes]| yes));
-    a.set_tick_list_faces(AutoListFaces { lines, boxes: Some(boxes), legends: Some(tick), create: Some(create) });
+    a.set_tick_list_faces(TickListFaces { lines, boxes: Some(boxes), legends: Some(tick), create: Some(create) });
 }
 
 /// The keys are there, whatever the row or the capital.
@@ -129,7 +129,6 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     write_gb_cart(&d, "Catrap", "CATRAP");
     let state = SlotState {
         clock_set: true,
-        pixel_ui: pixel,
         language: if fr { Language::French } else { Language::English },
         language_picked: true,
         ..SlotState::default()
@@ -139,7 +138,7 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
         let mut a = App::boot(d.path());
         a.set_two_panels(panel.0 == 1024);
         a.set_panel(panel);
-        set_pixel(pixel);
+
         set_lang(lang);
         let size = (a.canvas().w as u32, a.canvas().h as u32);
         dress(&mut a, r, size, pixel);
@@ -227,13 +226,7 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
 
     let mut a = ready(&mut r);
     for (key, shot_name) in [(one, "7-shelf"), (long.as_str(), "8-shelf-long-name")] {
-        for _ in 0..12 {
-            if a.shelf_key() == format!("collection/{key}") {
-                break;
-            }
-            let step = if a.shelf_key().starts_with("collection/") { Btn::R2 } else { Btn::R1 };
-            common::through(&mut a, step);
-        }
+        common::to_shelf(&mut a, &format!("collection/{key}"));
         assert_eq!(a.shelf_key(), format!("collection/{key}"), "{what}");
         press(&mut a, Btn::Right);
         all.push(shot(&mut a, &mut r, shot_name));
@@ -296,12 +289,12 @@ fn cover_demo(lang: Lang, pixel: bool, panel: (u32, u32)) {
     encoder.set_depth(png::BitDepth::Eight);
     encoder.write_header().unwrap().write_image_data(&art).unwrap();
 
-    write_slot_state(root, &SlotState { clock_set: true, pixel_ui: pixel, language_picked: true,
+    write_slot_state(root, &SlotState { clock_set: true, language_picked: true,
         language: if fr { Language::French } else { Language::English }, ..SlotState::default() }).unwrap();
     let mut app = App::boot(root);
     app.set_two_panels(panel.0 == 1024);
     app.set_panel(panel);
-    set_pixel(pixel);
+
     set_lang(lang);
     let size = (app.canvas().w as u32, app.canvas().h as u32);
     let mut raster = Raster::new();
@@ -329,10 +322,7 @@ fn cover_demo(lang: Lang, pixel: bool, panel: (u32, u32)) {
     assert_eq!(app.tick_list_view().unwrap().1, target, "the choice is kept when reopened");
     capture(&mut app, &mut raster, "21-choisir-couverture");
     app.apply(Action::QuickMenu);
-    for _ in 0..24 {
-        if app.shelf_key() == format!("collection/{name}") { break; }
-        common::through(&mut app, Btn::R1);
-    }
+    common::to_shelf(&mut app, &format!("collection/{name}"));
     let relative = if pixel { format!("Collections/{file}") } else { file.into() };
     assert_eq!(app.collection_cover_here().as_deref(), Some(relative.as_str()));
     let loader = WallpaperLoader::spawn();
@@ -372,17 +362,16 @@ fn the_list_the_keyboard_and_the_shelf_are_drawn() {
     };
     for &panel in panels {
         for lang in [Lang::Fr, Lang::En] {
-            for pixel in [false, true] {
-                let focus = std::env::var_os("FLOPPY_COVER_DEMO").is_some();
-                if focus && (lang != Lang::Fr || panel.0 != 640) {
-                    continue;
-                }
-                cover_demo(lang, pixel, panel);
-                if focus {
-                    continue;
-                }
-                check(lang, pixel, panel);
+            let pixel = true;
+            let focus = std::env::var_os("FLOPPY_COVER_DEMO").is_some();
+            if focus && (lang != Lang::Fr || panel.0 != 640) {
+                continue;
             }
+            cover_demo(lang, pixel, panel);
+            if focus {
+                continue;
+            }
+            check(lang, pixel, panel);
         }
     }
 }

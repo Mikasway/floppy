@@ -59,14 +59,6 @@ pub enum Item {
         y: f32,
         selected: bool,
     },
-    Dot {
-        x: f32,
-        y: f32,
-        size: f32,
-        alpha: f32,
-        /// The chosen row's own dot.
-        chosen: bool,
-    },
     Sheet,
 }
 
@@ -111,6 +103,7 @@ pub fn layout(canvas_w: f32, platform: Platform) -> Layout {
             GB_CART_H as f32 / GB_CART_W as f32,
         ),
         Platform::Ps1
+        | Platform::Dc
         | Platform::Snes
         | Platform::Nes
         | Platform::Psp
@@ -119,7 +112,11 @@ pub fn layout(canvas_w: f32, platform: Platform) -> Layout {
         | Platform::Gg | Platform::NeoGeo | Platform::Port => {
             // Drawn at the narrow screens' size everywhere: a Super Nintendo cart is wider than
             // a GBA one, and at full size it pushes the studio's rows off the screen.
-            let (cw, ch) = slot_ui::cart_box(platform);
+            let (cw, ch) = match platform {
+                // Their disc, out of its case.
+                Platform::Ps1 | Platform::Dc => (slot_ui::DISC_W, slot_ui::DISC_H),
+                _ => slot_ui::cart_box(platform),
+            };
             (
                 268.0 * cw as f32 / slot_ui::CART_W as f32,
                 ch as f32 / cw as f32,
@@ -131,6 +128,7 @@ pub fn layout(canvas_w: f32, platform: Platform) -> Layout {
         | Platform::Gbav
         | Platform::Port
         | Platform::Ps1
+        | Platform::Dc
         | Platform::Snes
         | Platform::Nes
         | Platform::Psp
@@ -149,7 +147,7 @@ pub fn layout(canvas_w: f32, platform: Platform) -> Layout {
         #[cfg(feature = "nds")]
         Platform::Nds => slot_ui::DS_LABEL_W as f32 / slot_ui::DS_CART_W as f32,
         Platform::Gb | Platform::Gbc => slot_ui::GB_LABEL_W as f32 / GB_CART_W as f32,
-        Platform::Ps1 => 1.0,
+        Platform::Ps1 | Platform::Dc => 1.0,
         Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
             slot_ui::HomeMould::default_for(platform)
                 .map_or(0.5, |m| m.label().2 as f32 / m.size().0 as f32)
@@ -245,6 +243,7 @@ fn row_choice(s: &Studio, row: Row) -> Option<(&'static str, usize)> {
             ShellFinish::Solid => ("Solid", 0),
             ShellFinish::Clear => (clear_finish(), 1),
             ShellFinish::Glitter => ("Glitter", 2),
+            ShellFinish::Gloss => ("Gloss", 3),
         }),
         Row::Shape => Some(match shell.outline {
             Outline::Auto => ("Automatic", 0),
@@ -257,27 +256,16 @@ fn row_choice(s: &Studio, row: Row) -> Option<(&'static str, usize)> {
 
 /// Whole in the pixel style: half a pixel off, every edge would soften.
 fn whole(v: f32) -> f32 {
-    match slot_ui::text::pixel() {
-        true => v.round(),
-        false => v,
-    }
+    v.round()
 }
 
 fn list(s: &Studio, row: usize, left: f32, right: f32, out: &mut Vec<Item>) {
     const OPEN_H: f32 = 64.0;
     const INLINE_H: f32 = 100.0;
-    const MAX_SCALE: f32 = 1.15;
-    const LONGEST_NAME: f32 = 290.0;
-    const DOT: f32 = 10.0;
     const DOT_STEP: f32 = 18.0;
     /// A dot of the pixel style: a square of four of the lettering's.
     const SQUARE: f32 = 8.0;
-    let pixel = slot_ui::text::pixel();
     let mid = whole((left + right) / 2.0);
-    let name_scale = match pixel {
-        true => 1.0,
-        false => ((right - left - 24.0) / LONGEST_NAME).min(MAX_SCALE),
-    };
     let rows = s.rows();
     let height = |r: &Row| {
         if row_choice(s, *r).is_some() {
@@ -292,7 +280,7 @@ fn list(s: &Studio, row: usize, left: f32, right: f32, out: &mut Vec<Item>) {
         let chosen = i == row;
         let alpha = if chosen { 1.0 } else { 0.6 };
         // The pixel style's gold is whole, never let through to the ground.
-        let value_alpha = match chosen && slot_ui::text::pixel() {
+        let value_alpha = match chosen {
             true => 1.0,
             false => alpha * 0.8,
         };
@@ -307,7 +295,7 @@ fn list(s: &Studio, row: usize, left: f32, right: f32, out: &mut Vec<Item>) {
             x: mid,
             y: y + 8.0,
             alpha,
-            scale: name_scale,
+            scale: 1.0,
         });
         if let Some((value, at)) = row_choice(s, *r) {
             out.push(text(
@@ -318,28 +306,18 @@ fn list(s: &Studio, row: usize, left: f32, right: f32, out: &mut Vec<Item>) {
                 y + 46.0,
                 value_alpha,
             ));
-            let left = mid - DOT / 2.0 - DOT_STEP;
-            for dot in 0..3 {
-                if pixel {
-                    let color = match (chosen && dot == at).then(|| slot_ui::gold_ink([0xff; 3])) {
-                        Some([r, g, b]) => [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, 1.0],
-                        None => [1.0, 1.0, 1.0, if dot == at { 1.0 } else { 0.25 }],
-                    };
-                    out.push(Item::Rect {
-                        x: mid + (dot as f32 - 1.0) * DOT_STEP - SQUARE / 2.0,
-                        y: y + 79.0,
-                        w: SQUARE,
-                        h: SQUARE,
-                        color,
-                    });
-                    continue;
-                }
-                out.push(Item::Dot {
-                    x: left + dot as f32 * DOT_STEP,
-                    y: y + 78.0,
-                    size: DOT,
-                    alpha: if dot == at { 1.0 } else { 0.25 },
-                    chosen: chosen && dot == at,
+            let dots = if *r == Row::Finish { 4 } else { 3 };
+            for dot in 0..dots {
+                let color = match (chosen && dot == at).then(|| slot_ui::gold_ink([0xff; 3])) {
+                    Some([r, g, b]) => [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, 1.0],
+                    None => [1.0, 1.0, 1.0, if dot == at { 1.0 } else { 0.25 }],
+                };
+                out.push(Item::Rect {
+                    x: mid + (dot as f32 - (dots - 1) as f32 / 2.0) * DOT_STEP - SQUARE / 2.0,
+                    y: y + 79.0,
+                    w: SQUARE,
+                    h: SQUARE,
+                    color,
                 });
             }
         }
@@ -410,12 +388,12 @@ fn chips(
         if p.chip == Chip::Auto {
             out.push(Item::Text {
                 text: "AUTO".into(),
-                style: if slot_ui::text::pixel() { Style::Small } else { Style::Detail },
+                style: Style::Small,
                 align: Align::Center,
                 x: p.x + CHIP_SIZE / 2.0,
-                y: p.y + if slot_ui::text::pixel() { 12.0 } else { 14.0 },
+                y: p.y + 12.0,
                 alpha: 1.0,
-                scale: if slot_ui::text::pixel() { 1.0 } else { 0.7 },
+                scale: 1.0,
             });
         }
         if p.chip == Chip::Custom {
@@ -452,10 +430,7 @@ fn chips(
     let (sin, cos) = CART_TILT.to_radians().abs().sin_cos();
     let bottom = l.cart_y + l.cart_h / 2.0 + (l.cart_w * sin + l.cart_h * cos) / 2.0;
     let gap = FOOTER_TOP - bottom;
-    let scale = match slot_ui::text::pixel() {
-        true => 1.0,
-        false => (gap / 32.0).clamp(0.72, 1.0),
-    };
+    let scale = 1.0;
     let name_y = (bottom + (gap - NAME_H * scale) / 2.0 - 3.0).floor();
     out.push(Item::Text {
         text: name,
@@ -810,6 +785,7 @@ pub fn shelf_rect(canvas: slot_gfx::Canvas, cart: &slot_store::Cart) -> [f32; 4]
         Platform::Nds => (slot_ui::DS_CART_W as f32, slot_ui::DS_CART_H as f32),
         Platform::Gb | Platform::Gbc => (GB_CART_W as f32, GB_CART_H as f32),
         Platform::Ps1
+        | Platform::Dc
         | Platform::Snes
         | Platform::Nes
         | Platform::Psp

@@ -99,6 +99,7 @@ fn plan_import(root: &Path, name: &str, incoming: &[u8], pending: usize) -> Resu
         });
     };
     let mut bytes = match list_bytes_within(path, COLLECTION_BYTES_MAX as u64) {
+        Ok(Some(bytes)) if wide(&bytes) => return Ok(no_write(CollectionImport::Left)),
         Ok(Some(bytes)) => bytes,
         Ok(None) => return Ok(no_write(CollectionImport::Left)),
         Err(e) if matches!(e.kind(), ErrorKind::InvalidInput | ErrorKind::InvalidData) => return Ok(no_write(CollectionImport::Left)),
@@ -200,6 +201,15 @@ pub fn read_collection(root: &Path, name: &str) -> Result<Collection> {
 
 /// Makes a collection with its first game.
 pub fn make_collection(root: &Path, name: &str, platform: Platform, stem: &str) -> std::result::Result<(), NotMade> {
+    make(root, name, &line(platform, stem, b"\n"))
+}
+
+/// Makes a collection with no game yet.
+pub fn make_empty_collection(root: &Path, name: &str) -> std::result::Result<(), NotMade> {
+    make(root, name, b"")
+}
+
+fn make(root: &Path, name: &str, text: &[u8]) -> std::result::Result<(), NotMade> {
     if !collection_name_ok(name) {
         return Err(NotMade::Name);
     }
@@ -220,7 +230,7 @@ pub fn make_collection(root: &Path, name: &str, platform: Platform, stem: &str) 
         Err(e) if e.kind() == ErrorKind::NotFound => {}
         Err(e) => return Err(NotMade::Card(e)),
     }
-    atomic_write(&path, &line(platform, stem, b"\n")).map_err(NotMade::Card)
+    atomic_write(&path, text).map_err(NotMade::Card)
 }
 
 /// Puts a game at the end of a collection, or takes it out, and says what it holds then.
@@ -326,16 +336,35 @@ pub fn rename_collection(root: &Path, name: &str, to: &str) -> std::result::Resu
     }
     let new = path.with_file_name(format!("{to}.txt"));
     // The card does not tell capitals apart: there, the file found may be this very one.
-    if !same(&name) {
+    let moved = if same(&name) {
+        rename_capitals(&path, &new, |from, to| std::fs::rename(from, to))
+    } else {
         match std::fs::symlink_metadata(&new) {
             Ok(_) => return Err(NotMade::Taken),
             Err(e) if e.kind() == ErrorKind::NotFound => {}
             Err(e) => return Err(NotMade::Card(e)),
         }
-    }
-    std::fs::rename(&path, &new).map_err(NotMade::Card)?;
+        std::fs::rename(&path, &new)
+    };
+    moved.map_err(NotMade::Card)?;
     sync_dir(&new);
     Ok(())
+}
+
+/// Through another name: a card may take the two for one file, and leave it as it was. That name
+/// is a collection's too, so that one cut short there is still on the shelf.
+fn rename_capitals(path: &Path, new: &Path, rename: impl Fn(&Path, &Path) -> Result<()>) -> Result<()> {
+    let stem = path.file_stem().and_then(|s| s.to_str()).ok_or(ErrorKind::InvalidData)?;
+    let short: String = stem.chars().take(COLLECTION_LETTERS - 5).collect();
+    let free = |p: &PathBuf| matches!(std::fs::symlink_metadata(p), Err(e) if e.kind() == ErrorKind::NotFound);
+    let between = (1..100)
+        .map(|n| path.with_file_name(format!("{} ({n}).txt", short.trim_end())))
+        .find(free)
+        .ok_or(ErrorKind::AlreadyExists)?;
+    rename(path, &between)?;
+    rename(&between, new).inspect_err(|_| {
+        let _ = rename(&between, path);
+    })
 }
 
 /// Takes a collection's file away once `keep` has a copy of it, given its path from the card's root.
@@ -414,7 +443,8 @@ fn cover_name_ok(name: &str) -> bool {
 fn collection(name: String, lines: &[Vec<u8>]) -> Collection {
     let cover = lines.iter().rev().find_map(|line| {
         let line = line.strip_prefix(BOM).unwrap_or(line);
-        let file = std::str::from_utf8(line.strip_prefix(b"cover=")?).ok()?.trim_end_matches(['\r', '\n']);
+        let file = list_line(line.strip_prefix(b"cover=")?);
+        let file = file.trim_end_matches(['\r', '\n']);
         cover_name_ok(file).then(|| file.to_owned())
     });
     Collection { name, games: games(lines), cover }
@@ -437,14 +467,75 @@ fn change(path: &Path, edit: impl FnOnce(&mut Vec<Vec<u8>>)) -> Result<Vec<Vec<u
 /// The lines as they are, their ends with them.
 fn lines(path: &Path) -> Result<Vec<Vec<u8>>> {
     let bytes = list_bytes_within(path, COLLECTION_BYTES_MAX as u64)?.unwrap_or_default();
+    if wide(&bytes) {
+        return Err(Error::new(ErrorKind::InvalidData, "collection in UTF-16"));
+    }
     let lines: Vec<Vec<u8>> = bytes.split_inclusive(|b| *b == b'\n').map(<[u8]>::to_vec).collect();
     bounded(lines.len(), bytes.len())?;
     Ok(lines)
+}
+
+/// UTF-16, Notepad's "Unicode": no line of it reads, and one put there would spoil it. Zeros
+/// further on are what a cut write left behind lines that do read.
+fn wide(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"\xFF\xFE") || bytes.starts_with(b"\xFE\xFF") || bytes.iter().take(2).any(|b| *b == 0)
 }
 
 fn bounded(lines: usize, bytes: usize) -> Result<()> {
     match lines <= COLLECTION_LINES_MAX && bytes <= COLLECTION_BYTES_MAX {
         true => Ok(()),
         false => Err(Error::new(ErrorKind::InvalidData, "collection past its bound")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A card where two names that differ by their capitals are one file: such a rename does nothing.
+    fn on_vfat(from: &Path, to: &Path) -> Result<()> {
+        let low = |p: &Path| p.to_string_lossy().to_lowercase();
+        if low(from) == low(to) { Ok(()) } else { std::fs::rename(from, to) }
+    }
+
+    fn card() -> (tempfile::TempDir, PathBuf, PathBuf) {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join(COLLECTIONS_DIR);
+        std::fs::create_dir(&dir).unwrap();
+        let old = dir.join("soir.txt");
+        std::fs::write(&old, "gba/Alpha\n").unwrap();
+        (d, old, dir.join("SOIR.txt"))
+    }
+
+    fn names(root: &Path) -> Vec<String> {
+        read_collections(root).into_iter().map(|c| c.name).collect()
+    }
+
+    #[test]
+    fn capitals_alone_change_on_a_card_that_does_not_tell_them_apart() {
+        let (d, old, new) = card();
+        on_vfat(&old, &new).unwrap();
+        assert_eq!(names(d.path()), ["soir"], "the rename alone does nothing there");
+        rename_capitals(&old, &new, on_vfat).unwrap();
+        assert_eq!(names(d.path()), ["SOIR"]);
+    }
+
+    #[test]
+    fn a_rename_cut_short_leaves_the_collection_on_the_shelf() {
+        let (d, old, new) = card();
+        std::fs::write(old.with_file_name("soir (1).txt"), "gba/Bravo\n").unwrap();
+        // The first step alone is done, as when the power goes.
+        let steps = std::cell::Cell::new(0);
+        let cut = |from: &Path, to: &Path| {
+            steps.set(steps.get() + 1);
+            if steps.get() == 1 { on_vfat(from, to) } else { Err(Error::other("cut")) }
+        };
+        assert!(rename_capitals(&old, &new, cut).is_err());
+        assert_eq!(names(d.path()), ["soir (1)", "soir (2)"]);
+        // A refusal alone puts the old name back.
+        let (d, old, new) = card();
+        let refuses = |from: &Path, to: &Path| if to == new { Err(Error::other("no")) } else { on_vfat(from, to) };
+        assert!(rename_capitals(&old, &new, refuses).is_err());
+        assert_eq!(names(d.path()), ["soir"]);
     }
 }

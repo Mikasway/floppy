@@ -72,32 +72,36 @@ impl Console {
     }
 
     fn with(tracks: &[&str]) -> Console {
+        let mut console = Console::on_shelf(tracks, 0);
+        let (end, a) = (Instant::now() + Duration::from_secs(20), &mut console.a);
+        while a.shelf_key() != "music" {
+            assert!(Instant::now() < end, "no music shelf");
+            through(a, Btn::R1);
+        }
+        while a.music().albums().is_empty() {
+            assert!(Instant::now() < end, "no albums");
+            a.update(0.0);
+        }
+        through(a, Btn::A);
+        through(a, Btn::A);
+        assert!(console.plays(), "setup");
+        console.hears(1);
+        console
+    }
+
+    fn on_shelf(tracks: &[&str], shelf_music: u8) -> Console {
         let dir = tmp_root_with_carts(&["Emerald"]);
         let album = dir.path().join("Music/Album");
         std::fs::create_dir_all(&album).unwrap();
         for track in tracks {
             std::fs::write(album.join(track), made::wav(1, 16, 1, 8_000, 8_000)).unwrap();
         }
-        write_slot_state(dir.path(), &SlotState { clock_set: true, ..SlotState::default() }).unwrap();
+        write_slot_state(dir.path(), &SlotState { clock_set: true, shelf_music, ..SlotState::default() }).unwrap();
         let (mut a, panel) = (App::boot(dir.path()), Panel::default());
         a.set_power(Power::new(Box::new(panel.clone()), Duration::from_secs(WAIT_S)));
         std::fs::write(dir.path().join("uptime"), "4321.98 1.00\n").unwrap();
         a.set_under_lid(UnderLid::new(dir.path(), dir.path().join("uptime")));
-        let end = Instant::now() + Duration::from_secs(20);
-        while a.shelf_key() != "music" {
-            assert!(Instant::now() < end, "no music shelf");
-            through(&mut a, Btn::R1);
-        }
-        while a.music().albums().is_empty() {
-            assert!(Instant::now() < end, "no albums");
-            a.update(0.0);
-        }
-        through(&mut a, Btn::A);
-        through(&mut a, Btn::A);
-        let mut console = Console { a, panel, dir, ms: 0 };
-        assert!(console.plays(), "setup");
-        console.hears(1);
-        console
+        Console { a, panel, dir, ms: 0 }
     }
 
     fn plays(&self) -> bool {
@@ -222,6 +226,18 @@ fn a_console_on_mute_sleeps_as_ever() {
         c.a.apply(Action::VolumeDown);
     }
     assert!(c.plays() && c.a.output_volume() == 0, "setup");
+    c.a.apply(Action::LidClose);
+    c.goes_as_ever();
+}
+
+#[test]
+fn the_music_of_the_shelf_never_keeps_the_console_on() {
+    let mut c = Console::on_shelf(&["01 One.wav"], 5);
+    let end = Instant::now() + Duration::from_secs(20);
+    while !c.plays() {
+        assert!(Instant::now() < end, "setup: the shelf's music plays");
+        c.a.update(0.1);
+    }
     c.a.apply(Action::LidClose);
     c.goes_as_ever();
 }

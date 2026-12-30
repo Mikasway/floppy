@@ -23,7 +23,7 @@ use slot::server::Space;
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Core, Language, Platform, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
+
 use slot_ui::{cart_face, toast_face, QuickRow, TexId, Toast};
 
 const LONG: &str = "Pokemon Mystery Dungeon Red Rescue Team";
@@ -89,7 +89,6 @@ impl Seen {
         std::fs::write(d.path().join("a-card"), b"").unwrap();
         let state = SlotState {
             clock_set: true,
-            pixel_ui: pixel,
             language: if fr { Language::French } else { Language::English },
             language_picked: true,
             ..SlotState::default()
@@ -108,7 +107,7 @@ impl Seen {
         });
         a.set_two_panels(panel.0 == 1024);
         a.set_panel(panel);
-        set_pixel(pixel);
+
         set_lang(lang);
         let size = (a.canvas().w as u32, a.canvas().h as u32);
         let mut r = Raster::new();
@@ -216,6 +215,8 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     s.a.tick_ms(now + 300);
     all.push(s.shot("8-sync-waits"));
 
+    // Two files of one game: the alarm says its name for both.
+    assert!(all.remove(3) == all[2], "{}: the state of a game is named apart from its save", s.what);
     for (i, one) in all.iter().enumerate() {
         assert!(!all[..i].contains(one), "{}: screen {i} looks like one before", s.what);
     }
@@ -230,10 +231,9 @@ fn each_name_the_card_out_and_the_sync_that_waits_are_drawn() {
     };
     for &panel in panels {
         for lang in [Lang::Fr, Lang::En] {
-            for pixel in [false, true] {
-                check(lang, pixel, panel);
-            }
+            let pixel = true;
+            check(lang, pixel, panel);
         }
     }
-    set_pixel(false);
+
 }

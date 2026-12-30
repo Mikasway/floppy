@@ -159,6 +159,20 @@ pub fn mostly_lit(frame: &[u8]) -> bool {
     lit * 2 > (slot_retro::GBA_W * slot_retro::GBA_H) as usize
 }
 
+/// Gives a Dreamcast `game` just written what it needs to start: the BIOS, and what its file must
+/// hold (a sheet of three tracks, or the end of a .cdi). Any other console's is left alone.
+pub fn ready_dreamcast(root: &Path, game: &Path) {
+    let body: &[u8] = match game.extension().and_then(|e| e.to_str()) {
+        Some("gdi") => b"3\n1 0 4 2352 t.raw 0\n2 600 0 2352 t.raw 0\n3 45000 4 2352 t.raw 0\n",
+        Some("cdi") => b"image\x06\x00\x00\x80\x05\x00\x00\x00",
+        _ => return,
+    };
+    std::fs::write(game, body).unwrap();
+    std::fs::write(game.with_file_name("t.raw"), b"track").unwrap();
+    std::fs::create_dir_all(root.join("BIOS/dc")).unwrap();
+    std::fs::write(root.join("BIOS/dc/boot.bin"), b"bios").unwrap();
+}
+
 pub fn gba_rom() -> Vec<u8> {
     const CODE: [u32; 15] = [
         0xe3a00404, 0xe3a01c04, 0xe3811003, 0xe5801000, 0xe3a02406, 0xe3a03000, 0xe1d040b6,
@@ -770,6 +784,16 @@ pub fn turn_finished(a: &mut App) {
     a.apply(slot_input::Action::GbaDown(slot_input::Btn::A));
 }
 
+/// Lets the guide just asked for come, however slow the disk is.
+pub fn guide_comes(a: &mut App) {
+    let late = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while a.guide_coming() {
+        assert!(std::time::Instant::now() < late, "the guide never came");
+        a.update(1.0 / 60.0);
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+}
+
 pub fn reach<T>(
     t: &mut T,
     row: slot_ui::QuickRow,
@@ -799,4 +823,80 @@ pub fn wait_for_check(a: &mut App) {
         std::thread::sleep(std::time::Duration::from_millis(1));
         a.update(0.001);
     }
+}
+
+/// Goes to a shelf, by its key or its name: along the row, and through the wall for Favorites and
+/// the collections. With no wall (a child, games being checked), they are behind L2 / R2.
+pub fn to_shelf(a: &mut App, want: &str) {
+    use slot_input::Btn;
+    let there = |a: &App| a.shelf_key() == want || a.shelf_platform_name() == Some(want);
+    for _ in 0..24 {
+        if there(a) {
+            return;
+        }
+        if a.wall_view().is_some() {
+            if open_tile(a, want) {
+                return assert!(there(a), "{want} opened on {}", a.shelf_key());
+            }
+        } else if a.edit().is_some() || a.kid_locked() {
+            for _ in 0..8 {
+                through(a, Btn::R2);
+                if there(a) {
+                    return;
+                }
+            }
+        }
+        let opened = a.shelf_key() == "favorites" || a.shelf_key().starts_with("collection/");
+        let back = opened && a.edit().is_none() && !a.kid_locked();
+        through(a, if back { Btn::B } else { Btn::R1 });
+    }
+    panic!("never reached {want}, but {}", a.shelf_key());
+}
+
+/// Opens a tile of the wall in front, by the key or the name of its shelf.
+pub fn open_tile(a: &mut App, want: &str) -> bool {
+    use slot_input::Btn;
+    for _ in 0..80 {
+        let tile = a.wall_view().and_then(|w| w.tiles.into_iter().find(|t| t.picked));
+        let key = |t: &slot::app::collection_wall::WallTileView| match t.kind {
+            slot_ui::WallKind::Favorites => "favorites".to_string(),
+            _ => format!("collection/{}", t.name),
+        };
+        if tile.is_some_and(|t| key(&t) == want || t.name == want) {
+            through(a, Btn::A);
+            return true;
+        }
+        through(a, Btn::Right);
+        (0..60).for_each(|_| a.update(1.0 / 60.0));
+    }
+    false
+}
+
+/// Every shelf the player can come to, by key: those of the row, and those the wall opens.
+pub fn all_shelves(a: &mut App) -> Vec<String> {
+    use slot_input::Btn;
+    let mut keys: Vec<String> = Vec::new();
+    while !keys.contains(&a.shelf_key()) {
+        keys.push(a.shelf_key());
+        through(a, Btn::R1);
+    }
+    let Some(wall) = keys.iter().position(|k| k == "collections") else { return keys };
+    keys.remove(wall);
+    to_shelf(a, "collections");
+    let opens = |a: &App| a.wall_view().is_some_and(|w| w.tiles.iter().any(|t| t.picked && t.count > 0));
+    for _ in 0..80 {
+        if opens(a) {
+            break;
+        }
+        through(a, Btn::Right);
+        (0..60).for_each(|_| a.update(1.0 / 60.0));
+    }
+    if opens(a) {
+        through(a, Btn::A);
+        while !keys.contains(&a.shelf_key()) {
+            keys.push(a.shelf_key());
+            through(a, Btn::R2);
+        }
+    }
+    keys
 }

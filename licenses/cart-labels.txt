@@ -4,8 +4,8 @@ Games Database (https://gamesdb.launchbox-app.com, pictures at images.launchbox-
 and the way labels are cut from those pictures come from Slot. for the TrimUI Brick
 (https://github.com/LordNordyx/slot-brick, GPL-3.0), built by its brick/make-cart-labels.py.
 
-psp-umd-labels.txt, md-cart-labels.txt, md-jp-cart-labels.txt, sms-cart-labels.txt and
-gg-cart-labels.txt are Floppy's, built from the same database by
+psp-umd-labels.txt, md-cart-labels.txt, md-jp-cart-labels.txt, sms-cart-labels.txt,
+gg-cart-labels.txt and dc-disc-labels.txt are Floppy's, built from the same database by
 tools/make-cart-labels.py (adapted from Slot. for the TrimUI Brick's).
 
 The pictures themselves are fetched on the device and stay the property of their owners.

@@ -54,12 +54,14 @@ pub struct BookletFaces {
     pub legends: [[(TexId, u32); 2]; 2],
     pub help: NetFace,
     pub help_title: TexId,
-    pub help_back: (TexId, u32),
 }
 
 pub struct Booklet {
     /// Its pages are the sides of the game's box.
     of_box: bool,
+    pub crystal_available: bool,
+    crystal: bool,
+    pub(crate) save_report: Option<slot_store::BoxSave>,
     pages: usize,
     page: usize,
     zoom: u32,
@@ -82,6 +84,9 @@ impl Booklet {
     pub fn new(pages: usize, page: usize) -> Self {
         Booklet {
             of_box: false,
+            crystal_available: false,
+            crystal: false,
+            save_report: None,
             pages,
             page: page.min(pages.saturating_sub(1)),
             zoom: 1,
@@ -96,6 +101,25 @@ impl Booklet {
     /// The box of a game, with its pictures or instructions when it has none.
     pub fn of_box(sides: usize) -> Self {
         Booklet { of_box: true, ..Booklet::new(sides, 0) }
+    }
+
+    pub fn add_save_report(&mut self, report: slot_store::BoxSave) {
+        self.pages += usize::from(self.save_report.is_none());
+        self.save_report = Some(report);
+    }
+
+    pub fn save_report_face(&self) -> Option<UndoFace> {
+        self.save_report.as_ref().map(crate::save_summary::face)
+    }
+
+    pub fn use_crystal_case(&mut self, available: bool) {
+        self.crystal_available = available;
+    }
+
+    pub fn toggle_crystal_case(&mut self) {
+        if self.crystal_available {
+            self.crystal = !self.crystal;
+        }
     }
 
     pub fn is_box(&self) -> bool {
@@ -143,6 +167,9 @@ impl Booklet {
 
     /// Only a page that is there grows or shrinks.
     pub fn zoom_by(&mut self, by: i32, canvas: Canvas) {
+        if self.crystal {
+            return;
+        }
         if let PageFace::Picture(_) = self.face {
             self.settle(canvas);
             self.zoom = self.zoom.saturating_add_signed(by).clamp(1, BOOKLET_ZOOM_MAX);
@@ -150,6 +177,9 @@ impl Booklet {
     }
 
     pub fn pan(&mut self, dx: i32, dy: i32, canvas: Canvas) {
+        if self.crystal {
+            return;
+        }
         let Some((w, h)) = self.size(canvas) else {
             return;
         };
@@ -160,7 +190,8 @@ impl Booklet {
 
     pub fn wants(&self, canvas: Canvas) -> PageWanted {
         let [_, _, w, h] = booklet_room(canvas);
-        let side = |room: f32| ((room * self.zoom as f32) as u32).clamp(1, BOOKLET_SIDE);
+        let zoom = if self.crystal { 1 } else { self.zoom };
+        let side = |room: f32| ((room * zoom as f32) as u32).clamp(1, BOOKLET_SIDE);
         PageWanted {
             page: self.page,
             room: (side(w), side(h)),
@@ -227,8 +258,7 @@ impl Booklet {
     pub fn draw(&self, canvas: Canvas, ground: Option<MenuGround>, out: &mut Vec<Draw>) {
         draw_menu_ground(canvas, ground, out);
         if let (true, Some(f)) = (self.help, &self.faces) {
-            let (title, back) = (Some(f.help_title), Some(f.help_back));
-            return draw_help_screen(canvas, title, back, Some(f.help), out);
+            return draw_help_screen(canvas, Some(f.help_title), None, Some(f.help), out);
         }
         if let Some(count) = self.count {
             centred(canvas, count, COUNT_Y, out);
@@ -238,6 +268,9 @@ impl Booklet {
             PageFace::Said(words) => {
                 let [_, top, _, room] = booklet_room(canvas);
                 centred(canvas, words, (top + (room - words.2 as f32) / 2.0).floor(), out);
+            }
+            PageFace::Picture(cover) if self.crystal => {
+                crate::crystal_case::draw(booklet_room(canvas), cover, out);
             }
             PageFace::Picture((tex, ..)) => {
                 let Some(([x, y, w, h], uv)) = self.shown(canvas) else {
@@ -286,11 +319,26 @@ fn draw_bar(canvas: Canvas, [_, v, _, vh]: [f32; 4], out: &mut Vec<Draw>) {
 
 /// Y and MENU, for a bar that is `light` or not.
 pub fn booklet_legends(light: bool) -> [UndoFace; 2] {
+    booklet_case_legends(light, false)
+}
+
+pub fn booklet_case_legends(light: bool, crystal: bool) -> [UndoFace; 2] {
     let ink = Some(footer_ink(light));
-    [
-        with_hint(button_face(ButtonLegend::Y), "Close", ink, true),
-        with_hint(button_face(ButtonLegend::Menu), "Help", ink, false),
-    ]
+    let close = with_hint(button_face(ButtonLegend::Y), "Close", ink, true);
+    let help = with_hint(button_face(ButtonLegend::Menu), "Help", ink, false);
+    let help = if crystal {
+        let change = with_hint(button_face(ButtonLegend::X), "Case", ink, false);
+        let gap = 8;
+        let w = change.w + gap + help.w;
+        let h = change.h.max(help.h);
+        let mut rgba = vec![0; (w * h * 4) as usize];
+        crate::plate::blit(&mut rgba, w, &change.rgba, change.w, change.h, 0, 0);
+        crate::plate::blit(&mut rgba, w, &help.rgba, help.w, help.h, change.w + gap, 0);
+        UndoFace { rgba, w, h }
+    } else {
+        help
+    };
+    [close, help]
 }
 
 /// Instructions shown where the box pictures would be.

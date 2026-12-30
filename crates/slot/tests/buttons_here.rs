@@ -114,7 +114,6 @@ fn everything(platform: Platform) -> Here {
         fast_forward: true,
         palette: true,
         colour: true,
-        sunlight: true,
         link_menu: true,
         shoulders: vec![Btn::L1, Btn::R1],
     })
@@ -128,8 +127,10 @@ fn any_shelf(recents: bool, list: bool) -> Here {
         other_shelf: true,
         other_collection: true,
         recents,
-        auto: false,
+        collection: false,
         moves: false,
+        wall: false,
+        under_wall: false,
         resume_insert: true,
         draws: true,
         music: None,
@@ -139,7 +140,7 @@ fn any_shelf(recents: bool, list: bool) -> Here {
 /// A collection of the player's.
 fn a_collection(list: bool) -> Here {
     let Here::Shelf(shelf) = any_shelf(false, list) else { unreachable!() };
-    Here::Shelf(OnShelf { auto: true, moves: true, ..shelf })
+    Here::Shelf(OnShelf { collection: true, moves: true, ..shelf })
 }
 
 /// The same numbers at every run.
@@ -292,7 +293,8 @@ fn game_file(root: &Path, platform: Platform, stem: &str) {
     let ext = if platform == Platform::Ps1 { "iso" } else { platform.extensions()[0] };
     let game = root.join(format!("Games/{}/{stem}.{ext}", platform.dir_name()));
     std::fs::create_dir_all(game.parent().unwrap()).unwrap();
-    std::fs::write(game, vec![0u8; 0x200]).unwrap();
+    std::fs::write(&game, vec![0u8; 0x200]).unwrap();
+    common::ready_dreamcast(root, &game);
     std::fs::create_dir_all(root.join("BIOS")).unwrap();
     std::fs::write(root.join("BIOS/neogeo.zip"), b"zip").unwrap();
 }
@@ -329,7 +331,7 @@ fn each_console_has_its_own_sheet() {
         }
         match platform {
             // L2 and R2 are the game's: SELECT + R2 locks the speed.
-            Platform::Ps1 => want.push(act(Action::FfToggle)),
+            Platform::Ps1 | Platform::Dc => want.push(act(Action::FfToggle)),
             _ if ds => {}
             _ => want.extend([act(Action::FfStart)]),
         }
@@ -345,7 +347,7 @@ fn each_console_has_its_own_sheet() {
         if !ds {
             want.extend([Action::ShaderPrev, Action::ShaderNext].map(act));
         }
-        if !ds && platform != Platform::Ps1 {
+        if !ds && !matches!(platform, Platform::Ps1 | Platform::Dc) {
             want.push(Does::LockFastForward);
         }
         want.extend([Action::QuickMenu, Action::Polaroids, Action::Eject].map(act));

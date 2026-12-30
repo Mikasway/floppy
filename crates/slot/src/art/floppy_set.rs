@@ -16,6 +16,7 @@ use slot_store::{Cart, Platform};
 use super::disc_key;
 use super::make;
 use super::rom;
+use super::source::{self, Source};
 use crate::update::UpdateFail;
 
 pub const FLOPPY_ART: &str = "https://raw.githubusercontent.com/Mikasway/floppy-art/main/";
@@ -29,6 +30,7 @@ const BACKOFF: Duration = Duration::from_secs(60);
 pub struct SetEntry {
     pub real: Option<String>,
     pub logo: Option<String>,
+    pub region: Option<String>,
 }
 
 #[derive(Default)]
@@ -53,6 +55,7 @@ impl SetIndex {
                 let entry = SetEntry {
                     real: path(raw, "support-texture"),
                     logo: path(raw, "wheel"),
+                    region: raw["region"].as_str().and_then(source::region_code),
                 };
                 (key.to_ascii_lowercase(), entry)
             })
@@ -95,6 +98,7 @@ pub fn system(platform: Platform) -> Option<&'static str> {
         Platform::Gg => "GG",
         Platform::NeoGeo => "NEOGEO",
         Platform::Ps1 => "PS1",
+        Platform::Dc => "DC",
         Platform::Psp => "PSP",
         #[cfg(feature = "nds")]
         Platform::Nds => "NDS",
@@ -135,6 +139,18 @@ pub(crate) fn alone_with_the_set() -> std::sync::MutexGuard<'static, ()> {
     let guard = ALONE.lock().unwrap_or_else(|e| e.into_inner());
     LOADED.lock().unwrap_or_else(|e| e.into_inner()).clear();
     guard
+}
+
+/// The player asks: a set that did not answer a moment ago is asked again.
+pub fn ask_again(platform: Platform) {
+    let mut loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());
+    loaded.retain(|(s, l)| Some(*s) != system(platform) || l.index.is_some());
+}
+
+/// Whether the last ask gave the system's index, or a copy of it was kept.
+pub fn reached(platform: Platform) -> bool {
+    let loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());
+    loaded.iter().any(|(s, l)| Some(*s) == system(platform) && l.index.is_some())
 }
 
 /// A system's index: fresh from the set, else the copy kept from the last time, else None.
@@ -245,8 +261,10 @@ pub fn label(
     else {
         return Ok(None);
     };
+    let note = |png: &[u8]| source::note(root, png, Source::Floppy, entry.region.as_deref());
     if let Some(path) = &entry.real {
         if let Some(png) = picture(fetch, path)?.and_then(|b| real(&b, cart.platform)) {
+            note(&png);
             return Ok(Some(png));
         }
     }
@@ -254,6 +272,7 @@ pub fn label(
         if let Some(png) = picture(fetch, path)?
             .and_then(|b| make::logo_label(&b, None, &cart.stem, cart.platform))
         {
+            note(&png);
             return Ok(Some(png));
         }
     }

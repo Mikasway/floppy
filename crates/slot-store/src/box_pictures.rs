@@ -18,6 +18,15 @@ pub const BOX_ENDINGS: [&str; 3 * KINDS] = [
     ".spine.jpg", ".spine.jpeg", ".spine.png", ".spine.webp",
 ];
 
+/// The front of a game's box alone, without listing the folder: a link is not followed.
+pub fn box_front(root: &Path, platform: Platform, stem: &str) -> Option<PathBuf> {
+    let dir = root.join(BOXES_DIR).join(platform.dir_name());
+    BOX_ENDINGS[..KINDS]
+        .iter()
+        .map(|ending| dir.join(format!("{stem}{ending}")))
+        .find(|path| std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file()))
+}
+
 /// One picture a side at most, the case of its name aside. A link is not followed.
 pub fn box_pictures(root: &Path, platform: Platform, stem: &str) -> Vec<PathBuf> {
     let dir = root.join(BOXES_DIR).join(platform.dir_name());

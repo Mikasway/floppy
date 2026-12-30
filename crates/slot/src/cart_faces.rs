@@ -19,16 +19,30 @@ const BOOT_WAIT: Duration = Duration::from_secs(1);
 /// Preparing cart textures can also be expensive on the render thread.
 const BUILT_PER_FRAME: usize = 2;
 
-type Key = (usize, usize);
+pub(crate) type Key = (usize, usize);
 
-/// A cart's face and, for a clear GBA cart, the game-coloured inside it is drawn over; for a PC
-/// game's CD case, what it holds.
-type Built = (Key, CartFace, Option<CartFace>);
+/// A cart's face and, for a clear GBA cart, the game-coloured inside it is drawn over; for the CD
+/// case in front, what it holds.
+pub(crate) type Built = (Key, CartFace, Option<CartFace>);
 
 #[derive(Default)]
 struct Queue {
-    jobs: VecDeque<(Key, Cart)>,
+    /// With whether the game's case is about to open.
+    jobs: VecDeque<(Key, Cart, bool)>,
+    /// A worker draws what a case holds.
+    opening: bool,
     closed: bool,
+}
+
+impl Queue {
+    /// The next job. What a case holds takes a while: one worker at a time draws it, so that
+    /// another is there for the pictures.
+    fn next(&mut self) -> Option<(Key, Cart, bool)> {
+        let at = self.jobs.iter().position(|(.., opens)| !opens || !self.opening)?;
+        let job = self.jobs.remove(at)?;
+        self.opening |= job.2;
+        Some(job)
+    }
 }
 
 type Shared = Arc<(Mutex<Queue>, Condvar)>;
@@ -96,6 +110,20 @@ impl CartFaces {
         }
     }
 
+    /// No worker behind them: a face lands when the test sends it.
+    #[cfg(test)]
+    pub(crate) fn by_hand() -> (Self, Sender<Built>) {
+        let (outbox, built) = mpsc::channel();
+        let faces = CartFaces {
+            queue: Arc::default(),
+            built,
+            building: Building::default(),
+            asked: Vec::new(),
+            free: Vec::new(),
+        };
+        (faces, outbox)
+    }
+
     pub fn prime(&mut self, app: &mut App, compositor: &mut Compositor) {
         self.ask(app);
         let deadline = Instant::now() + BOOT_WAIT;
@@ -132,14 +160,14 @@ impl CartFaces {
     fn requeue(&mut self, app: &App, wants: &[FaceWant]) {
         let (lock, wake) = &*self.queue;
         let mut queue = lock.lock().unwrap_or_else(|e| e.into_inner());
-        for (key, _) in queue.jobs.drain(..) {
+        for (key, ..) in queue.jobs.drain(..) {
             self.building.unqueue(key);
         }
         for w in wants {
             let key = (w.shelf, w.index);
             if let Some(cart) = app.face_cart(w.shelf, w.index) {
                 if self.building.start(key, cart) {
-                    queue.jobs.push_back((key, cart.clone()));
+                    queue.jobs.push_back((key, cart.clone(), w.opens));
                 }
             }
         }
@@ -165,9 +193,11 @@ impl CartFaces {
         }
         let tex = self.texture(compositor, &face);
         self.free.extend(app.set_cart_face(key.0, key.1, tex));
+        // The inside goes with its face: that of the last shell does not outlive it.
+        self.free.extend(app.take_cart_interior(key.0, key.1));
         if let Some(interior) = interior {
             let tex = self.texture(compositor, &interior);
-            self.free.extend(app.set_cart_interior(key.0, key.1, tex));
+            app.set_cart_interior(key.0, key.1, tex);
         }
     }
 }
@@ -182,6 +212,8 @@ impl Drop for CartFaces {
 
 /// Waits only during startup. The first regular frame takes any late faces as they arrive.
 fn next_on_screen(built: &Receiver<Built>, by: Instant) -> Option<Built> {
+    #[cfg(test)]
+    tests::WAITS.set(tests::WAITS.get() + 1);
     built
         .recv_timeout(by.saturating_duration_since(Instant::now()))
         .ok()
@@ -190,19 +222,23 @@ fn next_on_screen(built: &Receiver<Built>, by: Instant) -> Option<Built> {
 fn work(queue: &Shared, outbox: &Sender<Built>, root: &Path) {
     let (lock, wake) = &**queue;
     loop {
-        let (key, cart) = {
+        let (key, cart, opens) = {
             let mut q = lock.lock().unwrap_or_else(|e| e.into_inner());
             loop {
                 if q.closed {
                     return;
                 }
-                if let Some(job) = q.jobs.pop_front() {
+                if let Some(job) = q.next() {
                     break job;
                 }
                 q = wake.wait(q).unwrap_or_else(|e| e.into_inner());
             }
         };
-        let (face, interior) = build(root, &cart);
+        let (face, interior) = build(root, &cart, opens);
+        if opens {
+            lock.lock().unwrap_or_else(|e| e.into_inner()).opening = false;
+            wake.notify_one();
+        }
         if outbox.send((key, face, interior)).is_err() {
             return;
         }
@@ -213,6 +249,12 @@ fn work(queue: &Shared, outbox: &Sender<Built>, root: &Path) {
 mod tests {
     use super::*;
     use slot_store::Platform;
+
+    thread_local! {
+        /// How many times this thread waited for a worker, in `next_on_screen`, the one place that
+        /// may: a frame never does. Any other wait would hang the frames of these tests.
+        pub(super) static WAITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
 
     fn cart(stem: &str) -> Cart {
         Cart {
@@ -345,22 +387,33 @@ mod tests {
 
     impl Bench {
         fn new() -> Self {
-            let (outbox, built) = mpsc::channel();
-            Bench {
-                faces: CartFaces {
-                    queue: Arc::default(),
-                    built,
-                    building: Building::default(),
-                    asked: Vec::new(),
-                    free: Vec::new(),
-                },
-                outbox,
-                compositor: Compositor::new(&NoScreen).unwrap(),
-            }
+            let (faces, outbox) = CartFaces::by_hand();
+            Bench { faces, outbox, compositor: Compositor::new(&NoScreen).unwrap() }
         }
 
         fn frame(&mut self, app: &mut App) {
+            let before = WAITS.get();
             self.faces.sync(app, &mut self.compositor);
+            assert_eq!(WAITS.get(), before, "a frame waited for a worker");
+        }
+
+        /// Frames until nothing more lands.
+        fn frames(&mut self, app: &mut App) {
+            (0..40).for_each(|_| self.frame(app));
+        }
+
+        /// A worker takes the next cart asked for, and has not drawn it yet.
+        fn take_job(&self) -> Option<Key> {
+            self.faces.queue.0.lock().unwrap().jobs.pop_front().map(|(key, ..)| key)
+        }
+
+        /// The workers draw all that is asked for.
+        fn build_all(&mut self, app: &mut App) {
+            self.frame(app);
+            while let Some(key) = self.take_job() {
+                self.land(key);
+            }
+            self.frames(app);
         }
 
         fn land(&self, key: Key) {
@@ -390,7 +443,6 @@ mod tests {
     #[test]
     fn pending_faces_do_not_hold_live_frames_on_cartridge_or_disc_shelves() {
         use slot_input::{Action, Btn};
-        let start = Instant::now();
         for platform in [Platform::Gba, Platform::Ps1, Platform::Psp] {
             let (mut bench, mut app) = (Bench::new(), library(platform, 60));
             for (step, key) in [
@@ -408,15 +460,11 @@ mod tests {
                 "the test never lets a worker finish"
             );
         }
-        assert!(
-            start.elapsed() < BOOT_WAIT / 2,
-            "live frames waited for a worker"
-        );
     }
 
     #[test]
     fn uploads_are_bounded_and_the_remaining_faces_land_in_the_following_frames() {
-        let (mut bench, mut app) = (Bench::new(), library(Platform::Ps1, 25));
+        let (mut bench, mut app) = (Bench::new(), library(Platform::Psp, 25));
         bench.frame(&mut app);
         let visible = missing(&app);
         assert!(visible.len() > BUILT_PER_FRAME);
@@ -460,6 +508,159 @@ mod tests {
         bench.land(key);
         bench.frame(&mut app);
         assert!(missing(&app).is_empty());
+    }
+
+    /// A game started at once, before the pictures around it: its case has to open.
+    #[test]
+    fn a_case_on_its_way_to_the_slot_is_drawn_before_the_pictures() {
+        let d = tempfile::tempdir().unwrap();
+        let games = d.path().join("Games/PS1");
+        std::fs::create_dir_all(&games).unwrap();
+        (0..9).for_each(|n| std::fs::write(games.join(format!("G{n}.iso")), [0; 0x9000]).unwrap());
+        ["System", "Config"].iter().for_each(|dir| std::fs::create_dir_all(d.path().join(dir)).unwrap());
+        slot_store::write_slot_state(d.path(), &slot_store::SlotState { clock_set: true, ..Default::default() }).unwrap();
+        let mut app = App::boot(d.path());
+        assert!(app.face_wants().iter().all(|w| !w.opens));
+        app.apply(slot_input::Action::Insert);
+        let first = app.face_wants()[0];
+        assert_eq!((first.index, first.opens, first.on_screen), (app.shelf().index, true, true));
+    }
+
+    #[test]
+    fn a_worker_is_always_left_for_the_pictures() {
+        let mut queue = Queue::default();
+        queue.jobs.extend([((0, 0), cart("A"), true), ((0, 1), cart("B"), true), ((0, 2), cart("C"), false)]);
+        let mut next = || queue.next().map(|(key, ..)| key);
+        assert_eq!((next(), next(), next()), (Some((0, 0)), Some((0, 2)), None));
+        queue.opening = false;
+        assert_eq!(queue.next().map(|(key, ..)| key), Some((0, 1)));
+    }
+
+    /// What a case holds is big: one game has it at a time, the one that can go in the slot.
+    #[test]
+    fn only_the_game_in_front_has_what_its_case_holds() {
+        let (mut bench, mut app) = (Bench::new(), library(Platform::Ps1, 20));
+        let settle = |bench: &mut Bench, app: &mut App| {
+            for _ in 0..60 {
+                app.update(1.0 / 60.0);
+            }
+            bench.frame(app);
+            loop {
+                let job = bench.faces.queue.0.lock().unwrap().jobs.pop_front();
+                let Some((key, _, opens)) = job else { break };
+                bench.outbox.send((key, face(), opens.then(face))).unwrap();
+                bench.frames(app);
+            }
+            assert!(app.face_wants().is_empty(), "asked for again");
+            let holds = |i: &usize| app.shelf().holds_inside(*i);
+            (0..20).filter(holds).collect::<Vec<_>>()
+        };
+        assert_eq!(settle(&mut bench, &mut app), [app.shelf().index]);
+        walk(&mut app, &mut bench, 3);
+        assert_eq!(settle(&mut bench, &mut app), [app.shelf().index]);
+    }
+
+    fn walk(app: &mut App, bench: &mut Bench, by: i32) {
+        use slot_input::{Action, Btn};
+        for _ in 0..by.abs() {
+            let (step, key) = match by > 0 {
+                true => (Action::ShelfRight, Btn::Right),
+                false => (Action::ShelfLeft, Btn::Left),
+            };
+            app.apply(step);
+            app.apply(Action::GbaUp(key));
+            bench.frame(app);
+        }
+    }
+
+    #[test]
+    fn one_face_that_never_lands_keeps_none_of_the_others_back() {
+        let (mut bench, mut app) = (Bench::new(), library(Platform::Gba, 40));
+        bench.frame(&mut app);
+        let stuck = bench.take_job().unwrap();
+        bench.build_all(&mut app);
+        assert_eq!(missing(&app), [stuck]);
+        walk(&mut app, &mut bench, 20);
+        bench.build_all(&mut app);
+        assert!(missing(&app).is_empty(), "the row further on");
+        walk(&mut app, &mut bench, -20);
+        bench.build_all(&mut app);
+        assert_eq!(missing(&app), [stuck]);
+        bench.land(stuck);
+        bench.frame(&mut app);
+        assert!(missing(&app).is_empty(), "it shows once it lands");
+    }
+
+    #[test]
+    fn a_row_left_far_behind_gives_its_faces_back_and_gets_them_again() {
+        let (mut bench, mut app) = (Bench::new(), library(Platform::Gba, 60));
+        bench.build_all(&mut app);
+        assert!(missing(&app).is_empty());
+        walk(&mut app, &mut bench, 30);
+        assert!(!bench.faces.free.is_empty(), "the faces left behind are kept for ever");
+        walk(&mut app, &mut bench, -30);
+        assert!(!missing(&app).is_empty(), "the faces were not given back");
+        bench.build_all(&mut app);
+        assert!(missing(&app).is_empty());
+    }
+
+    #[test]
+    fn the_old_labels_face_landing_off_the_screen_is_not_shown_when_the_cart_comes_back() {
+        let (mut bench, mut app) = (Bench::new(), library(Platform::Gba, 40));
+        bench.frame(&mut app);
+        let key = bench.take_job().unwrap();
+        let mut carts: Vec<Cart> = app.carts().cloned().collect();
+        carts[key.1].label = Some("new.png".into());
+        let mut app = App::new(carts);
+        walk(&mut app, &mut bench, 20);
+        bench.land(key);
+        bench.frames(&mut app);
+        walk(&mut app, &mut bench, -20);
+        assert!(missing(&app).contains(&key), "the old label's face is shown");
+        bench.build_all(&mut app);
+        assert!(missing(&app).is_empty());
+    }
+
+    #[test]
+    fn a_reloaded_shelf_gets_its_faces_again() {
+        let mut bench = Bench::new();
+        for _ in 0..2 {
+            let mut app = library(Platform::Gba, 10);
+            bench.build_all(&mut app);
+            assert!(missing(&app).is_empty());
+        }
+    }
+
+    fn shell(finish: slot_store::ShellFinish) -> Option<slot_store::ShellChoice> {
+        Some(slot_store::ShellChoice { outline: slot_store::Outline::Auto, colour: [200, 40, 40], finish })
+    }
+
+    /// A clear cart made solid: its face stays up with its inside, then both are given back.
+    #[test]
+    fn a_new_shell_gives_back_the_old_face_and_its_inside_once_it_lands() {
+        use slot_store::ShellFinish::{Clear, Solid};
+        let mut start = cart("G");
+        start.shell = shell(Clear);
+        let (mut bench, mut app) = (Bench::new(), App::new(vec![start]));
+        bench.frame(&mut app);
+        let key = bench.take_job().unwrap();
+        bench.outbox.send((key, face(), Some(face()))).unwrap();
+        bench.frame(&mut app);
+        assert!(missing(&app).is_empty());
+        let inside = |app: &App| app.shelf().behind("G")[0].is_some();
+        assert!(inside(&app));
+
+        app.set_cart_shell(Platform::Gba, "G", shell(Solid));
+        bench.frame(&mut app);
+        assert!(app.shelf().face(key.1).is_some() && inside(&app), "nothing until the new one is there");
+        assert!(bench.faces.free.is_empty());
+        assert_eq!(bench.take_job(), Some(key));
+        bench.land(key);
+        bench.frame(&mut app);
+        assert!(missing(&app).is_empty() && !inside(&app));
+        assert_eq!(bench.faces.free.len(), 2, "the old face and its inside");
+        bench.frames(&mut app);
+        assert_eq!(bench.take_job(), None, "drawn again for nothing");
     }
 
     #[test]

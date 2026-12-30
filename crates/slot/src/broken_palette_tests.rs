@@ -58,7 +58,7 @@ fn a_pc_game_whose_picture_has_a_broken_palette_keeps_its_titled_cd() {
     let d = tempfile::tempdir().unwrap();
     let c = cart(d.path(), Platform::Port, 0, Some((8, 8)));
     palette_png(c.label.as_ref().unwrap(), 2);
-    let (face, inside) = crate::cart_build::build(d.path(), &c);
+    let (face, inside) = crate::cart_build::build(d.path(), &c, true);
     let titled = slot_ui::case_inside(&c, &face, None);
     assert!(inside.is_some_and(|i| i.rgba == titled.rgba), "the case lost its CD");
 }

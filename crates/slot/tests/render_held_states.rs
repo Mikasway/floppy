@@ -22,7 +22,7 @@ use slot::screen::Screen;
 use slot_input::Action;
 use slot_store::{write_slot_state, Language, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
+
 use slot_ui::{cart_face, toast_face, TexId, Toast};
 
 const SAID: [Toast; 3] =
@@ -68,7 +68,6 @@ impl Seen {
         let state = SlotState {
             clock_set: true,
             cart: Some("Emerald".into()),
-            pixel_ui: pixel,
             language: if fr { Language::French } else { Language::English },
             language_picked: true,
             ..SlotState::default()
@@ -85,7 +84,7 @@ impl Seen {
         if ds {
             a.set_platform(slot_store::Platform::Nds);
         }
-        set_pixel(pixel);
+
         set_lang(lang);
         let size = (a.canvas().w as u32, a.canvas().h as u32);
         let mut r = Raster::new();
@@ -176,10 +175,9 @@ fn a_state_that_waits_the_oldest_lost_and_no_way_back_are_drawn() {
     };
     for &(panel, ds) in panels {
         for lang in [Lang::Fr, Lang::En] {
-            for pixel in [false, true] {
-                check(lang, pixel, panel, ds);
-            }
+            let pixel = true;
+            check(lang, pixel, panel, ds);
         }
     }
-    set_pixel(false);
+
 }

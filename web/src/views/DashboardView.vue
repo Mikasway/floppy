@@ -2,7 +2,7 @@
 import { computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { HOME_TAGS, platformIcon, platformName } from '@/api/platforms'
-import { Wallpaper, Power, Layers3, ChevronRight } from 'lucide-vue-next'
+import { Palette, Wallpaper, Power, Layers3, ChevronRight } from 'lucide-vue-next'
 import ToolsTab from '@/components/tools/ToolsTab.vue'
 
 type Tab = 'content' | 'customization' | 'tools'
@@ -74,6 +74,14 @@ const cardClass = 'text-left cursor-pointer rounded-xl border border-border bg-c
                 <Power class="h-5 w-5 text-accent" />
               </div>
               <span class="font-semibold">{{ $t('dashboard.bootLogo') }}</span>
+            </div>
+          </button>
+          <button type="button" :class="[cardClass, 'p-5']" @click="router.push({ name: 'themes' })">
+            <div class="flex items-center gap-3">
+              <div class="flex h-10 w-10 items-center justify-center rounded-lg bg-muted">
+                <Palette class="h-5 w-5 text-accent" />
+              </div>
+              <span class="font-semibold">{{ $t('dashboard.themes') }}</span>
             </div>
           </button>
         </div>

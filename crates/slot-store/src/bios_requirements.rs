@@ -45,6 +45,15 @@ pub(super) fn rule(
             folder: system,
             condition: "fds",
         }),
+        (Platform::Dc, Core::Nodosumi) => {
+            let folder = system.join("dc");
+            Some(Rule {
+                any_of: &["boot.bin"],
+                places: vec![folder.join("boot.bin")],
+                folder,
+                condition: "nodosumi",
+            })
+        }
         _ => None,
     }
 }

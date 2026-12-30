@@ -51,6 +51,39 @@ msgstr ""
 msgid "Reduced Motion"
 msgstr ""
 
+msgid "Ambience"
+msgstr ""
+
+msgid "Menu Colors"
+msgstr ""
+
+msgid "Cartridge Sounds"
+msgstr ""
+
+msgid "Button Sounds"
+msgstr ""
+
+msgid "Shelf Music"
+msgstr ""
+
+msgid "No Music"
+msgstr ""
+
+msgid "Silent Start"
+msgstr ""
+
+msgid "Ocean"
+msgstr ""
+
+msgid "Forest"
+msgstr ""
+
+msgid "Ember"
+msgstr ""
+
+msgid "Plum"
+msgstr ""
+
 msgid "Cartridges"
 msgstr ""
 
@@ -129,12 +162,6 @@ msgstr ""
 msgid "FF Toggle"
 msgstr ""
 
-msgid "Sunlight Up"
-msgstr ""
-
-msgid "Sunlight Down"
-msgstr ""
-
 msgid "Reset Game"
 msgstr ""
 
@@ -202,9 +229,6 @@ msgid "Australia"
 msgstr ""
 
 msgid "Authenticating"
-msgstr ""
-
-msgid "Auto Collections"
 msgstr ""
 
 msgid "Auto-Join"
@@ -313,9 +337,6 @@ msgid "Close"
 msgstr ""
 
 msgid "Color Correction"
-msgstr ""
-
-msgid "Completed"
 msgstr ""
 
 msgid "Connect"
@@ -459,9 +480,6 @@ msgstr ""
 msgid "Cheats Added"
 msgstr ""
 
-msgid "Finished Games"
-msgstr ""
-
 msgid "Eject"
 msgstr ""
 
@@ -484,6 +502,9 @@ msgid "Fetch Missing Art"
 msgstr ""
 
 msgid "Fetching Art"
+msgstr ""
+
+msgid "Case"
 msgstr ""
 
 msgid "Fetching Box Art"
@@ -510,6 +531,9 @@ msgstr ""
 msgid "Filter: Smooth"
 msgstr ""
 
+msgid "Gloss"
+msgstr ""
+
 msgid "Finish"
 msgstr ""
 
@@ -532,6 +556,12 @@ msgid "Game Reset"
 msgstr ""
 
 msgid "Game title"
+msgstr ""
+
+msgid "Year Review"
+msgstr ""
+
+msgid "Idle TV"
 msgstr ""
 
 msgid "Game Titles"
@@ -634,6 +664,9 @@ msgid "Keep"
 msgstr ""
 
 msgid "Keyboard Help"
+msgstr ""
+
+msgid "Kid Games"
 msgstr ""
 
 msgid "Kid Mode"
@@ -1128,9 +1161,6 @@ msgstr ""
 msgid "Theme"
 msgstr ""
 
-msgid "Pixel Mode"
-msgstr ""
-
 msgid "Boot Screen"
 msgstr ""
 
@@ -1197,6 +1227,24 @@ msgstr ""
 msgid "Game filter"
 msgstr ""
 
+msgid "Picture profile"
+msgstr ""
+
+msgid "Game profile"
+msgstr ""
+
+msgid "Handheld"
+msgstr ""
+
+msgid "Living room"
+msgstr ""
+
+msgid "Vivid"
+msgstr ""
+
+msgid "Evening"
+msgstr ""
+
 msgid "Game framing"
 msgstr ""
 
@@ -1252,6 +1300,24 @@ msgid "Change Shelf Mode"
 msgstr ""
 
 msgid "in Settings"
+msgstr ""
+
+msgid "This shelf is gone"
+msgstr ""
+
+msgid "A parent unlocks Kid Mode"
+msgstr ""
+
+msgid "and picks another shelf"
+msgstr ""
+
+msgid "No games chosen yet"
+msgstr ""
+
+msgid "and picks them in Settings"
+msgstr ""
+
+msgid "Choose Games"
 msgstr ""
 
 msgid "Keep one shelf visible"
@@ -1747,6 +1813,18 @@ msgstr ""
 msgid "The game it makes won't fit in memory"
 msgstr ""
 
+msgid "A patch can be 32 MB at most"
+msgstr ""
+
+msgid "Free some space for the game it makes"
+msgstr ""
+
+msgid "This game can't be made"
+msgstr ""
+
+msgid "The card can't be written"
+msgstr ""
+
 #. template
 msgid "Put it in {}"
 msgstr ""
@@ -1859,6 +1937,9 @@ msgstr ""
 msgid "1 problem"
 msgstr ""
 
+msgid "Gone"
+msgstr ""
+
 msgid "Missing"
 msgstr ""
 
@@ -1889,12 +1970,76 @@ msgstr ""
 msgid "Details"
 msgstr ""
 
+msgid "A file name is misspelled"
+msgstr ""
+
+msgid "The file is there. This can be repaired"
+msgstr ""
+
+msgid "1 line to repair"
+msgstr ""
+
+msgid "Repair this file?"
+msgstr ""
+
+msgid "Choose"
+msgstr ""
+
+msgid "Change nothing"
+msgstr ""
+
+msgid "Original kept in Backups/repair"
+msgstr ""
+
+msgid "File repaired"
+msgstr ""
+
+msgid "Nothing was changed"
+msgstr ""
+
+msgid "The file is not the same any more"
+msgstr ""
+
+msgid "The original could not be copied"
+msgstr ""
+
+msgid "The card refused the repair"
+msgstr ""
+
+msgid "Before"
+msgstr ""
+
+msgid "After"
+msgstr ""
+
+msgid "joined accents"
+msgstr ""
+
+msgid "split accents"
+msgstr ""
+
 #. template
 msgid "{n} games checked"
 msgstr ""
 
 #. template
 msgid "{n} problems"
+msgstr ""
+
+#. template
+msgid "{n} lines to repair"
+msgstr ""
+
+#. template
+msgid "Line {n}"
+msgstr ""
+
+#. template
+msgid "capital {}"
+msgstr ""
+
+#. template
+msgid "small {}"
 msgstr ""
 
 #. template
@@ -1985,6 +2130,24 @@ msgstr ""
 msgid "Box"
 msgstr ""
 
+msgid "Save Progress"
+msgstr ""
+
+msgid "Badges"
+msgstr ""
+
+msgid "Team"
+msgstr ""
+
+msgid "Pokémon"
+msgstr ""
+
+msgid "Level"
+msgstr ""
+
+msgid "Egg"
+msgstr ""
+
 msgid "Box Help"
 msgstr ""
 
@@ -2015,6 +2178,18 @@ msgstr ""
 msgid "Sync waits for the card"
 msgstr ""
 
+msgid "Description not opened"
+msgstr ""
+
+msgid "Too long or unreadable"
+msgstr ""
+
+msgid "Guide not opened"
+msgstr ""
+
+msgid "Too big or unreadable"
+msgstr ""
+
 msgid "A game is not saved"
 msgstr ""
 
@@ -2043,9 +2218,6 @@ msgid "Fast Forward Lock"
 msgstr ""
 
 msgid "Actual Size"
-msgstr ""
-
-msgid "Sunlight"
 msgstr ""
 
 msgid "Collection"
@@ -2193,4 +2365,140 @@ msgid "Its games stay on the card."
 msgstr ""
 
 msgid "Move Game"
+msgstr ""
+
+msgid "Old TV 1"
+msgstr ""
+
+msgid "Filter: Old TV 1"
+msgstr ""
+
+msgid "Old TV 2"
+msgstr ""
+
+msgid "Filter: Old TV 2"
+msgstr ""
+
+msgid "Old TV 3"
+msgstr ""
+
+msgid "Filter: Old TV 3"
+msgstr ""
+
+msgid "Clear pixels 1"
+msgstr ""
+
+msgid "Filter: Clear pixels 1"
+msgstr ""
+
+msgid "Clear pixels 2"
+msgstr ""
+
+msgid "Filter: Clear pixels 2"
+msgstr ""
+
+msgid "Clear pixels 3"
+msgstr ""
+
+msgid "Filter: Clear pixels 3"
+msgstr ""
+
+msgid "No box pictures"
+msgstr ""
+
+msgid "In Gamebit, open Tools, then File Manager."
+msgstr ""
+
+msgid "Open Boxes and your console's folder."
+msgstr ""
+
+msgid "Upload a JPG with the ROM file name."
+msgstr ""
+
+msgid "Example: Boxes/GBA/Game.front.jpg."
+msgstr ""
+
+msgid "Mystery Box"
+msgstr ""
+
+msgid "Keep this game?"
+msgstr ""
+
+msgid "You have played for 5 minutes."
+msgstr ""
+
+msgid "Your progress is saved either way."
+msgstr ""
+
+msgid "No new game to start"
+msgstr ""
+
+msgid "Only games never started count."
+msgstr ""
+
+msgid "PSP games and ports are left out."
+msgstr ""
+
+msgid "Connect to Wi-Fi?"
+msgstr ""
+
+msgid "To send games from your phone."
+msgstr ""
+
+msgid "No router? Use your phone's hotspot."
+msgstr ""
+
+msgid "Add your games?"
+msgstr ""
+
+msgid "Scan a code with your phone."
+msgstr ""
+
+msgid "It must be on the same Wi-Fi."
+msgstr ""
+
+msgid "Show Code"
+msgstr ""
+
+msgid "Local Hardcore"
+msgstr ""
+
+msgid "Casual points only"
+msgstr ""
+
+msgid "Hardcore: blocked"
+msgstr ""
+
+msgid "Hardcore next game"
+msgstr ""
+
+msgid "Hardcore: no resume"
+msgstr ""
+
+msgid "Preemptive Frames lowered"
+msgstr ""
+
+msgid "Rewind turned off"
+msgstr ""
+
+msgid "Too heavy for this game"
+msgstr ""
+
+
+msgid "Game controls"
+msgstr ""
+
+msgid "Apply to"
+msgstr ""
+
+msgid "Restore controls"
+msgstr ""
+
+msgid "This game"
+msgstr ""
+
+msgid "1 game"
+msgstr ""
+
+msgid "Press Y on a game to add it"
 msgstr ""

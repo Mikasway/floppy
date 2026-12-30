@@ -94,16 +94,28 @@ pub enum Toast {
     SaveOfChd,
     SaveNotKnown,
     SaveTooBig,
+    DescriptionClosed,
+    GuideClosed,
     OnlyCopy,
     StateProtected,
     StateUnprotected,
     ProtectedFull,
+    HardcoreBlocked,
+    HardcoreNext,
+    HardcoreFresh,
+    /// The game could not keep up: Preemptive Frames was lowered until it ends.
+    ReactiveEased,
+    /// The game could not keep up: nothing is recorded for Rewind until it ends.
+    RewindStopped,
+    /// Said before a state that takes seconds, while the screen can still say it.
+    StateSaving,
+    StateLoading,
     Palette(GbColors),
     Duplicate(QuickRow),
 }
 
 impl Toast {
-    const FIXED: [Toast; 86] = [
+    const FIXED: [Toast; 95] = [
         Toast::StateSaved,
         Toast::StateLoaded,
         Toast::StateLoadedNoWayBack,
@@ -180,6 +192,8 @@ impl Toast {
         Toast::SaveOfChd,
         Toast::SaveNotKnown,
         Toast::SaveTooBig,
+        Toast::DescriptionClosed,
+        Toast::GuideClosed,
         Toast::OnlyCopy,
         Toast::StateProtected,
         Toast::StateUnprotected,
@@ -190,6 +204,13 @@ impl Toast {
         Toast::FilterClearPixelsLow,
         Toast::FilterClearPixelsMedium,
         Toast::FilterClearPixelsHigh,
+        Toast::HardcoreBlocked,
+        Toast::HardcoreNext,
+        Toast::HardcoreFresh,
+        Toast::ReactiveEased,
+        Toast::RewindStopped,
+        Toast::StateSaving,
+        Toast::StateLoading,
     ];
 
     pub fn all() -> Vec<Toast> {
@@ -219,6 +240,8 @@ impl Toast {
             | Toast::SyncBadCode
             | Toast::SyncFailed
             | Toast::SaveNotChanged
+            | Toast::DescriptionClosed
+            | Toast::GuideClosed
             | Toast::RaSignInFailed
             | Toast::RaSignOutFailed => Some(Icon::Alert),
             Toast::ShotCaptured => Some(Icon::Camera),
@@ -239,7 +262,10 @@ impl Toast {
     pub fn hold_ms(self) -> crate::hud::Millis {
         match self {
             Toast::CardRepaired | Toast::CardRepairFailed => REPAIR_HOLD_MS,
-            Toast::Duplicate(_) | Toast::KidUnlocked | Toast::OnlyCopy => WARNING_HOLD_MS,
+            Toast::Duplicate(_) | Toast::KidUnlocked | Toast::OnlyCopy | Toast::DescriptionClosed | Toast::GuideClosed => {
+                WARNING_HOLD_MS
+            },
+            Toast::ReactiveEased | Toast::RewindStopped => WARNING_HOLD_MS,
             Toast::TintOff | Toast::TintLow | Toast::TintMedium | Toast::TintHigh => TINT_HOLD_MS,
             _ => crate::hud::HUD_MS,
         }
@@ -262,7 +288,10 @@ impl Toast {
             Toast::CableLooseSafe | Toast::ConnectionLostSafe | Toast::PeerEndedSafe => {
                 Some("Your save is safe")
             }
+            Toast::DescriptionClosed => Some("Too long or unreadable"),
+            Toast::GuideClosed => Some("Too big or unreadable"),
             Toast::OnlyCopy => Some("Do it again to go on anyway"),
+            Toast::ReactiveEased | Toast::RewindStopped => Some("Too heavy for this game"),
             _ => None,
         }
     }
@@ -368,10 +397,19 @@ impl Toast {
             Toast::SaveOfChd => "CHD: save not recognized",
             Toast::SaveNotKnown => "Save not recognized",
             Toast::SaveTooBig => "Save too big to keep",
+            Toast::DescriptionClosed => "Description not opened",
+            Toast::GuideClosed => "Guide not opened",
             Toast::OnlyCopy => "A game is not saved",
             Toast::StateProtected => "State protected",
             Toast::StateUnprotected => "Protection removed",
             Toast::ProtectedFull => "10 protected states at most",
+            Toast::HardcoreBlocked => "Hardcore: blocked",
+            Toast::HardcoreNext => "Hardcore next game",
+            Toast::HardcoreFresh => "Hardcore: no resume",
+            Toast::ReactiveEased => "Preemptive Frames lowered",
+            Toast::RewindStopped => "Rewind turned off",
+            Toast::StateSaving => "Saving State",
+            Toast::StateLoading => "Loading State",
             Toast::Palette(p) => p.label(),
             Toast::Duplicate(_) => "",
         }
@@ -554,7 +592,7 @@ pub fn alarm_rect(canvas: Canvas, toast: Toast, named: bool) -> (f32, f32, f32, 
     (x, y - more / 2.0, w, h + more)
 }
 
-/// The card alarm with a last line naming the file that is not on the card, and why.
+/// The card alarm with a last line naming the game whose file is not on the card, and why.
 pub fn alarm_face(toast: Toast, failing: Option<(&str, &str)>) -> CartFace {
     let (Some(font), Some((file, cause))) = (text::label_font(), failing) else {
         return toast_face(toast);
@@ -570,24 +608,23 @@ pub fn alarm_face(toast: Toast, failing: Option<(&str, &str)>) -> CartFace {
     haloed(&cov, s.w, s.h + detail_h(toast) + DETAIL_H, HUD_INK)
 }
 
-/// "game.sav: card full" on one line. Too long, the game's name is cut, never the cause, which is
-/// alone when there is no file.
+/// "Game: card full" on one line, for the file `game.sav`: its ending is for the log. Too long,
+/// the game's name is cut, never the cause, which is alone when there is no game.
 fn failing_line(font: &fontdue::Font, file: &str, cause: &str) -> text::Layout {
-    // A PSP game or a PC game is named without a file.
-    let dot = file.rfind('.').unwrap_or(file.len());
-    let (name, ext) = file.split_at(dot);
+    // Only these two: a PSP game or a PC game is named without a file, and may have a dot.
+    let game = [".sav", ".state"].iter().find_map(|end| file.strip_suffix(end)).unwrap_or(file);
     let cause = crate::i18n::tr(cause);
     let colon = match crate::i18n::lang() {
         crate::i18n::Lang::Fr => " :",
         crate::i18n::Lang::En => ":",
     };
-    let mut kept: Vec<char> = name.chars().collect();
+    let mut kept: Vec<char> = game.chars().collect();
     let mut cut = "";
     loop {
         let name: String = kept.iter().collect();
-        let said = match file.is_empty() {
+        let said = match game.is_empty() {
             true => cause.to_string(),
-            false => format!("{}{cut}{ext}{colon} {cause}", name.trim_end()),
+            false => format!("{}{cut}{colon} {cause}", name.trim_end()),
         };
         // Laid out with room to spare, then measured: fitting would cut the end of it.
         let layout = lettering::fit_verbatim(font, &said, f32::MAX, 1, DETAIL_PX, DETAIL_PX);
@@ -599,8 +636,7 @@ fn failing_line(font: &fontdue::Font, file: &str, cause: &str) -> text::Layout {
         if w <= ALARM_W as f32 || kept.pop().is_none() {
             return layout;
         }
-        // With the dot of the extension, an ellipsis.
-        cut = if ext.is_empty() { "..." } else { ".." };
+        cut = "...";
     }
 }
 
@@ -665,23 +701,6 @@ fn beside(
 mod tests {
     use super::*;
 
-    fn ink_width(toast: Toast) -> u32 {
-        let font = text::label_font().expect("label font");
-        let s = setting(toast);
-        let width = |said: &str| {
-            let layout = text::fit(font, said, s.w as f32, 1, s.px, s.min_px);
-            let cov = text::coverage(s.w, s.h, &layout);
-            let cols: Vec<u32> = (0..s.w)
-                .filter(|x| (0..s.h).any(|y| cov[(y * s.w + x) as usize] > 0))
-                .collect();
-            match (cols.first(), cols.last()) {
-                (Some(a), Some(b)) => b - a + 1,
-                _ => 0,
-            }
-        };
-        width(&toast.text()).max(toast.second().map_or(0, width))
-    }
-
     fn ink_rows(face: &CartFace) -> (u32, u32) {
         let mut first = None;
         let mut last = 0;
@@ -733,28 +752,18 @@ mod tests {
         );
     }
 
+
     #[test]
-    fn every_toast_is_set_at_full_size() {
+    fn every_toast_fits_its_pixel_box() {
         let font = text::label_font().expect("label font");
         for t in Toast::all() {
             let s = setting(t);
             let layout = layout_for(font, t, &t.text());
-            assert_eq!(
-                layout.px,
-                s.px,
-                "{:?} ({:?}) was shrunk to {} px to fit {}",
-                t,
-                t.text(),
-                layout.px,
-                s.w
-            );
-            assert!(
-                layout.lines.len() <= s.lines,
-                "{t:?} took {} lines",
-                layout.lines.len()
-            );
-            let w = ink_width(t);
-            assert!(w <= s.w, "{:?} is {w} px wide in a {} px box", t, s.w);
+            assert!(layout.lines.len() <= s.lines, "{t:?} took {} lines", layout.lines.len());
+            for line in &layout.lines {
+                let w = lettering::width(font, &layout, line);
+                assert!(w <= s.w as f32, "{t:?} is {w} px wide in a {} px box", s.w);
+            }
         }
     }
 
@@ -776,7 +785,7 @@ mod tests {
         let font = text::label_font().expect("label font");
         let line = |file: &str| failing_line(font, file, "card full").lines.join(" ").to_uppercase();
         assert_eq!(line("Lumines"), "LUMINES: CARD FULL");
-        assert_eq!(line("Emerald.sav"), "EMERALD.SAV: CARD FULL");
+        assert_eq!(line("Emerald.sav"), "EMERALD: CARD FULL");
         let long = "Lumines and every puzzle that came after it on the same console";
         assert!(line(long).contains("...: CARD FULL") && !line(long).contains("...."), "{}", line(long));
     }

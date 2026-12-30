@@ -14,10 +14,7 @@ tu peux directement copier les fichiers de Floppy.
 System/slot est remplacé ; tes jeux, sauvegardes et réglages restent.
 Sur une carte neuve, choisis Français ou English au premier démarrage, puis règle l'heure.
 
-NOUVEAU : MODE PIXEL, FONDS D'ÉCRAN, ÉCRAN DE DÉMARRAGE
-  Mode pixel (Réglages > Étagère > Mode pixel)
-    Tout le texte de Floppy passe en police pixel : menus, légendes, barre d'état, étiquettes.
-    Floppy redémarre tout seul quand on change ce réglage.
+FONDS D'ÉCRAN ET ÉCRAN DE DÉMARRAGE
   Fonds d'écran (Réglages > Étagère > Fond d'écran)
     Les sept décors pixel art d'origine reviennent, avec
     TechDweeb et Retro Game Corps. Sur une carte neuve, Floppy est le fond initial.
@@ -55,21 +52,19 @@ SUR L'ÉTAGÈRE (TOUTES LES CONSOLES)
                X masque les jeux cochés, Y les montre à nouveau, START masque ou
                montre l'étagère de la console. B ou SELECT pour quitter.
 
-COLLECTIONS AUTOMATIQUES (menu Étagère > Collections automatiques)
-  Coche ce que tu veux sur le mur : Terminés, À essayer, En cours, En pause
-  (selon le statut des jeux ; la case se coche seule au premier jeu) et chaque
-  série dont tu as au moins deux jeux (Zelda, Final Fantasy...), trouvée d'après le
-  nom des fichiers et rangée par date de sortie. Depuis les Favoris, L2 / R2
-  feuillettent ces étagères ; Mode étagère > Collections les met dans la rangée L1 / R1.
-  Les coches sont dans Config/series.txt. Une image Wallpapers/Collections/<nom>.png
-  sert de fond à l'étagère du même nom.
-  Floppy fournit les fonds Castlevania, Mario et The Legend of Zelda pour leurs
-  étagères et dans le choix de fonds. Les écrans assortis sont dans Système >
-  Écran de démarrage.
-  Y maintenu sur un jeu : tes propres collections (Collections/*.txt) ; START y
-  renomme ou supprime. Sur leur étagère, SELECT maintenu prend le jeu : gauche et
-  droite le déplacent, A le pose. Une carte qui avait déjà des jeux terminés
-  garde son étagère Terminés, cochée d'office tant que rien n'est coché ni décoché.
+TES COLLECTIONS (Y maintenu sur un jeu)
+  Coche les collections où ranger le jeu, ou crée-en une ; START y renomme,
+  supprime ou choisit la couverture. Ce sont des fichiers Collections/*.txt.
+  Depuis les Favoris, L2 / R2 feuillettent leurs étagères ; Mode étagère >
+  Collections les met dans la rangée L1 / R1. Sur leur étagère, SELECT maintenu
+  prend le jeu : gauche et droite le déplacent, A le pose.
+  Une image Wallpapers/Collections/<nom>.png sert de fond à l'étagère du même nom.
+  Floppy fournit les fonds Castlevania, Mario et The Legend of Zelda pour les
+  collections de ce nom et dans le choix de fonds. Les écrans assortis sont dans
+  Système > Écran de démarrage.
+  Les collections automatiques (séries, statuts) n'existent plus. Rien n'est
+  effacé sur la carte. Si l'étagère unique du mode enfant en était une, un parent
+  déverrouille le mode enfant et en choisit une autre.
 
 ÉCRAN
   Chaque console a sa rubrique. NES, Super Nintendo, Mega Drive, Master System,
@@ -84,6 +79,7 @@ CŒURS (dans System/)
   snes9x_libretro.so          Super Nintendo (plus précis mais plus lourd)
   genesis_plus_gx_libretro.so Mega Drive, Master System, Game Gear
   pcsx_rearmed_libretro.so    PlayStation
+  nodosumi_libretro.so        Dreamcast
   ppsspp_libretro.so          PSP (de secours : PPSSPP v1.20.4, compilé pour H700)
 
 JEUX
@@ -94,6 +90,8 @@ JEUX
   Games/GG    .gg                            (Game Gear)
   Games/PS1   .cue .chd .m3u .pbp .iso   (un .cue garde ses .bin à côté ; multi-disques :
               disques dans un sous-dossier + un .m3u dans Games/PS1)
+  Games/DC    .gdi .chd .cdi .cue .m3u   (Dreamcast ; un .gdi ou un .cue garde toutes ses
+              pistes à côté ; multi-disques : comme la PS1, avec le .m3u dans Games/DC)
   Games/PSP   .iso .cso .pbp .chd
   Images : Labels/<SYSTÈME>/<nom du jeu>.png
     Cartouches (NES, SNES, Mega Drive, Master System, Game Gear) : sur l'étiquette, qu'elle
@@ -133,8 +131,14 @@ TRADUCTIONS ET MODIFICATIONS (PATCHES .bps, .ups, .ips)
   succès arrivent au retour à l'étagère, en Wi-Fi, et comptent dès la partie suivante. De même
   après un changement de patch.
   Pas de câble link sur une version patchée.
+  PlayStation : les succès marchent en .chd, .cue et .m3u, pas en .pbp. Les disques se préparent
+  un par un à l'étagère, en Wi-Fi, et la préparation reprend là où elle s'est arrêtée.
   Consoles : GBA, GBA Video, Game Boy, Game Boy Color, NES, Super Nintendo, Mega Drive, Master
-  System, Game Gear. Pas encore : Neo Geo en .neo.
+  System, Game Gear, Nintendo DS, Neo Geo en .neo.
+  Nintendo DS et Neo Geo : le jeu traduit est fabriqué sur la carte, dans Cache/patched/. Le
+  premier lancement est donc plus long, et il faut la place du jeu entier. Il sert aux
+  lancements suivants ; un seul est gardé à la fois, le dernier joué. Un patch .xdelta n'est
+  pas pris en charge : il faut un .bps, un .ups ou un .ips.
   Non pris en charge :
     PS1, PSP            un patch vise l'image brute du disque, pas un .chd, .cso ou .pbp, et il
                         faudrait une copie entière du disque
@@ -143,17 +147,21 @@ TRADUCTIONS ET MODIFICATIONS (PATCHES .bps, .ups, .ips)
 
 BIOS
   PS1 (conseillé) : scph5501.bin (ou scph1001.bin / scph7001.bin) dans BIOS/
+  Dreamcast (obligatoire) : boot.bin dans BIOS/dc/ (non fourni)
   PSP : pas de BIOS ; les fichiers de PPSSPP sont fournis dans BIOS/PPSSPP/
 
 PSP : PPSSPP (INCLUS)
   Les jeux PSP passent par PPSSPP v1.20.4, compilé par Floppy (System/PPSSPP/), qui dessine
   avec le GPU de la console (pilote de BaseOS) et la SDL de l'OS Anbernic : insérer l'UMD
-  ferme Floppy et ouvre le jeu dans PPSSPP. Pour revenir à Floppy : MENU, puis le dernier
-  bouton du menu de PPSSPP, Quitter (Exit si Floppy est en anglais) : PPSSPP prend la langue
-  de Floppy à chaque lancement, et les jeux en plusieurs langues aussi, sauf si tu en fixes
-  une autre dans PPSSPP (langue du jeu).
+  ferme Floppy et ouvre le jeu dans PPSSPP. Pour revenir à Floppy : MENU, puis Éjecter.
+  Le menu est celui des autres consoles : Reprendre, Sauvegarder, Charger, Plus, Éjecter.
+  Sauvegarder et Charger montrent la date et l'image de chaque emplacement ; un état n'est
+  jamais écrasé depuis ce menu sans confirmation. Plus ouvre les réglages de PPSSPP. PPSSPP
+  prend la langue de Floppy à chaque lancement, et les jeux en plusieurs langues aussi, sauf
+  si tu en fixes une autre dans PPSSPP (langue du jeu).
   En jeu : SELECT + R1 sauvegarde un état, SELECT + L1 le recharge, R2 maintenu = avance
-  rapide. Le filtre choisi dans Floppy (LCD 1x, LCD PSP) s'applique aussi dans PPSSPP.
+  rapide, ou les touches choisies dans les réglages de Floppy. Une touche changée dans PPSSPP
+  reste comme elle est. Le filtre choisi dans Floppy (LCD 1x, LCD PSP) s'applique aussi dans PPSSPP.
   Sauvegardes et réglages : Saves/PSP (SAVEDATA, SYSTEM/ppsspp.ini, SYSTEM/controls.ini),
   les mêmes que ceux du cœur de secours ; une mise à jour n'y touche pas.
   Carte pleine (moins de 1 Mo libre) ou bloquée : Floppy le dit avant un jeu PSP ou un
@@ -226,6 +234,7 @@ IMAGES AUTOMATIQUES (Réglages > Réseau > Récupérer les images, Wi-Fi requis)
     NES, Famicom, SNES, Mega Drive, Master System, Game Gear : la vraie étiquette, découpée
                  dans une photo de la vraie cartouche de la bonne région.
     PS1        : la vraie sérigraphie du disque (sinon la jaquette).
+    Dreamcast  : la vraie sérigraphie du disque (sinon la jaquette).
     PSP        : la photo du vrai UMD (sinon l'écran titre, sur l'étiquette de l'UMD).
   Une image déjà présente est gardée. Pour tout refaire, Réglages > Réseau >
   Remplacer les images reprend chaque jeu et écrase son image (A pour confirmer).
@@ -273,6 +282,8 @@ COMMANDES EN JEU (CONSOLES DE SALON)
   PS1  : L2/R2 sont les boutons de la manette PlayStation ; avance rapide = SELECT + R2.
          Jeux multi-disques (.m3u) : menu en jeu > Disque pour changer de disque.
          Sticks analogiques transmis au jeu (manette DualShock).
+  Dreamcast : L2/R2 sont les gâchettes ; avance rapide = SELECT + R2. Ni cheats ni retour
+         arrière. Chaque jeu a sa carte mémoire (VMU) : Saves/DC/<jeu>.sav.
   SNES/PSP : X/Y sont les vrais boutons X/Y (Triangle/Carré sur PSP), L1/R1 = L/R.
   NES  : X/Y = Turbo A / Turbo B.
   Mega Drive : Y/B/A = A/B/C ; manette 6 boutons : L1/X/R1 = X/Y/Z, SELECT = Mode.
@@ -296,7 +307,7 @@ CRÉDITS ET LICENCES
     psp_color de hunterk et Pokefan531 (GPL-2.0+), voir System/licenses/slot-shaders.txt.
   - PPSSPP (GPL-2.0+) : v1.20.4 + ppsspp-v1.20.4-slot-enhanced.patch, voir
     System/licenses/ppsspp.source.txt.
-  - Police du mode pixel : Jersey 10 (The Soft Type Project, SIL OFL 1.1), modifiée et
+  - Police de Floppy : Jersey 10 (The Soft Type Project, SIL OFL 1.1), modifiée et
     renommée « Floppy Pixel ».
   - Fonds d'écran et écrans de démarrage pixel art : dessinés pour Floppy
     (tools/pixel-art/make_art.py).

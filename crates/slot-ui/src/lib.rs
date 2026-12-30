@@ -1,4 +1,5 @@
 mod achievements;
+pub mod tone;
 mod art;
 pub mod i18n;
 mod i18n_fr;
@@ -10,16 +11,18 @@ mod lanczos;
 pub use lanczos::cover_lanczos;
 mod bitmaps;
 mod booklet;
+mod save_summary;
 mod button_sheet;
 pub use button_sheet::{button_sheet_faces, sheet_rows, SheetRow, SHEET_PITCH, SHEET_TOP};
 pub use booklet::{
-    booklet_help_face, booklet_legends, missing_box_face, booklet_room, Booklet, BookletFaces, PageFace, PageWanted,
+    booklet_case_legends, booklet_help_face, booklet_legends, booklet_room, missing_box_face,
+    Booklet, BookletFaces, PageFace, PageWanted,
     BOOKLET_HELP_TITLE, BOOKLET_SIDE, BOOKLET_ZOOM_MAX, BOX_HELP_TITLE,
 };
 pub use bitmaps::{
-    link_port, link_port_light, slot_back, slot_back_light, slot_front, slot_front_light,
-    slot_back_light_pixel, slot_back_pixel, slot_front_light_pixel, slot_front_pixel,
-    slot_plugged, slot_plugged_light, slot_plugged_light_pixel, slot_plugged_pixel,
+    link_port, link_port_light,
+    slot_back_light, slot_back, slot_front_light, slot_front,
+    slot_plugged_light, slot_plugged,
     board_size, Mould, SLOT_H, SLOT_W,
 };
 mod backdrop;
@@ -32,7 +35,10 @@ mod box_screen;
 mod card_photo;
 mod cart;
 mod cd_case;
+mod crystal_case;
 mod console;
+mod console_slot;
+pub use console_slot::ConsoleSlot;
 pub use console::{
     umd_face, DISC_H, DISC_W, UMD_H, UMD_LABEL_H, UMD_LABEL_W, UMD_LABEL_X, UMD_LABEL_Y, UMD_W,
 };
@@ -52,7 +58,6 @@ mod note_face;
 pub use note_face::{note_face, NOTE_WIDEST};
 pub use hollow::quick_hollow_face;
 mod label_anchor;
-mod label_dots;
 mod label_shape;
 pub use label_shape::forget_label_dims;
 mod link_art;
@@ -72,18 +77,23 @@ mod polaroids;
 mod power_menu;
 mod quick_menu;
 mod rebuild;
+pub mod readable;
 mod receipt;
 mod refusal;
-mod series_header;
-mod series_short;
-pub use series_header::{
-    draw_series_header, emblem_pixels, series_emblem, series_header_face, series_header_name,
-    series_header_rect, series_header_room,
-    Emblem, HEADER_H,
+mod shelf_header;
+pub use shelf_header::{
+    draw_shelf_header, favorites_header_face, shelf_header_face, shelf_header_name,
+    shelf_header_rect, shelf_header_room,
+    HEADER_H,
 };
 mod shelf;
 mod shelf_list;
 mod shelf_grid;
+mod collection_wall;
+pub use collection_wall::{
+    draw_wall, wall_front_face, wall_ground_face, wall_tint, WallFront, WallKind, WallPlan, WallTile, BANNER_GAMES,
+    TILE_GAMES,
+};
 mod shell;
 mod shot_viewer;
 mod silhouette;
@@ -95,8 +105,7 @@ pub use album_title::{album_title_face, ALBUM_TITLE_H};
 pub use protect_tag::{draw_protect_tag, protect_tag_face};
 pub use album_legend::{album_legend_face, draw_album_legends, undo_legend_face};
 mod legend_row;
-pub use legend_row::{draw_legends, LEGEND_MARGIN};
-mod socket_label;
+pub use legend_row::{draw_bar_legends, draw_legends, LEGEND_MARGIN};
 mod core_name;
 pub use core_name::{core_name_face, CorePart};
 #[cfg(feature = "nds")]
@@ -140,9 +149,7 @@ pub use battery::{
 };
 #[cfg(feature = "nds")]
 pub use bitmaps::{
-    ds_cart_mask, ds_slot_back, ds_slot_back_light, ds_slot_back_light_pixel, ds_slot_back_pixel,
-    ds_slot_front, ds_slot_front_light, ds_slot_front_light_pixel, ds_slot_front_pixel, DS_CART_H,
-    DS_CART_W, DS_MOUTH_W,
+    ds_cart_mask, DS_CART_H, DS_CART_W,
 };
 pub use board::{
     bare_board_face, baseos_cart_face, board_at, board_face, board_from, board_from_card, CARD_SEATS,
@@ -168,7 +175,10 @@ pub use cart::{
 };
 #[cfg(feature = "nds")]
 pub use cart::{DS_LABEL_H, DS_LABEL_W, DS_LABEL_X, DS_LABEL_Y};
-pub use cd_case::{case_inside, case_pose, cd_print, CasePose, CD, CASE_CD_HOME, CASE_EJECT_S, CASE_H, CASE_INSERT_S, CASE_W, CASE_WELL};
+pub use cd_case::{
+    case_face, case_inside, case_pose, case_shadow, cd_print, disc_case, front_art, in_case, CasePose, CD,
+    CASE_CD_HOME, CASE_EJECT_S, CASE_H, CASE_INSERT_S, CASE_W, CASE_WELL, FRONT,
+};
 pub use clock::{
     clock_label, date_time_text, hhmm, time_text, ClockFaceSet, ClockFaces, ClockPicker, ClockRow,
     ClockScreen, Part,
@@ -214,7 +224,7 @@ pub use polaroids::{
     PHOTO_H, PHOTO_W,
 };
 pub use power_menu::{
-    chosen_detail_face, chosen_heading_face, heading_face, menu_detail_face, menu_face,
+    chosen_detail_face, chosen_heading_face, heading_face, heading_width, menu_detail_face, menu_face,
     menu_face_ink, PowerChoice, MENU_PAD,
 };
 pub use list_parts::LabelCuts;
@@ -225,7 +235,7 @@ pub use quick_menu::{
     quick_label_face, quick_legend_faces, quick_name_face, quick_placeholder_face,
     quick_label_cuts, quick_list_label_cuts, quick_list_label_face, quick_name_cuts,
     quick_name_pointer_face, quick_pointer_face, quick_row_top, quick_row_top_at, quick_scroll, quick_value_cuts,
-    quick_value_face,
+    quick_choice_face, quick_value_face,
     quick_warning_value_face, quick_window, repair_legends, reset_word, small_prompt_legends, studio_legend,
     update_legends, visible_rows, MenuGround, QuickMenu, QuickMenuFaces, QuickRow, QuickScroll,
     QuickValue, StudioGlyph, LEGEND_INK_MID, QUICK_EDGE, QUICK_LABEL_X, QUICK_PITCH, QUICK_VISIBLE,
@@ -241,7 +251,7 @@ pub use shelf_list::{
     chosen_row_faces, draw_shelf_list, list_cart_rect, list_mark_faces, shelf_list_rooms, shelf_list_window,
     shelf_row_face, ChosenRow, ShelfListFaces, LIST_ROWS,
 };
-pub use shelf_grid::{draw_shelf_grid, shelf_grid_window, GRID_COLUMNS};
+pub use shelf_grid::{draw_shelf_grid, shelf_grid_beside, shelf_grid_step, shelf_grid_window};
 pub use shelf::{
     box_size, foot_y, repeat_gap, rest_y, turn_about, Shelf, CHECK_SCALE, HEART_INK, HEART_SCALE,
     REPEAT_DELAY_MS,
@@ -268,8 +278,8 @@ pub use slot_chrome::{
 };
 pub use pixel_sticker::{pixel_sticker_face, pixel_sticker_layout};
 pub use sticker::{
-    draw_sticker, ds_head_rows, ds_sticker_face, ds_sticker_lines, head_rows, sticker_face,
+    draw_sticker, ds_head_rows, ds_sticker_lines, head_rows,
     sticker_lines, sticker_rect, sticker_rect_sized, StickerFields, COPYRIGHT, CREDITS, DC,
-    DS_CREDITS, DS_STICKER_H, DS_STICKER_W, HOME, ORIGIN, STICKER_H, STICKER_W,
+    DS_CREDITS, DS_STICKER_H, DS_STICKER_W, HOME, MAKERS, ORIGIN, STICKER_H, STICKER_W,
 };
 pub use toast::{alarm_face, alarm_rect, toast_box, toast_face, toast_face_text, toast_rect, Toast};

@@ -13,13 +13,13 @@ use picture::{dress, save_png, shoot, up};
 use raster::Raster;
 use slot::app::App;
 use slot::buttons_sheet::{SheetSync, TITLE};
-use slot::series_header_faces::HeaderKey;
+use slot::shelf_header_faces::HeaderKey;
 use slot::shelf_list_faces::ShelfListSync;
 use slot_gfx::Draw;
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Language, Platform, Recent, ShelfSort, ShelfView, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
+
 use slot_ui::{album_legend_face, cart_face, clock_legend_faces, footer_ink, empty_shelf_face, list_cart_rect, quick_label_face, quick_value_face, shelf_list_rooms, QuickRow, QuickValue, TexId, LIST_ROWS, MENU_PAD, MOUTH_H};
 use tempfile::TempDir;
 
@@ -71,7 +71,6 @@ fn gba_card(stems: &[&str]) -> TempDir {
 fn shown(look: Look, d: TempDir, state: SlotState) -> Shown {
     let mut state = SlotState {
         clock_set: true,
-        pixel_ui: look.pixel,
         language: if look.lang == Lang::Fr { Language::French } else { Language::English },
         language_picked: true,
         ..state
@@ -82,7 +81,7 @@ fn shown(look: Look, d: TempDir, state: SlotState) -> Shown {
     write_slot_state(d.path(), &state).unwrap();
     let (mut a, _) = app_booting_at(d.path(), CLOCK_IS_SET);
     a.set_panel((look.w, 480));
-    set_pixel(look.pixel);
+
     set_lang(look.lang);
     let mut r = Raster::new();
     dress(&mut a, &mut r, (look.w, 480), look.pixel);
@@ -100,12 +99,7 @@ fn shown(look: Look, d: TempDir, state: SlotState) -> Shown {
 
 impl Shown {
     fn go_to(&mut self, key: &str) {
-        for _ in 0..12 {
-            if self.a.shelf_key() != key {
-                through(&mut self.a, Btn::R1);
-            }
-        }
-        assert_eq!(self.a.shelf_key(), key);
+        common::to_shelf(&mut self.a, key);
     }
 
     fn pick(&mut self, stem: &str) {
@@ -115,6 +109,21 @@ impl Shown {
             }
         }
         assert_eq!(self.a.selected_stem(), Some(stem));
+    }
+
+    /// The menu's row turns the list into a grid.
+    fn as_grid(&mut self) {
+        self.a.apply(Action::QuickMenu);
+        for row in [QuickRow::General, QuickRow::ShelfView] {
+            common::reach(&mut self.a, row, |a| a.quick_menu(), |a| through(a, Btn::Down));
+            if row == QuickRow::General {
+                through(&mut self.a, Btn::A);
+            }
+        }
+        through(&mut self.a, Btn::Right);
+        through(&mut self.a, Btn::B);
+        through(&mut self.a, Btn::B);
+        assert_eq!(self.a.shelf_view(), ShelfView::Grid);
     }
 
     /// The screen after `ms`, and its picture on the disk when one is asked for.
@@ -134,10 +143,8 @@ impl Shown {
         }
         self.sync.sync(&mut self.a, &mut self.r);
         self.sheet.sync(&mut self.a, &mut self.r);
-        let header = HeaderKey::of(&self.a).map(|key| {
-            up(&mut self.r, slot_ui::series_header_face(&key.name, key.emblem, key.canvas_w as f32))
-        });
-        self.a.set_series_header_face(header);
+        let header = HeaderKey::of(&self.a).map(|key| up(&mut self.r, key.face()));
+        self.a.set_shelf_header_face(header);
         if self.a.shelf_view() == ShelfView::Grid {
             if let Some(title) = self.a.title_text() {
                 let (tex, w, h) = up(&mut self.r, slot_ui::title_line_face(&title));
@@ -190,7 +197,8 @@ impl Shown {
         let what = format!("{what}, {:?}", self.look);
         let canvas = self.a.canvas();
         let right = 40.0 + shelf_list_rooms(canvas).0;
-        let cart = list_cart_rect(canvas, self.a.selected_cart().unwrap(), false);
+        let cart = self.a.selected_cart().unwrap();
+        let cart = list_cart_rect(canvas, cart, slot_ui::home_mould_of(cart), false);
         // The wall and the list's veil first.
         let from = out.iter().position(|d| matches!(d, Draw::Rect { colour, .. } if colour[3] == 0.72));
         let list = &out[from.unwrap_or_else(|| panic!("{what}: no list"))..];
@@ -238,6 +246,35 @@ fn fixed_title(look: Look) {
     let first = title(&first);
     assert!(matches!(first, Draw::Tex { .. }), "the fitted title is drawn whole: {first:?}");
     assert_eq!(first, title(&later), "the title must stay in the same position");
+}
+
+/// Larger words on an opaque ground: the list's rows stay on their side, and the sheet of the
+/// buttons on the screen.
+fn larger(look: Look) {
+    let state = SlotState { large_text: true, high_contrast: true, ..SlotState::default() };
+    let mut s = shown(look, gba_card(&GAMES), state);
+    s.go_to("gba");
+    s.pick(LONG);
+    let out = s.after(100, "31-liste-agrandie");
+    let ground = Draw::Rect { x: 0.0, y: 0.0, w: look.w as f32, h: 480.0, colour: [0.0, 0.0, 0.0, 1.0] };
+    let list = &out[out.iter().position(|d| *d == ground).expect("an opaque ground")..];
+    let cart = s.a.selected_cart().unwrap();
+    let cart = list_cart_rect(s.a.canvas(), cart, slot_ui::home_mould_of(cart), false);
+    let inks = s.inks(list);
+    let rows: Vec<_> = inks.iter().map(|(k, _)| k).filter(|k| k[1] >= 50.0 && k[3] < 480.0 - MOUTH_H && k[2] < cart[0]).collect();
+    assert!((4..LIST_ROWS * 2).contains(&rows.len()), "{look:?}: {}", rows.len());
+    for k in &rows {
+        assert!(k[0] >= 10.0 && k[2] <= cart[0].min(look.w as f32 - 212.0) - 12.0, "{look:?}: {k:?}");
+    }
+    s.a.apply(Action::QuickMenu);
+    through(&mut s.a, Btn::Start);
+    let out = s.after(100, "32-boutons-agrandis");
+    let wide = |d: &Draw| match *d {
+        Draw::Tex { x, y, w, h, .. } if w > 300.0 && y >= slot_ui::SHEET_TOP && h > 100.0 => Some([x, y, x + w - MENU_PAD as f32, y + h]),
+        _ => None,
+    };
+    let page = out.iter().find_map(wide).expect("the sheet");
+    assert!(page[0] >= 0.0 && page[2] <= look.w as f32 && page[3] <= 480.0 - MOUTH_H, "{look:?}: {page:?}");
 }
 
 fn every_shelf(look: Look) {
@@ -333,23 +370,80 @@ fn grid(look: Look) {
     let names = names.iter().map(String::as_str).collect::<Vec<_>>();
     let mut scene = shown(look, gba_card(&names), SlotState { show_titles: true, ..SlotState::default() });
     scene.go_to("gba");
-    scene.a.apply(Action::QuickMenu);
-    for row in [QuickRow::General, QuickRow::ShelfView] {
-        common::reach(&mut scene.a, row, |a| a.quick_menu(), |a| through(a, Btn::Down));
-        if row == QuickRow::General {
-            through(&mut scene.a, Btn::A);
-        }
-    }
-    through(&mut scene.a, Btn::Right);
-    through(&mut scene.a, Btn::B);
-    through(&mut scene.a, Btn::B);
-    assert_eq!(scene.a.shelf_view(), ShelfView::Grid);
+    scene.as_grid();
     assert_eq!(scene.a.face_wants().iter().filter(|w| w.on_screen).count(), 12);
     let draws = scene.after(180, "13-grille");
     let faces = draws.iter().filter(|d| {
         matches!(d, Draw::Tex { tex, .. } if scene.carts.iter().any(|(t, _)| t == tex))
     }).count();
     assert_eq!(faces, 12);
+}
+
+/// A grid with its marks, its short last row, and gifts: one in its box, one whose box is not there.
+fn grid_marks(look: Look) {
+    let d = gba_card(&GAMES);
+    put(&d, slot::romm::GIFTS, format!("GBA/{}\nGBA/{}\n", GAMES[7], GAMES[8]).as_bytes());
+    let games = |at: &[usize]| at.iter().map(|i| game(Platform::Gba, GAMES[*i])).collect::<Vec<_>>();
+    let state = SlotState { show_titles: true, favorites: games(&[1, 4, 9]), finished: games(&[2, 4, 9]), ..SlotState::default() };
+    let mut scene = shown(look, d, state);
+    let marks = [slot_ui::heart_face(slot_ui::HEART_SCALE, slot_ui::HEART_INK), slot_ui::check_face(slot_ui::CHECK_SCALE)];
+    let [heart, check] = marks.map(|f| (scene.r.tex(f.w, f.h, f.rgba), f.w, f.h));
+    scene.a.set_heart_face(heart.0, heart.1, heart.2);
+    scene.a.set_check_face(check.0, check.1, check.2);
+    scene.go_to("gba");
+    common::connect(&mut scene.a);
+    scene.as_grid();
+    let art = slot::unwrap_scene::unwrap_art().unwrap();
+    let (w, h) = slot_ui::box_size(Platform::Gba);
+    let boxed = scene.r.tex(w, h, slot::unwrap_scene::box_face(&art, Platform::Gba, GAMES[7]));
+    scene.a.set_gift_box(7, boxed);
+    // From the last column, the last row is short: its last game.
+    for btn in [Btn::Right, Btn::Right, Btn::Right, Btn::Up] {
+        through(&mut scene.a, btn);
+    }
+    assert_eq!(scene.a.selected_stem(), Some(GAMES[9]));
+    let draws = scene.after(180, "23-grille-marques");
+    let times = |tex: TexId| draws.iter().filter(|d| matches!(d, Draw::Tex { tex: t, .. } if *t == tex)).count();
+    assert_eq!([heart.0, check.0, boxed].map(times), [3, 3, 1]);
+    let hidden = [7, 8].map(|i| scene.carts.iter().filter(|(t, s)| s == GAMES[i] && times(*t) > 0).count());
+    assert_eq!(hidden, [0, 0], "a gift is seen");
+}
+
+/// The marks on the cartridge of each console, all favorites and finished.
+fn grid_consoles(look: Look) {
+    let d = tmp_root_with_carts(&[]);
+    let consoles = [Platform::Gba, Platform::Gb, Platform::Gbc, Platform::Snes, Platform::Nes, Platform::Md, Platform::Sms, Platform::Gg, Platform::NeoGeo, Platform::Ps1, Platform::Psp];
+    let mut favorites = Vec::new();
+    for console in consoles {
+        let ext = if console == Platform::Ps1 { "chd" } else { *console.extensions().last().unwrap() };
+        put(&d, &format!("Games/{}/Echo {}.{ext}", console.dir_name(), console.name()), &[0u8; 0x200]);
+        favorites.push(game(console, &format!("Echo {}", console.name())));
+    }
+    put(&d, "Games/PORTS/Blobby.port", b"blobbyvolley2\n");
+    favorites.push(game(Platform::Port, "Blobby"));
+    let mut scene = shown(look, d, SlotState { finished: favorites.clone(), favorites, ..SlotState::default() });
+    let marks = [slot_ui::heart_face(slot_ui::HEART_SCALE, slot_ui::HEART_INK), slot_ui::check_face(slot_ui::CHECK_SCALE)];
+    let [heart, check] = marks.map(|f| (scene.r.tex(f.w, f.h, f.rgba), f.w, f.h));
+    scene.a.set_heart_face(heart.0, heart.1, heart.2);
+    scene.a.set_check_face(check.0, check.1, check.2);
+    scene.go_to("favorites");
+    scene.as_grid();
+    let draws = scene.after(180, "24-grille-consoles");
+    let of = |tex: TexId| draws.iter().filter_map(move |d| match *d {
+        Draw::Tex { x, y, w, h, tex: t, .. } if t == tex => Some([x, y, x + w, y + h]),
+        _ => None,
+    });
+    let cell = (look.w as f32 - 40.0) / 4.0;
+    for (at, mark) in [of(heart.0).collect::<Vec<_>>(), of(check.0).collect()].concat().into_iter().enumerate() {
+        let left = 20.0 + ((mark[0] - 20.0) / cell).floor() * cell;
+        assert!(mark[0] >= left + 5.0 && mark[2] <= left + cell - 5.0, "{look:?}: {at}: {mark:?} leaves its cell");
+        // The foot of the cart alone: a title is higher.
+        let its = scene.carts.iter().flat_map(|(tex, _)| of(*tex)).find(|cart| {
+            mark[0] < cart[2] && mark[2] > cart[0] && (mark[3] - cart[3]).abs() < 10.0
+        });
+        let cart = its.unwrap_or_else(|| panic!("{look:?}: {at}: {mark:?} at the foot of no cart"));
+        assert!(cart[3] - mark[1] <= 18.0, "{look:?}: {at}: {mark:?} over {cart:?}");
+    }
 }
 
 /// `SCRATCH_LOOK` keeps to the looks it names, as `pixel-fr`: they can then go side by side.
@@ -359,13 +453,15 @@ fn the_list_is_drawn_whole_on_each_shelf() {
     let only = std::env::var("SCRATCH_LOOK").unwrap_or_default();
     for w in [640, 720] {
         for lang in [Lang::Fr, Lang::En] {
-            for pixel in [false, true] {
-                let name = format!("{}-{lang:?}-{w}", if pixel { "pixel" } else { "normal" }).to_lowercase();
-                if name.contains(&only) {
-                    every_shelf(Look { lang, pixel, w });
-                    fixed_title(Look { lang, pixel, w });
-                    grid(Look { lang, pixel, w });
-                }
+            let pixel = true;
+            let name = format!("{}-{lang:?}-{w}", if pixel { "pixel" } else { "normal" }).to_lowercase();
+            if name.contains(&only) {
+                every_shelf(Look { lang, pixel, w });
+                fixed_title(Look { lang, pixel, w });
+                larger(Look { lang, pixel, w });
+                grid(Look { lang, pixel, w });
+                grid_marks(Look { lang, pixel, w });
+                grid_consoles(Look { lang, pixel, w });
             }
         }
     }

@@ -55,6 +55,12 @@ const NOT_SHOWN = [
   'no label found',
   'art server unavailable',
   'cart not rendered',
+  // Themes translate the HTTP status into the action the player can take.
+  'themes unavailable',
+  'frame too large',
+  'expected PNG',
+  'invalid PNG',
+  'invalid frame dimensions',
   // The page checks the file before sending it.
   'image too large',
   'file too large',
@@ -89,6 +95,14 @@ const NOT_SHOWN = [
   'unknown core',
   'bad state stamp',
   'cart render failed',
+  // Several games at once: the page only sends what the console takes, and says that it failed.
+  'body too large',
+  'expected application/json',
+  'games required',
+  'incomplete body',
+  'invalid action',
+  'invalid number of games',
+  'invalid request',
 ]
 
 describe('what the console says when it refuses', () => {

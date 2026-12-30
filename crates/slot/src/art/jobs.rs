@@ -10,9 +10,12 @@ use super::blocked;
 use super::cart_photos;
 use super::covers;
 use super::floppy_set;
+use super::fronts;
 use super::index::{ArtIndex, Entry, Look};
+use super::kept;
 use super::make::{self, Kind};
 use super::rom;
+use super::source::{self, Source};
 use crate::update::{self, UpdateFail};
 use slot_ui::house_label::{glance, logo_tag, looks_same};
 
@@ -174,6 +177,17 @@ fn label_for(
             return Ok(Some(png));
         }
     }
+    slot_label(root, cart, kind, index, fetch)
+}
+
+/// The label of the Slot art set.
+pub(super) fn slot_label(
+    root: &Path,
+    cart: &Cart,
+    kind: Kind,
+    index: &ArtIndex,
+    fetch: &mut dyn FnMut(&str) -> Result<Vec<u8>, UpdateFail>,
+) -> Result<Option<Vec<u8>>, UpdateFail> {
     // The index lists handheld games only, and a disc would be read whole to look there.
     if cart.platform.is_console() {
         return Ok(None);
@@ -192,6 +206,7 @@ fn label_for(
             continue;
         };
         if let Some(png) = make_one(k, &bytes, entry.look.as_ref(), cart) {
+            source::note(root, &png, Source::Slot, None);
             return Ok(Some(png));
         }
     }
@@ -227,13 +242,7 @@ fn one_cart(
         Err(e) => return Outcome::Lost(e),
     };
     let made_in = began.elapsed();
-    let written = made.map(|png| match replace {
-        true => make::write_replacing(&path, &png).map(|_| {
-            covers::retire_old_label(&cart, &path);
-            true
-        }),
-        false => make::write_new(&path, &png),
-    });
+    let written = made.map(|png| kept::write(root, &cart, &png, replace));
     eprintln!(
         "slot: art: {} download {} ms, hash and make {} ms, write {} ms",
         cart.stem,
@@ -254,6 +263,7 @@ fn one_cart(
 }
 
 pub fn fetch_one(root: &Path, cart: Cart, index: &ArtIndex, agent: &ureq::Agent) -> bool {
+    fronts::complete(root, &cart, &|url| fetch_art(agent, url));
     let outcome = one_cart(root, cart, Kind::Real, false, index, &|url| {
         fetch_art(agent, url)
     });
@@ -505,6 +515,7 @@ pub fn studio_art_with(
         let Some(png) = make_one(kind, &bytes, entry.and_then(|e| e.look.as_ref()), cart) else {
             continue;
         };
+        source::note(root, &png, Source::Slot, None);
         let name = match kind {
             Kind::Real => "real.png",
             Kind::Logo => "logo.png",
@@ -665,6 +676,7 @@ pub fn studio_save(root: &Path, cart: &Cart, ground: Option<[u8; 3]>, look: Opti
             None => look.cloned(),
         };
         if let Some(png) = make::logo_label(&wheel, look.as_ref(), &cart.stem, cart.platform) {
+            source::note(root, &png, Source::Slot, None);
             let _ = make::relabel(root, cart, &png);
         }
     }
@@ -720,7 +732,7 @@ pub fn console_studio_art_with(
     let mut photo = None;
     for spec in cart_photos::specs(cart) {
         let index = cart_photos::PhotoIndex::load(root, spec);
-        match cart_photos::cut_label(cart, spec, &index, fetch) {
+        match cart_photos::cut_label(root, cart, spec, &index, fetch) {
             Ok(Some(png)) => {
                 photo = Some(png);
                 break;
@@ -733,7 +745,7 @@ pub fn console_studio_art_with(
         }
     }
     let cover = match covers::names(root, cart.platform, fetch) {
-        Ok(names) => match covers::cover(cart, &names, fetch) {
+        Ok(names) => match covers::cover(root, cart, &names, fetch) {
             Ok(cover) => cover,
             Err(e) => {
                 art.failed = Some(e);
@@ -840,8 +852,8 @@ fn run(root: &Path, kind: Kind, replace: bool, cancel: &AtomicBool, tx: &Sender<
     let _ = tx.send(ArtEvent::Done { landed, missed });
 }
 
-/// The console covers: each disc or cart gets its real label, a cut from a photo or a box, or is
-/// counted missed. A blocked game is counted missed too (the run's "n of total" must reach its
+/// The console covers: each disc or cart gets its real label, a cut from a photo or a title screen,
+/// or is counted missed. A disc console's box goes to the front of the case, never on the disc. A blocked game is counted missed too (the run's "n of total" must reach its
 /// total) but nothing is asked for it. False when the run is lost and must end at once.
 #[allow(clippy::too_many_arguments)]
 fn console_covers(
@@ -867,16 +879,43 @@ fn console_covers(
             });
             continue;
         }
+        let mut front = false;
+        if fronts::wanted(root, cart) {
+            if !lists.iter().any(|(p, _)| *p == cart.platform) {
+                lists.push((cart.platform, covers::names(root, cart.platform, &fetch).ok()));
+            }
+            let names = lists.iter().find(|(p, _)| *p == cart.platform).and_then(|(_, n)| n.as_deref());
+            front = match fronts::fetch(root, cart, names.unwrap_or_default(), &fetch) {
+                Ok(landed) => landed,
+                Err(e) => {
+                    let _ = tx.send(ArtEvent::Failed(e));
+                    return false;
+                }
+            };
+        }
+        // The run ends there, but the front that landed is told.
+        let lost = |e: UpdateFail| {
+            if front {
+                let _ = tx.send(ArtEvent::BoxLanded {
+                    stem: cart.stem.clone(),
+                    platform: cart.platform,
+                });
+            }
+            let _ = tx.send(ArtEvent::Failed(e));
+            false
+        };
+        // Here for its front alone: its disc has its picture.
+        let printed = cart.label.is_some() && !replace;
         // The set's real label scan first.
         let mut asked = |url: &str| fetch(url);
-        match floppy_set::label(root, cart, &mut asked) {
+        let scan = match printed {
+            true => Ok(None),
+            false => floppy_set::label(root, cart, &mut asked),
+        };
+        match scan {
             Ok(Some(png)) => {
                 let path = make::label_path(root, cart);
-                let made = path.parent().map(std::fs::create_dir_all);
-                if matches!(made, Some(Ok(()))) && make::write_replacing(&path, &png).is_ok() {
-                    if replace {
-                        covers::retire_old_label(cart, &path);
-                    }
+                if kept::write(root, cart, &png, replace).is_ok() {
                     *landed += 1;
                     let _ = tx.send(ArtEvent::Landed {
                         stem: cart.stem.clone(),
@@ -887,13 +926,10 @@ fn console_covers(
                 }
             }
             Ok(None) => {}
-            Err(e) => {
-                let _ = tx.send(ArtEvent::Failed(e));
-                return false;
-            }
+            Err(e) => return lost(e),
         }
         // A real label, cut from a picture of the cart itself, before any box.
-        for spec in cart_photos::specs(cart) {
+        for spec in cart_photos::specs(cart).iter().filter(|_| !printed) {
             if !photos.iter().any(|(i, _)| *i == spec.index) {
                 photos.push((spec.index, cart_photos::PhotoIndex::load(root, spec)));
             }
@@ -902,11 +938,8 @@ fn console_covers(
                 .find(|(i, _)| *i == spec.index)
                 .expect("loaded")
                 .1;
-            match cart_photos::fetch_label(root, cart, spec, index, &fetch) {
+            match cart_photos::fetch_label(root, cart, spec, index, replace, &fetch) {
                 cart_photos::Cut::Saved(path) => {
-                    if replace {
-                        covers::retire_old_label(cart, &path);
-                    }
                     *landed += 1;
                     let _ = tx.send(ArtEvent::Landed {
                         stem: cart.stem.clone(),
@@ -916,14 +949,19 @@ fn console_covers(
                     continue 'carts;
                 }
                 cart_photos::Cut::NoMatch => {}
-                cart_photos::Cut::Lost(e) => {
-                    let _ = tx.send(ArtEvent::Failed(e));
-                    return false;
-                }
+                cart_photos::Cut::Lost(e) => return lost(e),
             }
         }
+        if front {
+            *landed += 1;
+            let _ = tx.send(ArtEvent::BoxLanded {
+                stem: cart.stem.clone(),
+                platform: cart.platform,
+            });
+            continue;
+        }
         // A cart takes its real label or none: a box squeezed onto it looks wrong. (The PSP's
-        // UMD falls back on a title screen, the PlayStation's disc on its box.)
+        // UMD falls back on a title screen.)
         if matches!(
             cart.platform,
             Platform::Nes
@@ -932,6 +970,8 @@ fn console_covers(
                 | Platform::Sms
                 | Platform::Gg
                 | Platform::NeoGeo
+                | Platform::Ps1
+                | Platform::Dc
         ) {
             missed.push(cart.stem.clone());
             let _ = tx.send(ArtEvent::Missed {
@@ -948,14 +988,11 @@ fn console_covers(
             .find(|(p, _)| *p == cart.platform)
             .and_then(|(_, n)| n.as_deref());
         let got = match names {
-            Some(names) => covers::fetch_one(root, cart, names, &fetch),
+            Some(names) => covers::fetch_one(root, cart, names, replace, &fetch),
             None => covers::Got::Missed,
         };
         match got {
             covers::Got::Landed(path) => {
-                if replace {
-                    covers::retire_old_label(cart, &path);
-                }
                 *landed += 1;
                 let _ = tx.send(ArtEvent::Landed {
                     stem: cart.stem.clone(),
@@ -1027,6 +1064,62 @@ mod console_covers_tests {
                 stem: BLOCKED.into()
             }]
         );
+    }
+
+    /// The box goes to the case, never on the disc; and a disc the player chose is left alone, the
+    /// run replacing the others or not.
+    #[test]
+    fn a_disc_game_gets_its_front_and_its_disc_is_never_a_box() {
+        let _alone = floppy_set::alone_with_the_set();
+        for own in [false, true] {
+            let d = tempfile::tempdir().unwrap();
+            let mut game = disc("Alundra (Europe)");
+            let label = make::label_path(d.path(), &game);
+            if own {
+                std::fs::create_dir_all(label.parent().unwrap()).unwrap();
+                std::fs::write(&label, b"theirs").unwrap();
+                game.label = Some(label.clone());
+            }
+            let png = crate::cart_workers_tests::png_of((60, 60));
+            let fetch = |url: &str| match url {
+                _ if url.ends_with("PlayStation/Named_Boxarts/.index") => Ok(b"Alundra (USA).png\n".to_vec()),
+                _ if url.ends_with("Alundra%20%28USA%29.png") => Ok(png.clone()),
+                _ => Err(UpdateFail::Download),
+            };
+            let (tx, rx) = channel();
+            let (mut landed, mut missed) = (0, Vec::new());
+            let mut run = |game: &Cart| {
+                console_covers(d.path(), std::slice::from_ref(game), false, &|| false, &fetch, &tx, &mut landed, &mut missed)
+            };
+            assert!(run(&game));
+            let front = ArtEvent::BoxLanded { stem: game.stem.clone(), platform: Platform::Ps1 };
+            assert_eq!(rx.try_iter().collect::<Vec<_>>(), [front]);
+            assert_eq!((landed, missed), (1, vec![]));
+            assert_eq!(std::fs::read(fronts::path(d.path(), &game)).unwrap(), png);
+            assert_eq!(std::fs::read(&label).ok().as_deref(), own.then_some(&b"theirs"[..]));
+        }
+    }
+
+    #[test]
+    fn a_front_that_landed_before_the_network_went_is_told() {
+        let _alone = floppy_set::alone_with_the_set();
+        let d = tempfile::tempdir().unwrap();
+        let game = disc("Alundra (Europe)");
+        let png = crate::cart_workers_tests::png_of((60, 60));
+        let fetch = |url: &str| match url {
+            _ if url.ends_with("Named_Boxarts/.index") => Ok(b"Alundra (Europe).png\n".to_vec()),
+            _ if url.contains("Named_Boxarts") => Ok(png.clone()),
+            _ if url.ends_with("PS1.json") => {
+                Ok(br#"{"Alundra (Europe)":{"region":"eu","support-texture":"files/ab/a.png"}}"#.to_vec())
+            }
+            _ => Err(UpdateFail::Offline),
+        };
+        let (tx, rx) = channel();
+        let (mut landed, mut missed) = (0, Vec::new());
+        let one = std::slice::from_ref(&game);
+        assert!(!console_covers(d.path(), one, false, &|| false, &fetch, &tx, &mut landed, &mut missed));
+        let front = ArtEvent::BoxLanded { stem: game.stem.clone(), platform: Platform::Ps1 };
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), [front, ArtEvent::Failed(UpdateFail::Offline)]);
     }
 
     #[test]
@@ -1231,20 +1324,33 @@ fn run_boxes(root: &Path, cancel: &AtomicBool, tx: &Sender<ArtEvent>) {
     }
 }
 
+/// The game's label from the one source the player picked, over the network.
+pub fn find_label(root: &Path, cart: &Cart, from: Source) -> Result<Option<Vec<u8>>, UpdateFail> {
+    if update::clock_is_wrong(update::now_unix()) {
+        return Err(UpdateFail::Clock);
+    }
+    let agent = update::agent(update::DOWNLOAD_TIMEOUT);
+    let index = || load_index(root, &mut get_index);
+    // A server that refuses is not one without the picture.
+    let fetch = |url: &str| fetch_or(&agent, url, UpdateFail::Bad);
+    super::choices::find(root, cart, from, &index, &fetch)
+}
+
 pub fn fetch_label(root: &Path, cart: &Cart) -> Result<bool, UpdateFail> {
     if update::clock_is_wrong(update::now_unix()) {
         return Err(UpdateFail::Clock);
     }
     let agent = update::agent(update::DOWNLOAD_TIMEOUT);
     let index = load_index(root, &mut get_index)?;
+    let front = fronts::complete(root, cart, &|url| fetch_art(&agent, url));
     let made = label_for(root, cart, Kind::Real, &index, &mut |url| {
         fetch_art(&agent, url)
     })?;
     let Some(png) = made else {
-        return Ok(false);
+        return Ok(front);
     };
     let path = make::label_path(root, cart);
-    make::write_replacing(&path, &png).map_err(|_| UpdateFail::Bad)?;
+    kept::write(root, cart, &png, true).map_err(|_| UpdateFail::Space)?;
     let mut labeled = cart.clone();
     labeled.label = Some(path);
     let _ = std::fs::remove_file(crate::label_cache::cache_path(root, &labeled));
@@ -1273,9 +1379,15 @@ fn body_fail(e: &std::io::Error, lost: UpdateFail) -> UpdateFail {
 }
 
 fn fetch_art(agent: &ureq::Agent, url: &str) -> Result<Vec<u8>, UpdateFail> {
+    fetch_or(agent, url, UpdateFail::Download)
+}
+
+/// `refused` is what an answer other than "not found" counts as.
+fn fetch_or(agent: &ureq::Agent, url: &str, refused: UpdateFail) -> Result<Vec<u8>, UpdateFail> {
     let response = match agent.get(url).call() {
         Ok(r) => r,
-        Err(ureq::Error::StatusCode(_)) => return Err(UpdateFail::Download),
+        Err(ureq::Error::StatusCode(404 | 410)) => return Err(UpdateFail::Download),
+        Err(ureq::Error::StatusCode(_)) => return Err(refused),
         Err(e) => return Err(update::request_fail(&e)),
     };
     let mut body = Vec::new();

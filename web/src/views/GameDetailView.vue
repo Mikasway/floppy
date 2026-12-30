@@ -21,6 +21,7 @@ import RenameDialog from '@/components/file/RenameDialog.vue'
 import Breadcrumbs, { type Crumb } from '@/components/layout/Breadcrumbs.vue'
 import { ImagePlus, ImageOff, Trash2, Pencil, CloudDownload } from 'lucide-vue-next'
 import GameAbout from '@/components/game/GameAbout.vue'
+import GamePicture from '@/components/game/GamePicture.vue'
 import RomTab from '@/components/game/RomTab.vue'
 import SavesTab from '@/components/game/SavesTab.vue'
 import StatesTab from '@/components/game/StatesTab.vue'
@@ -313,6 +314,8 @@ onMounted(() => {
           </div>
         </div>
       </div>
+
+      <GamePicture :key="`${tag}/${game.rom}`" :game="shown" :name="game.displayName" :picture="game.cartUrl" @changed="onChanged" />
 
       <GameAbout v-if="game.hasAbout" :key="`${tag}/${game.rom}`" :game="shown" :name="game.displayName" @changed="onChanged" />
 

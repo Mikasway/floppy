@@ -32,6 +32,10 @@ pub enum Does {
     MoveGame,
     /// A game at random.
     DrawGame,
+    /// A tile of the wall of collections: opened, its page, and the wall again from there.
+    OpenCollection,
+    CollectionPage,
+    BackToWall,
     PreviousLetter,
     NextLetter,
     ChooseCore,
@@ -71,7 +75,6 @@ pub struct InGame {
     pub fast_forward: bool,
     pub palette: bool,
     pub colour: bool,
-    pub sunlight: bool,
     pub link_menu: bool,
     /// The shoulders that slot takes from the game.
     pub shoulders: Vec<Btn>,
@@ -88,7 +91,10 @@ pub struct OnShelf {
     pub other_shelf: bool,
     pub other_collection: bool,
     pub recents: bool,
-    pub auto: bool,
+    pub collection: bool,
+    /// The wall of collections is in front, or the shelf was opened from it.
+    pub wall: bool,
+    pub under_wall: bool,
     /// The game in front has a place to change in a collection of the player's.
     pub moves: bool,
     pub resume_insert: bool,
@@ -104,7 +110,7 @@ pub enum Here {
 }
 
 /// What comes first on the sheet. An action that is not here goes last, never missing.
-const ORDER: [Action; 27] = [
+const ORDER: [Action; 25] = [
     Action::PreviousShelf,
     Action::NextShelf,
     Action::PreviousCollection,
@@ -128,8 +134,6 @@ const ORDER: [Action; 27] = [
     Action::PaletteNext,
     Action::ShaderPrev,
     Action::ShaderNext,
-    Action::SunlightDown,
-    Action::SunlightUp,
     Action::RepairCard,
     Action::Restart,
 ];
@@ -198,7 +202,6 @@ fn works(action: Action, here: &Here) -> bool {
             Action::FfStart | Action::FfToggle => g.fast_forward,
             Action::PaletteNext | Action::PalettePrev => g.palette,
             Action::ColourCorrectionToggle => g.colour,
-            Action::SunlightUp | Action::SunlightDown => g.sunlight,
             Action::GameMenu => g.link_menu,
             #[cfg(feature = "nds")]
             Action::ShaderNext | Action::ShaderPrev => g.platform != Platform::Nds,
@@ -256,6 +259,9 @@ fn shelf_lines(entries: &[Entry], s: &OnShelf, kid: Option<KidMode>) -> (Vec<Sai
     let down = |b, how, does| (press(b, how), Action::GbaDown(b), does);
     let first = [
         (game, down(Btn::A, How::Tap, Does::Play)),
+        (s.wall, down(Btn::A, How::Tap, Does::OpenCollection)),
+        (s.wall, down(Btn::Start, How::Tap, Does::CollectionPage)),
+        (s.under_wall, down(Btn::B, How::Tap, Does::BackToWall)),
         (
             game && s.resume_insert && kid.is_none(),
             down(Btn::A, How::Hold, Does::PlayFromStart),
@@ -278,7 +284,7 @@ fn shelf_lines(entries: &[Entry], s: &OnShelf, kid: Option<KidMode>) -> (Vec<Sai
     let select = |how, action| (press(Btn::Select, how), action, Does::Action(action));
     let last = [
         (ours, select(How::Tap, Action::SelectTap)),
-        (game && !s.auto, select(How::Hold, Action::SelectHold)),
+        (game && !s.collection, select(How::Hold, Action::SelectHold)),
         (game && s.moves, (press(Btn::Select, How::Hold), Action::SelectHold, Does::MoveGame)),
         (ours, down(Btn::Start, How::Tap, Does::ChooseCore)),
         (letters, down(before, How::Tap, Does::PreviousLetter)),

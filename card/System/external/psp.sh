@@ -176,42 +176,37 @@ if [ -f "$ini" ]; then
 	fi
 fi
 
-# Floppy's pause menu, opted into per card. Resuming where Eject left the game is a second marker,
+# Floppy's menu is PPSSPP's pause menu. Resuming where Eject left the game is opted into per card,
 # and follows Floppy's own "resume on insert" setting too. With resume on, Eject writes Floppy's
 # own state for the game (<game>.floppy-resume.ppst, apart from the player's slots) and the next
 # launch loads it once. With resume off, those states go: one left from before must never be
 # resumed after the game was played on from its own saves.
-FLOPPY_PSP_PAUSE_MENU=0
 FLOPPY_PSP_RESUME_STATE=0
-if [ -f "$SD/Config/psp-pause-menu" ]; then
-	FLOPPY_PSP_PAUSE_MENU=1
-	if [ -f "$SD/Config/psp-resume-state" ] \
-		&& grep -qx 'resume_insert=1' "$SD/Config/slot.state" 2> /dev/null; then
-		FLOPPY_PSP_RESUME_STATE=1
-	fi
+if [ -f "$SD/Config/psp-resume-state" ] \
+	&& grep -qx 'resume_insert=1' "$SD/Config/slot.state" 2> /dev/null; then
+	FLOPPY_PSP_RESUME_STATE=1
 fi
-export FLOPPY_PSP_PAUSE_MENU FLOPPY_PSP_RESUME_STATE
+export FLOPPY_PSP_RESUME_STATE
 [ "$FLOPPY_PSP_RESUME_STATE" = 1 ] || rm -f "$STICK/PPSSPP_STATE/"*.floppy-resume.ppst
 
-# The shortcuts of slot's other consoles: SELECT+R1 saves a state, SELECT+L1 loads it, R2 held
-# fast-forwards (a PSP has no L2/R2 of its own). Device 10 is the pad: 196 SELECT, 192 R1,
-# 193 L1, 4010 the right trigger; ":" makes a combo, "," adds to what is mapped already. Once per
-# card (the marker), so a mapping changed later in PPSSPP's own settings stays as it is.
-keys="$STICK/SYSTEM/controls.ini"
-mark="$STICK/SYSTEM/slot-shortcuts"
-hotkey() {
-	if grep -q "^$1 = " "$keys"; then
-		grep -q "^$1 = .*$2" "$keys" || sed -i "/^$1 = /{s/\r\$//;s/\$/,$2/}" "$keys"
-	else
-		grep -q '\[ControlMapping\]' "$keys" || echo "[ControlMapping]" >> "$keys"
-		sed -i "/\[ControlMapping\]/a $1 = $2" "$keys"
-	fi
+# What the menu takes from Floppy: its bar, its battery, its clock (on the player's city), and the
+# game slot left a picture of, seated in the menu's slot.
+look() {
+	sed -n "s/^$1=//p" "$SD/Config/slot.state" 2> /dev/null | tail -n 1 | tr -d '\r'
 }
-if [ -f "$keys" ] && ! unseeded controls.ini && [ ! -e "$mark" ] \
-	&& hotkey "Save State" "10-196:10-192" && hotkey "Load State" "10-196:10-193" \
-	&& hotkey "Fast-forward" "10-4010"; then
-	echo "slot's shortcuts, mapped once: SELECT+R1, SELECT+L1, R2" > "$mark"
-	echo "controls: SELECT+R1 saves a state, SELECT+L1 loads it, R2 fast-forwards"
+FLOPPY_APPEARANCE="$(look appearance)"
+FLOPPY_BATTERY="$(look battery_display)"
+FLOPPY_CLOCK_24H="$(look clock_24h)"
+FLOPPY_GAME_PICTURE="${SLOT_RUN:-/run}/slot-game.png"
+[ -f "$FLOPPY_GAME_PICTURE" ] || FLOPPY_GAME_PICTURE=""
+export FLOPPY_APPEARANCE FLOPPY_BATTERY FLOPPY_CLOCK_24H FLOPPY_GAME_PICTURE
+[ -z "${SLOT_TZ:-}" ] || export TZ="$SLOT_TZ"
+
+# Save, load and fast-forward sit on the keys picked in Floppy.
+keys="$STICK/SYSTEM/controls.ini"
+if [ -f "$keys" ] && ! unseeded controls.ini; then
+	sh "$SYS/external/psp-shortcuts.sh" "$SD/Config/shortcuts.txt" "$keys" "$STICK/SYSTEM/slot-shortcuts" \
+		|| echo "controls: could not map Floppy's shortcuts"
 fi
 
 # PPSSPP's French leaves its pause menu's undo buttons in English. Both assets folders: a card
@@ -355,6 +350,8 @@ for gl in $tries system; do
 	echo "PPSSPP exited $code after ${took}s"
 	[ "$code" -eq 0 ] || [ "$took" -ge 8 ] && break
 done
+# The state Eject has just written, on the card before anyone turns the console off. Not waited for.
+[ "$FLOPPY_PSP_RESUME_STATE" != 1 ] || $SYNC > /dev/null 2>&1 &
 restore_game_filter || echo "filter: could not restore previous settings"
 if [ "$code" -ne 0 ] && [ "$took" -lt 8 ]; then
 	echo "PPSSPP could not start: slot plays PSP games on its own core until System/PPSSPP/broken is deleted"

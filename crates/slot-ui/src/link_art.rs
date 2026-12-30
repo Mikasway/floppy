@@ -89,10 +89,7 @@ fn svg_face(svg: &str, w: u32, h: u32) -> CartFace {
         let rgba = render_svg(svg, w, h).unwrap_or_else(|| vec![0; (w * h * 4) as usize]);
         CartFace { rgba, w, h }
     };
-    match crate::text::pixel() {
-        true => pixel_icon::stepped(&drawn(w.div_ceil(CELL), h.div_ceil(CELL)), w, h),
-        false => drawn(w, h),
-    }
+    pixel_icon::stepped(&drawn(w.div_ceil(CELL), h.div_ceil(CELL)), w, h)
 }
 
 fn arrow_svg(path: &str) -> String {

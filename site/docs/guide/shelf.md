@@ -19,7 +19,7 @@
 There's one shelf per system, along with two special shelves, in this order:
 
 1. Recents, if enabled in settings
-2. Favorites, once you've hearted something
+2. [Collections](collections.md), with your Favorites and your collections, once you have one
 3. Game Boy Advance
 4. Game Boy Advance Video
 5. Game Boy Color
@@ -31,13 +31,13 @@ Game Boy Advance Video carts can be optionally placed in `Games/GBAV`. Here they
 
 Within a shelf, games are sorted by name. Names starting with a number come first.
 
-Settings → Shelf → Sort By changes that to **Last Played** or **Play Time**: the games you played come first, the others follow by name. With **Recently Added**, the last game to come on the card is first; the games that were there before slot kept this list follow by name. A game renamed on a computer counts as a new one, unlike a game renamed from the web page. Recents, Finished Games and your own collections keep their order. A small line above the slot, under the title if you show it, says when you last played the game, for how long, or when it was added.
+Settings → Shelf → Sort By changes that to **Last Played** or **Play Time**: the games you played come first, the others follow by name. With **Recently Added**, the last game to come on the card is first; the games that were there before slot kept this list follow by name. A game renamed on a computer counts as a new one, unlike a game renamed from the web page. Recents and your own collections keep their order. A small line above the slot, under the title if you show it, says when you last played the game, for how long, or when it was added.
 
 slot remembers which shelf and cart you were on when it gets powered off and will return there on the next boot. If you powered down while still in game it will resume that game on the next boot.
 
 ## Favorites
 
-Press <kbd>Y</kbd> to heart a cart. It shows up on the Favorites shelf alongside any other favorites across all three platforms. Press <kbd>Y</kbd> again to take the heart off.
+Press <kbd>Y</kbd> to heart a cart. It shows up in Favorites, at the top of the Collections shelf, alongside any other favorites across all three platforms. Press <kbd>Y</kbd> again to take the heart off.
 
 ## Recents
 
