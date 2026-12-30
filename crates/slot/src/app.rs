@@ -1191,6 +1191,9 @@ pub struct App {
     shot_tick_face: Option<(TexId, u32, u32)>,
     delete_shot_text: Option<[(TexId, u32, u32); 2]>,
     has_guide: bool,
+    /// Whether the game in front had one as the shelf's menu opened.
+    shelf_has_guide: bool,
+    guide_load: Option<guide_open::GuideLoad>,
     has_booklet: bool,
     /// Whether the game in front had one as the shelf's menu opened.
     shelf_has_booklet: bool,
@@ -1444,6 +1447,8 @@ impl App {
             delete_shot_faces: Vec::new(),
             shot_hint_faces: Vec::new(),
             has_guide: false,
+            shelf_has_guide: false,
+            guide_load: None,
             has_booklet: false,
             shelf_has_booklet: false,
             idle_tv: crate::idle_tv::IdleTv::default(),
@@ -2074,7 +2079,7 @@ impl App {
         if !direction {
             return false;
         }
-        if self.booklet.is_some() {
+        if self.booklet.is_some() || self.guide.is_some() {
             return true;
         }
         if self.game_menu.is_some() {
@@ -2090,7 +2095,6 @@ impl App {
                 (vertical || self.on_music() || self.on_collection_wall() || self.moving() || self.in_list() || self.grid_shown())
                     && self.core_picker.is_none()
             }
-            Phase::Polaroids { .. } if self.guide.is_some() => true,
             Phase::Polaroids { .. } => match self.shot_viewer.as_ref().map(ShotViewer::mode) {
                 Some(ShotMode::Grid) => true,
                 Some(ShotMode::Zoomed) => false,
@@ -3156,7 +3160,7 @@ impl App {
         self.has_states = !self.album_entries().is_empty();
         let removing = self.shot_writer.removing();
         self.has_shots = self.shot_dir().is_some_and(|s| s.any(&removing));
-        self.has_guide = self.guide_file().is_some();
+        self.has_guide = self.guide_of(self.seated_cart()).is_some();
         self.has_booklet = self.booklet_of(self.seated_cart()).is_some();
         self.has_description = self.has_description_of(self.seated_cart());
         self.has_cheats = self.cheats_file().is_some();
@@ -3484,6 +3488,7 @@ impl App {
             | QuickRow::States
             | QuickRow::Screenshots
             | QuickRow::Guide
+            | QuickRow::GameGuide
             | QuickRow::Notes
             | QuickRow::GameNotes
             | QuickRow::Booklet
@@ -4849,6 +4854,9 @@ impl App {
         }
         if self.kid_locked() || !self.shelf_has_booklet {
             hidden.push(QuickRow::GameBooklet);
+        }
+        if self.kid_locked() || !self.shelf_has_guide {
+            hidden.push(QuickRow::GameGuide);
         }
         if self.kid_locked() || !self.shelf_has_description {
             hidden.push(QuickRow::ShelfDescription);
@@ -8064,6 +8072,7 @@ impl App {
     pub(crate) fn open_quick_menu(&mut self) {
         self.search.close();
         self.shelf_has_booklet = self.booklet_of(self.selected_cart()).is_some();
+        self.shelf_has_guide = self.guide_of(self.selected_cart()).is_some();
         self.shelf_has_description = self.has_description_of(self.selected_cart());
         self.phase = Phase::QuickMenu {
             row: QuickRow::MAIN[0],
@@ -8078,7 +8087,7 @@ impl App {
             return self.search_input(action);
         }
         self.search.close();
-        if row == QuickRow::ShelfDescription && self.guide.is_some() {
+        if self.guide.is_some() && self.guide_on_shelf() {
             return self.guide_input(action);
         }
         if action == Action::GbaDown(Btn::Start) && self.offers_button_sheet() {
@@ -8629,6 +8638,7 @@ impl App {
             QuickRow::Search => self.open_search(""),
             QuickRow::GameNotes => self.open_notes(self.selected_cart().cloned()),
             QuickRow::ShelfDescription => self.open_description(true),
+            QuickRow::GameGuide => self.open_guide(),
             QuickRow::GameBooklet => self.open_booklet(self.selected_cart().cloned()),
             QuickRow::GameBox => self.open_box(),
             QuickRow::KeptCopies => self.open_copies(),
@@ -9427,6 +9437,7 @@ impl App {
             | QuickRow::Finished
             | QuickRow::Notes
             | QuickRow::Booklet
+            | QuickRow::GameGuide
             | QuickRow::GameBooklet
             | QuickRow::GameBox
             | QuickRow::GameNotes
@@ -10256,6 +10267,7 @@ impl App {
         self.collections_tick();
         self.kid_games_tick();
         self.booklet_tick();
+        self.guide_tick();
         // It goes with the menu, whatever took it away.
         if self.in_game_menu.is_none() && !matches!(self.phase, Phase::QuickMenu { .. }) {
             self.button_sheet = None;
@@ -11410,7 +11422,8 @@ impl App {
             Phase::QuickMenu { .. } if self.button_sheet.is_some() => {
                 self.draw_button_sheet(self.menu_ground(), out);
             }
-            Phase::Polaroids { .. } | Phase::QuickMenu { row: QuickRow::ShelfDescription }
+            Phase::Polaroids { .. }
+            | Phase::QuickMenu { row: QuickRow::GameGuide | QuickRow::ShelfDescription }
                 if self.guide.is_some() =>
             {
                 if let Some((g, _)) = &self.guide {
@@ -11815,6 +11828,10 @@ impl App {
     }
 
     fn draw_menu_footer(&self, out: &mut Vec<Draw>) {
+        // The guide has the whole screen, with its own keys at the bottom.
+        if self.guide.is_some() && self.guide_on_shelf() {
+            return;
+        }
         // An open keyboard has the strip, with its own legends.
         if let Some((kb, _)) = &self.keyboard {
             if let (Phase::Playing { cart }, Some(tex)) = (&self.phase, &self.keyboard_tex) {
@@ -18891,13 +18908,6 @@ impl App {
         }
     }
 
-    fn guide_file(&self) -> Option<PathBuf> {
-        let (Some(root), Some(cart)) = (&self.root, self.seated_cart()) else {
-            return None;
-        };
-        slot_store::find_guide(root, cart.platform, &cart.stem)
-    }
-
     /// The playing game's cheat file, when its core can run cheats.
     fn cheats_file(&self) -> Option<PathBuf> {
         let (Some(root), Some(cart)) = (&self.root, self.seated_cart()) else {
@@ -19331,36 +19341,6 @@ impl App {
         }
     }
 
-    fn open_guide(&mut self) {
-        if self.link_active() {
-            return self.refuse();
-        }
-        let (Some(root), Some(path)) = (self.root.clone(), self.guide_file()) else {
-            self.has_guide = false;
-            return self.refuse();
-        };
-        let lines = match slot_store::read_guide(&path) {
-            Ok(lines) => lines,
-            Err(e) => {
-                eprintln!("slot: guide: {}: {e}", path.display());
-                return self.refuse();
-            }
-        };
-        let Phase::Playing { cart } = &mut self.phase else {
-            return;
-        };
-        let cart = std::mem::take(cart);
-        self.states_from_menu = self.in_game_menu.take().is_some();
-        let spot = slot_store::read_guide_spot(&root, &path);
-        let mut guide = Guide::new(lines, spot, self.canvas());
-        guide.set_hint_faces(self.guide_hint_faces.clone());
-        if let Some((face, title)) = self.guide_help_face {
-            guide.set_help_face(face, title);
-        }
-        self.guide = Some((guide, Some(path)));
-        self.phase = Phase::Polaroids { cart };
-    }
-
     /// The game's description, None without one or when it says nothing. One that is there and
     /// cannot be read is an error, with its file.
     fn description_of(&self, cart: Option<&Cart>) -> Option<Result<String, String>> {
@@ -19396,21 +19376,11 @@ impl App {
             }
             return self.refuse();
         };
-        if !shelf {
-            let Phase::Playing { cart } = &mut self.phase else {
-                return;
-            };
-            let cart = std::mem::take(cart);
-            self.states_from_menu = self.in_game_menu.take().is_some();
-            self.phase = Phase::Polaroids { cart };
-        }
         let mut guide = Guide::new(text.lines().map(str::to_owned).collect(), None, self.canvas());
-        guide.toggle_wrap(self.canvas());
-        guide.set_hint_faces(self.guide_hint_faces.clone());
-        if let Some((face, title)) = self.guide_help_face {
-            guide.set_help_face(face, title);
+        if !guide.wrap() {
+            guide.toggle_wrap(self.canvas());
         }
-        self.guide = Some((guide, None));
+        self.show_guide(guide, None, shelf);
     }
 
     fn shut_guide(&mut self) {
@@ -19468,7 +19438,7 @@ impl App {
     }
 
     fn close_guide_view(&mut self) {
-        if matches!(self.phase, Phase::QuickMenu { row: QuickRow::ShelfDescription }) {
+        if self.guide_on_shelf() {
             self.shut_guide();
         } else {
             self.close_polaroids();
@@ -20452,6 +20422,8 @@ fn ui_lang(language: Language) -> slot_ui::i18n::Lang {
     }
 }
 
+#[path = "guide_open.rs"]
+mod guide_open;
 #[path = "kid_games.rs"]
 mod kid_games;
 #[path = "shelf_collections.rs"]

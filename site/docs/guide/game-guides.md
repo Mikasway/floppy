@@ -8,9 +8,13 @@ Put a `.txt` file in the `Guides/` folder for the system, named the same as the 
 |-------------------------|--------------------------|
 | `Games/GBA/Pokemon Emerald.gba` | `Guides/GBA/Pokemon Emerald.txt` |
 
+The file is plain text, in UTF-8 or Windows-1252, up to 4 MB. slot says so when it can't read one. Links aren't followed.
+
 ## Opening a guide
 
 Open the in-game menu and pick More → Guide. The row is only an outline if the game has no guide.
+
+To read it without starting the game, pick Guide in Settings → System on the shelf: it opens the guide of the game in front. For PSP games and ports, that is the way in. The row only shows when the game has a guide, and Kid Mode hides the one on the shelf.
 
 You can also set a Guide shortcut under Controls. This is unbound by default.
 
@@ -26,7 +30,7 @@ You can also set a Guide shortcut under Controls. This is unbound by default.
 | <kbd>MENU</kbd>                 | Help         |
 | <kbd>Y</kbd>                    | Close        |
 
-A guide opens at the largest size that shows 80 columns. Each guide remembers your place, size and wrap setting.
+A guide opens at the largest size that shows 80 columns, and wraps by itself if a line is longer than the screen. Each guide remembers your place, size and wrap setting.
 
 ## Booklets
 

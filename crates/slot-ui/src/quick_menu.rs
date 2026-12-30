@@ -220,6 +220,8 @@ pub enum QuickRow {
     Booklet,
     /// [`QuickRow::Booklet`] of the game in front, on the shelf.
     GameBooklet,
+    /// [`QuickRow::Guide`] of the game in front, on the shelf.
+    GameGuide,
     /// The pictures of the box of the game in front, only there when it has some.
     GameBox,
     GameDescription,
@@ -250,7 +252,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 226 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 227 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -453,6 +455,7 @@ impl QuickRow {
         QuickRow::GameNotes,
         QuickRow::Booklet,
         QuickRow::GameBooklet,
+        QuickRow::GameGuide,
         QuickRow::GameBox,
         QuickRow::GameDescription,
         QuickRow::ShelfDescription,
@@ -525,7 +528,7 @@ impl QuickRow {
         QuickRow::ReducedMotion,
     ];
 
-    pub const SYSTEM: [QuickRow; 15] = [
+    pub const SYSTEM: [QuickRow; 16] = [
         QuickRow::Wifi,
         QuickRow::DateTime,
         QuickRow::Nickname,
@@ -536,6 +539,7 @@ impl QuickRow {
         QuickRow::GameNotes,
         QuickRow::ShelfDescription,
         QuickRow::GameBox,
+        QuickRow::GameGuide,
         QuickRow::GameBooklet,
         QuickRow::KeptCopies,
         QuickRow::CheckGames,
@@ -927,6 +931,7 @@ impl QuickRow {
             | QuickRow::GameNotes
             | QuickRow::ShelfDescription
             | QuickRow::GameBox
+            | QuickRow::GameGuide
             | QuickRow::GameBooklet
             | QuickRow::KeptCopies
             | QuickRow::CheckGames
@@ -1177,7 +1182,7 @@ impl QuickRow {
             QuickRow::UndoReset => "Undo Reset",
             QuickRow::States => "States",
             QuickRow::Screenshots => "Screenshots",
-            QuickRow::Guide => "Guide",
+            QuickRow::Guide | QuickRow::GameGuide => "Guide",
             QuickRow::Notes | QuickRow::GameNotes => "Notes",
             QuickRow::GameDescription | QuickRow::ShelfDescription => "Description",
             QuickRow::Booklet | QuickRow::GameBooklet => "Booklet",
@@ -1373,6 +1378,7 @@ impl QuickRow {
                 | QuickRow::ShelfDescription
                 | QuickRow::Booklet
                 | QuickRow::GameBooklet
+                | QuickRow::GameGuide
                 | QuickRow::GameBox
                 | QuickRow::Cheats
                 | QuickRow::Achievements

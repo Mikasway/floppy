@@ -116,6 +116,7 @@ All three need Wi-Fi.
 | Battery Display | Both, Icon, Percentage | Both | Whether the battery shows as an icon, a percentage or both |
 | Notes | | | Your [notes](playing.md#notes) on the game in front, for every game |
 | Box | | | The [box](game-guides.md#boxes) of the game in front, when it has a picture |
+| Guide | | | The [text guide](game-guides.md) of the game in front, when it has one |
 | Booklet | | | The [booklet](game-guides.md#booklets) of the game in front, when it has one |
 | Kept Copies | | | Lists the older saves of the game in front, and puts one back. The save it replaces is kept. See [Kept copies](#kept-copies) |
 | Check for Updates | | | Downloads and installs a new version of slot |
