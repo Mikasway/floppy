@@ -55,7 +55,7 @@ impl Bench {
             self.a.update(0.0);
             let done = match faces::of(&self.a).expect("the music's screen").page {
                 Page::Notice(Notice::Reading { .. }) => false,
-                Page::List(list) => !lengths || list.lines.len() == 2,
+                Page::List(list) => !lengths || list.total.is_some(),
                 _ => true,
             };
             if done {

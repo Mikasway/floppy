@@ -82,7 +82,7 @@ fn the_fast_forward_row_offers_off_a_slow_speed_and_the_four_ceilings() {
 fn the_rows_run_in_the_order_the_user_chose() {
     assert_eq!(
         QuickRow::MAIN.map(QuickRow::label),
-        ["Search", "Shelf", "Gameplay", "Controls", "Screen", "Tools", "System"]
+        ["Search", "Shelf", "Gameplay", "Controls", "Screen", "Tools", "System", "Turn Off Music"]
     );
     assert_eq!(
         QuickRow::GENERAL.map(QuickRow::label),
@@ -317,6 +317,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::Ambience,
             QuickRow::GameControls,
             QuickRow::RestoreLocalControls,
+            QuickRow::TurnOffMusic,
         ]
     );
     for page in [
@@ -886,7 +887,7 @@ fn the_battery_display_sits_above_the_rows_of_the_game_and_the_two_checks_on_the
 
 #[test]
 fn system_holds_wifi_the_clock_lid_power_off_updates_and_about() {
-    assert_eq!(QuickRow::MAIN.last(), Some(&QuickRow::System));
+    assert_eq!(QuickRow::MAIN[QuickRow::MAIN.len() - 2..], [QuickRow::System, QuickRow::TurnOffMusic]);
     assert!(!QuickRow::MAIN.contains(&QuickRow::About));
     assert_eq!(QuickRow::System.child(), Some(QuickRow::Wifi));
     for row in QuickRow::SYSTEM {
@@ -952,7 +953,7 @@ fn server_sits_first_on_the_tools_page() {
     assert_eq!(QuickRow::Network.child(), Some(QuickRow::Server));
     assert!(!QuickRow::MAIN.contains(&QuickRow::Server));
     assert_eq!(QuickRow::Server.parent(), Some(QuickRow::Network));
-    assert_eq!(QuickRow::MAIN.len(), 7);
+    assert_eq!(QuickRow::MAIN.len(), 8);
     assert_eq!(QuickRow::NETWORK.len(), tools_labels().len());
     assert_eq!(QuickRow::Server.label(), "Gamebit");
     assert!(QuickRow::Server.opens());

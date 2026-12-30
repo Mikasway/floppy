@@ -428,7 +428,7 @@ fn music(keys: &[Btn]) -> (TempDir, App) {
 /// The player's own buttons have their words too, in each of its screens.
 #[test]
 fn the_rows_of_the_music_say_every_line_once() {
-    let player = ["Play/Pause", "Track", "10 Seconds", "Volume", "Shuffle", "Repeat"];
+    let player = ["Play/Pause", "Track", "10 Seconds", "Volume", "Shuffle", "Repeat", "Turn Off"];
     let there: [(&[Btn], &[&str]); 4] = [
         (&[], &["Open"]),
         (&[Btn::A, Btn::A, Btn::B, Btn::B], &["Open", "Player"]),

@@ -381,7 +381,7 @@ fn every_page(c: &mut Console, name: &str, margin: f32) {
 /// The same over the menu of the shelf.
 fn every_page_of_the_shelf(c: &mut Console, name: &str) {
     let what = format!("{:?} {name}", c.look);
-    let menu = menu_with_legend(c, name, QuickRow::MAIN[QuickRow::MAIN.len() - 1]);
+    let menu = menu_with_legend(c, name, QuickRow::System);
     let legend = c.legend;
     c.save(&menu, &format!("{name}-menu"), false);
     turn_pages(c, name, LEGEND_MARGIN);
@@ -476,7 +476,7 @@ fn in_look(lang: Lang, pixel: bool) {
         }
         let name = if look.two { "etagere-musique-deux-ecrans" } else { "etagere-musique" };
         let mut c = on_music(look);
-        menu_with_legend(&mut c, name, QuickRow::MAIN[QuickRow::MAIN.len() - 1]);
+        menu_with_legend(&mut c, name, QuickRow::TurnOffMusic);
         turn_pages(&mut c, name, LEGEND_MARGIN);
     }
     #[cfg(feature = "nds")]

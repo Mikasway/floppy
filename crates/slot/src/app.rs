@@ -3578,6 +3578,7 @@ impl App {
             | QuickRow::Bezel
             | QuickRow::General
             | QuickRow::Search
+            | QuickRow::TurnOffMusic
             | QuickRow::KeptCopies
             | QuickRow::CheckGames
             | QuickRow::MysteryBox
@@ -4930,6 +4931,9 @@ impl App {
         }
         if self.state.kid_mode != KidMode::OneShelf || !self.kid_picked() {
             hidden.push(QuickRow::KidGames);
+        }
+        if !self.music.loaded() {
+            hidden.push(QuickRow::TurnOffMusic);
         }
         // The music player has a screen of its own.
         if self.on_music() || self.on_collection_wall() {
@@ -8804,6 +8808,7 @@ impl App {
             }
             QuickRow::ConsoleProfile | QuickRow::ConsoleShader | QuickRow::ConsoleScale => self.change_setting(row, true),
             QuickRow::Search => self.open_search(""),
+            QuickRow::TurnOffMusic => self.turn_off_music(),
             QuickRow::GameNotes => self.open_notes(self.selected_cart().cloned()),
             QuickRow::ShelfDescription => self.open_description(true),
             QuickRow::GameGuide => self.open_guide(),
@@ -9505,6 +9510,7 @@ impl App {
             | QuickRow::Bezel
             | QuickRow::General
             | QuickRow::Search
+            | QuickRow::TurnOffMusic
             | QuickRow::KeptCopies
             | QuickRow::CheckGames
             | QuickRow::MysteryBox

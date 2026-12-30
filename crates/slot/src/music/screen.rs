@@ -3,14 +3,14 @@
 //! themselves, whatever they are set to do on the wall.
 
 use slot_input::{Action, Btn, Millis};
-use slot_ui::music::Repeat;
+use slot_ui::music::{Repeat, COLUMNS};
 
 use crate::buttons_here::Does;
 
 use super::{Music, View};
 
 /// Rows of the list on the screen: Left and Right turn as many.
-pub const ROWS: usize = 6;
+pub const ROWS: usize = 4;
 /// What Left and Right go back and forward by.
 const SEEK_MS: i64 = 10_000;
 
@@ -27,6 +27,7 @@ impl Music {
             Action::ShelfRight => Btn::Right,
             _ => return,
         };
+        self.shut();
         if self.bad.is_some() {
             match btn {
                 Btn::A => self.go_on(),
@@ -47,6 +48,9 @@ impl Music {
         match btn {
             Btn::Left => self.album = self.album.saturating_sub(1),
             Btn::Right => self.album = (self.album + 1).min(last),
+            Btn::Up if self.album >= COLUMNS => self.album -= COLUMNS,
+            // The last row may be short of a tape under this one.
+            Btn::Down if self.album / COLUMNS < last / COLUMNS => self.album = (self.album + COLUMNS).min(last),
             Btn::A => match self.here() {
                 Some(_) => {
                     self.row = self.loaded_here().unwrap_or(0);
@@ -76,8 +80,8 @@ impl Music {
             Btn::B => self.view = View::Shelf,
             Btn::Start => self.open_player(),
             Btn::A if self.loaded_here() != Some(row) => {
-                self.load(album, row);
-                self.view = View::Player;
+                self.load(album, row, now);
+                self.open_player();
             }
             Btn::A => self.play_or_pause(),
             _ => {}
@@ -103,6 +107,7 @@ impl Music {
                 }
             }
             Btn::B => self.leave_player(now),
+            Btn::Start => self.eject(now),
             _ => {}
         }
     }
@@ -116,7 +121,7 @@ impl Music {
 
     fn open_player(&mut self) {
         if self.loaded.is_some() {
-            self.view = View::Player;
+            (self.came_from, self.view) = (self.view, View::Player);
         }
     }
 
@@ -127,7 +132,7 @@ impl Music {
         self.view = View::Shelf;
         if let Some(tape) = tape {
             self.album = tape;
-            self.glide = tape as f32;
+            self.settle();
             self.row = self.loaded_here().unwrap_or(0);
             self.row_since = now;
             self.view = View::List;
@@ -166,6 +171,7 @@ impl Music {
                 (Btn::Up, Does::Louder),
                 (Btn::X, Does::Shuffle),
                 (Btn::Y, Does::Repeat),
+                (Btn::Start, Does::TurnOffMusic),
             ]
             .to_vec(),
         }

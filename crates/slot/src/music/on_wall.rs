@@ -39,7 +39,8 @@ impl App {
 
     /// The player itself is up, which has a gauge for the volume.
     pub(crate) fn plays_in_sight(&self) -> bool {
-        self.shows_music() && self.music.view() == View::Player && self.music.bad().is_none()
+        let up = self.music.view() == View::Player && self.music.loaded();
+        self.shows_music() && up && self.music.bad().is_none()
     }
 
     /// The player's own, which alone goes on under a closed lid: the shelf's music never does.

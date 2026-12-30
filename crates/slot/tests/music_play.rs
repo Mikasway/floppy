@@ -378,7 +378,9 @@ fn an_mp3_a_flac_an_ogg_and_an_m4a_are_heard() {
             s.update(0.001);
             player_page(s.app()).title == "Été à la mer"
         });
-        assert_eq!(player_page(s.app()).artist, "Floppy");
+        common::through(s.app_mut(), Btn::B);
+        assert_eq!(list_page(s.app()).artist, "Floppy");
+        common::through(s.app_mut(), Btn::Start);
         assert!(s.app().music().track_length().is_some());
         common::through(s.app_mut(), Btn::R1);
     }
@@ -563,31 +565,194 @@ fn player_page(a: &App) -> slot_ui::music::PlayerView {
     }
 }
 
-/// Where the tape starts, and whether anything stands on the last row.
-fn drawn(a: &App) -> (usize, bool) {
-    let face = slot::music::faces::of(a).unwrap().picture();
-    let (w, h) = (face.w as usize, face.h as usize);
-    let solid = |x: usize, y: usize| face.rgba[(y * w + x) * 4 + 3] == 255;
-    ((0..h).find(|y| solid(40, *y)).unwrap(), (0..w).any(|x| solid(x, h - 1)))
+fn list_page(a: &App) -> slot_ui::music::ListView {
+    match slot::music::faces::of(a).expect("the music's screen").page {
+        slot_ui::music::Page::List(view) => view,
+        page => panic!("{page:?}"),
+    }
 }
 
-/// Playing, nothing of the slot bar is left; paused, it is back with what the buttons do.
+/// Of all there is, only the slot bar changes with the light: a radio has none.
 #[test]
-fn the_slot_bar_leaves_while_it_plays() {
+fn the_player_has_no_slot_bar_playing_or_paused() {
     let (_d, mut s, _) = playing(&[("Album", "01 One.wav")]);
+    let bar = |a: &App| {
+        let mut scene = slot::music::faces::of(a).unwrap();
+        let dark = scene.picture().rgba;
+        scene.light = !scene.light;
+        scene.picture().rgba != dark
+    };
+    assert!(!bar(s.app()));
+    common::through(s.app_mut(), Btn::A);
+    assert!(!s.app().music().playing() && !bar(s.app()));
+    common::through(s.app_mut(), Btn::B);
+    assert!(bar(s.app()), "the tracks still have theirs");
+}
+
+/// The tape goes in while the first track is already heard, and only a tape that was not in.
+#[test]
+fn a_tape_is_seen_going_in_and_holds_nothing_back() {
+    let (_d, mut s, _) = playing(&[("Album", "01 One.wav"), ("Album", "02 Two.wav")]);
     let a = s.app_mut();
-    assert_eq!(player_page(a).out, 0);
-    a.update(0.05);
-    let on_its_way = player_page(a).out;
-    assert!((1..slot_ui::music::BAR).contains(&on_its_way), "{on_its_way}");
+    assert!(a.music_order().is_some_and(|order| !order.paused), "it does not wait");
+    let mut seen = vec![player_page(a).open];
+    for _ in 0..60 {
+        a.update(1.0 / 60.0);
+        seen.push(player_page(a).open);
+    }
+    seen.dedup();
+    assert_eq!(seen, [Some(62), Some(28), Some(0), None]);
+    [Btn::B, Btn::Down, Btn::A].into_iter().for_each(|b| common::through(a, b));
+    assert_eq!((title(a.music()).as_deref(), player_page(a).open), (Some("Two"), None), "the same tape");
+}
+
+/// What moves by itself waits for the next picture; what a key does is another scene at once.
+#[test]
+fn only_what_moves_by_itself_may_wait() {
+    let (_d, mut s, _) = playing(&[("Album", "01 One.wav"), ("Other", "01 Two.wav")]);
+    let a = s.app_mut();
     (0..60).for_each(|_| a.update(1.0 / 60.0));
-    assert_eq!(player_page(a).out, slot_ui::music::BAR);
-    let (top, bar) = drawn(a);
-    assert!(!bar);
+    let now = |a: &App| slot::music::faces::of(a).unwrap();
+    let turn = a.music_order().unwrap().turn;
+    let was = now(a);
+    a.music_heard(Heard { turn, ms: 2_300, levels: [5; 18], ..Heard::default() });
+    a.update(0.2);
+    assert!(was != now(a) && was.goes_on_in(&now(a)));
+    for key in [Btn::X, Btn::Y, Btn::Down, Btn::A, Btn::B, Btn::B, Btn::Right] {
+        let was = now(a);
+        common::through(a, key);
+        assert!(!was.goes_on_in(&now(a)), "{key:?}");
+    }
+}
+
+/// Nothing in the player, nothing heard, no strip, and a tape opens and plays again.
+fn is_off(a: &mut App) {
+    a.update(0.0);
+    assert!(a.music_order().is_none() && !a.music().playing() && a.music().track().is_none());
+    to_music(a);
+    assert!(slot::music::faces::of(a).unwrap().strip.is_none());
+    if a.music().view() == View::Shelf {
+        common::through(a, Btn::A);
+    }
+    assert_eq!(a.music().view(), View::List);
+    assert!(slot::music::faces::of(a).unwrap().strip.is_none());
     common::through(a, Btn::A);
-    (0..60).for_each(|_| a.update(1.0 / 60.0));
-    assert_eq!((player_page(a).out, player_page(a).playing), (0, false));
-    assert_eq!(drawn(a), (top - 8, true), "its room is given back while it plays");
+    assert!(a.music_order().is_some_and(|order| !order.paused) && a.music().view() == View::Player);
+}
+
+#[test]
+fn start_turns_the_player_off_and_goes_back_where_it_was_opened() {
+    for from in [View::List, View::Shelf] {
+        for paused in [false, true] {
+            let (_d, mut s, sink) = playing(&[("Album", "01 One.wav")]);
+            until("the music", || {
+                s.update(0.001);
+                heard(&sink)
+            });
+            if from == View::Shelf {
+                [Btn::B, Btn::B, Btn::Start].into_iter().for_each(|b| common::through(s.app_mut(), b));
+            }
+            if paused {
+                common::through(s.app_mut(), Btn::A);
+            }
+            let a = s.app_mut();
+            assert!(a.buttons_here().iter().any(|l| l.does == Does::TurnOffMusic));
+            common::through(a, Btn::Start);
+            assert!(a.music().track().is_none(), "at once");
+            let mut seen = Vec::new();
+            while a.music().view() == View::Player {
+                seen.push(player_page(a).open);
+                assert!(seen.len() < 60, "never out");
+                a.update(1.0 / 60.0);
+            }
+            seen.dedup();
+            assert_eq!(seen, [Some(0), Some(28), Some(62)]);
+            assert_eq!(a.music().view(), from);
+            s.update(0.001);
+            heard(&sink);
+            assert!(!heard(&sink), "still heard");
+            is_off(s.app_mut());
+        }
+    }
+}
+
+/// A key does not wait for the tape to be out.
+#[test]
+fn a_key_cuts_the_tape_coming_out_short() {
+    let (_d, mut s, _) = playing(&[("Album", "01 One.wav"), ("Album", "02 Two.wav")]);
+    let a = s.app_mut();
+    [Btn::Start, Btn::Down, Btn::A].into_iter().for_each(|b| common::through(a, b));
+    assert_eq!((title(a.music()).as_deref(), a.music().view()), (Some("Two"), View::Player));
+}
+
+#[test]
+fn the_menu_turns_it_off_from_any_shelf_while_there_is_a_track() {
+    for (on_games, paused) in [(true, false), (true, true), (false, false)] {
+        let (_d, mut s, sink) = playing(&[("Album", "01 One.wav")]);
+        until("the music", || {
+            s.update(0.001);
+            heard(&sink)
+        });
+        let a = s.app_mut();
+        if paused {
+            common::through(a, Btn::A);
+        }
+        if on_games {
+            [Btn::B, Btn::B, Btn::L1].into_iter().for_each(|b| common::through(a, b));
+            assert_ne!(a.shelf_key(), "music");
+        }
+        a.apply(Action::QuickMenu);
+        common::through(a, Btn::Up);
+        assert_eq!(a.quick_menu(), Some(QuickRow::TurnOffMusic));
+        common::through(a, Btn::A);
+        assert_eq!(a.quick_menu(), Some(QuickRow::Search));
+        assert!(a.hidden_rows().contains(&QuickRow::TurnOffMusic), "it goes with the track");
+        s.update(0.001);
+        heard(&sink);
+        assert!(!heard(&sink), "still heard");
+        common::through(s.app_mut(), Btn::B);
+        is_off(s.app_mut());
+    }
+}
+
+/// The case: three tapes to a row, its four ways, and its rows that follow.
+#[test]
+fn the_pad_goes_through_the_case_both_ways() {
+    let names: Vec<String> = (10..18).map(|i| format!("Tape {i}")).collect();
+    let d = card(&names.iter().map(|n| (n.as_str(), "01 One.wav")).collect::<Vec<_>>());
+    let mut a = boot(&d, SlotState::default());
+    to_music(&mut a);
+    until("the albums", || {
+        a.update(0.0);
+        !a.music().albums().is_empty()
+    });
+    // The first row in sight, and the place of the chosen one from there.
+    let at = |a: &mut App| {
+        (0..60).for_each(|_| a.update(1.0 / 60.0));
+        match slot::music::faces::of(a).unwrap().page {
+            slot_ui::music::Page::Shelf(case) => (case.row, case.chosen.unwrap(), case.gone),
+            page => panic!("{page:?}"),
+        }
+    };
+    assert_eq!(at(&mut a), (0, 0, 0));
+    for (key, want) in [
+        (Btn::Up, (0, 0, 0)),
+        (Btn::Left, (0, 0, 0)),
+        (Btn::Right, (0, 1, 0)),
+        (Btn::Right, (0, 2, 0)),
+        (Btn::Down, (0, 5, 0)),
+        // The last row holds two.
+        (Btn::Down, (1, 4, 0)),
+        (Btn::Down, (1, 4, 0)),
+        (Btn::Right, (1, 4, 0)),
+        (Btn::Up, (1, 1, 0)),
+        (Btn::Up, (0, 1, 0)),
+    ] {
+        common::through(&mut a, key);
+        assert_eq!(at(&mut a), want, "{key:?}");
+    }
+    common::through(&mut a, Btn::L1);
+    assert_ne!(a.shelf_key(), "music");
 }
 
 /// The bars are those of the file, and fall when it stops.

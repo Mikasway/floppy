@@ -24,6 +24,17 @@ use slot_ui::music::{Notice, Page, Reels};
 
 const LONG: &str = "03 The Very Long Title of a Song That Never Quite Fits on One Line (Live in Kyoto, 1997).wav";
 
+/// The card read again, until its `tapes` are there.
+fn reread(b: &mut Bench, root: &std::path::Path, tapes: usize) {
+    b.a.queue_rescan(slot_store::scan(root).unwrap());
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while b.a.music().albums().len() != tapes {
+        assert!(std::time::Instant::now() < end, "{} tapes", b.a.music().albums().len());
+        b.turn(1);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+
 fn check(lang: Lang, panel: (u32, u32)) {
     let (d, mut b) = Bench::open(lang, true, panel);
     assert_ne!(b.a.shelf_key(), "music", "slot never opens on it");
@@ -40,6 +51,10 @@ fn check(lang: Lang, panel: (u32, u32)) {
     b.shot_of("5-recherche", &reading);
 
     let root = d.path();
+    put(root, "Seule/01 One.wav", 5);
+    b.press(Btn::A);
+    b.read(false);
+    b.shot("7-une-cassette");
     for i in 1..=9 {
         let name = ["Opening", "Neon Avenue", "", "Rainy Window", "Été à Reykjavík", "Ночной поезд", "Slow Lane", "Harbor Lights", "Last Exit"][i - 1];
         let file = if i == 3 { LONG.to_string() } else { format!("{i:02} {name}.wav") };
@@ -49,9 +64,10 @@ fn check(lang: Lang, panel: (u32, u32)) {
     put(root, "The Extremely Long Name of a Compilation Album Nobody Could Ever Remember/01 One.wav", 5);
     put(root, "Zephyr/01 Breeze.wav", 5);
     put(root, "loose.wav", 5);
-    b.press(Btn::A);
-    b.read(false);
+    reread(&mut b, root, 6);
     let at = b.a.music().albums().iter().position(|x| x.name == "Night Drive").expect("the album");
+    // The tape in front before is still the one in front.
+    (0..9).for_each(|_| b.press(Btn::Left));
     (0..at).for_each(|_| b.press(Btn::Right));
     b.shot("1-etagere");
     b.press(Btn::A);
@@ -71,7 +87,6 @@ fn check(lang: Lang, panel: (u32, u32)) {
     // On its way from one tape to the next.
     common::through(&mut b.a, Btn::Right);
     b.turn(3);
-    b.shot("1-etagere-glisse");
     b.turn(60);
     b.shot("1-etagere-nom-long");
     let bad = b.a.music().albums().iter().position(|x| x.name == "Broken Tapes").expect("the album");
@@ -82,6 +97,23 @@ fn check(lang: Lang, panel: (u32, u32)) {
     let turn = b.a.music_order().expect("it tries").turn;
     b.a.music_heard(Heard { turn, ms: 0, end: Some(End::Bad), ..Heard::default() });
     b.shot("3-illisible");
+    b.press(Btn::B);
+    b.press(Btn::Start);
+    b.press(Btn::Start);
+    b.press(Btn::B);
+    for i in 1..=15 {
+        put(root, &format!("Atelier/Volume {i:02}/01 One.wav"), 5);
+    }
+    reread(&mut b, root, 21);
+    (0..20).for_each(|_| b.press(Btn::Left));
+    b.shot("8-vingt-cassettes");
+    (0..3).for_each(|_| b.press(Btn::Down));
+    b.shot("8-vingt-cassettes-au-milieu");
+    common::through(&mut b.a, Btn::Down);
+    b.turn(2);
+    b.shot("8-vingt-cassettes-defile");
+    (0..9).for_each(|_| b.press(Btn::Down));
+    b.shot("8-vingt-cassettes-a-la-fin");
 }
 
 #[test]

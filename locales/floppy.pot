@@ -2407,10 +2407,6 @@ msgid "Volume Up"
 msgstr ""
 
 #. template
-msgid "Track {n}/{n}"
-msgstr ""
-
-#. template
 msgid "{n} tracks"
 msgstr ""
 
@@ -2660,4 +2656,23 @@ msgid "Connect to your"
 msgstr ""
 
 msgid "Wi-Fi first"
+msgstr ""
+
+msgid "Turn Off Music"
+msgstr ""
+
+msgid "Side A"
+msgstr ""
+
+msgid "Prev."
+msgstr ""
+
+msgid "10 s"
+msgstr ""
+
+msgid "Cassette..."
+msgstr ""
+
+#. template
+msgid "Vol. {n}"
 msgstr ""

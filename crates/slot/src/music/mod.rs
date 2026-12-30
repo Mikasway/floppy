@@ -4,12 +4,14 @@
 mod bounded;
 pub mod deck;
 pub mod decode;
+mod door;
 pub mod faces;
 mod flac_head;
 mod id3;
 pub mod levels;
 pub mod library;
 mod mp4_moov;
+mod off;
 mod ogg_head;
 pub mod playlist;
 mod on_wall;
@@ -26,6 +28,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use slot_input::Millis;
+use slot_ui::music::{PlayerView, COLUMNS, IN_SIGHT};
 use slot_store::music::{has_music, Album};
 
 use deck::{Heard, Order};
@@ -36,11 +39,8 @@ use stream::End;
 
 /// A file that can't be read is passed over by itself after this, when its message is in sight.
 pub const BAD_HOLD_MS: Millis = 5_000;
-/// The bars change twenty times a second: more is not seen, and the screen is drawn again for it.
-const LEVELS_MS: Millis = 50;
-/// The slot bar, in squares, and how many of them it slides by in a second.
-const BAR: f32 = slot_ui::music::BAR as f32;
-const SLIDE: f32 = 140.0;
+/// The bars change as often as the screen is drawn again for what moves, see [`faces`].
+const LEVELS_MS: Millis = faces::MOVES_MS;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum View {
@@ -73,7 +73,8 @@ pub struct Music {
     library: Library,
     view: View,
     album: usize,
-    /// Where the row of tapes is on its way to `album`.
+    /// The first row of tapes in sight, and where the case is on its way to it.
+    top: usize,
     glide: f32,
     row: usize,
     row_since: Millis,
@@ -89,8 +90,12 @@ pub struct Music {
     /// The track whose title is up in the player, and since when: a long one goes by.
     titled: Option<PathBuf>,
     titled_at: Millis,
-    /// How far the slot bar has gone down off the screen, in squares.
-    out: f32,
+    /// Since when the tape of the player is in it.
+    put_in: Option<Millis>,
+    /// The player as it was turned off, while its tape comes out.
+    leaving: Option<(PlayerView, Millis)>,
+    /// Where the player was opened from.
+    came_from: View,
     /// Said once the folder is read: there was more on it than the shelf takes.
     pub(super) cut: bool,
 }
@@ -106,6 +111,7 @@ impl Music {
             library: Library::new(root),
             view: View::Shelf,
             album: 0,
+            top: 0,
             glide: 0.0,
             row: 0,
             row_since: 0,
@@ -119,7 +125,9 @@ impl Music {
             levels_at: 0,
             titled: None,
             titled_at: 0,
-            out: 0.0,
+            put_in: None,
+            leaving: None,
+            came_from: View::Shelf,
             cut: false,
         }
     }
@@ -225,7 +233,11 @@ impl Music {
         }
     }
 
-    fn load(&mut self, album: Arc<Album>, at: usize) {
+    fn load(&mut self, album: Arc<Album>, at: usize, now: Millis) {
+        // Another track of the tape that is in it moves no tape.
+        if self.loaded.as_ref().is_none_or(|l| l.list.album.dir != album.dir) {
+            self.put_in = Some(now);
+        }
         let mut list = Playlist::new(album, at);
         list.shuffle(self.shuffle.then(seed));
         self.loaded = Some(Loaded { list, ms: 0, playing: false, held: false, live: false });
@@ -323,7 +335,7 @@ impl Music {
             // The same tape stays in front, wherever it is now.
             let same = self.library.albums.iter().position(|a| Some(&a.dir) == was.as_ref());
             self.album = same.unwrap_or(self.album.min(self.library.albums.len().saturating_sub(1)));
-            self.glide = self.album as f32;
+            self.settle();
             match self.here().map(|a| a.tracks.len()) {
                 Some(n) => self.row = self.row.min(n - 1),
                 None => self.view = View::Shelf,
@@ -339,15 +351,26 @@ impl Music {
         if title != self.titled.as_ref() {
             (self.titled, self.titled_at) = (title.cloned(), now);
         }
-        // Nothing but the music while it plays: the bar and its words come back with the pause.
-        let bare = self.view == View::Player && self.playing();
-        let slid = SLIDE * dt;
-        self.out = if bare { (self.out + slid).min(BAR) } else { (self.out - slid).max(0.0) };
-        let away = self.album as f32 - self.glide;
+        self.tick_door(now);
+        self.follow();
+        let away = self.top as f32 - self.glide;
         // Most of the way in a tenth of a second, whatever the frames.
         self.glide = match away.abs() < 0.02 {
-            true => self.album as f32,
-            false => self.glide + away * (1.0 - 0.65f32.powf(dt / 0.05)),
+            true => self.top as f32,
+            false => self.glide + away * (1.0 - 0.4f32.powf(dt / 0.05)),
         };
+    }
+
+    /// The rows in sight move only as far as the tape in front asks.
+    fn follow(&mut self) {
+        let (row, rows) = (self.album / COLUMNS, self.albums().len().div_ceil(COLUMNS));
+        let top = self.top.clamp((row + 1).saturating_sub(IN_SIGHT), row);
+        self.top = top.min(rows.saturating_sub(IN_SIGHT));
+    }
+
+    /// The same, already there.
+    fn settle(&mut self) {
+        self.follow();
+        self.glide = self.top as f32;
     }
 }

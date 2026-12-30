@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The music player is now a red boombox: the tape goes in when an album starts, its reels turn, the loudspeakers follow the lows, and there is no slot bar on that screen. The Music shelf is a case of cassettes, three to a row, and the tracks are on the paper of the sleeve. The D-pad moves in the case both ways.
+- Turn the music off: START on the boombox ejects the tape, and Turn Off Music in MENU does the same from any shelf while a track is in the player.
 - When the lid opens, slot now checks that the screen, the sound and the Wi-Fi came back, and starts again the one that did not, a few times at most. Each sleep is noted step by step, with its times, in the diagnostic report. It names no game and no network, and the time before power off does not change. The sleep and card logs are dated in the time of the city picked in Settings.
 
 - A GBA game on gpSP can host one RetroArch player on the same Wi-Fi. The link screen shows the address and port to enter on RetroArch.

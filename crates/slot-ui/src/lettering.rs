@@ -1007,7 +1007,7 @@ const WHITE_RAMP: [[u8; 3]; 8] = [
 ];
 const SHADOW: [u8; 3] = [0, 0, 0];
 
-fn light(ink: [u8; 3]) -> bool {
+pub(crate) fn light(ink: [u8; 3]) -> bool {
     ink[0] as u32 * 3 + ink[1] as u32 * 6 + ink[2] as u32 > 128 * 10
 }
 

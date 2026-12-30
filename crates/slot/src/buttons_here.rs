@@ -51,6 +51,7 @@ pub enum Does {
     /// The music folder again.
     ReadMusic,
     OpenPlayer,
+    TurnOffMusic,
     PlayOrPause,
     PreviousTrack,
     NextTrack,

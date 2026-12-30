@@ -606,6 +606,7 @@ fn the_music_says_what_its_buttons_do() {
             Does::Louder,
             Does::Shuffle,
             Does::Repeat,
+            Does::TurnOffMusic,
         ],
     ];
     for ((what, keys), mut want) in THERE.into_iter().zip(want) {
@@ -672,6 +673,7 @@ fn each_line_of_the_music_does_what_it_says() {
                     Does::ForwardTenSeconds => (was.ms, now.ms) == (Some(0), Some(10_000)),
                     Does::Quieter => now.volume < was.volume,
                     Does::Louder => now.volume > was.volume,
+                    Does::TurnOffMusic => now.track.is_none() && !now.playing,
                     Does::Shuffle => now.set.unwrap().0 != was.set.unwrap().0,
                     Does::Repeat => now.set.unwrap().1 != was.set.unwrap().1,
                     other => panic!("{what}: {other:?} is not the music's"),

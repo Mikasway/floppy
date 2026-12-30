@@ -142,8 +142,8 @@ fn the_quick_menu_renders_full_screen() {
         );
 
         let mut spans = Vec::new();
-        for row in QuickRow::MAIN {
-            let top = quick_row_top(slot_ui::Canvas::FRAMED, row, &[]) as usize;
+        for row in QuickRow::MAIN[0].shown(&[QuickRow::TurnOffMusic]) {
+            let top = quick_row_top(slot_ui::Canvas::FRAMED, row, &[QuickRow::TurnOffMusic]) as usize;
             let from = match row == selected {
                 true => {
                     let p = beside(name, pointer(&px, top));
