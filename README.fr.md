@@ -397,7 +397,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 31 décembre 2026**
 
-✅ **41 faits**, dans la prochaine version · 🔨 **20 en cours** · 📝 **12 à venir**
+✅ **42 faits**, dans la prochaine version · 🔨 **19 en cours** · 📝 **12 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 6 · 🔨 1</summary>
@@ -509,12 +509,12 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>La console et ses accessoires</b> · ✅ 2 · 🔨 3 · 📝 7</summary>
+<summary><b>La console et ses accessoires</b> · ✅ 3 · 🔨 2 · 📝 7</summary>
 
 - ✅ **Un rapport pour demander de l’aide.** Il se télécharge depuis la page web, sans mot de passe ni nom de compte.
+- ✅ **Une veille qui se rattrape.** Si la veille se bloque, l’écran, le son et le Wi-Fi reviennent tout seuls.
 - ✅ **Un mode enfant plus précis.** Le parent coche les jeux autorisés un par un, et les réglages sont protégés.
 - 🔨 **Un premier démarrage plus simple.** Langue, heure, Wi-Fi et ajout de jeux, étape par étape.<br>*Déjà là :* le Wi-Fi et l’ajout de jeux sont proposés après l’heure. *Reste :* l’essai complet sur console.
-- 🔨 **Une veille qui se rattrape.** Si la veille se bloque, l’écran, le son et le Wi-Fi reviennent tout seuls.<br>*Déjà là :* l’écran, le son et le Wi-Fi sont vérifiés au réveil, et chaque veille est notée dans le rapport de diagnostic. *Reste :* un essai en jeu, capot fermé pour de vrai.
 - 🔨 **Boutons et vibrations par jeu.** Choisir les boutons et les vibrations pour un jeu ou pour toute une console.<br>*Déjà là :* les boutons et les vibrations par jeu ou par console, avec retour en un appui. *Reste :* un essai manette en main.
 - 📝 **Veille et reprise sûres.** Fermer le capot, rouvrir et reprendre, vérifié modèle par modèle.
 - 📝 **Démarrage et batterie.** Mesurer les deux, puis allumer plus vite et tenir plus longtemps.
