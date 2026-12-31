@@ -22,7 +22,16 @@ fn edge_fade(canvas: Canvas, x: f32, w: f32) -> f32 {
 }
 const SIDE_ALPHA: f32 = 1.0;
 
+/// Mega Drive carts and CD cases stand on the Super Nintendo's foot. A game is known here by its
+/// box's height alone, which no other console has.
+fn on_snes_foot(h: f32) -> bool {
+    [Platform::Md, Platform::Ps1].iter().any(|p| cart_box(*p).1 as f32 == h)
+}
+
 pub fn rest_y(canvas: Canvas, h: f32) -> f32 {
+    if on_snes_foot(h) {
+        return foot_y(canvas, cart_box(Platform::Snes).1 as f32) - h;
+    }
     let y = canvas.inset_y()
         + if h > CART_H as f32 {
             (OUT_H as f32 - MOUTH_H - h) / 2.0
