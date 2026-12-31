@@ -9,6 +9,25 @@ Four submenus for adjusting controls can be found in Settings → Controls.
 
 All four apply globally. The In-Game page is also in the in-game menu, for on-the-fly remapping.
 
+One game, or one console, can have buttons of its own: in a game, <kbd>MENU</kbd> → More → Game controls. The rows there have the names of the console's own buttons, like Cross and Circle on PlayStation.
+
+## Nintendo DS on one screen
+
+On a console with one screen, both screens of a DS game show at once, one large and one small.
+
+| Button | Does |
+| --- | --- |
+| <kbd>L2</kbd> | Switch the two screens |
+| Left stick | Move the stylus over the bottom screen |
+| Hold <kbd>R2</kbd> | Touch. Move the stick while you hold it to drag |
+
+These are set in <kbd>MENU</kbd> → More → Game controls:
+
+- **Layout**: Top Screen, Bottom Screen or Both (70%). <kbd>L2</kbd> still switches while you play, without changing the setting.
+- **Switch Screens** and **Touch (Stylus)**: their buttons. The game never gets them.
+
+With only the top screen showing there's nothing to touch: press <kbd>L2</kbd> first. A console without a left stick has the screens but no stylus.
+
 ## Which buttons work here?
 
 In a game or on the shelf, press <kbd>MENU</kbd> then <kbd>START</kbd>. The sheet lists what your buttons do there, as you've set them. What the game or the shelf can't do isn't on it.

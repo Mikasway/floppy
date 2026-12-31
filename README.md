@@ -255,6 +255,11 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
   sans BIOS à fournir. DSperate est le cœur par défaut ; melonDS est plus lent sur H700.
   Un jeu qui a déjà des états melonDS reste sur melonDS. Si le
   `.so` d'un des deux cœurs manque sur la carte, Floppy ouvre le jeu sur l'autre.
+  Sur une console à un seul écran, les deux écrans du jeu s'affichent ensemble, l'un en grand et
+  l'autre en petit ; **L2** les échange. Le menu en jeu > Plus > Commandes du jeu > *Disposition*
+  propose *Écran du haut*, *Écran du bas* ou *Les deux (70 %)*, pour ce jeu ou pour tous les jeux DS.
+  Avec un stick gauche, il déplace le stylet sur l'écran du bas et **R2** maintenu touche. L2 et R2 se
+  changent sur la même page. Pas encore essayé sur la console.
 - **PlayStation** : changement de disque (`.m3u`, menu en jeu > Plus > Disque), sticks analogiques
   (manette DualShock), L2/R2, avance rapide (SELECT + R2).
 - **Dreamcast** (pas encore dans une release : absente de la 3.0.4) : jeux en `.gdi`, `.chd`, `.cdi`, `.cue`
