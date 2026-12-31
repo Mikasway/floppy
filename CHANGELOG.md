@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The shelf's name, the trophy counter and the message of an unlock are now on a plate made like the slot bar, grey or black with it, with the letters standing out of it. The name is in the largest letters that fit, and "Nintendo Entertainment System" is whole beside the counter on 640 pixels too. Only the cup is still gold.
+- The shelf's name, the trophy counter and the message of an unlock are now on a plate made like the slot bar, grey or black with it, with the letters standing out of it. The name is in the largest letters that fit, and "Nintendo Entertainment System" is whole beside the counter on 640 pixels too. Only the cup is still gold. On the shelf an unlock is now said at the bottom, over the game's title, so it no longer hides the name nor the counter.
 - The music player is now a red boombox: the tape goes in when an album starts, its reels turn, the loudspeakers follow the lows, and there is no slot bar on that screen. The Music shelf shows one large cassette between its neighbours, and Left and Right change album as they do with the games. The tracks are on the green screen of the boombox, five at a time. The player says under it that L1 and R1 go back and on.
 - Turn the music off: START on the boombox ejects the tape, and Turn Off Music in MENU does the same from any shelf while a track is in the player.
 - On the shelf, no game is smaller than a PlayStation case nor larger than a Game Boy Advance cartridge any more: those of the NES, Game Boy, Game Boy Color and Game Gear are smaller, and so are the tall cartridges of the Mega Drive and the Japanese Master System. Each console's games are halfway between the plate of its name and the slot bar, on every screen.

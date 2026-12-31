@@ -328,7 +328,7 @@ fn the_shelves_on_every_screen_under_both_bars() {
                     let words = ["Succès !", "Premier château"];
                     let said = slot_ui::unlock_popup_face(own.then_some(&badge), words, Some("+10"), size.0 - 40, light);
                     let mut out = out.clone();
-                    slot_ui::draw_unlock_popup(b.a.canvas(), Some(up(&mut b.r, said)), 1.0, &mut out);
+                    slot_ui::draw_unlock_popup(b.a.canvas(), Some(up(&mut b.r, said)), 1.0, true, &mut out);
                     b.save(&out, &format!("ecran-succes-{name}"));
                 }
             }

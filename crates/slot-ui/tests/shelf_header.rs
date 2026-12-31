@@ -61,8 +61,9 @@ fn a_name_has_the_largest_letters_that_hold() {
     for name in ["Mega Drive", "Super Nintendo", "Game Boy", "Collections"] {
         assert_eq!(tall(name, 720.0), 32, "{name}");
     }
-    // The tail of its Q hangs one pixel lower, still on the plate.
+    // The tail of its Q hangs one pixel lower, still clear of the plate's edge.
     assert_eq!(tall("Musique", 720.0), 36);
+    assert!(letters(&shelf_header_face("Musique", 720.0, true))[3] <= HEADER_H - 6);
     assert_eq!(tall("Super Nintendo", shelf_header_room(640.0, Some(140.0))), 20);
     // Twice as large an accent would be off the screen: the name is whole, one size down.
     let f = shelf_header_face("Récents", 720.0, true);

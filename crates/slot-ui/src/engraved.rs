@@ -158,7 +158,10 @@ impl Name {
         hung(sheet, x, self.w, NAME_H, light);
         let (face, k) = self.size;
         let start = x + (self.w - before - width(face, &self.line) * k) / 2;
-        letters(sheet, self.size, &self.line, (start + before, NAME_MID - cap(face) * k / 2), light);
+        // A tail twice as large would run into the plate's edge: the name is one pixel higher.
+        let tail = k > 1 && self.line.chars().flat_map(|c| lettering::glyph_pixels(face, c)).any(|(_, y)| y >= cap(face));
+        let y = NAME_MID - cap(face) * k / 2 - i32::from(tail);
+        letters(sheet, self.size, &self.line, (start + before, y), light);
         start
     }
 }

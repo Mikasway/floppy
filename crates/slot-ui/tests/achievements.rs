@@ -1,7 +1,7 @@
 use slot_ui::{
-    achievement_badge_face, shelf_header_face, shelf_header_rect, shelf_header_room,
+    achievement_badge_face, draw_unlock_popup, shelf_header_face, shelf_header_rect, shelf_header_room,
     sheet_mark_face, trophy_plate_clear_of, trophy_plate_face, trophy_plate_rect,
-    unlock_popup_face, Canvas, TexId, TrophyLook, UndoFace, BADGE_PX, CHECK_INK,
+    unlock_popup_face, Canvas, Draw, TexId, TrophyLook, UndoFace, BADGE_PX, CHECK_INK,
     CHECK_SHADE, POPUP_BADGE_PX, SPARKLE_FRAMES,
 };
 
@@ -115,6 +115,28 @@ fn a_locked_badge_is_grey_and_the_popup_fits() {
         assert!(popup.w <= 600, "{}", popup.w);
     }
     assert!(sheet_mark_face(true).rgba != sheet_mark_face(false).rgba);
+}
+
+/// On the shelf it hides neither the name nor the counter at the top, nor the title over the bar.
+#[test]
+fn the_popup_is_clear_of_the_shelf_s_words_and_at_the_top_in_a_game() {
+    let face = unlock_popup_face(None, ["Achievement!", "Ring Master"], Some("+10"), 600, true);
+    let at = |canvas: Canvas, shown: f32, shelf: bool| {
+        let mut out = Vec::new();
+        draw_unlock_popup(canvas, Some((TexId::from_raw(1), face.w, face.h)), shown, shelf, &mut out);
+        out.iter().find_map(|d| match *d {
+            Draw::Tex { y, h, .. } => Some((y, y + h)),
+            _ => None,
+        })
+    };
+    for (w, h) in [(720.0, 480.0), (640.0, 480.0), (720.0, 720.0)] {
+        let canvas = Canvas { w, h };
+        let (top, foot) = at(canvas, 1.0, true).expect("on the shelf");
+        assert!(top > slot_ui::HEADER_H as f32 && foot <= slot_ui::band_y(canvas) - 44.0, "{top}..{foot} at {w}x{h}");
+        assert_eq!(at(canvas, 0.0, true), None);
+        assert!(at(canvas, 0.01, true).expect("coming in").0 > slot_ui::band_y(canvas), "from the bottom");
+        assert_eq!(at(canvas, 1.0, false).expect("in a game").0, 10.0);
+    }
 }
 
 /// The server's badge stays in the popup, whole; with none, the gold cup is in its place.

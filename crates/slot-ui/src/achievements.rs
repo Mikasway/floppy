@@ -17,7 +17,7 @@ use crate::quick_menu::{
     SCROLL_INSET, SCROLL_W, TYPE_DROP,
 };
 use crate::shelf_header::cut_to;
-use crate::slot_chrome::MOUTH_H;
+use crate::slot_chrome::{band_y, MOUTH_H};
 
 const SPARK: [u8; 3] = [255, 250, 232];
 const LOCK_INK: [u8; 3] = [0x9a, 0x9a, 0xa4];
@@ -434,8 +434,12 @@ pub fn unlock_popup_face(
     out
 }
 
-/// The popup at the top centre, sliding in and out: `shown` is 0 (hidden above) to 1.
-pub fn draw_unlock_popup(canvas: Canvas, face: Option<Face>, shown: f32, out: &mut Vec<Draw>) {
+/// From the slot bar up to the popup's plate on the shelf: the game's title is between them.
+const POPUP_OVER_BAR: f32 = 54.0;
+
+/// The popup in the middle, sliding in and out: `shown` is 0 (hidden) to 1. In a game it comes from
+/// the top; on the shelf from the bottom, since the shelf's name and its counter are at the top.
+pub fn draw_unlock_popup(canvas: Canvas, face: Option<Face>, shown: f32, shelf: bool, out: &mut Vec<Draw>) {
     let Some((tex, w, h)) = face else {
         return;
     };
@@ -444,9 +448,13 @@ pub fn draw_unlock_popup(canvas: Canvas, face: Option<Face>, shown: f32, out: &m
         return;
     }
     let (w, h) = (w as f32, h as f32);
+    let (hidden, rest) = match shelf {
+        true => (canvas.h, band_y(canvas) - POPUP_OVER_BAR - (2 * (1 + POPUP_H)) as f32),
+        false => (-h, TROPHY_EDGE),
+    };
     out.push(Draw::Tex {
         x: canvas.centred(w).round(),
-        y: (-h + (h + TROPHY_EDGE) * shown).round(),
+        y: (hidden + (rest - hidden) * shown).round(),
         w,
         h,
         tex,

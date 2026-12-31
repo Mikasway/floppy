@@ -11997,7 +11997,7 @@ impl App {
         }
         if let Some((face, shown)) = self.ach.popup_shown(self.now()) {
             let shown = slot_ui::readable::progress(shown);
-            slot_ui::draw_unlock_popup(self.canvas(), Some(face), shown, out);
+            slot_ui::draw_unlock_popup(self.canvas(), Some(face), shown, self.on_shelf(), out);
         }
         self.hud.draw(self.canvas(), self.now(), out);
     }

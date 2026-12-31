@@ -265,14 +265,14 @@ fn the_empty_shelf_is_in_the_frame_and_an_unlock_on_its_own_plate() {
             };
             let face = unlock_popup_face(Some(&badge), ["Achievement!", "Lamplighter"], Some("+5"), 480, false);
             let mut out = Vec::new();
-            draw_unlock_popup(canvas, Some((tex, face.w, face.h)), 1.0, &mut out);
+            draw_unlock_popup(canvas, Some((tex, face.w, face.h)), 1.0, false, &mut out);
             let [Draw::Tex { x, y, w, h, .. }] = out[..] else {
                 panic!("the unlock is more than its plate: {out:?}");
             };
             assert_eq!((w, h), (face.w as f32, face.h as f32), "the unlock is stretched");
             assert!(y >= 2.0 && x > 0.0, "the unlock touches the top");
             let mut out = Vec::new();
-            draw_unlock_popup(canvas, Some((tex, face.w, face.h)), 0.001, &mut out);
+            draw_unlock_popup(canvas, Some((tex, face.w, face.h)), 0.001, false, &mut out);
             let [Draw::Tex { y, h, .. }] = out[..] else { panic!("{out:?}") };
             assert!(y + h <= 1.0, "the unlock pops in: {} px at once", y + h);
         }
