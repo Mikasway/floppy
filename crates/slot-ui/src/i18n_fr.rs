@@ -832,6 +832,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Layout", "Disposition"),
     ("Switch Screens", "Changer d'écran"),
     ("Touch (Stylus)", "Toucher (stylet)"),
+    ("Move with Stick", "Déplacer au stick"),
     ("Touch", "Toucher"),
     ("Top Screen", "Écran du haut"),
     ("Bottom Screen", "Écran du bas"),

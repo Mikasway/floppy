@@ -28,6 +28,13 @@ size_t slot_ds_take_audio(slot_ds* ds, int16_t* dst, size_t max_frames);
    NULL and 0 for any other part. The memory lives until slot_ds_close. */
 const uint8_t* slot_ds_ram(slot_ds* ds, int part, size_t* n);
 
+/* The code built in for this very ROM that gives its character to a stick, off until it is set:
+   0 none, 1 the left stick, 2 the right one too, to aim. */
+int slot_ds_stick_code(slot_ds* ds);
+void slot_ds_set_stick_code(slot_ds* ds, int on);
+/* For the next frames, while the code is on: -32768..32767, right and down positive. */
+void slot_ds_set_sticks(slot_ds* ds, int16_t lx, int16_t ly, int16_t rx, int16_t ry);
+
 size_t slot_ds_save_size(slot_ds* ds);
 size_t slot_ds_save_read(slot_ds* ds, uint8_t* dst, size_t n);
 int slot_ds_save_write(slot_ds* ds, const uint8_t* src, size_t n);

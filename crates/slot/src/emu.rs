@@ -115,6 +115,9 @@ struct Shared {
     touch: AtomicU32,
     lid: AtomicBool,
     sticks: AtomicU64,
+    /// What the core's code for the sticks does (`RetroCore::stick_code`), and whether it is on.
+    stick_code: AtomicU8,
+    stick_code_on: AtomicBool,
     /// The disc in the drive (low half) and how many there are (high half); 0 for one disc.
     discs: AtomicU64,
     speed: AtomicU8,
@@ -236,6 +239,8 @@ impl EmuHandle {
             touch: AtomicU32::new(NO_TOUCH),
             lid: AtomicBool::new(false),
             sticks: AtomicU64::new(0),
+            stick_code: AtomicU8::new(0),
+            stick_code_on: AtomicBool::new(false),
             discs: AtomicU64::new(0),
             speed: AtomicU8::new(Speed::Paused as u8),
             observed: AtomicU8::new(Speed::Paused as u8),
@@ -458,6 +463,14 @@ impl EmuHandle {
             .enumerate()
             .fold(0u64, |p, (i, v)| p | (u64::from(*v as u16) << (16 * i)));
         self.shared.sticks.store(packed, Ordering::Relaxed);
+    }
+
+    pub fn stick_code(&self) -> u8 {
+        self.shared.stick_code.load(Ordering::Relaxed)
+    }
+
+    pub fn set_stick_code(&self, on: bool) {
+        self.shared.stick_code_on.store(on, Ordering::Relaxed);
     }
 
     /// The disc in the drive and how many the game has, for a game on more than one.
@@ -778,6 +791,7 @@ impl Worker {
             self.displaced(&started_from, &*core);
         }
         self.publish_discs(&*core);
+        self.shared.stick_code.store(core.stick_code(), Ordering::Relaxed);
         let offered = core.option_cheats();
         if !offered.is_empty() {
             *self.shared.option_cheats.lock().unwrap_or_else(|e| e.into_inner()) = Some(offered);
@@ -934,6 +948,7 @@ impl Worker {
             }
             core.set_touch(unpack_touch(self.shared.touch.load(Ordering::Relaxed)));
             core.set_lid(self.shared.lid.load(Ordering::Relaxed));
+            core.set_stick_code(self.shared.stick_code_on.load(Ordering::Relaxed));
             let sticks = self.shared.sticks.load(Ordering::Relaxed);
             core.set_sticks(std::array::from_fn(|i| (sticks >> (16 * i)) as u16 as i16));
             crate::latency::emu_frame(input.0);

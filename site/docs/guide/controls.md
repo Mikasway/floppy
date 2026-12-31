@@ -26,6 +26,7 @@ These are set in <kbd>MENU</kbd> → More → Game controls:
 - **Layout**: Top Screen, Bottom Screen or Both (70%). <kbd>L2</kbd> still switches while you play, without changing the setting.
 - **Scale**, with one screen alone: Fit keeps the DS shape, Full Screen fills the whole panel.
 - **Switch Screens** and **Touch (Stylus)**: their buttons. The game never gets them.
+- **Move with Stick**, only in a game that has it: the left stick moves the character and the right stick moves the stylus. In Metroid Prime Hunters the right stick aims, and is the stylus while you hold <kbd>R2</kbd>. Off gives the stylus back to the left stick. It needs two sticks and the DSperate core, and stays off in hardcore.
 
 With only the top screen showing there's nothing to touch: press <kbd>L2</kbd> first. A console without a left stick has the screens but no stylus.
 

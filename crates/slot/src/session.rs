@@ -444,6 +444,7 @@ impl Session {
         if let Some(emu) = &self.emu {
             emu.set_preemptive(self.app.preemptive_frames());
             self.app.set_eased(emu.eased());
+            self.app.set_stick_code(emu.stick_code());
             if let Some(offered) = emu.take_option_cheats() {
                 self.app.adopt_option_cheats(&offered);
             }
@@ -456,6 +457,7 @@ impl Session {
                 self.app.set_discs(emu.discs());
             }
         } else {
+            self.app.set_stick_code(0);
             self.app.set_discs(None);
         }
         if let Some((stem, serial)) = self.app.take_link_reload() {

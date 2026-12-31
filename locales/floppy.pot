@@ -2571,6 +2571,9 @@ msgstr ""
 msgid "Touch (Stylus)"
 msgstr ""
 
+msgid "Move with Stick"
+msgstr ""
+
 msgid "Touch"
 msgstr ""
 

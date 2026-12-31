@@ -207,6 +207,8 @@ fn the_ds_plus_always_has_a_stick() {
     assert!(Keymap::DsOs.has_stick("rgdsplus"));
     assert!(Keymap::BaseOs.has_stick("rg35xxh"));
     assert!(!Keymap::BaseOs.has_stick("rgsp"));
+    assert!(Keymap::BaseOs.has_right_stick("rg34xxsp"));
+    assert!(!Keymap::BaseOs.has_right_stick("rg40xxv") && !Keymap::BaseOs.has_right_stick("rgsp"));
 }
 
 #[test]

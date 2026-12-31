@@ -39,6 +39,26 @@ struct Api {
     close: unsafe extern "C" fn(Handle),
     /// Absent from a `slot_ds.so` older than this: the game plays, without achievements.
     ram: Option<Ram>,
+    /// Absent from an older `slot_ds.so`: the sticks do not reach the game.
+    sticks: Option<Sticks>,
+}
+
+struct Sticks {
+    code: unsafe extern "C" fn(Handle) -> i32,
+    set_code: unsafe extern "C" fn(Handle, i32),
+    set: unsafe extern "C" fn(Handle, i16, i16, i16, i16),
+}
+
+impl Sticks {
+    fn load(lib: &Library) -> Option<Sticks> {
+        unsafe {
+            Some(Sticks {
+                code: *lib.get(b"slot_ds_stick_code").ok()?,
+                set_code: *lib.get(b"slot_ds_set_stick_code").ok()?,
+                set: *lib.get(b"slot_ds_set_sticks").ok()?,
+            })
+        }
+    }
 }
 
 impl Api {
@@ -67,6 +87,7 @@ impl Api {
                 state_load: sym(lib, b"slot_ds_state_load")?,
                 close: sym(lib, b"slot_ds_close")?,
                 ram: sym(lib, b"slot_ds_ram").ok(),
+                sticks: Sticks::load(lib),
             })
         }
     }
@@ -229,6 +250,25 @@ impl RetroCore for DsperateCore {
 
     fn set_lid(&mut self, shut: bool) {
         self.lid = shut;
+    }
+
+    fn set_sticks(&mut self, [lx, ly, rx, ry]: [i16; 4]) {
+        if let Some(sticks) = &self.api.sticks {
+            unsafe { (sticks.set)(self.ds, lx, ly, rx, ry) };
+        }
+    }
+
+    fn stick_code(&self) -> u8 {
+        match self.api.sticks.as_ref().filter(|_| self.loaded) {
+            Some(sticks) => unsafe { (sticks.code)(self.ds) as u8 },
+            None => 0,
+        }
+    }
+
+    fn set_stick_code(&mut self, on: bool) {
+        if let Some(sticks) = self.api.sticks.as_ref().filter(|_| self.loaded) {
+            unsafe { (sticks.set_code)(self.ds, on as i32) };
+        }
     }
 
     fn takes_xy(&self) -> bool {

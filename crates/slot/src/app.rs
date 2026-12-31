@@ -865,6 +865,7 @@ pub struct App {
     pub(crate) root: Option<PathBuf>,
     state: SlotState,
     left_stick: bool,
+    right_stick: bool,
     controls: Controls,
     game_controls: crate::game_controls::GameControls,
     local_controls_console: bool,
@@ -1579,6 +1580,7 @@ impl App {
             root: None,
             state: SlotState::default(),
             left_stick: false,
+            right_stick: false,
             controls: Controls::default(),
             game_controls: Default::default(),
             local_controls_console: false,
@@ -3628,6 +3630,7 @@ impl App {
             | QuickRow::LocalScale
             | QuickRow::LocalSwitch
             | QuickRow::LocalTouch
+            | QuickRow::LocalStick
             | QuickRow::LocalRumble
             | QuickRow::RestoreLocalControls
             | QuickRow::LocalUp
@@ -6612,6 +6615,10 @@ impl App {
         self.left_stick = present;
     }
 
+    pub fn set_right_stick(&mut self, present: bool) {
+        self.right_stick = present;
+    }
+
     pub fn left_stick_dpad(&self) -> bool {
         // It is the stylus while a DS game answers.
         self.left_stick && self.state.left_stick_dpad && !self.ds_answers()
@@ -9096,6 +9103,7 @@ impl App {
             | QuickRow::LocalScale
             | QuickRow::LocalSwitch
             | QuickRow::LocalTouch
+            | QuickRow::LocalStick
             | QuickRow::LocalRumble
             | QuickRow::RestoreLocalControls
             | QuickRow::LocalUp
@@ -9156,6 +9164,9 @@ impl App {
         }
         if row == QuickRow::LocalScale {
             return self.flip_ds_fill();
+        }
+        if row == QuickRow::LocalStick {
+            return self.flip_ds_stick();
         }
         if matches!(row, QuickRow::LocalScope | QuickRow::LocalRumble) && self.open_local_controls(row) {
             return;
@@ -9605,6 +9616,7 @@ impl App {
             | QuickRow::LocalScale
             | QuickRow::LocalSwitch
             | QuickRow::LocalTouch
+            | QuickRow::LocalStick
             | QuickRow::LocalRumble
             | QuickRow::RestoreLocalControls
             | QuickRow::LocalUp
