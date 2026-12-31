@@ -223,7 +223,7 @@ const HEART_RIM: [u8; 3] = [0x2b, 0x04, 0x08];
 
 /// The check's gold for one cell of a shape, by whether the shape goes on above and below it:
 /// light on the shape's top row, shade on its bottom row. The one gold of the finished check
-/// and the trophy counter.
+/// and the achievements' gauge.
 pub(crate) fn check_gold(inked_above: bool, inked_below: bool) -> [u8; 3] {
     match (inked_above, inked_below) {
         (false, _) => CHECK_LIGHT,

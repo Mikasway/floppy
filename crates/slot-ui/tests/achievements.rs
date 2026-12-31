@@ -1,8 +1,7 @@
 use slot_ui::{
-    achievement_badge_face, draw_unlock_popup, shelf_header_face, shelf_header_rect, shelf_header_room,
-    sheet_mark_face, trophy_plate_clear_of, trophy_plate_face, trophy_plate_rect,
-    unlock_popup_face, Canvas, Draw, TexId, TrophyLook, UndoFace, BADGE_PX, CHECK_INK,
-    CHECK_SHADE, POPUP_BADGE_PX, SPARKLE_FRAMES,
+    achievement_badge_face, band_y, draw_title_over_gauge, draw_unlock_popup, shelf_header_face, sheet_mark_face,
+    trophy_gauge_face, trophy_gauge_rect, unlock_popup_face, Canvas, Draw, Printed, TexId, TrophyLook, UndoFace,
+    BADGE_PX, CHECK_INK, CHECK_SHADE, POPUP_BADGE_PX, SPARKLE_FRAMES, TITLE_LINE_H,
 };
 
 fn px(f: &UndoFace, x: u32, y: u32) -> [u8; 3] {
@@ -17,87 +16,49 @@ fn the_trophy_looks_follow_the_count() {
     assert_eq!(TrophyLook::of(38, 38), TrophyLook::Full);
 }
 
-/// The colours of the slot bar, and the cup alone in the check's gold, lined in black.
+/// How many of the gauge's twelve parts are gold, on its upper row.
+fn lit(unlocked: u32, total: u32) -> usize {
+    let f = trophy_gauge_face(unlocked, total, None);
+    let y = f.h / 2;
+    // The cup's foot stands on that row too: past it.
+    let row: Vec<bool> = (28..f.w).map(|x| [CHECK_INK, CHECK_SHADE].contains(&px(&f, x, y))).collect();
+    row.windows(2).filter(|w| w[1] && !w[0]).count() + usize::from(row[0])
+}
+
 #[test]
-fn the_counter_is_on_the_shelf_headers_plate_and_its_cup_alone_is_gold() {
-    for light in [false, true] {
-        let header = shelf_header_face("Kirby", 720.0, light);
-        for (unlocked, total) in [(0, 38), (12, 38), (38, 38), (112, 112)] {
-            let f = trophy_plate_face(unlocked, total, None, light);
-            assert_eq!((f.w, f.h), (132, 36), "{unlocked}/{total}");
-            for y in 0..f.h - 8 {
-                for x in 0..6 {
-                    assert_eq!(px(&f, x, y), px(&header, x, y), "left side ({x}, {y})");
-                    assert_eq!(px(&f, f.w - 1 - x, y), px(&header, header.w - 1 - x, y), "right side");
-                }
-            }
-            let gold = [CHECK_INK, CHECK_SHADE];
-            let at = (0..f.h).flat_map(|y| (0..f.w).map(move |x| (x, y))).filter(|(x, y)| gold.contains(&px(&f, *x, *y)));
-            let at: Vec<(u32, u32)> = at.collect();
-            assert!(!at.is_empty(), "no cup");
-            for (x, y) in at {
-                for (nx, ny) in [(x - 2, y), (x + 2, y), (x, y - 2), (x, y + 2)] {
-                    let by = px(&f, nx, ny);
-                    assert!(by == [0; 3] || gold.contains(&by), "the cup is not lined at ({nx}, {ny}): {by:?}");
-                }
-            }
-        }
+fn the_gauge_fills_and_is_full_only_once_every_achievement_is_unlocked() {
+    for (unlocked, total, parts) in [(0, 38, 0), (1, 112, 1), (19, 38, 6), (111, 112, 11), (112, 112, 12), (0, 0, 0)] {
+        assert_eq!(lit(unlocked, total), parts, "{unlocked}/{total}");
     }
-    // Wider only past what it holds.
-    assert!(trophy_plate_face(1000, 1000, None, false).w > 132);
 }
 
 #[test]
 fn the_sparkle_plays_then_stops() {
-    let still = trophy_plate_face(38, 38, None, false);
-    let mid = trophy_plate_face(38, 38, Some(4), false);
-    let after = trophy_plate_face(38, 38, Some(SPARKLE_FRAMES), false);
+    let still = trophy_gauge_face(38, 38, None);
+    let mid = trophy_gauge_face(38, 38, Some(4));
+    let after = trophy_gauge_face(38, 38, Some(SPARKLE_FRAMES));
     assert_ne!(still.rgba, mid.rgba);
     assert_eq!(still.rgba, after.rgba);
 }
 
+/// Under the title, over the bar; and as wide at most as the side of the list, whatever the count.
 #[test]
-fn the_counter_hangs_from_the_top_edge_8_px_in_from_the_right() {
-    let face = trophy_plate_face(12, 38, None, false);
-    for cw in [640.0, 720.0] {
-        let canvas = Canvas { w: cw, h: 480.0 };
-        let [x, y, w, h] = trophy_plate_rect(canvas, (TexId::from_raw(1), face.w, face.h));
-        assert_eq!((y, h), (0.0, 36.0), "on {cw}");
-        assert_eq!((w, x + w), (face.w as f32, cw - 8.0), "on {cw}");
-    }
-}
-
-#[test]
-fn a_long_name_set_beside_the_counter_never_meets_it() {
-    let long =
-        "Final Fantasy Crystal Chronicles Ring of Fates, Echoes of Time and My Life as a King";
-    for cw in [640.0, 720.0] {
-        let canvas = Canvas { w: cw, h: 480.0 };
-        for (unlocked, total) in [(0, 38), (38, 38), (7, 112), (999, 999)] {
-            let plate = trophy_plate_face(unlocked, total, None, false);
-            let plate = (TexId::from_raw(1), plate.w, plate.h);
-            let counter = cw - trophy_plate_rect(canvas, plate)[0];
-            let set = shelf_header_face(long, shelf_header_room(cw, Some(counter)), false);
-            let header = Some((TexId::from_raw(2), set.w, set.h));
-            assert!(
-                trophy_plate_clear_of(canvas, plate, header),
-                "{unlocked}/{total} on {cw}"
-            );
-            let [hx, _, hw, _] = shelf_header_rect(canvas, set.w, set.h);
-            assert!(
-                hx + hw + 5.0 <= cw - counter,
-                "{unlocked}/{total} on {cw}: no gap"
-            );
-            // Set for the whole canvas, the header would run under the counter: hidden rather.
-            let whole = shelf_header_face(long, cw, false);
-            let header = Some((TexId::from_raw(2), whole.w, whole.h));
-            assert!(
-                !trophy_plate_clear_of(canvas, plate, header),
-                "{unlocked}/{total} on {cw}"
-            );
-            assert!(trophy_plate_clear_of(canvas, plate, None));
+fn the_gauge_stands_between_the_title_and_the_bar() {
+    for (cw, ch) in [(640.0, 480.0), (720.0, 480.0), (720.0, 720.0)] {
+        let canvas = Canvas { w: cw, h: ch };
+        for (unlocked, total) in [(0, 7), (12, 38), (999, 999)] {
+            let face = trophy_gauge_face(unlocked, total, None);
+            let face = (TexId::from_raw(1), face.w, face.h);
+            let [x, y, w, h] = trophy_gauge_rect(canvas, cw / 2.0, face);
+            assert!((x + w / 2.0 - cw / 2.0).abs() <= 0.5);
+            assert_eq!(y + h, band_y(canvas));
+            assert!(w <= 212.0, "{unlocked}/{total}: {w} wide");
+            let mut out = Vec::new();
+            draw_title_over_gauge(canvas, Printed::new(TexId::from_raw(2), 200), TITLE_LINE_H, 1.0, &mut out);
+            // The letters stop eight pixels over the foot of their face.
+            assert!(matches!(out[..], [Draw::Tex { y: top, h, .. }] if top + h - 8.0 <= y + 4.0), "{out:?} over {y}");
+            assert!(shelf_header_face("Kirby", None, cw).h < y as u32);
         }
-        assert_eq!(shelf_header_room(cw, None), cw);
     }
 }
 
@@ -117,7 +78,7 @@ fn a_locked_badge_is_grey_and_the_popup_fits() {
     assert!(sheet_mark_face(true).rgba != sheet_mark_face(false).rgba);
 }
 
-/// On the shelf it hides neither the name nor the counter at the top, nor the title over the bar.
+/// On the shelf it hides neither the name nor the game's words under it, and stays over the bar.
 #[test]
 fn the_popup_is_clear_of_the_shelf_s_words_and_at_the_top_in_a_game() {
     let face = unlock_popup_face(None, ["Achievement!", "Ring Master"], Some("+10"), 600, true);
@@ -132,7 +93,7 @@ fn the_popup_is_clear_of_the_shelf_s_words_and_at_the_top_in_a_game() {
     for (w, h) in [(720.0, 480.0), (640.0, 480.0), (720.0, 720.0)] {
         let canvas = Canvas { w, h };
         let (top, foot) = at(canvas, 1.0, true).expect("on the shelf");
-        assert!(top > slot_ui::HEADER_H as f32 && foot <= slot_ui::band_y(canvas) - 44.0, "{top}..{foot} at {w}x{h}");
+        assert!(top > slot_ui::words_foot(canvas) && foot < slot_ui::band_y(canvas), "{top}..{foot} at {w}x{h}");
         assert_eq!(at(canvas, 0.0, true), None);
         assert!(at(canvas, 0.01, true).expect("coming in").0 > slot_ui::band_y(canvas), "from the bottom");
         assert_eq!(at(canvas, 1.0, false).expect("in a game").0, 10.0);

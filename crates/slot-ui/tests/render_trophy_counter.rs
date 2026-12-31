@@ -9,9 +9,9 @@ use slot_store::{Cart, Platform};
 use slot_ui::i18n::{set_lang, tr, Lang};
 
 use slot_ui::{
-    cart_face, decode_png_bytes, draw_footer, draw_ground, draw_shelf_header, draw_slot_title,
-    draw_trophy_plate, footer_ink, hud_word, label_text, shelf_header_face,
-    slot_back, slot_front, title_line_face, trophy_plate_rect, Canvas, Draw, Gauge,
+    cart_face, decode_png_bytes, draw_footer, draw_ground, draw_shelf_header, draw_title_over_gauge,
+    draw_trophy_gauge, footer_ink, hud_word, label_text, shelf_header_face,
+    slot_back, slot_front, title_line_face, Canvas, Draw, Gauge,
     Printed, Shelf, TexId, UndoFace, SLOT_H, SLOT_W, SLOT_WALLPAPER_PNG,
 };
 
@@ -111,11 +111,6 @@ fn carts(stems: &[&str]) -> Vec<Cart> {
         .collect()
 }
 
-/// The width the header is set for beside a counter reaching `counter` in from the right.
-fn header_room(cw: f32, counter: Option<f32>) -> f32 {
-    slot_ui::shelf_header_room(cw, counter)
-}
-
 const LONG: &str = "Final Fantasy Crystal Chronicles Ring of Fates, Echoes of Time and My Life as a King";
 
 /// A scene: its name, the shelf's header if any, the games, the count.
@@ -166,11 +161,10 @@ fn wall(canvas: Canvas, scene: &Scene, light: bool) -> (Vec<u8>, u32, u32) {
     );
     shelf.draw(canvas, 0.0, Some(slot), &mut out);
     let (tex, w, h) = faces.face(title_line_face(&below));
-    draw_slot_title(canvas, Printed::new(tex, w), h, 1.0, &mut out);
-    let plate = faces.face(slot_ui::trophy_plate_face(*unlocked, *total, None, light));
+    draw_title_over_gauge(canvas, Printed::new(tex, w), h, 1.0, &mut out);
+    let gauge_face = faces.face(slot_ui::trophy_gauge_face(*unlocked, *total, None));
     if let Some(name) = header {
-        let counter = canvas.w - trophy_plate_rect(canvas, plate)[0];
-        let face = faces.face(shelf_header_face(name, header_room(canvas.w, Some(counter)), light));
+        let face = faces.face(shelf_header_face(name, None, canvas.w));
         draw_shelf_header(canvas, Some(face), 1.0, &mut out);
     }
     let ink = footer_ink(light);
@@ -181,7 +175,7 @@ fn wall(canvas: Canvas, scene: &Scene, light: bool) -> (Vec<u8>, u32, u32) {
         display: Default::default(),
     };
     draw_footer(canvas, gauge, None, Printed::new(clock, cw), ink, &mut out);
-    draw_trophy_plate(canvas, Some(plate), &mut out);
+    draw_trophy_gauge(canvas, canvas.w / 2.0, gauge_face, 1.0, &mut out);
     (raster(&out, &faces, canvas), canvas.w as u32, canvas.h as u32)
 }
 

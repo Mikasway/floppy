@@ -2,12 +2,13 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use slot_store::Platform;
-
 use slot_ui::{
-    band_y, draw_title_over_reason, foot_y, reason_face, title_line_face, title_over_reason_face,
-    Canvas, Draw, Printed, TexId, UndoFace,
+    draw_slot_title, draw_title_over_gauge, draw_title_over_reason, reason_face, title_line_face, title_over_reason_face, words_foot,
+    words_over_games, Canvas, Draw, Printed, TexId, UndoFace,
 };
+
+/// Where the shelf's name ends.
+const NAME_FOOT: f32 = 46.0;
 
 const LONG: &str = "Quest for the Longest Title Ever Put on a Cartridge Sold in Europe Volume Two";
 /// Accents over the reason's capitals, a cedilla under the title's.
@@ -56,6 +57,7 @@ fn stood(canvas: Canvas, title: Option<&str>, reason: &str, of: fn(&UndoFace) ->
     let on = |id, f: &UndoFace| (Printed::new(TexId::from_raw(id), f.w), f.h);
     let mut out = Vec::new();
     draw_title_over_reason(canvas, title.as_ref().map(|t| on(1, t)), on(2, &reason), 1.0, &mut out);
+    words_over_games(canvas, &mut out);
     out.iter()
         .map(|d| {
             let Draw::Tex { x, y, w, h, tex, .. } = *d else {
@@ -73,14 +75,10 @@ fn stood(canvas: Canvas, title: Option<&str>, reason: &str, of: fn(&UndoFace) ->
 }
 
 #[test]
-fn the_title_and_the_reason_hold_between_the_cart_and_the_bar() {
+fn the_title_and_the_reason_hold_between_the_shelf_s_name_and_the_cart() {
     let _turn = turn();
-    let pixel = true;
-
     for w in [640.0, 720.0] {
         let canvas = Canvas { w, h: 480.0 };
-        // The NES's games are the lowest.
-        let foot = foot_y(canvas, Platform::Nes);
         for title in TITLES {
             for reason in REASONS {
                 let what = format!("{title} / {reason}, {w}");
@@ -88,13 +86,11 @@ fn the_title_and_the_reason_hold_between_the_cart_and_the_bar() {
                 let [t, r] = at[..] else {
                     panic!("{what}: {} faces drawn", at.len());
                 };
-                assert!(r[3] <= band_y(canvas), "{what}: on the bar, {r:?}");
+                assert!(r[3] < words_foot(canvas) + 8.0, "{what}: on the game, {r:?}");
                 let bare = stood(canvas, Some(title), reason, letters);
                 // One pixel of the font is 2: a cedilla may come down to the height of an accent.
                 assert!(bare[0][3] <= bare[1][2] + 2.0, "{what}: the title is on the reason, {bare:?}");
-                let two = pixel && title == LONG;
-                let over = if two { 9.0 } else { 0.0 };
-                assert!(t[2] >= foot - over - 1.0, "{what}: on the cart, {t:?}, foot {foot}");
+                assert!(t[2] >= NAME_FOOT, "{what}: on the shelf's name, {t:?}");
                 for one in [t, r] {
                     assert!(one[0] >= 20.0 && one[1] <= w - 20.0, "{what}: too wide, {one:?}");
                     let off = (one[0] + one[1] - w) / 2.0;
@@ -104,6 +100,26 @@ fn the_title_and_the_reason_hold_between_the_cart_and_the_bar() {
         }
     }
 
+}
+
+/// The largest title, on two lines, over the gauge or alone.
+#[test]
+fn a_long_title_stays_under_the_shelf_s_name() {
+    let _turn = turn();
+    let face = title_line_face(LONG);
+    let printed = Printed::new(TexId::from_raw(1), face.w);
+    for size in [(640, 480), (720, 480), (720, 720)] {
+        let canvas = Canvas::of(size);
+        let mut out = Vec::new();
+        draw_title_over_gauge(canvas, printed, face.h, 1.0, &mut out);
+        draw_slot_title(canvas, printed, face.h, 1.0, &mut out);
+        words_over_games(canvas, &mut out);
+        for (d, what) in out.iter().zip(["over the gauge", "alone"]) {
+            let Draw::Tex { y, .. } = *d else { panic!("{d:?}") };
+            let top = y + ink(&face)[2] as f32;
+            assert!(top >= NAME_FOOT, "{what} at {size:?}: {top}");
+        }
+    }
 }
 
 #[test]

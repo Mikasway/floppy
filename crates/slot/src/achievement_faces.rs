@@ -8,7 +8,7 @@ use std::path::Path;
 use slot_gfx::{Compositor, TexId};
 use slot_ui::{
     achievement_badge_face, net_window, quick_description_face, quick_list_label_cuts,
-    quick_list_label_face, quick_value_face, sheet_header_face, sheet_mark_face, trophy_badge_face, trophy_plate_face, unlock_popup_face,
+    quick_list_label_face, quick_value_face, sheet_header_face, sheet_mark_face, trophy_badge_face, trophy_gauge_face, unlock_popup_face,
     SheetLine, TrophyLook, UndoFace, BADGE_PX, POPUP_BADGE_PX,
 };
 
@@ -20,8 +20,8 @@ const DESCRIPTION_CHARS: usize = 52;
 
 #[derive(Default)]
 pub struct AchievementSync {
-    /// Each with the bar it was drawn for, light or not.
-    plate: Option<((Plate, bool), Face)>,
+    plate: Option<(Plate, Face)>,
+    /// With the bar it was drawn for, light or not.
     popup: Option<((u64, bool), Face)>,
     sheet: Option<SheetSync>,
     spare: Vec<TexId>,
@@ -117,23 +117,22 @@ impl AchievementSync {
     }
 
     fn sync_plate(&mut self, app: &mut App, compositor: &mut Compositor) {
-        let light = app.light();
         let Some(plate) = app.achievements().plate() else {
             return;
         };
         if self
             .plate
             .as_ref()
-            .is_some_and(|(shown, _)| *shown == (plate, light))
+            .is_some_and(|(shown, _)| *shown == plate)
         {
             return;
         }
         if let Some((_, face)) = self.plate.take() {
             self.spare.push(face.0);
         }
-        let face = trophy_plate_face(plate.unlocked, plate.total, plate.sparkle, light);
+        let face = trophy_gauge_face(plate.unlocked, plate.total, plate.sparkle);
         let face = upload(compositor, &mut self.spare, &face);
-        self.plate = Some(((plate, light), face));
+        self.plate = Some((plate, face));
         app.achievements_mut().set_plate_face(Some(face));
     }
 

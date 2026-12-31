@@ -368,6 +368,9 @@ nouvelles consoles, les menus et la synchronisation. Il s’appuie aussi sur le 
   méthode de découpage des étiquettes et son générateur de listes (adapté ici dans
   `tools/make-cart-labels.py` pour la PSP et les consoles Sega), la recherche des noms de jeux
   (`thumbs.rs`).
+- **[Dan Patrick](https://archive.org/details/console-logos-professionally-redrawn-plus-official-versions)** :
+  ses logos de consoles ont servi de modèle aux signes PlayStation et Dreamcast, redessinés en
+  pixels. Les noms et les signes des consoles restent la propriété de leurs marques.
 - **[Anbernic H700 StockOS Modification](https://github.com/cbepx-me/Anbernic-H700-RG-xx-StockOS-Modification)**
   (cbepx-me) : la référence qui a montré comment l'OS Anbernic lance son PPSSPP.
 - **L'OS d'origine Anbernic** : la SDL avec le pilote « mali », les bibliothèques de

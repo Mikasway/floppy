@@ -466,7 +466,7 @@ fn words(a: &App) -> [Option<(f32, f32)>; 2] {
 
 #[test]
 fn the_reason_is_drawn_with_the_title_or_without_and_by_name_the_title_has_not_moved() {
-    let rest = slot_ui::slot_name_y(slot_ui::Canvas::FRAMED) + slot_ui::HINT_H as f32;
+    let rest = slot_ui::words_foot(slot_ui::Canvas::FRAMED) - 3.0;
     let title_rest = rest - slot_ui::TITLE_LINE_H as f32;
     let settled = |show_titles, reason| {
         let d = card();

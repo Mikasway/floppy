@@ -75,6 +75,11 @@ fn bar_x(canvas: Canvas) -> f32 {
     canvas.w - SIDE - GAP - SCROLL_W
 }
 
+/// The middle of the side the chosen game is on.
+pub fn list_side_x(canvas: Canvas) -> f32 {
+    canvas.w - SIDE / 2.0
+}
+
 /// The room of a title, and of the line under it, at the faces' own size.
 pub fn shelf_list_rooms(canvas: Canvas) -> (f32, f32) {
     let room = (bar_x(canvas) - GAP) / zoom() - LEFT;
@@ -106,7 +111,7 @@ pub fn list_cart_rect(canvas: Canvas, cart: &Cart, mould: Option<HomeMould>, box
     };
     let scale = (CART.0 / w).min(CART.1 / (h * (1.0 - above)));
     let (w, h) = ((w * scale).round(), (h * scale).round());
-    let x = canvas.w - SIDE / 2.0 - w / 2.0;
+    let x = list_side_x(canvas) - w / 2.0;
     let y = canvas.inset_y() + CART_Y - h * (1.0 + above) / 2.0;
     [x.round(), y.round(), w, h]
 }

@@ -57,6 +57,9 @@ Shimmerless shader
 Typeface
 :   [Open Sans](https://github.com/googlefonts/opensans), under the SIL Open Font License
 
+Signs of the PlayStation and of the Dreamcast
+:   Redrawn in pixels after the [console logos](https://archive.org/details/console-logos-professionally-redrawn-plus-official-versions) of Dan Patrick
+
 Symbols
 :   [Nerd Fonts](https://www.nerdfonts.com) by Ryan L. McIntyre, under MIT
 
@@ -71,6 +74,6 @@ Cartridge sounds
 
 </div>
 
-<p class="credits-fine">Game Boy is a trademark of Nintendo. slot is not affiliated with Nintendo.</p>
+<p class="credits-fine">Game Boy is a trademark of Nintendo. The names of the other consoles, and the signs of the PlayStation and of the Dreamcast, belong to their owners. slot is not affiliated with any of them.</p>
 
 </div>

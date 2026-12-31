@@ -84,16 +84,20 @@ mod rebuild;
 pub mod readable;
 mod receipt;
 mod refusal;
+mod shelf_emblem;
+pub use shelf_emblem::Emblem;
 mod shelf_header;
 pub use shelf_header::{
-    draw_shelf_header, favorites_header_face, shelf_header_face, shelf_header_name,
+    draw_shelf_header, shelf_header_face, shelf_header_name,
     shelf_header_rect, shelf_header_room,
     HEADER_H,
 };
 mod shelf;
 mod shelf_list;
 mod shelf_size;
+mod shelf_words;
 pub use shelf_size::{foot_y, shelf_scale};
+pub use shelf_words::{words_foot, words_over_games};
 mod shelf_grid;
 mod collection_wall;
 mod collection_crate;
@@ -149,9 +153,9 @@ mod toast;
 mod umd_disc;
 
 pub use achievements::{
-    achievement_badge_face, draw_trophy_plate, draw_unlock_popup, sheet_header_face,
-    sheet_mark_face, trophy_badge_face, trophy_plate_clear_of, trophy_plate_face,
-    trophy_plate_rect, unlock_popup_face, AchievementSheet, SheetLine, TrophyLook, BADGE_PX, SPARKLE_FRAMES, POPUP_BADGE_PX,
+    achievement_badge_face, draw_trophy_gauge, draw_unlock_popup, sheet_header_face,
+    sheet_mark_face, trophy_badge_face, trophy_gauge_face, trophy_gauge_rect,
+    unlock_popup_face, AchievementSheet, SheetLine, TrophyLook, BADGE_PX, SPARKLE_FRAMES, POPUP_BADGE_PX,
 };
 pub use art::decode as decode_png;
 pub use backdrop::{
@@ -265,6 +269,7 @@ pub use rebuild::{headline_face, HEADLINE_PX, rebuild_count_face, rebuild_title_
 pub use receipt::{receipt_blank, receipt_face, ReceiptText};
 pub use refusal::Refusal;
 pub use shelf_list::{
+    list_side_x,
     chosen_row_faces, draw_shelf_list, list_cart_rect, list_mark_faces, shelf_list_rooms, shelf_list_window,
     shelf_row_face, ChosenRow, ShelfListFaces, LIST_ROWS,
 };
@@ -289,7 +294,7 @@ pub use message_frame::{
 };
 pub use slot_chrome::{
     band_y, draw_empty_slot, draw_slot_back, draw_slot_front, draw_slot_title,
-    draw_title_over_reason,
+    draw_title_over_gauge, draw_title_over_reason,
     ease, edge, housing, opening, recess, seated_rect, slot_name_y, SlotChrome, ALERT_PX, LIP_H,
     MOUTH_H, MOUTH_W,
 };

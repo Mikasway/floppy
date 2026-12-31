@@ -1,9 +1,9 @@
 //! The header of a collection's shelf, drawn into one texture: again when the shelf's
-//! name, the language, the bar's colour, the canvas' width or the room the trophy
-//! counter leaves it changes.
+//! name, the language or the canvas' width changes.
 
 use slot_gfx::{Compositor, TexId};
 use slot_ui::i18n::{lang, Lang};
+use slot_ui::Emblem;
 
 use crate::app::App;
 
@@ -13,10 +13,8 @@ pub struct HeaderKey {
     pub name: String,
     pub lang: Lang,
     pub canvas_w: u32,
-    /// The favorites have their heart before the name.
-    pub heart: bool,
-    /// The light bar: the plate is made of its stuff.
-    pub light: bool,
+    /// The drawing before the name.
+    pub emblem: Option<Emblem>,
 }
 
 #[derive(Default)]
@@ -26,28 +24,21 @@ pub struct ShelfHeaderSync {
 }
 
 impl HeaderKey {
-    /// What the header must show now (none off a collection's shelf): set beside the trophy
-    /// counter when the wall shows it, or between the corners of a collection's page, so a long
-    /// name is cut.
+    /// What the header must show now (none off a collection's shelf): set between
+    /// the corners of a collection's page, so a long name is cut.
     pub fn of(app: &App) -> Option<HeaderKey> {
         let name = app.shelf_header_view()?;
         let canvas = app.canvas();
-        let counter = app
-            .shown_trophy_plate()
-            .map(|face| canvas.w - slot_ui::trophy_plate_rect(canvas, face)[0])
-            .or(app.collection_page_corners());
         Some(HeaderKey {
             name,
             lang: lang(),
-            canvas_w: slot_ui::shelf_header_room(canvas.w, counter) as u32,
-            heart: app.header_has_heart(),
-            light: app.light(),
+            canvas_w: slot_ui::shelf_header_room(canvas.w, app.collection_page_corners()) as u32,
+            emblem: app.header_emblem(),
         })
     }
 
     pub fn face(&self) -> slot_ui::UndoFace {
-        let draw = if self.heart { slot_ui::favorites_header_face } else { slot_ui::shelf_header_face };
-        draw(&self.name, self.canvas_w as f32, self.light)
+        slot_ui::shelf_header_face(&self.name, self.emblem, self.canvas_w as f32)
     }
 }
 
@@ -86,48 +77,19 @@ mod tests {
     use super::*;
 
     fn key(lang: Lang) -> HeaderKey {
-        HeaderKey {
-            name: "Final Fantasy".into(),
-            lang,
-            canvas_w: 720,
-            heart: false,
-            light: false,
-        }
+        HeaderKey { name: "Final Fantasy".into(), lang, canvas_w: 720, emblem: None }
     }
 
     #[test]
-    fn the_header_is_drawn_again_when_the_name_the_language_or_the_bar_changes() {
-        let sync = ShelfHeaderSync {
-            tex: None,
-            shown: Some(key(Lang::En)),
-        };
+    fn the_header_is_drawn_again_when_the_name_the_language_the_drawing_or_the_room_changes() {
+        let sync = ShelfHeaderSync { tex: None, shown: Some(key(Lang::En)) };
         assert!(!sync.stale(&key(Lang::En)), "drawn again for nothing");
         assert!(sync.stale(&key(Lang::Fr)), "the language kept the old name");
-        let other = HeaderKey {
-            name: "Mario".into(),
-            ..key(Lang::En)
-        };
+        let other = HeaderKey { name: "Mario".into(), ..key(Lang::En) };
         assert!(sync.stale(&other), "another shelf kept the old header");
-        let light = HeaderKey { light: true, ..key(Lang::En) };
-        assert!(sync.stale(&light), "the light bar kept the dark plate");
-        assert_ne!(light.face().rgba, key(Lang::En).face().rgba, "the same plate over both bars");
+        let favorites = HeaderKey { emblem: Some(Emblem::Favorites), ..key(Lang::En) };
+        assert!(sync.stale(&favorites), "the favorites kept the header of a collection of their name");
+        assert!(sync.stale(&HeaderKey { canvas_w: 640, ..key(Lang::En) }), "kept the wider room");
         assert!(ShelfHeaderSync::default().stale(&key(Lang::En)));
-    }
-
-    #[test]
-    fn the_header_is_drawn_again_when_the_trophy_counter_s_room_changes() {
-        let sync = ShelfHeaderSync {
-            tex: None,
-            shown: Some(key(Lang::En)),
-        };
-        // "7 / 12" then "12 / 112": a wider counter leaves the header less room.
-        for counter in [136.0, 146.0] {
-            let room = slot_ui::shelf_header_room(720.0, Some(counter + 10.0));
-            let beside = HeaderKey {
-                canvas_w: room as u32,
-                ..key(Lang::En)
-            };
-            assert!(sync.stale(&beside), "kept the room of no counter beside a {counter} one");
-        }
     }
 }
