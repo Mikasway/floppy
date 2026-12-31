@@ -390,9 +390,9 @@ Everything planned for Floppy, idea by idea, and how far along each one is. What
 it will come with the next one. There are no dates here, and the list can change along the way.
 
 <!-- roadmap:start -->
-**Updated: 30 December 2026**
+**Updated: 31 December 2026**
 
-✅ **41 done**, in the next version · 🔨 **20 in progress** · 📝 **14 to come**
+✅ **41 done**, in the next version · 🔨 **20 in progress** · 📝 **12 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 6 · 🔨 1</summary>
@@ -465,13 +465,11 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>New consoles and new games</b> · ✅ 1 · 🔨 2 · 📝 4</summary>
+<summary><b>New consoles and new games</b> · ✅ 1 · 🔨 2 · 📝 2</summary>
 
 - ✅ **Know what your console can play.** Accepted formats and the files to add, console by console.
 - 🔨 **PC games and indie games.** Games brought to the console, with a return to the shelf when you quit them.<br>*Already there:* the PortMaster shelf and a first game. *Still to do:* more games, adventure games and small fantasy consoles.
 - 🔨 **Add Dreamcast on H700.** Integrate the Nodosumi libretro core, launch games from the shelf, and validate controls, saves, and performance on RG34XX SP.<br>*Already there:* the Nodosumi core, the shelf, games in their case, and a memory card kept for each game. *Still to do:* test real games, controls, saves and performance on RG34XX SP.
-- 📝 **More lightweight consoles.** Handhelds and home consoles from the 80s and 90s, and arcade, each with its own cartridge or disc.
-- 📝 **Everything that runs well on the H700 chip.** A console joins the shelf if picture, sound and battery hold up on the RG34XX SP.
 - 📝 **Measure the 3D consoles.** Try the 3D consoles of the late 90s, and keep only the games that run well.
 - 📝 **An arcade cabinet.** Arcade games live on a small cabinet.
 
