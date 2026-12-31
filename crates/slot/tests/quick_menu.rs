@@ -1004,7 +1004,7 @@ fn fake_faces(a: &mut App) {
     let id = TexId::from_raw;
     a.set_quick_menu_faces(QuickMenuFaces {
         labels: (0..QuickRow::ALL.len())
-            .map(|i| [(id(1000 + i), 200, 40), (id(1100 + i), 200, 40)])
+            .map(|i| [(id(1000 + i), 200, 40), (id(1500 + i), 200, 40)])
             .collect(),
         label_cuts: Vec::new(),
         pointer: (id(700), 32, 48),
@@ -1050,7 +1050,7 @@ fn fake_faces(a: &mut App) {
 
 fn label(row: QuickRow, lit: bool) -> usize {
     if lit {
-        1100 + row.index()
+        1500 + row.index()
     } else {
         1000 + row.index()
     }
@@ -1516,7 +1516,7 @@ fn rows_in_hand_keep_clear(a: &mut App, value_w: Option<u32>, gap: f32) -> usize
             .enumerate()
             .map(|(i, r)| {
                 let w = slot_ui::quick_label_face(*r, true).w;
-                [(id(1000 + i), w, 40), (id(1100 + i), w, 40)]
+                [(id(1000 + i), w, 40), (id(1500 + i), w, 40)]
             })
             .collect(),
         label_cuts: QuickRow::ALL.iter().map(|r| slot_ui::quick_label_cuts(*r)).collect(),
@@ -1567,7 +1567,7 @@ fn rows_in_hand_keep_clear(a: &mut App, value_w: Option<u32>, gap: f32) -> usize
             }
             open_at(a, row);
             let out = frame(a);
-            let lit = TexId::from_raw(1100 + row.index());
+            let lit = TexId::from_raw(1500 + row.index());
             let (lx, ly, label_ends) = out
                 .iter()
                 .find_map(|d| match *d {
