@@ -5150,24 +5150,18 @@ impl App {
         self.shelf_platform = slot_ui::Printed::default();
     }
 
+    /// What is said for a moment in the place of the game's title. The shelf's name is in its
+    /// header, at the top of the wall.
     pub fn slot_text(&self) -> Option<String> {
-        // A collection's name is in its header, at the top of the wall; a jump to a
-        // letter there shows the game's title at once, as a step does.
+        // On a collection a jump to a letter shows the game's title at once, as a step does.
         if self.on_collection() || self.on_music() || self.on_collection_wall() || self.wall_above().is_some() {
             return None;
         }
         if let Some(letter) = self.slot_letter {
             return Some(letter.to_string());
         }
-        let name = self.shelf_platform_name()?;
-        Some(match self.finished_on_shelf() {
-            Some((done, total)) => format!(
-                "{} · {}",
-                slot_ui::i18n::tr(name),
-                slot_ui::i18n::tr(&format!("{done}/{total} finished"))
-            ),
-            None => name.to_string(),
-        })
+        let (done, total) = self.finished_on_shelf()?;
+        Some(slot_ui::i18n::tr(&format!("{done}/{total} finished")).into_owned())
     }
 
     /// A console's shelf with games marked Finished on it: how many, out of how many.
@@ -5227,7 +5221,7 @@ impl App {
         self.shelf_title = slot_ui::Printed::default();
     }
 
-    /// The name the header says: the collection's on the wall. A list has one whatever its shelf.
+    /// The name the header says: the shelf's, or the collection's a page is about.
     pub fn shelf_header_view(&self) -> Option<String> {
         if self.collection_list.as_ref().is_some_and(crate::collection_list::CollectionList::picking_cover) {
             return Some(slot_ui::i18n::tr(crate::collection_list::COVER).into_owned());
@@ -5246,11 +5240,39 @@ impl App {
         self.collection_list.is_none() && matches!(self.shelves[self.shelf_at].0, Rack::Favorites)
     }
 
-    /// The shelf in front says its name at the top: one of the wall's always, the others in a list
-    /// or a grid.
+    /// The shelf in front says its name at the top. In Visibility a console's says there what START
+    /// does; the music has a name in its own picture, and a shelf with no game none.
     fn has_header(&self) -> bool {
         let named = self.on_collection() || self.on_collection_wall() || self.wall_above().is_some();
-        named || self.list_shown() || self.grid_shown()
+        let games = !self.shelf().carts.is_empty() && !self.editing_visibility && !self.on_music();
+        named || games || self.list_shown() || self.grid_shown()
+    }
+
+    /// The header is drawn under the games of a row, never over the tall ones; over the pages of
+    /// the other views, which go by under it.
+    fn header_under_row(&self) -> bool {
+        !(self.list_shown() || self.grid_shown() || self.wall_shown())
+    }
+
+    fn draw_header(&self, out: &mut Vec<Draw>) {
+        if !self.has_header() {
+            return;
+        }
+        // Dimmed with the row, on the row's own terms: the core picker open over a selected game.
+        let dim = match (self.core_picker_shown(), self.selected_stem()) {
+            (Some(picker), Some(_)) => 1.0 + (CORE_PICKER_DIM - 1.0) * ease(picker.openness(self.now())),
+            _ => 1.0,
+        };
+        slot_ui::draw_shelf_header(self.canvas(), self.shelf_header, dim, out);
+    }
+
+    /// The bar's battery, network and time.
+    pub(crate) fn draw_shelf_footer(&self, out: &mut Vec<Draw>) {
+        self.draw_status_footer(out);
+        if self.wifi_up() {
+            slot_ui::draw_wifi_icon(self.canvas(), self.gauge(), self.wifi_face(), out);
+        }
+        self.draw_kid_icon(out);
     }
 
     /// The trophy counter's face when the wall shows it: not while picking or editing, when
@@ -5271,16 +5293,16 @@ impl App {
         }
     }
 
-    /// The title's and the reason's: they come once the shelf's name is gone.
+    /// The title's and the reason's: they come once `slot_text` is gone.
     fn game_words_alpha(&self) -> f32 {
-        // Over a grid the shelf's name is not in their place.
+        // Over a grid nothing else is in their place.
         if self.grid_shown() {
             return 1.0;
         }
         if (self.name_pending && self.slot_text().is_some()) || self.shelf().gliding() {
             return 0.0;
         }
-        // The title replaces the shelf name without fading.
+        // The title replaces it without fading.
         1.0 - self.slot_name_alpha() / SLOT_NAME_ALPHA
     }
 
@@ -10029,7 +10051,10 @@ impl App {
         }
         self.take_copies();
         self.take_eject_write(false);
-        if self.name_pending && self.shelf_platform.face.is_some() {
+        if self.name_pending && self.slot_text().is_none() {
+            // Nothing to say on the way here: a game finished later does not bring it back.
+            self.name_pending = false;
+        } else if self.name_pending && self.shelf_platform.face.is_some() {
             self.name_pending = false;
             self.shelf_named = Some(self.now());
         }
@@ -11404,7 +11429,7 @@ impl App {
         self.draw_slot_words(out);
     }
 
-    /// The shelf's name, then the game's title and why it is there.
+    /// How many games are finished, or a letter, then the game's title and why it is there.
     fn draw_slot_words(&self, out: &mut Vec<Draw>) {
         if !self.grid_shown() {
             slot_ui::draw_slot_title(
@@ -11671,6 +11696,9 @@ impl App {
             }
             Phase::Shelf | Phase::Unwrap { .. } => {
                 self.draw_background(out);
+                if self.header_under_row() {
+                    self.draw_header(out);
+                }
                 match (self.core_picker_shown(), self.selected_stem()) {
                     (Some(picker), Some(stem)) => {
                         let open = ease(picker.openness(self.now()));
@@ -11714,33 +11742,14 @@ impl App {
                         }
                     }
                 }
-                if self.has_header() {
-                    // Dimmed with the row, on the row's own terms: the core picker open over a
-                    // selected game.
-                    let dim = match (self.core_picker_shown(), self.selected_stem()) {
-                        (Some(picker), Some(_)) => {
-                            1.0 + (CORE_PICKER_DIM - 1.0) * ease(picker.openness(self.now()))
-                        }
-                        _ => 1.0,
-                    };
-                    slot_ui::draw_shelf_header(self.canvas(), self.shelf_header, dim, out);
+                if !self.header_under_row() {
+                    self.draw_header(out);
                 }
                 if self.edit.is_some() && self.core_picker_shown().is_none() {
                     draw_empty_slot(self.canvas(), self.slot_faces, out);
                     self.draw_picking_legends(out);
                 } else {
-                    draw_footer(
-                        self.canvas(),
-                        self.gauge(),
-                        self.bolt,
-                        self.shelf_clock,
-                        footer_ink(self.light()),
-                        out,
-                    );
-                    if self.wifi_up() {
-                        slot_ui::draw_wifi_icon(self.canvas(), self.gauge(), self.wifi_face(), out);
-                    }
-                    self.draw_kid_icon(out);
+                    self.draw_shelf_footer(out);
                     // Never over the shelf header: hidden rather.
                     let header = self.shelf_header.filter(|_| self.has_header());
                     let plate = self.shown_trophy_plate().filter(|plate| {
@@ -13529,7 +13538,7 @@ impl App {
         };
         self.held_dir = None;
         self.shelf_mut().glide_to(to);
-        // A letter or a shelf's name still up is not about this game.
+        // A letter or a count still up is not about this game.
         self.slot_letter = None;
         self.shelf_named = None;
         self.name_pending = false;
