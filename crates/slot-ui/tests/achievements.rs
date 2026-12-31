@@ -78,7 +78,7 @@ fn a_locked_badge_is_grey_and_the_popup_fits() {
     assert!(sheet_mark_face(true).rgba != sheet_mark_face(false).rgba);
 }
 
-/// On the shelf it hides neither the name nor the counter at the top, nor the title over the bar.
+/// On the shelf it hides neither the name nor the game's words under it, and stays over the bar.
 #[test]
 fn the_popup_is_clear_of_the_shelf_s_words_and_at_the_top_in_a_game() {
     let face = unlock_popup_face(None, ["Achievement!", "Ring Master"], Some("+10"), 600, true);
@@ -93,7 +93,7 @@ fn the_popup_is_clear_of_the_shelf_s_words_and_at_the_top_in_a_game() {
     for (w, h) in [(720.0, 480.0), (640.0, 480.0), (720.0, 720.0)] {
         let canvas = Canvas { w, h };
         let (top, foot) = at(canvas, 1.0, true).expect("on the shelf");
-        assert!(top > slot_ui::HEADER_H as f32 && foot <= slot_ui::band_y(canvas) - 44.0, "{top}..{foot} at {w}x{h}");
+        assert!(top > slot_ui::words_foot(canvas) && foot < slot_ui::band_y(canvas), "{top}..{foot} at {w}x{h}");
         assert_eq!(at(canvas, 0.0, true), None);
         assert!(at(canvas, 0.01, true).expect("coming in").0 > slot_ui::band_y(canvas), "from the bottom");
         assert_eq!(at(canvas, 1.0, false).expect("in a game").0, 10.0);

@@ -11436,7 +11436,7 @@ impl App {
     }
 
     /// The other games as `stem` goes in or comes out. A CD case's lid opens over its neighbour:
-    /// they leave it the room, and the shelf's words stay under its CD.
+    /// they leave it the room, and the shelf's words stay.
     fn draw_row_around(&self, stem: &str, out: &mut Vec<Draw>) {
         let (canvas, seat) = (self.canvas(), self.seat());
         if !self.case_in_hand() {
@@ -11447,8 +11447,17 @@ impl App {
         self.draw_slot_words(out);
     }
 
-    /// How many games are finished, or a letter, then the game's title and why it is there.
+    /// The row's words, over its games; a grid leaves them their room over the slot bar.
     fn draw_slot_words(&self, out: &mut Vec<Draw>) {
+        let from = out.len();
+        self.draw_words_over_bar(out);
+        if !self.grid_shown() {
+            slot_ui::words_over_games(self.canvas(), &mut out[from..]);
+        }
+    }
+
+    /// How many games are finished, or a letter, then the game's title and why it is there.
+    fn draw_words_over_bar(&self, out: &mut Vec<Draw>) {
         if !self.grid_shown() {
             slot_ui::draw_slot_title(
                 self.canvas(),

@@ -1659,10 +1659,10 @@ fn the_highlighted_cart_becomes_the_lid_rather_than_a_second_cart() {
         (start.w, start.h),
         "the board changed size mid-lift: {bw}x{bh}"
     );
-    assert_eq!(bx, start.x, "the board slid sideways on the way down: {bx}");
+    assert_eq!(bx, start.x, "the board slid sideways on the way: {bx}");
     assert!(
-        by > start.y && by < rest.y,
-        "the board is not on its way down: {by}"
+        by < start.y && by > rest.y,
+        "the board is not on its way to its place: {by}"
     );
     assert_eq!(
         alpha_of(&lifting, f.board),
@@ -1774,8 +1774,8 @@ fn closing_puts_the_cart_back_on_the_shelf() {
     );
     assert_eq!(bx, start.x, "the board slid sideways on the way back: {bx}");
     assert!(
-        by < rest.y && by > start.y,
-        "the board is not on its way back up: {by}"
+        by > rest.y && by < start.y,
+        "the board is not on its way back: {by}"
     );
     assert_eq!(
         alpha_of(&partway, f.board),
@@ -2381,7 +2381,7 @@ fn a_jumped_to_letter_is_set_at_the_titles_size_on_its_baseline() {
     assert_eq!(h, slot_ui::TITLE_LINE_H as f32);
     assert_eq!(
         y + h,
-        slot_ui::slot_name_y(slot_ui::Canvas::FRAMED) + slot_ui::HINT_H as f32,
+        slot_ui::words_foot(slot_ui::Canvas::FRAMED) - 3.0,
         "the letter left the title's baseline"
     );
 }
@@ -2411,7 +2411,7 @@ fn the_finished_count_is_set_at_the_letters_size_on_its_baseline() {
     assert_eq!(h, slot_ui::TITLE_LINE_H as f32);
     assert_eq!(
         y + h,
-        slot_ui::slot_name_y(slot_ui::Canvas::FRAMED) + slot_ui::HINT_H as f32,
+        slot_ui::words_foot(slot_ui::Canvas::FRAMED) - 3.0,
         "the count left the title's baseline"
     );
 }

@@ -213,7 +213,7 @@ fn the_gauge_is_under_the_title_and_takes_nothing_from_the_name() {
     pose(&mut a, (12, 38));
     let (title, gauge) = (rect(&a, TITLE).expect("the title"), rect(&a, GAUGE).expect("the gauge"));
     assert!(title[1] < alone[1], "the title kept the gauge's line");
-    assert!(gauge[1] > title[1] && gauge[1] + gauge[3] <= slot_ui::band_y(a.canvas()));
+    assert!(gauge[1] > title[1] && gauge[1] + gauge[3] <= slot_ui::words_foot(a.canvas()) + 3.0);
     assert_eq!(slot::shelf_header_faces::HeaderKey::of(&a).unwrap().canvas_w, room);
 }
 

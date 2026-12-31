@@ -95,7 +95,9 @@ pub use shelf_header::{
 mod shelf;
 mod shelf_list;
 mod shelf_size;
+mod shelf_words;
 pub use shelf_size::{foot_y, shelf_scale};
+pub use shelf_words::{words_foot, words_over_games};
 mod shelf_grid;
 mod collection_wall;
 mod collection_crate;

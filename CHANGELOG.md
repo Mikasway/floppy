@@ -3,13 +3,13 @@
 ## Unreleased
 
 - Every shelf now has a small drawing before its name at the top of the screen: the console, its pad or its sign, a tape for Music, a crate for Collections, a clock for Recents, an anchor for PortMaster, the heart for Favorites. The name is in a colour of its own, edged in white so it reads on any wallpaper, without a plate. Your own collections have the same letters. The PlayStation Portable is said "PSP" there.
-- The achievements of the selected game are under its title: the cup, a gauge that fills with gold, and the count. The gauge is full only once every achievement is unlocked. The top right corner is free.
-- The message of an unlock is on a plate made like the slot bar, grey or black with it, with the letters standing out of it. On the shelf it is now said at the bottom, over the game's title, so it no longer hides the name.
+- The game's title is now over the games, under the shelf's name, with its achievements under it: the cup, a gauge that fills with gold, and the count. The gauge is full only once every achievement is unlocked. The top right corner is free.
+- The message of an unlock is on a plate made like the slot bar, grey or black with it, with the letters standing out of it. On the shelf it is now said at the bottom, over the slot, so it hides neither the name nor the title.
 - The music player is now a red boombox: the tape goes in when an album starts, its reels turn, the loudspeakers follow the lows, and there is no slot bar on that screen. The Music shelf shows one large cassette between its neighbours, and Left and Right change album as they do with the games. The tracks are on the green screen of the boombox, five at a time. The player says under it that L1 and R1 go back and on.
 - Turn the music off: START on the boombox ejects the tape, and Turn Off Music in MENU does the same from any shelf while a track is in the player.
-- On the shelf, no game is smaller than a PlayStation case nor larger than a Game Boy Advance cartridge any more: those of the NES, Game Boy, Game Boy Color and Game Gear are smaller, and so are the tall cartridges of the Mega Drive and the Japanese Master System. Each console's games are halfway between its name and the slot bar, on every screen.
+- On the shelf, no game is smaller than a PlayStation case nor larger than a Game Boy Advance cartridge any more: those of the NES, Game Boy, Game Boy Color and Game Gear are smaller, and so are the tall cartridges of the Mega Drive and the Japanese Master System. Each console's games are halfway between the title and the slot bar, on every screen; those of the Master System and the Game Gear stand a little lower, for their tallest cartridges.
 
-- Every shelf now has its name at the top for good, in the same frame as Collections, and the game's title is under the games as soon as you arrive. How many games of a console you have finished still shows there first for a moment, on its own.
+- Every shelf now has its name at the top for good, in the same frame as Collections, and the game's title shows as soon as you arrive. How many games of a console you have finished still shows there first for a moment, on its own.
 
 - The bar of the Music and Collections shelves has only the battery, the network and the time: no slot, since no game goes in from there. The time of the Music shelf is no longer at the top.
 

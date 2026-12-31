@@ -1,9 +1,9 @@
-//! The four rules of the row: how large, how high, clear of the name, and into the slot from there.
+//! The four rules of the row: how large, how high, clear of the words, and into the slot from there.
 
 use slot_store::{Cart, Platform};
 use slot_ui::{
     band_y, cart_box, foot_y, home_mould_of, seated_box, shelf_scale, Canvas, Draw, HomeMould, Shelf,
-    SlotChrome, TexId, HEADER_H,
+    SlotChrome, TexId, words_foot, words_over_games,
 };
 
 /// Where the shelf's name ends.
@@ -58,11 +58,12 @@ fn no_game_is_smaller_than_a_playstation_case_nor_larger_than_a_game_boy_advance
 }
 
 #[test]
-fn a_console_s_usual_game_is_halfway_between_the_name_and_the_bar() {
+fn a_console_s_usual_game_is_halfway_between_the_words_and_the_bar() {
     for canvas in SCREENS {
-        let middle = (HEADER_H as f32 + band_y(canvas)) / 2.0;
+        let middle = (words_foot(canvas) + band_y(canvas)) / 2.0;
         for (p, m, _, h) in sizes() {
-            if m == HomeMould::default_for(p) {
+            // These stand lower, for the Japanese and the Codemasters cartridges.
+            if m == HomeMould::default_for(p) && !matches!(p, Platform::Sms | Platform::Gg) {
                 let at = foot_y(canvas, p) - h / 2.0;
                 assert!((at - middle).abs() <= 1.0, "{p:?} at {canvas:?}: {at}, not {middle}");
             }
@@ -71,13 +72,26 @@ fn a_console_s_usual_game_is_halfway_between_the_name_and_the_bar() {
 }
 
 #[test]
-fn no_game_reaches_the_name_nor_the_bar() {
+fn no_game_reaches_the_words_nor_the_bar() {
     for canvas in SCREENS {
         for (p, m, _, h) in sizes() {
             let foot = foot_y(canvas, p);
-            assert!(foot - h > NAME_FOOT, "{p:?} {m:?} at {canvas:?}: top at {}", foot - h);
+            assert!(foot - h >= words_foot(canvas) + 8.0, "{p:?} {m:?} at {canvas:?}: top at {}", foot - h);
             assert!(foot < band_y(canvas), "{p:?} {m:?} at {canvas:?}: foot at {foot}");
         }
+    }
+}
+
+#[test]
+fn the_words_are_between_the_name_and_the_games() {
+    for canvas in SCREENS {
+        // The title's capitals, and the gauge's foot on the bar.
+        let word = |y, h| Draw::Rect { x: 0.0, y, w: 1.0, h, colour: [1.0; 4] };
+        let mut words = [word(band_y(canvas) - 47.0, 20.0), word(band_y(canvas) - 23.0, 20.0)];
+        words_over_games(canvas, &mut words);
+        let [Draw::Rect { y: top, .. }, Draw::Rect { y, h, .. }] = words else { unreachable!() };
+        assert!(top >= NAME_FOOT + 8.0, "{canvas:?}: {top}");
+        assert_eq!(y + h, words_foot(canvas), "{canvas:?}");
     }
 }
 

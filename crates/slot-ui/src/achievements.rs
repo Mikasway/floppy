@@ -430,11 +430,11 @@ pub fn unlock_popup_face(
     out
 }
 
-/// From the slot bar up to the popup's plate on the shelf: the game's title is between them.
-const POPUP_OVER_BAR: f32 = 54.0;
+/// From the slot bar up to the popup's plate on the shelf.
+const POPUP_OVER_BAR: f32 = 14.0;
 
 /// The popup in the middle, sliding in and out: `shown` is 0 (hidden) to 1. In a game it comes from
-/// the top; on the shelf from the bottom, since the shelf's name and its counter are at the top.
+/// the top; on the shelf from the bottom, since the shelf's name and the game's words are at the top.
 pub fn draw_unlock_popup(canvas: Canvas, face: Option<Face>, shown: f32, shelf: bool, out: &mut Vec<Draw>) {
     let Some((tex, w, h)) = face else {
         return;

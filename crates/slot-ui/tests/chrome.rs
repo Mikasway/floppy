@@ -275,7 +275,7 @@ fn a_cart_the_row_had_not_finished_moving_slides_across_as_it_goes_in() {
 #[test]
 fn optical_media_slide_through_the_slot_at_native_size() {
     let (platform, size) = (Platform::Psp, 224.0);
-    let tops = [124.0, 164.0, 204.0, 213.3, 323.65, 434.0];
+    let tops = [158.0, 181.0, 204.0, 212.28, 323.14, 434.0];
     let disc = Cart { platform, ..cart() };
     for width in [640, 720] {
         let canvas = Canvas::of((width, 480));
