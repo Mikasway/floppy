@@ -111,12 +111,28 @@ pub fn configure(system: &Path, options: &[(&str, &str)]) -> io::Result<()> {
         .iter()
         .map(|(key, value)| format!("{}: {value}\n", key.trim_start_matches("nodosumi_")))
         .collect();
-    std::fs::write(system.join("dc/config"), lines)
+    let config = system.join("dc/config");
+    let temp = config.with_extension("tmp");
+    std::fs::write(&temp, lines)
+        .and_then(|()| std::fs::rename(&temp, &config))
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(&config);
+            let _ = std::fs::remove_file(&temp);
+        })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_write_removes_the_previous_games_config() {
+        let dir = tempfile::tempdir().unwrap();
+        configure(dir.path(), &[("language", "english")]).unwrap();
+        std::fs::create_dir(dir.path().join("dc/config.tmp")).unwrap();
+        assert!(configure(dir.path(), &[]).is_err());
+        assert!(!dir.path().join("dc/config").exists());
+    }
 
     #[test]
     fn the_core_gets_the_cards_bios_and_nothing_is_written_on_the_card() {
