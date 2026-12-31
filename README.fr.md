@@ -397,7 +397,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 31 décembre 2026**
 
-✅ **43 faits**, dans la prochaine version · 🔨 **18 en cours** · 📝 **12 à venir**
+✅ **44 faits**, dans la prochaine version · 🔨 **17 en cours** · 📝 **12 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 6 · 🔨 1</summary>
@@ -496,11 +496,11 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>Jouer à plusieurs</b> · ✅ 1 · 🔨 4 · 📝 2</summary>
+<summary><b>Jouer à plusieurs</b> · ✅ 2 · 🔨 3 · 📝 2</summary>
 
 - ✅ **Des parties liées protégées.** La sauvegarde de chaque joueur est copiée et vérifiée. Si le lien se coupe, Floppy le dit.
+- ✅ **Ton téléphone comme manette.** Le joueur 2 joue depuis son navigateur, sans rien installer.
 - 🔨 **Plusieurs manettes.** Brancher des manettes et choisir qui est le joueur 1. La NES d’abord.<br>*Déjà là :* brancher une manette et choisir qui est le joueur 1. *Reste :* un essai avec de vraies manettes.
-- 🔨 **Ton téléphone comme manette.** Le joueur 2 joue depuis son navigateur, sans rien installer.<br>*Déjà là :* la page de la manette, ouverte par un QR code et un code à 4 chiffres, essayée sur la console depuis un ordinateur. *Reste :* un essai avec un vrai téléphone.
 - 🔨 **Jouer à deux, chacun sa console.** Sur NES, Super Nintendo et Neo Geo.<br>*Déjà là :* la partie à deux, par le même lien que la Game Boy. *Reste :* un essai avec un vrai jeu, sur deux consoles.
 - 🔨 **Jouer avec un ordinateur.** Une partie GBA entre Floppy et RetroArch, sur le même Wi-Fi.<br>*Déjà là :* Floppy rejoint une partie ouverte par RetroArch, ou ouvre la sienne. *Reste :* un essai avec un vrai RetroArch.
 - 📝 **Relier deux consoles par câble.** En USB-C, si le modèle le permet. Le Wi-Fi reste possible.
