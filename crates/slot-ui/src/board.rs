@@ -3,9 +3,9 @@ use slot_store::{Cart, Core, Platform};
 
 use crate::bitmaps::{self, GB_CHIP_H, GB_CHIP_W};
 use crate::cart::{
-    clean_label, gb_backing, gb_shell_of, CartFace, CART_H, CART_W, GB_CART_H, GB_CART_W,
+    cart_box, clean_label, gb_backing, gb_shell_of, CartFace, CART_H, CART_W, GB_CART_H, GB_CART_W,
 };
-use crate::shelf::foot_y;
+use crate::shelf_size::foot_y;
 use crate::silhouette::GbShell;
 use crate::slot_chrome::ease;
 use crate::big_socket::{upscale, FACE_K};
@@ -333,7 +333,7 @@ pub fn shelf_cart_at(canvas: Canvas, x: f32, scale: f32) -> Placed {
     let (w, h) = (CART_W as f32 * scale, CART_H as f32 * scale);
     Placed {
         x,
-        y: foot_y(canvas, CART_H as f32) - h,
+        y: foot_y(canvas, Platform::Gba) - h,
         w,
         h,
     }
@@ -346,18 +346,19 @@ pub fn shelf_cart_shaped(canvas: Canvas, shell: Option<GbShell>, x: f32, scale: 
     let (w, h) = (GB_CART_W as f32 * scale, GB_CART_H as f32 * scale);
     Placed {
         x,
-        y: foot_y(canvas, GB_CART_H as f32) - h,
+        y: foot_y(canvas, Platform::Gb) - h,
         w,
         h,
     }
 }
 
 /// A home console's cart, disc or UMD on the shelf: its own box, at the shelf's scale.
-pub fn shelf_cart_boxed(canvas: Canvas, (cw, ch): (u32, u32), x: f32, scale: f32) -> Placed {
+pub fn shelf_cart_boxed(canvas: Canvas, platform: Platform, x: f32, scale: f32) -> Placed {
+    let (cw, ch) = cart_box(platform);
     let (w, h) = (cw as f32 * scale, ch as f32 * scale);
     Placed {
         x,
-        y: foot_y(canvas, ch as f32) - h,
+        y: foot_y(canvas, platform) - h,
         w,
         h,
     }

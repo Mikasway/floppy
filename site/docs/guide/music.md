@@ -23,12 +23,12 @@ slot plays `.mp3`, `.flac`, `.ogg` (Vorbis), `.m4a` (AAC-LC) and `.wav` files. T
 
 As soon as the folder exists, a Music shelf appears after the consoles, with a cassette for each album. <kbd>L1</kbd> and <kbd>R1</kbd> change shelf there as everywhere else.
 
-- Left and Right pick a cassette.
+- Left and Right pick a cassette. Hold them to go through your albums.
 - <kbd>A</kbd> opens it.
 
 ## The tracks
 
-- Up and Down pick a track, Left and Right move six at a time.
+- Up and Down pick a track, Left and Right move five at a time.
 - <kbd>A</kbd> plays the track and opens the player, or pauses it when it is the one playing.
 - <kbd>L1</kbd> and <kbd>R1</kbd> go to the previous and the next track.
 - <kbd>START</kbd> opens the player.
@@ -36,7 +36,7 @@ As soon as the folder exists, a Music shelf appears after the consoles, with a c
 
 ## The player
 
-The cassette turns, and the bars follow the sound, from the lows on the left to the highs on the right. While the music plays the slot bar goes away; it comes back when you pause.
+The player is a boombox. The cassette goes in when an album starts and turns while it plays, and the bars follow the sound, from the lows on the left to the highs on the right.
 
 - <kbd>A</kbd> pauses and plays.
 - Left and Right go back and forward 10 seconds. Hold them to go further.
@@ -44,7 +44,10 @@ The cassette turns, and the bars follow the sound, from the lows on the left to 
 - Up and Down change the volume.
 - <kbd>X</kbd> turns Shuffle on: each track of the album plays once, in a drawn order.
 - <kbd>Y</kbd> changes Repeat: Off stops at the end of the album, All plays it again, 1 track plays the same one again.
-- <kbd>B</kbd> goes back to the tracks.
+- <kbd>START</kbd> turns the music off: the cassette comes out, and you are back where you opened the player from.
+- <kbd>B</kbd> goes back to the tracks, and the music goes on.
+
+While a track is in the player, playing or paused, Turn Off Music in <kbd>MENU</kbd> turns it off from any shelf.
 
 Shuffle and Repeat are Off again when the console restarts.
 

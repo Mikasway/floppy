@@ -492,7 +492,7 @@ fn screen(name: &str) -> (Vec<u8>, u32, u32) {
         }
         "coque-perso-chiffres" => digits(&mut faces, &mut out),
         "entete-etagere" => {
-            let header = shelf_header_face("The Legend of Zelda", 720.0);
+            let header = shelf_header_face("The Legend of Zelda", 720.0, false);
             wall(&mut faces, &mut out, "Zelda - The Minish Cap", Some(header), CANVAS);
         }
         _ => unreachable!(),

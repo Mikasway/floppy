@@ -2,25 +2,29 @@
 //! the canvas, drawn twice as large over the player's wallpaper. What it shows is all in
 //! [`Scene`]: the same scene is the same picture.
 
+mod boombox;
 mod cassette;
+mod floor;
+mod lcd;
 mod list_view;
 mod notice;
 mod player_view;
-mod sheet;
+pub(crate) mod sheet;
 mod shelf_view;
 
 pub use cassette::Reels;
-pub use list_view::{ListView, Row};
+pub use list_view::{ListView, Row, ROWS};
 pub use notice::Notice;
-pub use player_view::{PlayerView, Repeat, VOLUMES};
-pub use shelf_view::{ShelfView, Tape};
+pub use player_view::{PlayerView, Repeat, VOLUMES, WAY_IN};
+pub use shelf_view::{ShelfView, Tape, AWAY, BESIDE};
 
 use crate::bitmaps::{self, ButtonLegend, SLOT_H, SLOT_W};
 use crate::console_slot::ConsoleSlot;
+use crate::engraved;
 use crate::hud::footer_ink;
 use crate::i18n::{lang, tr, Lang};
 use crate::plate::UndoFace;
-use sheet::{best, cut, width, Sheet, At, BLACK, DIM, GOLD, GOLD_SHADE, INK, RECESS, SMALL, TALL, TITLE, WHITE};
+use sheet::{width, Sheet, At, INK, SMALL, TALL};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Page {
@@ -30,7 +34,7 @@ pub enum Page {
     Notice(Notice),
 }
 
-/// The track in the player, on the strip over the slot bar.
+/// The track in the player, on the strip over the tapes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Strip {
     pub title: String,
@@ -50,7 +54,7 @@ pub struct Scene {
     /// What A does here, in English, if anything; and whether B goes back.
     pub ok: Option<&'static str>,
     pub back: bool,
-    /// Whether MENU opens the menu, on the player's bar.
+    /// Whether MENU opens the menu, on the player's last line.
     pub menu: bool,
 }
 
@@ -63,7 +67,7 @@ pub(crate) struct Room {
 }
 
 /// The slot bar's height.
-pub const BAR: i32 = SLOT_H as i32 / 2;
+const BAR: i32 = SLOT_H as i32 / 2;
 
 impl Scene {
     /// The scene as it is drawn: two that look the same are the same.
@@ -79,26 +83,66 @@ impl Scene {
         self
     }
 
+    /// Whether `next` is this one a moment later: nothing but what moves by itself is another.
+    pub fn goes_on_in(&self, next: &Scene) -> bool {
+        let still = |scene: &Scene| {
+            let mut scene = scene.clone();
+            match &mut scene.page {
+                Page::Shelf(shelf) => {
+                    // Not the row on its way: each of its pictures is shown as it comes.
+                    shelf.tapes.iter_mut().for_each(|(_, tape)| tape.reels = Reels::default());
+                }
+                Page::List(list) => {
+                    list.chosen_ms = 0;
+                    list.rows.iter_mut().for_each(|row| row.bars = row.bars.map(|_| [0; 3]));
+                }
+                Page::Player(player) => {
+                    (player.reels, player.title_ms, player.done) = (Reels::default(), 0, 0);
+                    player.levels.clear();
+                    player.at.clear();
+                }
+                Page::Notice(Notice::Reading { folder, found, reels }) => {
+                    folder.clear();
+                    (*found, *reels) = (0, Reels::default());
+                }
+                Page::Notice(_) => {}
+            }
+            scene
+        };
+        still(self) == still(next)
+    }
+
+    /// The shelf of the tapes has the bar of the other shelves under it, with the time: neither is
+    /// in this picture.
+    pub fn on_the_shelves_bar(&self) -> bool {
+        matches!(self.page, Page::Shelf(_) | Page::Notice(Notice::Empty | Notice::Reading { .. }))
+    }
+
     /// Half the canvas each way: to draw without smoothing, twice as large.
     pub fn picture(&self) -> UndoFace {
         let (w, h) = (self.canvas.0 as i32 / 2, self.canvas.1 as i32 / 2);
         let mut sheet = Sheet::new(w, h);
         let room = Room { floor: h - BAR, inset: (h - 240) / 2 };
+        match self.page {
+            Page::Notice(_) => {}
+            Page::Player(_) => floor::draw(&mut sheet, &room, 150),
+            _ => floor::draw(&mut sheet, &room, 158),
+        }
         let title = match &self.page {
             Page::Shelf(view) => {
                 shelf_view::draw(&mut sheet, &room, view);
+                if let Some(strip) = &self.strip {
+                    lcd::strip(&mut sheet, room.inset + 44, strip);
+                }
                 tr("Music").into_owned()
             }
             Page::List(view) => {
-                sheet.veil(0, 0, w, room.floor, [0, 0, 0, 140]);
                 list_view::draw(&mut sheet, &room, view);
                 view.name.clone()
             }
             Page::Player(view) => {
-                sheet.veil(0, 0, w, h, [0, 0, 0, 89]);
                 player_view::draw(&mut sheet, &room, view);
-                let (at, n) = view.of;
-                tr(&format!("Track {at}/{n}")).into_owned()
+                tr("Player").into_owned()
             }
             Page::Notice(notice) => {
                 notice::draw(&mut sheet, &room, notice);
@@ -107,32 +151,30 @@ impl Scene {
             }
         };
         let clock = width(TALL, &self.clock);
-        sheet.text(TALL, &self.clock, w - 10, 5, INK, At::Right);
-        header(&mut sheet, &title, clock + 14);
-        if let Some(strip) = &self.strip {
-            draw_strip(&mut sheet, room.floor - 27, strip);
+        if !self.on_the_shelves_bar() {
+            sheet.text(TALL, &self.clock, w - 10, 5, INK, At::Right);
         }
-        let floor = match &self.page {
-            Page::Player(view) => room.floor + view.out,
-            _ => room.floor,
-        };
-        slot_bar(&mut sheet, floor, self.slot, self.light);
+        header(&mut sheet, &title, clock + 14, self.light);
+        match &self.page {
+            Page::Player(_) => player_view::draw_foot(&mut sheet, self.back, self.menu, self.ok.map(on_a).as_deref()),
+            _ if self.on_the_shelves_bar() => {}
+            _ => self.draw_bar(&mut sheet, room.floor),
+        }
+        UndoFace { rgba: sheet.rgba, w: w as u32, h: h as u32 }
+    }
+
+    fn draw_bar(&self, sheet: &mut Sheet, floor: i32) {
+        slot_bar(sheet, floor, self.slot, self.light);
         let ink = footer_ink(self.light);
         if self.back {
-            let end = button(&mut sheet, ButtonLegend::B, 7, floor);
+            let end = button(sheet, ButtonLegend::B, 7, floor);
             sheet.text(SMALL, &tr("Back"), end + 3, floor + 12, ink, At::Left);
         }
         if let Some(word) = self.ok {
-            let (x, word) = (w - 7 - 13, on_a(word));
-            button(&mut sheet, ButtonLegend::A, x, floor);
-            sheet.text(SMALL, &word, x - 4, floor + 12, ink, At::Right);
-            if self.menu {
-                let x = x - 4 - width(SMALL, &word) - 8 - 13;
-                button(&mut sheet, ButtonLegend::Menu, x, floor);
-                sheet.text(SMALL, &tr("Menu"), x - 4, floor + 12, ink, At::Right);
-            }
+            let x = sheet.w - 7 - 13;
+            button(sheet, ButtonLegend::A, x, floor);
+            sheet.text(SMALL, &on_a(word), x - 4, floor + 12, ink, At::Right);
         }
-        UndoFace { rgba: sheet.rgba, w: w as u32, h: h as u32 }
     }
 }
 
@@ -144,43 +186,12 @@ fn on_a(word: &str) -> String {
     }
 }
 
-/// The frame hung from the top edge, as the shelf header does. `taken`: what the clock takes of the
-/// right side, and the frame leaves on the left too.
-fn header(sheet: &mut Sheet, name: &str, taken: i32) {
-    const PAD: i32 = 33;
-    let room = (sheet.w - 120).min(sheet.w - 2 * taken - PAD);
-    let face = best(name, room);
-    let name = cut(face, name, room);
-    let w = (width(face, &name) + PAD) & !1;
-    let x = (sheet.w - w) / 2;
-    for (c, foot, d, h) in [(BLACK, BLACK, 0, 20), (GOLD, GOLD_SHADE, 1, 19), (BLACK, BLACK, 2, 18), (RECESS, RECESS, 3, 17)] {
-        sheet.rect(x + d, 0, w - 2 * d, h - 1, c);
-        sheet.rect(x + d + 1, h - 1, w - 2 * d - 2, 1, foot);
-    }
-    let y = match face {
-        TALL => 5,
-        TITLE => 6,
-        _ => 7,
-    };
-    sheet.text(face, &name, sheet.w / 2, y, INK, At::Centre);
-}
-
-fn draw_strip(sheet: &mut Sheet, y: i32, strip: &Strip) {
-    let (x, w) = (10, sheet.w - 20);
-    sheet.frame(x, y, w, 21);
-    if strip.playing {
-        for i in 0..4 {
-            sheet.rect(x + 8 + i, y + 7 + i, 1, 7 - 2 * i, GOLD);
-        }
-    } else {
-        sheet.rect(x + 7, y + 7, 2, 7, DIM);
-        sheet.rect(x + 11, y + 7, 2, 7, DIM);
-    }
-    let word = tr("Player");
-    let end = x + w - 52 - width(SMALL, &word);
-    button(sheet, ButtonLegend::Start, x + w - 48, y + 4 - 8);
-    sheet.text(SMALL, &word, end, y + 8, WHITE, At::Left);
-    sheet.text(TITLE, &cut(TITLE, &strip.title, end - 10 - (x + 20)), x + 20, y + 7, INK, At::Left);
+/// The plate hung from the top edge, as the shelf header does. `taken`: what the clock takes of the
+/// right side, and the plate leaves on the left too.
+fn header(sheet: &mut Sheet, name: &str, taken: i32, light: bool) {
+    // Its black line on both sides.
+    let room = (sheet.w - 90).min(sheet.w - 2 * taken) - 2;
+    engraved::name(name, 0, room).draw(sheet, sheet.w / 2, 0, light);
 }
 
 /// The pixel slot, taken from the bar every other shelf has: one square in four of its pixels.

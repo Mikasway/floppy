@@ -1,13 +1,18 @@
-use slot::unwrap_scene::{body_width, box_face, cart_rect, rim_y, unwrap_art, UnwrapScene};
+use slot::unwrap_scene::{body_width, box_face, cart_rect, rim_y, unwrap_art, Gift, UnwrapScene};
 use slot_gfx::{Canvas, OUT_H};
 use slot_store::Platform;
-use slot_ui::{box_size, cart_box};
+use slot_ui::{box_size, cart_box, foot_y, shelf_scale};
 
 fn t(ms: u64) -> u64 {
     ms
 }
 
 const PLATFORMS: [Platform; 2] = [Platform::Gba, Platform::Gb];
+
+/// The game and its box, at the size the shelf shows them.
+fn gift(p: Platform) -> Gift {
+    (p, shelf_scale(p, None))
+}
 
 fn canvases() -> [Canvas; 2] {
     [Canvas::of((720, OUT_H)), Canvas::of((640, OUT_H))]
@@ -48,12 +53,12 @@ fn the_box_holds_still_until_the_cart_is_clear() {
     let cart = s.frame(t(1380)).cart.unwrap();
     for p in PLATFORMS {
         for canvas in canvases() {
-            let [_, y, _, h] = cart_rect(cart, p, canvas);
+            let [_, y, _, h] = cart_rect(cart, gift(p), canvas);
             assert!(
-                y + h < rim_y(slot_ui::Canvas::FRAMED, p),
+                y + h < rim_y(slot_ui::Canvas::FRAMED, gift(p)),
                 "{p:?}: bottom {} rim {}",
                 y + h,
-                rim_y(slot_ui::Canvas::FRAMED, p)
+                rim_y(slot_ui::Canvas::FRAMED, gift(p))
             );
             assert!(y > 0.0, "{p:?}: top {y}");
         }
@@ -66,7 +71,7 @@ fn the_cart_stays_on_screen_through_the_overshoot() {
     for ms in 820..=2220 {
         let cart = s.frame(t(ms)).cart.unwrap();
         for p in PLATFORMS {
-            let [_, y, _, _] = cart_rect(cart, p, canvases()[0]);
+            let [_, y, _, _] = cart_rect(cart, gift(p), canvases()[0]);
             assert!(y >= 0.0, "{p:?} at {ms}: {y}");
         }
     }
@@ -77,15 +82,15 @@ fn the_cart_starts_narrower_than_the_box() {
     let s = UnwrapScene::new(0);
     let start = s.frame(t(820)).cart.unwrap();
     for p in PLATFORMS {
-        assert!(cart_box(p).0 as f32 * 0.62 < body_width(p));
+        assert!(cart_box(p).0 as f32 * gift(p).1 * 0.62 < body_width(gift(p)));
         for canvas in canvases() {
-            let [x, y, w, _] = cart_rect(start, p, canvas);
-            assert!(w < body_width(p), "{p:?}: {w}");
+            let [x, y, w, _] = cart_rect(start, gift(p), canvas);
+            assert!(w < body_width(gift(p)), "{p:?}: {w}");
             assert!((x + w / 2.0 - canvas.w / 2.0).abs() < 0.5);
             assert!(
-                y >= rim_y(slot_ui::Canvas::FRAMED, p),
+                y >= rim_y(slot_ui::Canvas::FRAMED, gift(p)),
                 "{p:?}: top {y} above rim {}",
-                rim_y(slot_ui::Canvas::FRAMED, p)
+                rim_y(slot_ui::Canvas::FRAMED, gift(p))
             );
         }
     }
@@ -97,10 +102,11 @@ fn the_cart_lands_exactly_on_its_shelf_spot() {
     for p in PLATFORMS {
         let canvas = canvases()[1];
         let (w, h) = cart_box(p);
-        let [x, y, rw, rh] = cart_rect(end, p, canvas);
-        assert_eq!((rw, rh), (w as f32, h as f32));
-        assert_eq!(x, (canvas.w - w as f32) / 2.0);
-        assert_eq!(y, slot_ui::rest_y(slot_ui::Canvas::FRAMED, h as f32));
+        let (w, h) = (w as f32 * gift(p).1, h as f32 * gift(p).1);
+        let [x, y, rw, rh] = cart_rect(end, gift(p), canvas);
+        assert_eq!((rw, rh), (w, h));
+        assert_eq!(x, (canvas.w - w) / 2.0);
+        assert_eq!(y, foot_y(canvas, p) - h);
     }
 }
 

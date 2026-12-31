@@ -6,7 +6,7 @@ use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use slot_achievements::{NoticeKind, Service, Sheet};
+use slot_achievements::{Notice, NoticeKind, Service, Sheet};
 use slot_gfx::TexId;
 use slot_input::Millis;
 use slot_retro::RetroCore;
@@ -39,14 +39,15 @@ pub struct Plate {
     pub sparkle: Option<u32>,
 }
 
-/// One popup: an unlock, a completed game or a game's achievements as it starts.
+/// One popup: an unlock or a completed game.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Popup {
     pub id: u64,
     pub badge: Option<PathBuf>,
     pub title: String,
     pub detail: String,
-    pub completed: bool,
+    /// An unlock's, "+10".
+    pub points: Option<String>,
 }
 
 /// The open sheet and the row selected in it.
@@ -176,40 +177,14 @@ impl Achievements {
         };
         service.set_online(online);
         while let Some(notice) = service.take_notice() {
-            let popup = match notice.kind {
-                NoticeKind::Earned => {
-                    let (title, points) = split_points(&notice.title);
-                    let detail = match points {
-                        Some(p) => format!("+{p} points"),
-                        None => notice.detail.clone(),
-                    };
-                    Some((notice.badge, title.to_string(), detail, false))
-                }
-                NoticeKind::Completed => Some((
-                    notice.badge,
-                    notice.title.clone(),
-                    slot_ui::i18n::tr(&notice.detail).into_owned(),
-                    true,
-                )),
-                // A game's count as it starts; other statuses stay in the log.
-                NoticeKind::Status if notice.generation != 0 && !notice.detail.is_empty() => {
-                    Some((
-                        notice.badge,
-                        notice.title.clone(),
-                        slot_ui::i18n::tr(&notice.detail).into_owned(),
-                        false,
-                    ))
-                }
-                _ => None,
-            };
-            if let Some((badge, title, detail, completed)) = popup {
+            if let Some((badge, title, detail, points)) = said(notice) {
                 self.next_popup += 1;
                 self.queue.push_back(Popup {
                     id: self.next_popup,
                     badge,
                     title,
                     detail,
-                    completed,
+                    points,
                 });
             }
         }
@@ -335,6 +310,23 @@ impl Achievements {
     }
 }
 
+/// What a popup says of `notice`: its badge, title and detail, and the points of an unlock.
+/// Nothing as a game starts: its count and the other statuses stay in the log.
+fn said(notice: Notice) -> Option<(Option<PathBuf>, String, String, Option<String>)> {
+    match notice.kind {
+        NoticeKind::Earned => {
+            let (title, points) = split_points(&notice.title);
+            let head = slot_ui::i18n::tr("Achievement!").into_owned();
+            Some((notice.badge, head, title.to_string(), points.map(|p| format!("+{p}"))))
+        }
+        NoticeKind::Completed => {
+            let detail = slot_ui::i18n::tr(&notice.detail).into_owned();
+            Some((notice.badge, notice.title, detail, None))
+        }
+        NoticeKind::Status | NoticeKind::Synced { .. } => None,
+    }
+}
+
 /// "Name (+10)" as the service titles an unlock: the name and its points.
 fn split_points(title: &str) -> (&str, Option<u32>) {
     let Some(open) = title.rfind(" (+") else {
@@ -386,6 +378,26 @@ mod tests {
         }
         assert_eq!(followed(&cart(Platform::Psp, "Emerald"), true, None), None);
         assert_eq!(followed(&cart(Platform::Gbav, "Emerald [FR]"), true, None), None);
+    }
+
+    #[test]
+    fn a_game_starts_without_a_word_and_its_unlocks_are_said() {
+        let notice = |kind, title: &str, detail: &str| Notice {
+            badge: None,
+            generation: 3,
+            title: title.into(),
+            detail: detail.into(),
+            kind,
+            award_id: None,
+        };
+        for title in ["Metroid Fusion", "Unsupported Game Version", "No achievements for this ROM"] {
+            let count = "You have 23 of 94 achievements unlocked";
+            assert_eq!(said(notice(NoticeKind::Status, title, count)), None, "{title}");
+        }
+        let earned = said(notice(NoticeKind::Earned, "Ring Master (+10)", "Beat it")).unwrap();
+        assert_eq!((earned.1.as_str(), earned.2.as_str(), earned.3.as_deref()), ("Achievement!", "Ring Master", Some("+10")));
+        let all = said(notice(NoticeKind::Completed, "Metroid Fusion", "All 94 achievements unlocked")).unwrap();
+        assert_eq!((all.1.as_str(), all.3), ("Metroid Fusion", None));
     }
 
     #[test]

@@ -20,6 +20,9 @@ msgstr ""
 msgid "Achievements"
 msgstr "Succès"
 
+msgid "Achievement!"
+msgstr "Succès !"
+
 msgid "Last Played"
 msgstr "Dernière partie"
 
@@ -2408,10 +2411,6 @@ msgid "Volume Up"
 msgstr "Monter le volume"
 
 #. template
-msgid "Track {n}/{n}"
-msgstr "Piste {n}/{n}"
-
-#. template
 msgid "{n} tracks"
 msgstr "{n} pistes"
 
@@ -2662,3 +2661,16 @@ msgstr "Connectez d’abord"
 
 msgid "Wi-Fi first"
 msgstr "votre Wi-Fi"
+
+msgid "Turn Off Music"
+msgstr "Éteindre la musique"
+
+msgid "10 s"
+msgstr "10 s"
+
+msgid "Cassette..."
+msgstr "Cassette..."
+
+#. template
+msgid "Vol. {n}"
+msgstr "Vol. {n}"

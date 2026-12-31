@@ -2,7 +2,7 @@ use slot_power::{Battery, Charge};
 use slot_store::{Cart, Platform};
 use slot_ui::{
     cart_box, draw_footer, footer_ink, label_colour, Canvas, Draw, Gauge, GbShell, Printed, Shelf,
-    TexId, CART_H, CART_W, OUT_W,
+    TexId, CART_W, OUT_W,
 };
 
 fn shelf_with(n: usize) -> Shelf {
@@ -1343,7 +1343,7 @@ fn a_wrapped_cart_stands_on_the_cart_foot_with_no_cart_parts_around_it() {
     assert_eq!(x + w / 2.0, Canvas::FRAMED.w / 2.0);
     assert_eq!(
         y + h,
-        slot_ui::foot_y(slot_ui::Canvas::FRAMED, CART_H as f32)
+        slot_ui::foot_y(slot_ui::Canvas::FRAMED, Platform::Gba)
     );
 }
 

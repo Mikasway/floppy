@@ -167,10 +167,10 @@ fn wall(canvas: Canvas, scene: &Scene, light: bool) -> (Vec<u8>, u32, u32) {
     shelf.draw(canvas, 0.0, Some(slot), &mut out);
     let (tex, w, h) = faces.face(title_line_face(&below));
     draw_slot_title(canvas, Printed::new(tex, w), h, 1.0, &mut out);
-    let plate = faces.face(slot_ui::trophy_plate_face(*unlocked, *total, None));
+    let plate = faces.face(slot_ui::trophy_plate_face(*unlocked, *total, None, light));
     if let Some(name) = header {
         let counter = canvas.w - trophy_plate_rect(canvas, plate)[0];
-        let face = faces.face(shelf_header_face(name, header_room(canvas.w, Some(counter))));
+        let face = faces.face(shelf_header_face(name, header_room(canvas.w, Some(counter)), light));
         draw_shelf_header(canvas, Some(face), 1.0, &mut out);
     }
     let ink = footer_ink(light);

@@ -1801,6 +1801,8 @@ fn the_menu_shows_its_seven_rows_at_once() {
             language_heading: (id(7), 200, 40),
             name_pointer: (id(NAME_POINTER), 32, 48),
         });
+        let rows = QuickRow::MAIN[0].shown(&a.hidden_rows());
+        assert_eq!(rows.len(), 7);
         let mut clock = 0;
         let word = slot_ui::hud_word("88:88 PM", [255; 3]);
         let w = word.w;
@@ -1808,15 +1810,15 @@ fn the_menu_shows_its_seven_rows_at_once() {
         a.set_shelf_clock_face(word, w);
         open_at(&mut a, &[QuickRow::Search]);
         let mut wrong = Vec::new();
-        for _ in QuickRow::MAIN {
+        for _ in &rows {
             let inks = faces.drawn(&a);
             clock += inks.iter().filter(|i| i.name == "clock").count();
-            assert_eq!(inks.len(), QuickRow::MAIN.len() + 1, "{look:?}: {inks:?}");
+            assert_eq!(inks.len(), rows.len() + 1, "{look:?}: {inks:?}");
             wrong.extend(overflows(&inks, look, None));
             wrong.extend(inks.iter().filter(|i| i.bottom > 480.0 - MOUTH_H).map(|i| format!("over the bar: {i:?}")));
             press(&mut a, Btn::Down);
         }
-        assert_eq!(clock, QuickRow::MAIN.len());
+        assert_eq!(clock, rows.len());
         wrong
     });
 }

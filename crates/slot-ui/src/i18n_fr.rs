@@ -20,6 +20,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("NAS copy limit reached", "Limite de copie atteinte"),
     ("Waiting for first copy", "En attente de la première copie"),
     ("Achievements", "Succès"),
+    ("Achievement!", "Succès !"),
     ("Last Played", "Dernière partie"),
     ("Name", "Nom"),
     (
@@ -316,6 +317,9 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Too many tries", "Trop d’essais"),
     ("Connect to your", "Connectez d’abord"),
     ("Wi-Fi first", "votre Wi-Fi"),
+    ("Turn Off Music", "Éteindre la musique"),
+    ("10 s", "10 s"),
+    ("Cassette...", "Cassette..."),
     ("Please switch to gpSP", "Passez à gpSP"),
     ("Please switch to mGBA", "Passez à mGBA"),
     ("Plug in before updating BaseOS. A installs anyway.", "Branchez avant de mettre à jour BaseOS. A installe quand même."),
@@ -885,7 +889,7 @@ pub(crate) const TEMPLATES: &[(&str, &str)] = &[
     ("{n} min played", "{n} min de jeu"),
     ("{n} h played", "{n} h de jeu"),
     ("{n} h {n} played", "{n} h {n} de jeu"),
-    ("Track {n}/{n}", "Piste {n}/{n}"),
     ("{n} tracks", "{n} pistes"),
     ("{n} tracks found", "{n} pistes trouvées"),
+    ("Vol. {n}", "Vol. {n}"),
 ];

@@ -136,10 +136,14 @@ impl Library {
         told.unwrap_or_else(|| album.tracks[track].title.clone())
     }
 
-    /// The folder's artist, or else the one in its file.
-    pub fn artist(&self, album: &Album, track: usize) -> String {
-        let told = self.about(album, track).and_then(|about| about.artist.clone());
-        Some(album.artist.clone()).filter(|a| !a.is_empty()).or(told).unwrap_or_default()
+    /// The folder's artist, or else the one every track's file says. None for a tape of several.
+    pub fn artist(&self, album: &Album) -> String {
+        if !album.artist.is_empty() {
+            return album.artist.clone();
+        }
+        let told = |i| self.about(album, i).and_then(|about| about.artist.as_ref());
+        let first = told(0).filter(|first| (1..album.tracks.len()).all(|i| told(i) == Some(first)));
+        first.cloned().unwrap_or_default()
     }
 
     /// The whole tape's, once every track's is known.

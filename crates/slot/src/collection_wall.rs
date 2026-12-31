@@ -429,6 +429,6 @@ impl App {
         });
         let tiles: Vec<WallTile> = tiles.collect();
         draw_wall(&plan, scroll, self.shelf_shake().round(), self.collection_wall.floor, &tiles, out);
-        draw_empty_slot(self.canvas(), self.slot_faces, out);
+        slot_ui::draw_bare_bar(self.canvas(), self.slot_faces, out);
     }
 }

@@ -28,6 +28,8 @@ pub use bitmaps::{
 };
 mod backdrop;
 mod barcode;
+mod bare_bar;
+pub use bare_bar::draw_bare_bar;
 mod battery;
 mod big_socket;
 mod board;
@@ -48,6 +50,7 @@ pub use home::{home_mould_of, home_pick, home_pick_labelled, HomeMould, HOME_CAR
 mod clock;
 mod draw;
 mod edit_text;
+mod engraved;
 mod empty_shelf;
 mod footer;
 mod guide;
@@ -89,6 +92,8 @@ pub use shelf_header::{
 };
 mod shelf;
 mod shelf_list;
+mod shelf_size;
+pub use shelf_size::{foot_y, shelf_scale};
 mod shelf_grid;
 mod collection_wall;
 mod collection_crate;
@@ -146,7 +151,7 @@ mod umd_disc;
 pub use achievements::{
     achievement_badge_face, draw_trophy_plate, draw_unlock_popup, sheet_header_face,
     sheet_mark_face, trophy_badge_face, trophy_plate_clear_of, trophy_plate_face,
-    trophy_plate_rect, unlock_popup_face, AchievementSheet, SheetLine, TrophyLook, BADGE_PX, SPARKLE_FRAMES,
+    trophy_plate_rect, unlock_popup_face, AchievementSheet, SheetLine, TrophyLook, BADGE_PX, SPARKLE_FRAMES, POPUP_BADGE_PX,
 };
 pub use art::decode as decode_png;
 pub use backdrop::{
@@ -265,7 +270,7 @@ pub use shelf_list::{
 };
 pub use shelf_grid::{draw_shelf_grid, shelf_grid_beside, shelf_grid_step, shelf_grid_window};
 pub use shelf::{
-    box_size, foot_y, repeat_gap, rest_y, turn_about, Shelf, CHECK_SCALE, HEART_INK, HEART_SCALE,
+    box_size, repeat_gap, spring, turn_about, Shelf, CHECK_SCALE, HEART_INK, HEART_SCALE,
     REPEAT_DELAY_MS,
 };
 pub use shell::{

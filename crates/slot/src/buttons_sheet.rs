@@ -79,6 +79,7 @@ fn words(does: Does, home_console: bool) -> Option<&'static str> {
         Does::OpenTape => "Open",
         Does::ReadMusic => "Rescan",
         Does::OpenPlayer => "Player",
+        Does::TurnOffMusic => "Turn Off",
         Does::PlayOrPause => "Play/Pause",
         Does::PreviousTrack => "Previous Track",
         Does::NextTrack => "Next Track",

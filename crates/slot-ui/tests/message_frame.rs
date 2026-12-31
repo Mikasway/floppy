@@ -241,7 +241,7 @@ fn every_gauge_is_the_same_frame_with_a_cube_a_step() {
 }
 
 #[test]
-fn the_empty_shelf_and_an_unlock_are_in_the_frame() {
+fn the_empty_shelf_is_in_the_frame_and_an_unlock_on_its_own_plate() {
     let tex = TexId::from_raw(3);
     for lang in LANGS {
         let _mode = mode(lang);
@@ -263,16 +263,17 @@ fn the_empty_shelf_and_an_unlock_are_in_the_frame() {
                 w: BADGE_PX,
                 h: BADGE_PX,
             };
-            let face = unlock_popup_face(&badge, "Lamplighter", "+5 points", 480);
+            let face = unlock_popup_face(Some(&badge), ["Achievement!", "Lamplighter"], Some("+5"), 480, false);
             let mut out = Vec::new();
-            draw_unlock_popup(canvas, Some((tex, face.w, face.h)), 1.0, &mut out);
-            let [x, y, ..] = only_frame("unlock", canvas, &out);
+            draw_unlock_popup(canvas, Some((tex, face.w, face.h)), 1.0, false, &mut out);
+            let [Draw::Tex { x, y, w, h, .. }] = out[..] else {
+                panic!("the unlock is more than its plate: {out:?}");
+            };
+            assert_eq!((w, h), (face.w as f32, face.h as f32), "the unlock is stretched");
             assert!(y >= 2.0 && x > 0.0, "the unlock touches the top");
-            let corner = face.rgba[3];
-            assert_eq!(corner, 0, "the unlock still has a plate of its own");
             let mut out = Vec::new();
-            draw_unlock_popup(canvas, Some((tex, face.w, face.h)), 0.001, &mut out);
-            let [_, y, _, h] = frames(&out)[0];
+            draw_unlock_popup(canvas, Some((tex, face.w, face.h)), 0.001, false, &mut out);
+            let [Draw::Tex { y, h, .. }] = out[..] else { panic!("{out:?}") };
             assert!(y + h <= 1.0, "the unlock pops in: {} px at once", y + h);
         }
     }

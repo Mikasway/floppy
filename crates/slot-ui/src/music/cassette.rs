@@ -1,18 +1,13 @@
 //! A cassette in squares of the pixel style. Its colour, its stripes and their pattern come from
 //! its name: the same album is always the same tape.
 
-use super::sheet::{self, mix, Ink, Sheet, At, NIGHT, SMALL, TITLE, WHITE};
+use super::sheet::{self, ink, mix, Ink, Sheet, At, NIGHT, PAPER, SMALL, TITLE, WHITE};
 
 const HOLLOW: Ink = [0x05, 0x05, 0x08];
 const OUTLINE: Ink = [0x12, 0x11, 0x16];
-const PAPER: Ink = [0xf7, 0xed, 0xd0];
 const WINDOW: Ink = [0x0e, 0x0e, 0x0d];
 /// The tape itself, wound or hanging out.
 pub const BROWN: Ink = [0x7a, 0x5a, 0x44];
-
-const fn ink(rgb: u32) -> Ink {
-    [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8]
-}
 
 /// The shell, then its label's three colours.
 const COATS: [(Ink, [Ink; 3]); 6] = [
@@ -61,6 +56,8 @@ pub fn draw(sheet: &mut Sheet, [x, y, w, h]: [i32; 4], name: &str, reels: Reels)
     let w = w & !1;
     let (light, dark) = (mix(shell, WHITE, 0.35), mix(shell, [0; 3], 0.38));
     let big = w >= 120;
+    // Wide enough for its name in letters.
+    let named = w >= 86;
 
     sheet.round(x - 1, y - 1, w + 2, h + 2, OUTLINE);
     sheet.round(x, y, w, h, shell);
@@ -75,10 +72,10 @@ pub fn draw(sheet: &mut Sheet, [x, y, w, h]: [i32; 4], name: &str, reels: Reels)
     }
 
     // The label: its name's line, then the pattern.
-    let side = if big { 10 } else { 6 };
+    let side = if big { 10 } else if named { 7 } else { 6 };
     let (lx, ly) = (x + side, y + if big { 7 } else { 4 });
     let (lw, lh) = (w - 2 * side, part(h, 0.68));
-    let head = if big { 15 } else { 10 };
+    let head = if big { 15 } else if named { 11 } else { 10 };
     sheet.round(lx - 1, ly - 1, lw + 2, lh + 2, dark);
     sheet.round(lx, ly, lw, lh, PAPER);
     let (by, bh) = (ly + head, lh - head - if big { 5 } else { 2 });
@@ -108,14 +105,14 @@ pub fn draw(sheet: &mut Sheet, [x, y, w, h]: [i32; 4], name: &str, reels: Reels)
             }
         }
     }
-    if w >= 100 {
+    if named {
         let fits = big && sheet::width(TITLE, name) <= lw - 10;
         let (face, top) = match (fits, big) {
             (true, _) => (TITLE, 5),
             (false, true) => (SMALL, 6),
             (false, false) => (SMALL, 3),
         };
-        sheet.text(face, &sheet::cut(face, name, lw - 8), x + w / 2, ly + top, NIGHT, At::Centre);
+        sheet.text(face, &sheet::cut(face, name, lw - 6), x + w / 2, ly + top, NIGHT, At::Centre);
     } else {
         sheet.rect(lx + 4, ly + 3, lw - 8, 1, shell);
         sheet.rect(lx + 4, ly + 6, lw - 20, 1, shell);

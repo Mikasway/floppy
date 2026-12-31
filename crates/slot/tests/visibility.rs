@@ -249,21 +249,23 @@ fn dress(a: &mut App) {
     for (i, want) in a.face_wants().into_iter().enumerate().take(40) {
         a.set_cart_face(want.shelf, want.index, TexId::from_raw(CARTS + i));
     }
-    a.update(0.016); // The shelf's name starts to show.
+    a.update(0.016); // The shelf's finished count starts to show.
     let now = a.now();
     a.tick_ms(now + 100);
 }
 
-/// Opening Visibility on `shelf` moves neither its carts nor its name, and whatever is chosen its
+/// Opening Visibility on `shelf` moves neither its carts nor its finished count, and whatever is chosen its
 /// legends stand on the bar, in one row at their own size, apart, on the screen and off the slot.
-/// The shelf's own stands over the shelf, clear of its name and its carts.
+/// The shelf's own stands over the shelf, clear of its count and its carts.
 fn visibility_is_laid_out(a: &mut App, shelf: &str, count: usize, at: &str) {
     go_to(a, shelf);
     common::hold(a, Btn::Select, 800);
     dress(a);
     let wall = |a: &App| drawn(a).into_iter().filter(|(i, _)| *i >= NAME).collect::<Vec<_>>();
     let before = wall(a);
-    assert!(before.iter().any(|d| d.0 == NAME) && before.iter().any(|d| d.0 >= CARTS), "{at}: {before:?}");
+    // A collection says no count.
+    assert_eq!(before.iter().any(|d| d.0 == NAME), shelf != "Favorites", "{at}: {before:?}");
+    assert!(before.iter().any(|d| d.0 >= CARTS), "{at}: {before:?}");
     press(a, Btn::Select);
     assert_eq!(wall(a), before, "{at}: opening Visibility moves the shelf");
     let canvas = a.canvas();
@@ -414,7 +416,10 @@ fn the_visibility_legends_stand_in_one_row_at_their_own_size() {
                 let state = SlotState {
                     language,
                     language_picked: true,
-                                        ..favorites(&[(Platform::Gb, "Catrap")])
+                    finished: [(Platform::Gba, "Apotris"), (Platform::Gb, "Catrap")]
+                        .map(|(platform, stem)| Recent { platform, stem: stem.into() })
+                        .into(),
+                    ..favorites(&[(Platform::Gb, "Catrap")])
                 };
                 let mut a = boot_with(d.path(), state);
                 a.set_panel(panel);

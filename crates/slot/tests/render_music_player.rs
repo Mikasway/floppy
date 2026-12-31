@@ -16,11 +16,9 @@ use std::time::{Duration, Instant};
 
 use bench::{put, Bench};
 use slot::music::deck::Heard;
-use slot::music::faces;
 use slot::music::levels::Bars;
 use slot_input::Btn;
 use slot_ui::i18n::Lang;
-use slot_ui::music::{Page, BAR};
 
 const TRACKS: [(&str, usize); 4] = [
     ("01 Vase et lumière", 222),
@@ -42,14 +40,6 @@ impl Bench {
             std::thread::sleep(Duration::from_millis(1));
         }
     }
-
-    /// The slot bar's rows of the picture that are drawn.
-    fn bar_rows(&self) -> i32 {
-        match faces::of(&self.a).expect("the music's screen").page {
-            Page::Player(view) => BAR - view.out,
-            page => panic!("{page:?}"),
-        }
-    }
 }
 
 fn check(lang: Lang, panel: (u32, u32)) {
@@ -62,16 +52,15 @@ fn check(lang: Lang, panel: (u32, u32)) {
     let at = b.a.music().albums().iter().position(|x| x.name == "Marées basses").expect("the album");
     (0..at).for_each(|_| b.press(Btn::Right));
     b.press(Btn::A);
-    b.press(Btn::A);
-    b.hear(88_000);
-    assert_eq!(b.bar_rows(), 0);
-    b.shot("1-lecture");
-    b.a.apply(slot_input::Action::GbaDown(Btn::A));
-    b.turn(5);
-    assert!((1..BAR).contains(&b.bar_rows()), "{}", b.bar_rows());
-    b.shot("3-pause-pendant-le-glissement");
+    common::through(&mut b.a, Btn::A);
+    for i in 1..=3 {
+        b.shot(&format!("3-insertion-{i}"));
+        b.turn(12);
+    }
     b.turn(60);
-    assert_eq!(b.bar_rows(), BAR);
+    b.hear(88_000);
+    b.shot("1-lecture");
+    b.press(Btn::A);
     b.shot("2-pause");
     b.press(Btn::A);
     b.press(Btn::X);
@@ -95,6 +84,22 @@ fn check(lang: Lang, panel: (u32, u32)) {
     b.shot("5-heure-muet");
     b.press(Btn::B);
     b.shot("6-liste-et-lecteur");
+    b.a.apply(slot_input::Action::QuickMenu);
+    b.press(Btn::Up);
+    assert_eq!(b.a.quick_menu(), Some(slot_ui::QuickRow::TurnOffMusic));
+    let mut menu = Vec::new();
+    b.a.draw_screen(slot::screen::Screen::Top, &mut menu);
+    let px = picture::shoot(&mut b.r, &menu, b.size);
+    picture::save_png(&px, b.size, &format!("9-menu-{}", b.what));
+    b.press(Btn::B);
+    b.press(Btn::Start);
+    common::through(&mut b.a, Btn::Start);
+    for i in 1..=3 {
+        b.shot(&format!("7-ejection-{i}"));
+        b.turn(12);
+    }
+    b.turn(60);
+    b.shot("8-liste-eteinte");
 }
 
 #[test]

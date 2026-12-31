@@ -10,7 +10,7 @@ use slot_store::{Cart, Platform};
 use crate::art;
 use crate::cart::{label_colour, label_text, CartFace};
 use crate::lanczos::cover_lanczos;
-use crate::shelf::foot_y;
+use crate::shelf_size::foot_y;
 use crate::slot_chrome::{band_y, ease, seated_rect, travel, SlotChrome};
 use crate::text;
 
@@ -559,7 +559,7 @@ fn placed(canvas: Canvas, rest: f32, scale: f32, pose: CasePose) -> Placed {
     let on_shelf = rest + w * scale / 2.0;
     let cx = on_shelf + (canvas.w / 2.0 - on_shelf) * pose.part;
     let scale = scale + (1.0 - scale) * pose.part;
-    let cy = foot_y(canvas, h) - h * scale / 2.0;
+    let cy = foot_y(canvas, Platform::Ps1) - h * scale / 2.0;
 
     let side = CD as f32 * scale;
     let (from_x, from_y) = (cx + 8.0 * scale, cy);
@@ -828,7 +828,7 @@ mod tests {
     fn it_leaves_the_shelf_where_it_was_and_the_cd_ends_in_the_slot() {
         for (canvas, rest, scale) in [(Canvas::FRAMED, 300.0, 0.9), (Canvas::FRAMED, REST, 1.0)] {
             let on = placed(canvas, rest, scale, case_pose(0.0));
-            let foot = foot_y(canvas, CASE_H as f32);
+            let foot = foot_y(canvas, Platform::Ps1);
             assert!((on.case[0] - on.case[2] * CASE_W as f32 / 2.0 - rest).abs() < 0.01);
             assert!((on.case[1] + on.case[2] * CASE_H as f32 / 2.0 - foot).abs() < 0.01);
             let end = placed(canvas, rest, scale, case_pose(1.0));

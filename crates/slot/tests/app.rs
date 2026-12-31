@@ -1362,7 +1362,7 @@ fn a_ds_card_opens_from_its_own_outline_not_a_gba_carts() {
     let_it_open(&mut app);
 
     let card = slot_ui::cart_box(Platform::Nds);
-    let shelf = slot_ui::shelf_cart_boxed(Canvas::FRAMED, card, 0.0, 1.0);
+    let shelf = slot_ui::shelf_cart_boxed(Canvas::FRAMED, Platform::Nds, 0.0, 1.0);
     let (rest, _) = slot_ui::lid_from_boxed(Canvas::FRAMED, card, shelf, 1.0);
     let rest = grown(rest, TURN_PAD as f32 * rest.w / CART_W as f32);
     let (_, lid, _) = turned_at(&frame(&app), f.lid).expect("no lid once open");
@@ -2387,11 +2387,16 @@ fn a_jumped_to_letter_is_set_at_the_titles_size_on_its_baseline() {
 }
 
 #[test]
-fn the_shelf_name_is_set_at_the_letters_size_on_its_baseline() {
-    let mut a = app_with_platforms(&[(Platform::Gba, "Emerald"), (Platform::Gb, "Tetris")]);
+fn the_finished_count_is_set_at_the_letters_size_on_its_baseline() {
+    let d = common::tmp_root_with_carts(&["Emerald"]);
+    common::write_gb_cart(&d, "Tetris", "TETRIS");
+    let finished = vec![slot_store::Recent { platform: Platform::Gb, stem: "Tetris".into() }];
+    let state = SlotState { clock_set: true, finished, ..SlotState::default() };
+    slot_store::write_slot_state(d.path(), &state).unwrap();
+    let mut a = App::boot(d.path());
     let face = slot_ui::TexId::from_raw(77);
     tap(&mut a, Btn::R1);
-    assert_eq!(a.slot_text().as_deref(), Some("Game Boy"));
+    assert_eq!(a.slot_text().as_deref(), Some("1/1 finished"));
     a.set_shelf_platform_face(face, 120, slot_ui::TITLE_LINE_H);
     a.update(1.0 / 60.0);
     a.update(0.5);
@@ -2401,13 +2406,13 @@ fn the_shelf_name_is_set_at_the_letters_size_on_its_baseline() {
         Draw::Tex { tex, y, h, .. } if tex == face => Some((y, h)),
         _ => None,
     }) else {
-        panic!("the shelf name never showed");
+        panic!("the count never showed");
     };
     assert_eq!(h, slot_ui::TITLE_LINE_H as f32);
     assert_eq!(
         y + h,
         slot_ui::slot_name_y(slot_ui::Canvas::FRAMED) + slot_ui::HINT_H as f32,
-        "the shelf name left the title's baseline"
+        "the count left the title's baseline"
     );
 }
 

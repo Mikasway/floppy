@@ -254,10 +254,11 @@ pub enum QuickRow {
     LocalR,
     LocalTurboA,
     LocalTurboB,
+    TurnOffMusic,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 231 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 232 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -491,9 +492,10 @@ impl QuickRow {
         QuickRow::LocalR,
         QuickRow::LocalTurboA,
         QuickRow::LocalTurboB,
+        QuickRow::TurnOffMusic,
     ];
 
-    pub const MAIN: [QuickRow; 7] = [
+    pub const MAIN: [QuickRow; 8] = [
         QuickRow::Search,
         QuickRow::General,
         QuickRow::Game,
@@ -501,6 +503,8 @@ impl QuickRow {
         QuickRow::Screen,
         QuickRow::Network,
         QuickRow::System,
+        // There only with a track in the music player.
+        QuickRow::TurnOffMusic,
     ];
 
     /// The Shelf page, in the order its rows show.
@@ -1216,6 +1220,7 @@ impl QuickRow {
             QuickRow::More => "More",
             QuickRow::ExitGame => "Eject",
             QuickRow::Search => "Search",
+            QuickRow::TurnOffMusic => "Turn Off Music",
             QuickRow::KeptCopies => "Kept Copies",
             QuickRow::CheckGames => "Check Games",
             QuickRow::General => "Shelf",
@@ -1414,6 +1419,7 @@ impl QuickRow {
                 | QuickRow::RestoreGameScreen
                 | QuickRow::PlayGameplay
                 | QuickRow::Search
+                | QuickRow::TurnOffMusic
                 | QuickRow::KeptCopies
                 | QuickRow::CheckGames
                 | QuickRow::MysteryBox
@@ -2566,7 +2572,7 @@ impl QuickMenu<'_> {
     }
 
     pub fn draw_with_accessibility(&self, large_text: bool, high_contrast: bool, out: &mut Vec<Draw>) {
-        let pitch = if large_text { readable::LARGE_PITCH } else { QUICK_PITCH };
+        let pitch = if large_text { readable::LARGE_PITCH } else { pitch_of(self.canvas, self.row, self.hidden) };
         let row_top = |row| quick_row_top_with_pitch(self.canvas, row, self.row, self.hidden, pitch);
         match (self.over_game, self.row.page() == QuickRow::PLAY_SCREEN) {
             (false, _) if high_contrast => out.push(Draw::Rect {
@@ -2875,8 +2881,19 @@ fn visible(canvas: Canvas, page: &[QuickRow]) -> usize {
     }
 }
 
+/// The first page with the music's row holds one more than there is room for: closer together,
+/// they keep clear of the legend over the bar.
+fn pitch_of(canvas: Canvas, selected: QuickRow, hidden: &[QuickRow]) -> f32 {
+    const CLOSE_PITCH: f32 = 46.0;
+    let main = selected.page() == QuickRow::MAIN;
+    match main && selected.shown(hidden).len() > visible_rows(canvas) + 1 {
+        true => CLOSE_PITCH,
+        false => QUICK_PITCH,
+    }
+}
+
 pub fn quick_window(canvas: Canvas, selected: QuickRow, hidden: &[QuickRow]) -> (usize, usize) {
-    quick_window_with_pitch(canvas, selected, hidden, QUICK_PITCH)
+    quick_window_with_pitch(canvas, selected, hidden, pitch_of(canvas, selected, hidden))
 }
 
 fn quick_window_with_pitch(canvas: Canvas, selected: QuickRow, hidden: &[QuickRow], pitch: f32) -> (usize, usize) {
@@ -2896,7 +2913,7 @@ pub fn quick_scroll(
     selected: QuickRow,
     hidden: &[QuickRow],
 ) -> Option<QuickScroll> {
-    quick_scroll_with_pitch(canvas, selected, hidden, QUICK_PITCH)
+    quick_scroll_with_pitch(canvas, selected, hidden, pitch_of(canvas, selected, hidden))
 }
 
 fn quick_scroll_with_pitch(canvas: Canvas, selected: QuickRow, hidden: &[QuickRow], pitch: f32) -> Option<QuickScroll> {
@@ -2923,7 +2940,7 @@ pub fn quick_row_top_at(
     selected: QuickRow,
     hidden: &[QuickRow],
 ) -> f32 {
-    quick_row_top_with_pitch(canvas, row, selected, hidden, QUICK_PITCH)
+    quick_row_top_with_pitch(canvas, row, selected, hidden, pitch_of(canvas, selected, hidden))
 }
 
 fn quick_row_top_with_pitch(canvas: Canvas, row: QuickRow, selected: QuickRow, hidden: &[QuickRow], pitch: f32) -> f32 {

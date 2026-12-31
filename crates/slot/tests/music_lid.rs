@@ -287,3 +287,40 @@ fn it_plays_on_once_the_lid_opens() {
     c.a.apply(Action::LidClose);
     c.goes_as_ever();
 }
+
+/// Turned off, it leaves nothing for a closed lid, and the shelf has its own music again.
+#[test]
+fn turned_off_it_leaves_nothing_under_the_lid() {
+    for menu in [false, true] {
+        let mut c = Console::playing();
+        c.a.apply(Action::LidClose);
+        c.hears(10);
+        assert!(c.note().exists(), "setup: it plays under the lid");
+        c.a.apply(Action::LidOpen);
+        if menu {
+            c.a.apply(Action::QuickMenu);
+            [Btn::Up, Btn::A, Btn::B].into_iter().for_each(|b| through(&mut c.a, b));
+        } else {
+            through(&mut c.a, Btn::Start);
+        }
+        c.a.apply(Action::LidClose);
+        c.goes_as_ever();
+    }
+}
+
+#[test]
+fn turned_off_it_gives_the_shelf_its_own_music_back() {
+    let mut c = Console::on_shelf(&["01 One.wav"], 5);
+    let end = Instant::now() + Duration::from_secs(20);
+    while !c.plays() {
+        assert!(Instant::now() < end, "setup: the shelf's music");
+        c.a.update(0.01);
+    }
+    while c.a.shelf_key() != "music" {
+        through(&mut c.a, Btn::R1);
+    }
+    [Btn::A, Btn::A, Btn::Start, Btn::B, Btn::L1].into_iter().for_each(|b| through(&mut c.a, b));
+    c.a.update(0.01);
+    assert_ne!(c.a.shelf_key(), "music");
+    assert!(c.a.music().shelf_order().is_some() && c.plays());
+}

@@ -550,13 +550,14 @@ fn an_ordinary_step_keeps_its_title_up() {
 }
 
 #[test]
-fn the_letter_or_shelf_name_still_up_makes_way_for_the_drawn_game() {
+fn the_letter_or_finished_count_still_up_makes_way_for_the_drawn_game() {
     for btn in [Btn::Down, Btn::R1] {
         let d = tmp_root_with_carts(&MANY);
         for stem in ["Moor", "Nook", "Oasis"] {
             write_gb_cart(&d, stem, &stem.to_uppercase());
         }
-        let mut a = boot(d.path());
+        let finished = vec![Recent { platform: Platform::Gb, stem: "Moor".into() }];
+        let mut a = boot_with(d.path(), SlotState { finished, ..SlotState::default() });
         common::through(&mut a, btn);
         faces(&mut a);
         run(&mut a, 200);

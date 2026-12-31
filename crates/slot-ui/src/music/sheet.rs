@@ -14,8 +14,12 @@ pub const WHITE: Ink = [0xff; 3];
 pub const INK: Ink = [0xf6, 0xf4, 0xef];
 pub const DIM: Ink = crate::quick_menu::DIM_INK;
 pub const GOLD: Ink = crate::icon::CHECK_INK;
-pub const GOLD_SHADE: Ink = crate::icon::CHECK_SHADE;
 pub const BLACK: Ink = [0; 3];
+/// The dark line around the things of the scene, and what they throw on the ground.
+pub const OUTLINE: Ink = ink(0x121018);
+pub const SHADOW: Ink = ink(0x08040e);
+/// A label's paper.
+pub const PAPER: Ink = ink(0xf7edd0);
 pub const NIGHT: Ink = [0x1d, 0x28, 0x38];
 pub const RECESS: Ink = [0x1a, 0x1a, 0x1d];
 pub const EDGE: Ink = [0x4d, 0x4d, 0x57];
@@ -42,7 +46,7 @@ fn one(face: Face) -> Size {
     Size { face, scale: 1 }
 }
 
-fn pixel(line: &str) -> bool {
+pub fn pixel(line: &str) -> bool {
     line.chars().all(|c| c == ' ' || lettering::has_glyph(TITLE, c))
 }
 
@@ -71,9 +75,8 @@ pub fn cut(face: Face, line: &str, room: i32) -> String {
     dotted(n.saturating_sub(1))
 }
 
-/// The largest of the faces `line` fits `room` in, the smallest if none.
-pub fn best(line: &str, room: i32) -> Face {
-    [TALL, TITLE].into_iter().find(|f| width(*f, line) <= room).unwrap_or(SMALL)
+pub const fn ink(rgb: u32) -> Ink {
+    [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8]
 }
 
 pub fn mix(a: Ink, b: Ink, t: f32) -> Ink {
@@ -104,6 +107,64 @@ impl Sheet {
     pub fn round(&mut self, x: i32, y: i32, w: i32, h: i32, c: Ink) {
         self.rect(x + 1, y, w - 2, h, c);
         self.rect(x, y + 1, w, h - 2, c);
+    }
+
+    /// The same with its corners cut one square more.
+    pub fn round2(&mut self, x: i32, y: i32, w: i32, h: i32, c: Ink) {
+        self.rect(x + 2, y, w - 4, h, c);
+        self.rect(x + 1, y + 1, w - 2, h - 2, c);
+        self.rect(x, y + 2, w, h - 4, c);
+    }
+
+    /// One square in `every`, on slanted lines.
+    pub fn dither(&mut self, x: i32, y: i32, w: i32, h: i32, c: Ink, every: i32) {
+        for (i, j) in (y..y + h).flat_map(|j| (x..x + w).map(move |i| (i, j))) {
+            if (i + j) % every == 0 {
+                self.rect(i, j, 1, 1, c);
+            }
+        }
+    }
+
+    pub fn disc(&mut self, cx: i32, cy: i32, r: i32, c: Ink) {
+        let edge = (r as f32 + 0.3).powi(2);
+        for (x, y) in (-r..=r).flat_map(|y| (-r..=r).map(move |x| (x, y))) {
+            if (x * x + y * y) as f32 <= edge {
+                self.rect(cx + x, cy + y, 1, 1, c);
+            }
+        }
+    }
+
+    /// From one square to the other, `t` squares thick.
+    pub fn line(&mut self, from: (i32, i32), to: (i32, i32), c: Ink, t: i32) {
+        let n = (to.0 - from.0).abs().max((to.1 - from.1).abs()).max(1);
+        let at = |a: i32, b: i32, i: i32| (a as f32 + ((b - a) * i) as f32 / n as f32).round_ties_even() as i32;
+        for i in 0..=n {
+            self.rect(at(from.0, to.0, i), at(from.1, to.1, i), t, t, c);
+        }
+    }
+
+    /// The square as it is, `t` of the way to `c`.
+    pub fn tint(&mut self, x: i32, y: i32, c: Ink, t: f32) {
+        let i = ((y * self.w + x) * 4) as usize;
+        let was = [self.rgba[i], self.rgba[i + 1], self.rgba[i + 2]];
+        self.rect(x, y, 1, 1, mix(was, c, t));
+    }
+
+    /// What is drawn on another sheet of this size.
+    fn paste(&mut self, other: &Sheet) {
+        for (to, from) in self.rgba.chunks_exact_mut(4).zip(other.rgba.chunks_exact(4)).filter(|(_, from)| from[3] == 255) {
+            to.copy_from_slice(from);
+        }
+    }
+
+    /// `line` in the one ink and without its shadow, and only what of it is in the columns `clip`.
+    pub fn flat(&mut self, face: Face, line: &str, x: i32, y: i32, ink: Ink, clip: Range<i32>) {
+        let mut letters = Sheet::new(self.w, self.h);
+        letters.text_in(face, line, x, y, NIGHT, clip);
+        for p in letters.rgba.chunks_exact_mut(4).filter(|p| p[3] == 255) {
+            p[..3].copy_from_slice(&ink);
+        }
+        self.paste(&letters);
     }
 
     /// A black line, a grey one, the dark inside.
@@ -148,24 +209,11 @@ impl Sheet {
             pen += m.advance_width.ceil() as i32;
         }
         dots.retain(|(x, _)| clip.contains(x));
-        for (d, c) in [(1, BLACK), (0, ink)] {
+        // A dark ink has no shadow, as in the bitmap fonts.
+        for (d, c) in [(1, BLACK), (0, ink)].into_iter().skip(usize::from(!lettering::light(ink))) {
             for (x, y) in &dots {
                 self.rect(x + d, y + d, 1, 1, c);
             }
-        }
-    }
-
-    /// A line in the middle at the largest size that holds it, cut at the smallest.
-    pub fn title(&mut self, line: &str, room: i32, y: i32) {
-        let face = best(line, room);
-        self.text(face, &cut(face, line, room), self.w / 2, y, INK, At::Centre);
-    }
-
-    /// The arrow beside the chosen row, as tall as its capitals.
-    pub fn pointer(&mut self, x: i32, y: i32) {
-        for j in 0..8 {
-            let c = if j == 7 { GOLD_SHADE } else { GOLD };
-            self.rect(x, y + j, 1 + j.min(7 - j), 1, c);
         }
     }
 }

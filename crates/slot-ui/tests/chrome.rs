@@ -1,14 +1,14 @@
 use slot_store::{Cart, Platform};
 use slot_ui::{
-    cart_box, edge, foot_y, housing, icon_box, opening, recess, seated_box, Canvas, Draw, Shelf,
-    SlotChrome, TexId, ALERT_PX, CART_H, CART_W, GB_LABEL_H, GB_LABEL_Y, LABEL_H, LABEL_Y, MOUTH_H,
+    cart_box, edge, foot_y, housing, icon_box, opening, recess, seated_box, shelf_scale, Canvas, Draw, Shelf,
+    SlotChrome, TexId, ALERT_PX, CART_W, GB_LABEL_H, GB_LABEL_Y, LABEL_H, LABEL_Y, MOUTH_H,
     OUT_H, OUT_W,
 };
 
 const CENTRED: f32 = (OUT_W - CART_W) as f32 / 2.0;
 
 fn centred(c: &Cart) -> f32 {
-    (OUT_W - cart_box(c.platform).0) as f32 / 2.0
+    Canvas::FRAMED.centred(cart_box(c.platform).0 as f32 * shelf_scale(c.platform, None))
 }
 
 fn cart() -> Cart {
@@ -35,6 +35,38 @@ fn pak() -> Cart {
         title: "TETRIS".into(),
         tags: Vec::new(),
     }
+}
+
+/// Its way into the slot starts where it stood on the shelf.
+#[test]
+fn a_mega_drive_cart_leaves_the_shelf_from_its_console_s_foot() {
+    let c = Cart { platform: Platform::Md, stem: "Ristar".into(), rom: "Games/MD/Ristar.md".into(), ..cart() };
+    let mut shelf = Shelf::new(vec![c.clone()]);
+    let face = TexId::from_raw(3);
+    shelf.set_face(0, face);
+    let mut row = Vec::new();
+    shelf.draw_row(Canvas::FRAMED, None, 0.0, 0.0, 1.0, &mut row);
+    let (rest, scale) = shelf.selected_at(Canvas::FRAMED);
+    let mut leaving = Vec::new();
+    SlotChrome {
+        cart: &c,
+        face: Some(face),
+        rest,
+        scale,
+        seat: 0.0,
+        alert: None,
+        dim: 0.0,
+        screen: 0.0,
+        game: false,
+        over: true,
+        behind: [None, None],
+        slot: None,
+        canvas: Canvas::FRAMED,
+    }
+    .draw(&mut leaving);
+    let at = |out: &[Draw]| out.iter().find(|d| matches!(d, Draw::Tex { .. })).map(quad).expect("the cart");
+    assert_eq!(at(&row), at(&leaving));
+    assert_eq!(at(&row).y + at(&row).h, foot_y(Canvas::FRAMED, Platform::Md));
 }
 
 fn both() -> [(&'static str, Cart); 2] {
@@ -153,7 +185,7 @@ fn chrome_into(c: &Cart, seat: f32, out: &mut Vec<Draw>) {
         cart: c,
         face: None,
         rest: centred(c),
-        scale: 1.0,
+        scale: shelf_scale(c.platform, None),
         seat,
         alert: None,
         dim: 0.5,
@@ -209,7 +241,7 @@ fn a_cart_the_row_had_not_finished_moving_slides_across_as_it_goes_in() {
         "the cart starts at {start:?} rather than in the quad the row had it in"
     );
     assert!(
-        (start.y + start.h - foot_y(slot_ui::Canvas::FRAMED, CART_H as f32)).abs() < 0.01,
+        (start.y + start.h - foot_y(slot_ui::Canvas::FRAMED, Platform::Gba)).abs() < 0.01,
         "the cart starts with its foot at {} rather than on the row's floor",
         start.y + start.h
     );
@@ -243,7 +275,7 @@ fn a_cart_the_row_had_not_finished_moving_slides_across_as_it_goes_in() {
 #[test]
 fn optical_media_slide_through_the_slot_at_native_size() {
     let (platform, size) = (Platform::Psp, 224.0);
-    let tops = [102.0, 153.0, 204.0, 213.96, 323.98, 434.0];
+    let tops = [124.0, 164.0, 204.0, 213.3, 323.65, 434.0];
     let disc = Cart { platform, ..cart() };
     for width in [640, 720] {
         let canvas = Canvas::of((width, 480));
@@ -500,10 +532,12 @@ fn a_cart_shrinks_to_the_slot_by_the_lip() {
     for (name, c) in both() {
         let (w, h) = cart_box(c.platform);
         let (sw, sh) = seated_box(c.platform);
+        let scale = shelf_scale(c.platform, None);
+        let (w, h) = (w as f32 * scale, h as f32 * scale);
         let start = cart_quad(&c, 0.0);
         assert!(
-            (start.w - w as f32).abs() < 0.01 && (start.h - h as f32).abs() < 0.01,
-            "{name} leaves the shelf at {}x{} rather than its own {w}x{h}",
+            (start.w - w).abs() < 0.01 && (start.h - h).abs() < 0.01,
+            "{name} leaves the shelf at {}x{} rather than the row's {w}x{h}",
             start.w,
             start.h
         );
@@ -856,7 +890,7 @@ fn a_clear_carts_board_goes_into_the_slot_and_comes_out_with_it() {
                 cart: &c,
                 face: Some(face),
                 rest: centred(&c),
-                scale: 1.0,
+                scale: shelf_scale(c.platform, None),
                 seat,
                 alert: None,
                 dim: 0.0,

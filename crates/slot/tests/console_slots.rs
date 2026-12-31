@@ -251,9 +251,9 @@ fn each_game_goes_in_its_consoles_slot_light_640() {
     goes_in_and_out(640, true);
 }
 
-/// The collection wall has no game in front: the slot of the last one stays under it.
+/// No game goes in from the collection wall: its bar has no slot, whatever the last console.
 #[test]
-fn the_wall_keeps_the_last_games_slot() {
+fn the_wall_has_no_slot() {
     let mut b = bench(720, false);
     for (platform, path, slot) in [GAMES[9], GAMES[3]] {
         b.pick(platform, stem(path));
@@ -261,14 +261,12 @@ fn the_wall_keeps_the_last_games_slot() {
             if b.a.wall_view().is_some() {
                 break;
             }
-            // Only the consoles on the way change it.
             through(&mut b.a, Btn::R1);
             let last = b.a.selected_cart().map(|c| c.platform);
-            let kept = b.a.wanted_slot();
             b.frame();
             if b.a.wall_view().is_some() {
                 let out = b.frame();
-                assert_eq!(b.drawn(&out), [kept], "after {slot:?}, {last:?}");
+                assert_eq!(b.drawn(&out), [], "after {slot:?}, {last:?}");
                 b.keep(&out, "mur");
             }
         }

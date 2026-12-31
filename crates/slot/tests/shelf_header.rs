@@ -71,14 +71,14 @@ fn drawn(a: &App, tex: TexId) -> Option<(f32, f32)> {
 }
 
 #[test]
-fn favorites_and_a_collection_have_a_header_the_other_shelves_none() {
+fn every_shelf_says_its_name_in_its_header() {
     let (_d, mut a) = wall();
     for (shelf, want) in [
         ("Castlevania", Some("Castlevania")),
         ("Golden Sun", Some("Golden Sun")),
         ("Favorites", Some("Favorites")),
-        ("Recents", None),
-        ("Game Boy Advance", None),
+        ("Recents", Some("Recents")),
+        ("Game Boy Advance", Some("Game Boy Advance")),
     ] {
         go_to(&mut a, shelf);
         assert_eq!(a.shelf_header_view().as_deref(), want, "on {shelf}");
@@ -86,14 +86,21 @@ fn favorites_and_a_collection_have_a_header_the_other_shelves_none() {
 }
 
 #[test]
-fn the_header_is_drawn_at_the_top_of_a_collection_only() {
+fn the_header_is_drawn_at_the_top_of_every_shelf_for_good_and_under_its_games() {
     let (_d, mut a) = wall();
     a.set_shelf_header_face(Some((HEADER, 300, slot_ui::HEADER_H)));
-    go_to(&mut a, "Castlevania");
-    assert_eq!(drawn(&a, HEADER), Some((0.0, 1.0)), "no header on a collection");
-    for shelf in ["Recents", "Game Boy Advance"] {
+    for shelf in ["Castlevania", "Recents", "Game Boy Advance"] {
         go_to(&mut a, shelf);
-        assert_eq!(drawn(&a, HEADER), None, "a header on {shelf}");
+        assert_eq!(drawn(&a, HEADER), Some((0.0, 1.0)), "no header on {shelf}");
+        (0..300).for_each(|_| a.update(1.0 / 60.0));
+        assert_eq!(drawn(&a, HEADER), Some((0.0, 1.0)), "the header of {shelf} went away");
+        let mut out = Vec::new();
+        a.draw(&mut out);
+        let at = out.iter().position(|d| matches!(d, Draw::Tex { tex, .. } if *tex == HEADER)).unwrap();
+        // The game in front, still without its picture: a block of its colour in the middle.
+        let cart = |d: &Draw| matches!(*d, Draw::Rect { x, y, w, .. } if y > 0.0 && w < 400.0 && x < 360.0 && x + w > 360.0);
+        let game = out.iter().position(cart).expect("the game in front");
+        assert!(at < game, "the header of {shelf} is over its games");
     }
 }
 
@@ -126,17 +133,27 @@ fn on_a_collection_with_titles_off_nothing_shows_below() {
 }
 
 #[test]
-fn elsewhere_the_shelf_name_shows_first_and_the_title_waits() {
+fn on_a_console_the_finished_count_shows_first_alone_and_the_title_waits() {
     let (_d, mut a) = wall();
     go_to(&mut a, "Game Boy Advance");
-    let name = a.slot_text().unwrap_or_default();
-    assert!(name.starts_with("Game Boy Advance"), "{name}");
+    assert_eq!(a.slot_text().as_deref(), Some("1/5 finished"));
     a.set_shelf_platform_face(NAME, 120, slot_ui::TITLE_LINE_H);
     a.set_shelf_title_face(TITLE, 200, slot_ui::TITLE_LINE_H);
     a.update(1.0 / 60.0);
     a.update(0.5);
-    assert!(drawn(&a, NAME).is_some_and(|(_, alpha)| alpha > 0.0), "no shelf name");
+    assert!(drawn(&a, NAME).is_some_and(|(_, alpha)| alpha > 0.0), "no count");
     assert_eq!(drawn(&a, TITLE).map_or(0.0, |(_, alpha)| alpha), 0.0, "the title did not wait");
+}
+
+/// Nothing finished, nothing to wait for; and a game finished then does not bring its count up.
+#[test]
+fn on_a_console_with_nothing_finished_the_title_shows_at_once() {
+    let d = tmp_root_with_carts(&[AOS, HOD]);
+    let mut a = boot(d.path(), SlotState { clock_set: true, show_titles: true, ..SlotState::default() });
+    a.set_shelf_title_face(TITLE, 200, slot_ui::TITLE_LINE_H);
+    assert_eq!(a.slot_text(), None);
+    a.update(1.0 / 60.0);
+    assert_eq!(drawn(&a, TITLE).map(|(_, alpha)| alpha), Some(1.0), "the title waited");
 }
 
 #[test]
@@ -182,7 +199,7 @@ fn rect(a: &App, tex: TexId) -> Option<[f32; 4]> {
 /// One frame of the frontend's syncs, in its order: the counter's face for `count`, then the
 /// header (a long name) set for the room its key gives.
 fn sync_frame(a: &mut App, (unlocked, total): (u32, u32)) {
-    let face = slot_ui::trophy_plate_face(unlocked, total, None);
+    let face = slot_ui::trophy_plate_face(unlocked, total, None, false);
     let plate = slot::achievements::Plate {
         unlocked,
         total,
@@ -194,7 +211,7 @@ fn sync_frame(a: &mut App, (unlocked, total): (u32, u32)) {
 
 fn sync_header(a: &mut App) {
     let key = slot::shelf_header_faces::HeaderKey::of(a).expect("a collection");
-    let face = slot_ui::shelf_header_face(LONG, key.canvas_w as f32);
+    let face = slot_ui::shelf_header_face(LONG, key.canvas_w as f32, false);
     a.set_shelf_header_face(Some((HEADER, face.w, face.h)));
 }
 
@@ -202,8 +219,8 @@ fn sync_header(a: &mut App) {
 fn after_one_sync_the_counter_shows_beside_a_long_header_never_over_it() {
     let (_d, mut a) = wall();
     go_to(&mut a, "Castlevania");
-    // "7 / 12" then the wider "12 / 112": each frame, both drawn, apart.
-    for count in [(7, 12), (12, 112), (7, 12)] {
+    // "7/12" then the wider "1200/1200": each frame, both drawn, apart.
+    for count in [(7, 12), (1200, 1200), (7, 12)] {
         sync_frame(&mut a, count);
         let header = rect(&a, HEADER).expect("the header");
         let plate = rect(&a, PLATE).unwrap_or_else(|| panic!("no counter for {count:?}"));
@@ -213,10 +230,10 @@ fn after_one_sync_the_counter_shows_beside_a_long_header_never_over_it() {
     // The header still set for the narrower counter (the syncs the other way round): the
     // counter is hidden that frame rather than drawn over it.
     sync_frame(&mut a, (7, 12));
-    let face = slot_ui::trophy_plate_face(12, 112, None);
+    let face = slot_ui::trophy_plate_face(1200, 1200, None, false);
     let plate = slot::achievements::Plate {
-        unlocked: 12,
-        total: 112,
+        unlocked: 1200,
+        total: 1200,
         sparkle: None,
     };
     a.achievements_mut().pose_plate(plate, (PLATE, face.w, face.h));
@@ -232,7 +249,7 @@ fn while_selecting_on_a_collection_the_header_keeps_no_room_for_the_hidden_count
     assert!(a.edit().is_some(), "no selection on the console's shelf");
     // A selection goes on along the row, onto the collections.
     let mut steps = 0;
-    while a.shelf_header_view().is_none() {
+    while !matches!(a.shelf_header_view().as_deref(), Some("Castlevania" | "Golden Sun")) {
         common::through(&mut a, if steps % 8 == 7 { Btn::R1 } else { Btn::R2 });
         steps += 1;
         assert!(steps < 64, "never reached a collection while selecting");
@@ -341,7 +358,7 @@ fn only_the_favorites_have_a_heart_in_their_header() {
 #[test]
 fn a_long_name_beside_the_heart_stays_inside_the_canvas() {
     for canvas in [640.0, 720.0] {
-        let face = slot_ui::favorites_header_face(LONG, canvas);
+        let face = slot_ui::favorites_header_face(LONG, canvas, false);
         assert!(face.w as f32 <= canvas - 32.0, "{} wide on {canvas}", face.w);
     }
 }

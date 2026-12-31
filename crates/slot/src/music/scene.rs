@@ -2,15 +2,13 @@
 
 use slot_input::Millis;
 use slot_ui::i18n::tr;
-use slot_ui::music::{ListView, Notice, Page, PlayerView, Reels, Row, Scene, ShelfView, Strip, Tape, VOLUMES};
+use slot_ui::music::{
+    ListView, Notice, Page, PlayerView, Reels, Row, Scene, ShelfView, Strip, Tape, BESIDE, ROWS, VOLUMES, WAY_IN,
+};
 
-use super::screen::ROWS;
 use super::levels::{BANDS, FULL};
-use super::{Music, View};
+use super::{door, Music, View};
 use crate::app::App;
-
-/// Tapes drawn on each side of the one in front: as many as the widest screen shows.
-const BESIDE: f32 = 3.0;
 
 fn count(tracks: usize) -> String {
     match tracks {
@@ -29,6 +27,11 @@ fn length(ms: Option<u64>) -> String {
     }
 }
 
+/// The console's volume in as many steps as its keys turn it by.
+fn steps(volume: u8) -> u8 {
+    (u32::from(volume) * u32::from(VOLUMES)).div_ceil(100) as u8
+}
+
 fn name_of(album: &slot_store::music::Album) -> String {
     match album.name.is_empty() {
         true => tr("Loose Tracks").into_owned(),
@@ -43,7 +46,7 @@ pub fn of(app: &App) -> Option<Scene> {
     }
     let (music, canvas) = (app.music(), app.canvas());
     let (page, ok, back) = music.page(app.now(), app.output_volume());
-    let strip = music.track_title().filter(|_| matches!(page, Page::Shelf(_) | Page::List(_))).map(|title| Strip {
+    let strip = music.track_title().filter(|_| matches!(page, Page::Shelf(_))).map(|title| Strip {
         title,
         playing: music.playing(),
     });
@@ -64,11 +67,22 @@ pub fn of(app: &App) -> Option<Scene> {
 }
 
 impl Music {
+    /// `page` is the shelf of the tapes, or says why it has none.
+    pub(super) fn on_tapes(&self) -> bool {
+        let player = self.view == View::Player && self.loaded.is_some();
+        self.bad().is_none() && !player && (self.view == View::Shelf || self.here().is_none())
+    }
+
     /// The page, what A does on it, and whether B goes back.
     fn page(&self, now: Millis, volume: u8) -> (Page, Option<&'static str>, bool) {
         if let Some(file) = self.bad() {
             let name = self.loaded.as_ref().map(|l| name_of(&l.list.album)).unwrap_or_default();
             return (Page::Notice(Notice::Unreadable { name, file: file.into() }), Some("Skip"), true);
+        }
+        if let Some((last, since)) = &self.leaving {
+            let open = Some(door::going_out(now.saturating_sub(*since)).unwrap_or(WAY_IN[0]));
+            let player = PlayerView { open, volume: steps(volume), levels: Vec::new(), ..last.clone() };
+            return (Page::Player(player), Some("Play Track"), true);
         }
         if self.view == View::Player {
             if let Some(player) = self.player(now, volume) {
@@ -85,17 +99,8 @@ impl Music {
                 None => (Page::Notice(Notice::Empty), Some("Rescan"), false),
             };
         };
-        let total = self.library.total(album);
         if self.view == View::Shelf {
-            let known = total.map(|ms| format!(" · {}", length(Some(ms)))).unwrap_or_default();
-            let tracks = format!("{}{known}", count(album.tracks.len()));
-            let artist = Some(album.artist.clone()).filter(|a| !a.is_empty());
-            let view = ShelfView {
-                tapes: self.tapes(),
-                name: name_of(album),
-                lines: artist.into_iter().chain([tracks]).collect(),
-            };
-            return (Page::Shelf(view), Some("Open"), false);
+            return (Page::Shelf(self.row_of_tapes(album)), Some("Open"), false);
         }
         let (n, loaded) = (album.tracks.len(), self.loaded_here());
         let top = self.row.saturating_sub(2).min(n.saturating_sub(ROWS));
@@ -107,54 +112,54 @@ impl Music {
         });
         let view = ListView {
             name: name_of(album),
-            reels: self.reels(album),
-            artist: album.artist.clone(),
-            lines: [Some(count(n)), total.map(|ms| length(Some(ms)))].into_iter().flatten().collect(),
+            count: count(n),
+            total: self.library.total(album).map(|ms| length(Some(ms))),
             rows: rows.collect(),
             chosen: self.row - top,
             chosen_ms: now.saturating_sub(self.row_since),
-            of: (self.row, n),
+            of: (top, n),
         };
         let pauses = loaded == Some(self.row) && self.playing();
         (Page::List(view), Some(if pauses { "Pause" } else { "Play Track" }), true)
     }
 
-    fn player(&self, now: Millis, volume: u8) -> Option<PlayerView> {
+    pub(super) fn player(&self, now: Millis, volume: u8) -> Option<PlayerView> {
         let loaded = self.loaded.as_ref()?;
         let (album, at) = (&loaded.list.album, loaded.list.at());
         let ms = self.track_length();
-        let steps = u32::from(volume) * u32::from(VOLUMES);
         Some(PlayerView {
-            of: (at + 1, album.tracks.len()),
             title: self.library.title(album, at),
             title_ms: now.saturating_sub(self.titled_at),
-            artist: self.library.artist(album, at),
             name: name_of(album),
             reels: self.reels(album),
             playing: loaded.playing,
             levels: if loaded.playing { self.levels.to_vec() } else { Vec::new() },
-            volume: steps.div_ceil(100) as u8,
+            volume: steps(volume),
             at: length(Some(loaded.ms)),
             length: length(ms),
             done: ms.filter(|ms| *ms > 0).map_or(0, |ms| (loaded.ms * 1000 / ms).min(1000) as u16),
             shuffle: self.shuffle,
             repeat: self.repeat,
-            out: self.out.round() as i32,
+            open: self.put_in.filter(|_| loaded.playing).and_then(|at| door::coming_in(now.saturating_sub(at))),
         })
     }
 
-    /// The ones the screen holds, the one in front last.
-    fn tapes(&self) -> Vec<Tape> {
-        let away = |i: usize| i as f32 - self.glide;
-        let mut near: Vec<usize> =
-            (0..self.albums().len()).filter(|i| away(*i).abs() <= BESIDE).collect();
-        near.sort_by(|a, b| away(*b).abs().total_cmp(&away(*a).abs()));
-        near.into_iter()
-            .map(|i| {
-                let album = &self.albums()[i];
-                Tape::at(name_of(album), away(i), self.reels(album))
-            })
-            .collect()
+    /// The tapes around the middle, as far round as they go: two are each other's neighbours.
+    fn row_of_tapes(&self, album: &slot_store::music::Album) -> ShelfView {
+        let (near, away) = self.slide.nearest();
+        let n = self.albums().len();
+        let beside = if n > 1 { BESIDE } else { 0 };
+        let tape = |place: i32| {
+            let album = &self.albums()[(near + place).rem_euclid(n as i32) as usize];
+            (place, Tape { name: name_of(album), reels: self.reels(album) })
+        };
+        ShelfView {
+            tapes: (-beside..=beside).map(tape).collect(),
+            away,
+            name: name_of(album),
+            artist: self.library.artist(album),
+            count: count(album.tracks.len()),
+        }
     }
 
     /// Where the tape stands: turning when it is the one in the player.

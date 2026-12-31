@@ -14,7 +14,7 @@ use slot_power::SimPlatform;
 use slot_store::{Cart, Platform as CartPlatform};
 use slot_ui::{
     cart_box, cart_face, clean_label, default_background, edge, housing, label_colour, label_text,
-    opening, recess, rest_y, slot_back, slot_front, slot_name_y, Draw, SlotChrome, CART_W,
+    opening, recess, foot_y, shelf_scale, slot_back, slot_front, slot_name_y, Draw, SlotChrome, CART_W,
     GB_CART_H, GB_LABEL_H, GB_LABEL_Y, HINT_H, PLATE_H, SLOT_H, SLOT_W,
 };
 
@@ -171,7 +171,8 @@ fn gb_rom(cgb: u8) -> Vec<u8> {
 fn on_the_lone_pak(down: u32) -> (usize, usize) {
     (
         (OUT_W / 2) as usize,
-        (rest_y(slot_ui::Canvas::FRAMED, GB_CART_H as f32) + down as f32) as usize,
+        (foot_y(Canvas::FRAMED, CartPlatform::Gb)
+            - (GB_CART_H - down) as f32 * shelf_scale(CartPlatform::Gb, None)) as usize,
     )
 }
 
@@ -798,7 +799,9 @@ fn both_cartridges_go_into_the_slot_at_their_own_size() {
         );
         let tex = c.create_texture(face.w, face.h, &face.rgba);
         let clear = c.create_texture(face.w, face.h, &vec![0; face.rgba.len()]);
-        let rest = (OUT_W - w) as f32 / 2.0;
+        let scale = shelf_scale(cart.platform, None);
+        let (rest, tall) = ((OUT_W as f32 - w as f32 * scale) / 2.0, h as f32 * scale);
+        let stands = foot_y(Canvas::FRAMED, cart.platform) - tall;
 
         for (beat, seat) in beats {
             let chrome = |face| {
@@ -807,7 +810,7 @@ fn both_cartridges_go_into_the_slot_at_their_own_size() {
                     cart: &cart,
                     face,
                     rest,
-                    scale: 1.0,
+                    scale,
                     seat,
                     alert: None,
                     dim: 0.0,
@@ -829,13 +832,12 @@ fn both_cartridges_go_into_the_slot_at_their_own_size() {
             };
             if seat == 0.0 {
                 assert!(
-                    (top as f32 - rest_y(slot_ui::Canvas::FRAMED, h as f32)).abs() < 1.5,
-                    "{name} stands with its top edge at {top}, not at {} where the carousel \
-                     centres a {h} px cartridge",
-                    rest_y(slot_ui::Canvas::FRAMED, h as f32)
+                    (top as f32 - stands).abs() < 1.5,
+                    "{name} stands with its top edge at {top}, not at {stands} where the carousel \
+                     has it"
                 );
                 let middle = (top + bottom) as f32 / 2.0;
-                let want = rest_y(slot_ui::Canvas::FRAMED, h as f32) + h as f32 / 2.0;
+                let want = stands + tall / 2.0;
                 assert!(
                     (middle - want).abs() < 1.5,
                     "{name} stands {top}..{bottom}, centred on {middle} rather than on {want}"
@@ -871,6 +873,7 @@ fn both_cartridges_go_into_the_slot_at_their_own_size() {
 fn no_frame_of_the_travel_jumps_further_than_the_cartridge_is_tall() {
     for (name, cart) in cartridges() {
         let (w, h) = cart_box(cart.platform);
+        let scale = shelf_scale(cart.platform, None);
         let ink = label_colour(&label_text(&cart));
         let ink = ink.map(|v| v as f32 / 255.0);
         let ys: Vec<f32> = (0..=27)
@@ -879,8 +882,8 @@ fn no_frame_of_the_travel_jumps_further_than_the_cartridge_is_tall() {
                 SlotChrome {
                     cart: &cart,
                     face: None,
-                    rest: (OUT_W - w) as f32 / 2.0,
-                    scale: 1.0,
+                    rest: (OUT_W as f32 - w as f32 * scale) / 2.0,
+                    scale,
                     seat: (f as f32 / 27.0).min(1.0),
                     alert: None,
                     dim: 0.0,
