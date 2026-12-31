@@ -3,9 +3,9 @@
 //! on one. Drawn on a sheet of half the screen's pixels.
 
 use crate::bitmaps::slot_bar_colour;
-use crate::icon::{CHECK_INK, CHECK_SHADE};
+use crate::icon::{CHECK_INK, CHECK_LIGHT, CHECK_SHADE};
 use crate::lettering;
-use crate::music::sheet::{pixel, width, Face, Ink, Sheet, BLACK, OUTLINE, SHADOW, SMALL, TALL, TITLE};
+use crate::music::sheet::{width, Face, Ink, Sheet, BLACK, OUTLINE, SHADOW, SMALL, TALL, TITLE};
 use crate::plate::UndoFace;
 use crate::shelf_header::cut_to;
 
@@ -92,21 +92,26 @@ pub(crate) fn well(sheet: &mut Sheet, (x, y, w, h): (i32, i32, i32, i32), light:
     sheet.rect(x + 1, y + h - 1, w - 2, 1, foot);
 }
 
-/// `line` from `x`, its capitals' top at `y`, each of its pixels `k` wide.
-pub(crate) fn letters(sheet: &mut Sheet, (face, k): (Face, i32), line: &str, (x, y): (i32, i32), light: bool) {
+/// `line` from `x`, its capitals' top at `y`.
+pub(crate) fn letters(sheet: &mut Sheet, face: Face, line: &str, at: (i32, i32), light: bool) {
+    let s = stuff(light);
+    inked(sheet, face, line, at, (s.ink, s.relief));
+}
+
+fn inked(sheet: &mut Sheet, face: Face, line: &str, (x, y): (i32, i32), (inks, under): ([Ink; 3], Ink)) {
     // Rows kept over the capitals and under them: an accent, a tail.
     const OVER: i32 = 6;
-    let (s, cap) = (stuff(light), cap(face));
+    let cap = cap(face);
     let mut set = Sheet::new(width(face, line) + 2, cap + 2 * OVER);
     set.flat(face, line, 1, OVER, OUTLINE, 0..set.w);
     for relief in [true, false] {
         for (i, _) in set.rgba.chunks_exact(4).enumerate().filter(|(_, p)| p[3] > 0) {
             let (col, row) = (i as i32 % set.w - 1, i as i32 / set.w - OVER);
             let ink = match relief {
-                true => s.relief,
-                false => s.ink[(row.clamp(0, cap - 1) * 3 / cap) as usize],
+                true => under,
+                false => inks[(row.clamp(0, cap - 1) * 3 / cap) as usize],
             };
-            sheet.rect(x + col * k, y + row * k + i32::from(relief), k, k, ink);
+            sheet.rect(x + col, y + row + i32::from(relief), 1, 1, ink);
         }
     }
 }
@@ -117,7 +122,7 @@ fn cap(face: Face) -> i32 {
 
 /// A name as it is set: the largest letters that hold, the smallest and its end cut if none do.
 pub(crate) struct Name {
-    size: (Face, i32),
+    face: Face,
     line: String,
     /// The plate's width, its black line left out.
     w: i32,
@@ -126,21 +131,16 @@ pub(crate) struct Name {
 /// `before`: what stands before the name on its plate.
 pub(crate) fn name(line: &str, before: i32, room: i32) -> Name {
     let line = line.split_whitespace().collect::<Vec<_>>().join(" ").to_uppercase();
-    let wide = |(face, k): (Face, i32), line: &str| before + width(face, line) * k;
-    // Twice as large, the letters are as tall as the plate: a Q has room for its tail, no accent has.
-    let low = pixel(&line)
-        && line.chars().flat_map(|c| lettering::glyph_pixels(TITLE, c)).all(|(_, y)| (0..=cap(TITLE)).contains(&y));
-    let sizes = [(TITLE, 2), (TALL, 1), (TITLE, 1), (SMALL, 1)].into_iter().skip(usize::from(!low));
-    for size in sizes {
-        if let Some(pad) = PADS.into_iter().find(|pad| wide(size, &line) + pad <= room) {
-            let w = (wide(size, &line) + pad + 1) & !1;
-            return Name { size, line, w };
+    let wide = |face: Face, line: &str| before + width(face, line);
+    for face in [TALL, TITLE, SMALL] {
+        if let Some(pad) = PADS.into_iter().find(|pad| wide(face, &line) + pad <= room) {
+            let w = (wide(face, &line) + pad + 1) & !1;
+            return Name { face, line, w };
         }
     }
-    let size = (SMALL, 1);
-    let line = cut_to(&line, (room - PADS[2]) as f32, |line| wide(size, line) as f32);
-    let w = (wide(size, &line) + PADS[2]) & !1;
-    Name { size, line, w }
+    let line = cut_to(&line, (room - PADS[2]) as f32, |line| wide(SMALL, line) as f32);
+    let w = (wide(SMALL, &line) + PADS[2]) & !1;
+    Name { face: SMALL, line, w }
 }
 
 impl Name {
@@ -152,16 +152,14 @@ impl Name {
         self.w
     }
 
-    /// Its plate around the column `cx`. Where what stands `before` it goes comes back.
+    /// Its plate around the column `cx`, the name in gold on the dark one. Where what stands `before` it goes comes back.
     pub(crate) fn draw(&self, sheet: &mut Sheet, cx: i32, before: i32, light: bool) -> i32 {
         let x = cx - self.w / 2;
         hung(sheet, x, self.w, NAME_H, light);
-        let (face, k) = self.size;
-        let start = x + (self.w - before - width(face, &self.line) * k) / 2;
-        // A tail twice as large would run into the plate's edge: the name is one pixel higher.
-        let tail = k > 1 && self.line.chars().flat_map(|c| lettering::glyph_pixels(face, c)).any(|(_, y)| y >= cap(face));
-        let y = NAME_MID - cap(face) * k / 2 - i32::from(tail);
-        letters(sheet, self.size, &self.line, (start + before, y), light);
+        let start = x + (self.w - before - width(self.face, &self.line)) / 2;
+        let s = stuff(light);
+        let ink = if light { s.ink } else { [CHECK_LIGHT, CHECK_INK, CHECK_SHADE] };
+        inked(sheet, self.face, &self.line, (start + before, NAME_MID - cap(self.face) / 2), (ink, s.relief));
         start
     }
 }
@@ -171,7 +169,7 @@ const CUP: [&str; 8] =
 pub(crate) const CUP_W: i32 = 9;
 pub(crate) const CUP_H: i32 = CUP.len() as i32;
 
-/// The cup, the one thing in gold, each of its pixels `k` wide. `lined` in black, on a plate.
+/// The cup, always in gold, each of its pixels `k` wide. `lined` in black, on a plate.
 pub(crate) fn cup(sheet: &mut Sheet, (x, y): (i32, i32), k: i32, lined: bool) {
     let cells = || {
         let row = |(j, row): (usize, &'static str)| {

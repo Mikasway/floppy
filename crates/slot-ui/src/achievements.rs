@@ -214,7 +214,7 @@ pub fn trophy_plate_face(unlocked: u32, total: u32, sparkle: Option<u32>, light:
     engraved::hung(&mut sheet, 1, w, COUNTER_H, light);
     let (x, y) = (1 + (w - inside) / 2, COUNTER_TOP);
     engraved::cup(&mut sheet, (x, y), 1, true);
-    engraved::letters(&mut sheet, (TITLE, 1), &count, (x + engraved::CUP_W + COUNTER_GAP, y), light);
+    engraved::letters(&mut sheet, TITLE, &count, (x + engraved::CUP_W + COUNTER_GAP, y), light);
     if let Some(frame) = sparkle.filter(|f| *f < SPARKLE_FRAMES) {
         let (w, h) = (engraved::CUP_W, engraved::CUP_H);
         for (dx, dy, start) in [(-2, -1, 0), (w + 1, 1, 3), (4, -2, 6), (-1, h - 2, 8), (w, h - 1, 5)] {
@@ -418,9 +418,9 @@ pub fn unlock_popup_face(
         let (cw, ch) = (engraved::CUP_W * 3, engraved::CUP_H * 3);
         engraved::cup(&mut sheet, (1 + wx + (ww - cw + 1) / 2, 1 + wy + (wh - ch + 1) / 2), 3, false);
     }
-    engraved::letters(&mut sheet, (TALL, 1), &head, (1 + POPUP_WORDS, 10), light);
-    engraved::letters(&mut sheet, (face, 1), &line, (1 + POPUP_WORDS, 26), light);
-    engraved::letters(&mut sheet, (TALL, 1), points, (1 + w - POPUP_PAD - width(TALL, points), 16), light);
+    engraved::letters(&mut sheet, TALL, &head, (1 + POPUP_WORDS, 10), light);
+    engraved::letters(&mut sheet, face, &line, (1 + POPUP_WORDS, 26), light);
+    engraved::letters(&mut sheet, TALL, points, (1 + w - POPUP_PAD - width(TALL, points), 16), light);
     let mut out = engraved::doubled(&sheet);
     if let Some(badge) = badge {
         let at = |from: i32, room: i32, side: u32| (2 * (1 + from) + (2 * room - side as i32) / 2) as u32;

@@ -23,7 +23,7 @@ fn letters(f: &UndoFace) -> [u32; 4] {
 }
 
 #[test]
-fn the_plate_is_of_the_bar_s_own_stuff_with_no_gold() {
+fn the_plate_is_of_the_bar_s_own_stuff_its_name_in_gold_on_the_dark_one() {
     for (light, bar) in BARS {
         let f = shelf_header_face("Kirby", WIDE, light);
         assert_eq!(f.h, HEADER_H);
@@ -33,7 +33,7 @@ fn the_plate_is_of_the_bar_s_own_stuff_with_no_gold() {
         assert_eq!(px(&f, f.w / 2, f.h - 1), [0, 0, 0, 0xff]);
         assert_eq!((px(&f, 0, f.h - 1)[3], px(&f, f.w - 1, f.h - 1)[3]), (0, 0));
         let gold = |p: &[u8]| p[0] > 0x90 && p[2] < 0x60;
-        assert!(!f.rgba.chunks_exact(4).any(gold), "gold on the plate, light {light}");
+        assert_eq!(f.rgba.chunks_exact(4).any(gold), !light, "gold on the plate, light {light}");
     }
 }
 
@@ -53,19 +53,17 @@ fn the_name_sits_in_the_middle_of_its_plate() {
 }
 
 #[test]
-fn a_name_has_the_largest_letters_that_hold() {
+fn every_name_that_holds_has_the_same_letters_beside_the_counter_or_not() {
     let tall = |name: &str, cw: f32| {
         let [_, top, _, bottom] = letters(&shelf_header_face(name, cw, true));
         bottom - top
     };
-    for name in ["Mega Drive", "Super Nintendo", "Game Boy", "Collections"] {
-        assert_eq!(tall(name, 720.0), 32, "{name}");
+    for name in ["Mega Drive", "Super Nintendo", "Game Boy", "Game Boy Advance", "Collections"] {
+        for room in [720.0, 640.0, shelf_header_room(720.0, Some(140.0)), shelf_header_room(640.0, Some(140.0))] {
+            assert_eq!(tall(name, room), 20, "{name} in {room}");
+        }
     }
-    // The tail of its Q hangs one pixel lower, still clear of the plate's edge.
-    assert_eq!(tall("Musique", 720.0), 36);
-    assert!(letters(&shelf_header_face("Musique", 720.0, true))[3] <= HEADER_H - 6);
-    assert_eq!(tall("Super Nintendo", shelf_header_room(640.0, Some(140.0))), 20);
-    // Twice as large an accent would be off the screen: the name is whole, one size down.
+    // An accent stays on the plate.
     let f = shelf_header_face("Récents", 720.0, true);
     let [_, top, _, bottom] = letters(&f);
     let accent = lettering::glyph_pixels(Face::Tall, 'É').iter().map(|p| p.1).min().unwrap();
