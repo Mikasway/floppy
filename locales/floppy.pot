@@ -2577,6 +2577,9 @@ msgstr ""
 msgid "Touch (Stylus)"
 msgstr ""
 
+msgid "Skip Stylus Drawing"
+msgstr ""
+
 msgid "Move with Stick"
 msgstr ""
 

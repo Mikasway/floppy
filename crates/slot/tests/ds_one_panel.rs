@@ -360,12 +360,57 @@ fn a_game_with_a_code_is_moved_by_the_left_stick_and_touched_by_the_right_one() 
 }
 
 #[test]
+fn drawing_code_needs_no_stick_and_remembers_the_game_setting() {
+    let d = card(SlotState::default());
+    let mut p = playing(d.path(), false);
+    let a = p.app();
+    assert!(a.in_game_hidden().contains(&QuickRow::LocalDrawing));
+    a.set_drawing_code(true);
+    assert!(a.skip_drawing());
+    controls(a, QuickRow::LocalDrawing);
+    assert_eq!(a.quick_value(QuickRow::LocalDrawing), Some(QuickValue::On));
+    press(a, Btn::Right);
+    assert!(!a.skip_drawing());
+    drop(p);
+    let mut again = playing(d.path(), false);
+    again.app().set_drawing_code(true);
+    assert!(!again.app().skip_drawing());
+}
+
+#[test]
+fn drawing_code_inherits_the_console_setting_until_the_game_overrides_it() {
+    let d = card(SlotState::default());
+    let mut p = playing(d.path(), true);
+    let a = p.app();
+    a.set_right_stick(true);
+    a.set_stick_code(1);
+    a.set_drawing_code(true);
+    controls(a, QuickRow::LocalScope);
+    press(a, Btn::A);
+    controls(a, QuickRow::LocalDrawing);
+    press(a, Btn::A);
+    assert!(!a.skip_drawing());
+    assert!(a.stick_moves());
+    controls(a, QuickRow::LocalScope);
+    press(a, Btn::A);
+    controls(a, QuickRow::LocalDrawing);
+    press(a, Btn::A);
+    assert!(a.skip_drawing());
+    controls(a, QuickRow::LocalScope);
+    press(a, Btn::A);
+    assert_eq!(a.quick_value(QuickRow::LocalDrawing), Some(QuickValue::Off));
+}
+
+#[test]
 fn hardcore_leaves_the_code_off() {
     let d = card(SlotState { ra_hardcore: true, ..SlotState::default() });
     let mut p = playing(d.path(), true);
     let a = p.app();
     a.set_right_stick(true);
     a.set_stick_code(1);
+    a.set_drawing_code(true);
+    assert!(!a.skip_drawing());
+    assert!(a.in_game_hidden().contains(&QuickRow::LocalDrawing));
     assert!(!a.stick_moves());
     assert!(a.in_game_hidden().contains(&QuickRow::LocalStick));
 }

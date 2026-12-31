@@ -16,6 +16,7 @@ pub(super) struct DsPlay {
     dt: f32,
     /// `RetroCore::stick_code` of the game.
     code: u8,
+    drawing_code: bool,
 }
 
 impl App {
@@ -79,6 +80,18 @@ impl App {
 
     pub(crate) fn set_ds_touching(&mut self, on: bool) {
         self.ds_play.touching = on;
+    }
+
+    pub fn set_drawing_code(&mut self, available: bool) {
+        self.ds_play.drawing_code = available;
+    }
+
+    pub fn has_drawing_code(&self) -> bool {
+        self.ds_play.drawing_code && self.ds_seated() && self.permits(crate::hardcore::Aid::Cheats)
+    }
+
+    pub fn skip_drawing(&self) -> bool {
+        self.has_drawing_code() && self.ds_options(false).skip_drawing
     }
 
     pub fn set_stick_code(&mut self, code: u8) {

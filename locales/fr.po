@@ -2578,6 +2578,9 @@ msgstr "Changer d'écran"
 msgid "Touch (Stylus)"
 msgstr "Toucher (stylet)"
 
+msgid "Skip Stylus Drawing"
+msgstr "Sans dessin au stylet"
+
 msgid "Move with Stick"
 msgstr "Déplacer au stick"
 

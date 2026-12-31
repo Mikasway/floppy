@@ -246,6 +246,7 @@ pub enum QuickRow {
     LocalSwitch,
     LocalTouch,
     LocalStick,
+    LocalDrawing,
     LocalRumble,
     RestoreLocalControls,
     LocalUp,
@@ -264,7 +265,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 238 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 239 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -490,6 +491,7 @@ impl QuickRow {
         QuickRow::LocalSwitch,
         QuickRow::LocalTouch,
         QuickRow::LocalStick,
+        QuickRow::LocalDrawing,
         QuickRow::LocalRumble,
         QuickRow::RestoreLocalControls,
         QuickRow::LocalUp,
@@ -857,8 +859,8 @@ impl QuickRow {
 
     const LOCAL_BUTTONS: [QuickRow; 12] = [QuickRow::LocalUp, QuickRow::LocalDown, QuickRow::LocalLeft, QuickRow::LocalRight, QuickRow::LocalA, QuickRow::LocalB, QuickRow::LocalSelect, QuickRow::LocalStart, QuickRow::LocalL, QuickRow::LocalR, QuickRow::LocalTurboA, QuickRow::LocalTurboB];
 
-    const LOCAL_CONTROLS: [QuickRow; 20] = [QuickRow::LocalScope,
-        QuickRow::LocalLayout, QuickRow::LocalScale, QuickRow::LocalSwitch, QuickRow::LocalTouch, QuickRow::LocalStick,
+    const LOCAL_CONTROLS: [QuickRow; 21] = [QuickRow::LocalScope,
+        QuickRow::LocalLayout, QuickRow::LocalScale, QuickRow::LocalSwitch, QuickRow::LocalTouch, QuickRow::LocalStick, QuickRow::LocalDrawing,
         QuickRow::LocalUp, QuickRow::LocalDown, QuickRow::LocalLeft, QuickRow::LocalRight, QuickRow::LocalA, QuickRow::LocalB, QuickRow::LocalSelect, QuickRow::LocalStart, QuickRow::LocalL, QuickRow::LocalR, QuickRow::LocalTurboA, QuickRow::LocalTurboB, QuickRow::LocalRumble, QuickRow::RestoreLocalControls];
 
     pub fn local_game_button(self) -> Option<GameButton> {
@@ -1175,6 +1177,7 @@ impl QuickRow {
             QuickRow::LocalLayout => "Layout",
             QuickRow::LocalSwitch => "Switch Screens",
             QuickRow::LocalTouch => "Touch (Stylus)",
+            QuickRow::LocalDrawing => "Skip Stylus Drawing",
             QuickRow::LocalStick => "Move with Stick",
             QuickRow::LocalRumble => "Rumble",
             QuickRow::RestoreLocalControls => "Restore controls",

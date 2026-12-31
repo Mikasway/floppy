@@ -1,4 +1,5 @@
 #include "slot_ds.h"
+#include "drawing.h"
 
 #include "core/cheat/database.h"
 #include "core/host_cores.h"
@@ -40,6 +41,8 @@ struct slot_ds {
   ds::s16 last[2] = {0, 0};
   long emu_tid = 0;
   uint64_t frames = 0, placed_at = 0;
+  int drawing = -1;
+  ds::cheat::Code undo_drawing;
   int stick_code = -1;
   ds::s16 sticks[4] = {0, 0, 0, 0};
   ~slot_ds() {
@@ -109,12 +112,7 @@ bool boot(slot_ds* ds) {
 }
 
 // One code for the game, still off: of those that aim with the second stick too, the first.
-void find_stick_code(slot_ds* ds) {
-  ds->stick_code = -1;
-  ds->nds.cheats.codes.clear();
-  if (!ds->nds.cart) return;
-  ds::u8 header[512] = {};
-  ds->nds.cart->rom_read(0, header, sizeof header);
+void find_stick_code(slot_ds* ds, const ds::u8* header) {
   ds::cheat::GameCheats analog, found;
   std::string err;
   if (!ds::cheat::load_analog_for_header("", header, analog, err) ||
@@ -129,7 +127,30 @@ void find_stick_code(slot_ds* ds) {
       ds->stick_code = static_cast<int>(i);
   }
   ds->nds.cheats.codes = std::move(found.codes);
-  ds->nds.cheats.forget_writes();
+}
+
+void find_codes(slot_ds* ds) {
+  ds->stick_code = ds->drawing = -1;
+  ds->undo_drawing = {};
+  auto& cheats = ds->nds.cheats;
+  cheats.codes.clear();
+  cheats.forget_writes();
+  if (!ds->nds.cart) return;
+  ds::u8 header[512] = {};
+  ds->nds.cart->rom_read(0, header, sizeof header);
+  find_stick_code(ds, header);
+  ds::cheat::Code apply;
+  if (drawing_code(header, apply, ds->undo_drawing)) {
+    ds->drawing = static_cast<int>(cheats.codes.size());
+    cheats.codes.push_back(std::move(apply));
+  }
+}
+
+void sync_drawing(slot_ds* ds) {
+  if (ds->drawing < 0) return;
+  auto& cheats = ds->nds.cheats;
+  const auto& code = cheats.codes[ds->drawing];
+  cheats.run_code(ds->nds, code.enabled ? code : ds->undo_drawing);
 }
 
 // The stick's up is negative, the codes take the 3DS's, where up is positive.
@@ -205,7 +226,7 @@ void slot_ds_set_language(slot_ds* ds, int language) {
 int slot_ds_load(slot_ds* ds, const char* rom) {
   ds->rom = rom ? rom : "";
   if (!boot(ds)) return 1;
-  find_stick_code(ds);
+  find_codes(ds);
   return 0;
 }
 
@@ -252,6 +273,18 @@ const uint8_t* slot_ds_ram(slot_ds* ds, int part, size_t* n) {
     case 1: *n = ds::mem::Bus::DTCM_SIZE; return bus.dtcm.get();
     default: *n = 0; return nullptr;
   }
+}
+
+int slot_ds_drawing_code(slot_ds* ds) {
+  return ds->drawing >= 0;
+}
+
+void slot_ds_set_drawing_code(slot_ds* ds, int on) {
+  if (ds->drawing < 0) return;
+  auto& code = ds->nds.cheats.codes[ds->drawing];
+  if (code.enabled == (on != 0)) return;
+  code.enabled = on != 0;
+  sync_drawing(ds);
 }
 
 int slot_ds_stick_code(slot_ds* ds) {
@@ -314,6 +347,7 @@ int slot_ds_state_load(slot_ds* ds, const uint8_t* src, size_t n) {
   ds::state::Reader r(src, n);
   std::string err;
   if (ds->nds.load_state(r, err)) {
+    sync_drawing(ds);
     clear_audio(ds);
     copy_screens(ds);
     return 0;
