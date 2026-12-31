@@ -76,7 +76,7 @@ fn regions(name: &str) -> Vec<Region> {
         match tag.as_str() {
             "USA" => out.push(Region::Usa),
             "World" => out.push(Region::World),
-            "Europe" => out.push(Region::Europe),
+            "Europe" | "EU" => out.push(Region::Europe),
             "Japan" => out.push(Region::Japan),
             "Germany" => out.push(Region::Germany),
             "France" => out.push(Region::France),
@@ -372,6 +372,17 @@ fn loose_key(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn eu_prefers_the_european_box_over_the_us_one() {
+        for (stem, title, suffix) in [
+            ("Croc - Legend of The Gobbos (EU)", "Croc - Legend of the Gobbos", ""),
+            ("Diablo (EU)", "Diablo", " (En,Fr,De,Sv)"),
+        ] {
+            let names = ["USA", "Europe"].map(|region| format!("{title} ({region}){suffix}"));
+            assert_eq!(cover_names(stem, &names)[0], names[1]);
+        }
+    }
 
     #[test]
     fn a_missing_cover_is_looked_for_in_the_same_language_before_the_others() {
