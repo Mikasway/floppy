@@ -392,7 +392,7 @@ it will come with the next one. There are no dates here, and the list can change
 <!-- roadmap:start -->
 **Updated: 31 December 2026**
 
-✅ **42 done**, in the next version · 🔨 **19 in progress** · 📝 **12 to come**
+✅ **43 done**, in the next version · 🔨 **18 in progress** · 📝 **12 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 6 · 🔨 1</summary>
@@ -476,16 +476,16 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>Picture, sound and comfort</b> · ✅ 3 · 🔨 5 · 📝 1</summary>
+<summary><b>Picture, sound and comfort</b> · ✅ 4 · 🔨 4 · 📝 1</summary>
 
 - ✅ **Picture profiles.** Screen grid, colors, evening light and frame, for a console or for a single game.
 - ✅ **Old TV and see-through pixels.** Two new picture looks to pick while paused, in three strengths.
 - ✅ **A preview before you play.** A short video or a few pictures on the game’s page.
+- ✅ **Listen to your music.** A music player with pixel cassettes: the tracks on your card, even with the lid closed.
 - 🔨 **Easier to read.** Large text, stronger contrast and fewer animations.<br>*Already there:* larger text, stronger contrast and reduced motion, on every screen we found. *Still to do:* trying them on a square screen.
 - 🔨 **Your themes and frames.** Drop in your own colors and frames from the web page.<br>*Already there:* one theme and one frame per console, sent from the page with a preview. *Still to do:* sending one from the page to a real console.
 - 🔨 **Set the mood.** Colors, cartridge sounds and shelf music, each with its own volume.<br>*Already there:* four color moods, volume for the sounds, a silent start, and shelf music, off by default. *Still to do:* listening to the music on the console.
 - 🔨 **A “TV” screensaver.** When idle, the shelf turns into a small silent TV, without draining the battery.<br>*Already there:* the small TV, off by default in settings. *Still to do:* measuring battery use on device.
-- 🔨 **Listen to your music.** A music player with pixel cassettes: the tracks on your card, even with the lid closed.<br>*Already there:* a “Music” shelf: one cassette per album, the track list, and a playback screen where the cassette turns and the bars follow the sound (seek, volume, shuffle, repeat); .wav, .mp3, .flac, .ogg and .m4a files play. *Still to do:* music with the lid closed.
 - 📝 **Floppy in more languages.** On top of French and English, depending on what people ask for.
 
 </details>

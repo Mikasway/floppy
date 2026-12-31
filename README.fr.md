@@ -397,7 +397,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 31 décembre 2026**
 
-✅ **42 faits**, dans la prochaine version · 🔨 **19 en cours** · 📝 **12 à venir**
+✅ **43 faits**, dans la prochaine version · 🔨 **18 en cours** · 📝 **12 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 6 · 🔨 1</summary>
@@ -481,16 +481,16 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>Image, son et confort</b> · ✅ 3 · 🔨 5 · 📝 1</summary>
+<summary><b>Image, son et confort</b> · ✅ 4 · 🔨 4 · 📝 1</summary>
 
 - ✅ **Des profils d’image.** Grille d’écran, couleurs, lumière du soir et cadre, pour une console ou pour un seul jeu.
 - ✅ **Vieux téléviseur et pixels transparents.** Deux nouveaux rendus d’image, à choisir en pause, avec trois forces.
 - ✅ **Un aperçu avant de jouer.** Une courte vidéo ou quelques images dans la fiche du jeu.
+- ✅ **Écouter ta musique.** Un lecteur de musique en cassettes pixel : les morceaux de ta carte, même capot fermé.
 - 🔨 **Plus facile à lire.** Gros caractères, contraste renforcé et animations réduites.<br>*Déjà là :* texte agrandi, contraste renforcé et animations réduites, sur tous les écrans repérés. *Reste :* essayer sur un écran carré.
 - 🔨 **Tes thèmes et tes cadres.** Déposer tes couleurs et tes cadres depuis la page web.<br>*Déjà là :* un thème et un cadre par console, envoyés depuis la page avec un aperçu. *Reste :* un envoi depuis la page vers une vraie console.
 - 🔨 **Choisir l’ambiance.** Couleurs, bruits de cartouche et musique d’étagère, chacun avec son volume.<br>*Déjà là :* quatre ambiances de couleurs, le volume des bruits, le démarrage silencieux et la musique d’étagère, éteinte au départ. *Reste :* écouter la musique sur la console.
 - 🔨 **Un écran de veille « télé ».** Au repos, l’étagère devient une petite télé muette, sans vider la batterie.<br>*Déjà là :* la petite télé, éteinte par défaut dans les réglages. *Reste :* mesurer la batterie sur console.
-- 🔨 **Écouter ta musique.** Un lecteur de musique en cassettes pixel : les morceaux de ta carte, même capot fermé.<br>*Déjà là :* une étagère « Musique » : une cassette par album, la liste des pistes, et un écran de lecture où la cassette tourne et les barres suivent le son (avance, recul, volume, aléatoire, répétition) ; les fichiers .wav, .mp3, .flac, .ogg et .m4a jouent. *Reste :* la musique capot fermé.
 - 📝 **Floppy dans d’autres langues.** En plus du français et de l’anglais, selon les demandes.
 
 </details>
