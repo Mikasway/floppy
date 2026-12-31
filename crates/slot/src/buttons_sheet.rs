@@ -65,6 +65,8 @@ fn words(does: Does, home_console: bool) -> Option<&'static str> {
         Does::LockFastForward | Does::Action(Action::FfToggle) => "Fast Forward Lock",
         Does::Stretch => "Stretch",
         Does::ActualSize => "Actual Size",
+        Does::SwitchScreens => "Switch Screens",
+        Does::TouchScreen => "Touch",
         Does::Play => "Play",
         Does::PlayFromStart => "Play from Start",
         Does::DrawGame => "Random Game",

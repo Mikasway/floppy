@@ -6,6 +6,7 @@ use slot::app::App;
 use slot::search_faces::Pictures;
 use slot_gfx::{Draw, OUT_H, OUT_W};
 use slot_ui::{
+    quick_description_face,
     footer_ink, hud_word, quick_label_cuts, quick_label_face, quick_legend_faces, quick_name_pointer_face,
     quick_pointer_face, quick_value_face, QuickMenuFaces, QuickRow, QuickValue, TexId, UndoFace,
 };
@@ -68,7 +69,10 @@ pub fn dress_with_pages(a: &mut App, r: &mut Raster, (w, h): (u32, u32), pixel: 
         values,
         legend,
         legend_light,
-        descriptions: [none; 2],
+        descriptions: [
+                quick_description_face(&["Supports single button and MENU+button."]),
+                quick_description_face(&["Supports single button and two button chords."]),
+        ].map(|f| up(r, f)),
         language_heading: none,
         name_pointer: up(r, quick_name_pointer_face()),
     });

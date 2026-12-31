@@ -4,7 +4,7 @@
 use slot_input::{
     Action, Btn, Chord, Context, Entry, Gestures, Mod, RawEvent, MENU_HOLD_MS, MENU_TAP_MS,
 };
-use slot_store::{KidMode, Platform};
+use slot_store::{Binding, KidMode, Platform};
 
 use crate::in_game_rows::Can;
 use crate::kid::{allowed, KidWhere};
@@ -43,6 +43,9 @@ pub enum Does {
     /// The two shoulders of a Game Boy game.
     Stretch,
     ActualSize,
+    /// The two screens of a DS game on one panel.
+    SwitchScreens,
+    TouchScreen,
     /// What another program answers in the game in front, while slot is off.
     LeavePcGame,
     LeavePspGame,
@@ -79,6 +82,8 @@ pub struct InGame {
     pub link_menu: bool,
     /// The shoulders that slot takes from the game.
     pub shoulders: Vec<Btn>,
+    /// The button that switches the screens of a DS game, and the one that touches.
+    pub ds: [Option<Binding>; 2],
 }
 
 #[derive(Default)]
@@ -249,7 +254,16 @@ fn game_lines(entries: &[Entry], game: &InGame, kid: Option<KidMode>) -> Vec<Sai
         .into_iter()
         .filter(|(b, _)| kid.is_none() && game.shoulders.contains(b))
         .map(|(b, does)| (press(b, How::Tap), Action::GbaDown(b), does));
-    latch.chain(menu).chain(shoulders).collect()
+    let screens = game.ds.into_iter().zip([(How::Tap, Does::SwitchScreens), (How::Hold, Does::TouchScreen)]);
+    let screens = screens.filter_map(|(binding, (how, does))| {
+        let chord = crate::input::chord(binding?);
+        let sent = match chord.modifier {
+            Some(Mod::Menu) => Action::MenuChordDown(chord.button),
+            _ => Action::GbaDown(chord.button),
+        };
+        Some((Press { chord, how }, sent, does))
+    });
+    latch.chain(screens).chain(menu).chain(shoulders).collect()
 }
 
 /// Those that come before the ones the player sets, and those that come after.

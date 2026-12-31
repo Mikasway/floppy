@@ -316,6 +316,12 @@ impl Toast {
                 let button = row.game_button().map_or(row.label(), |b| b.label());
                 format!("Same as Console {button}")
             }
+            // Only a DS game has buttons that may take one of its own.
+            #[cfg(feature = "nds")]
+            Toast::Duplicate(row) if row.local_game_button().is_some() => {
+                let button = row.local_game_button().map_or(row.label(), |b| b.name_on(slot_store::Platform::Nds));
+                format!("Same as {button}")
+            }
             Toast::Duplicate(row) => format!("Same as {}", row.label()),
             other => other.fixed_text().to_string(),
         }

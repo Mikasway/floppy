@@ -469,6 +469,9 @@ fn the_values_read_as_the_menu_prints_them() {
             "Plum",
             "This game",
             "This console",
+            "Top Screen",
+            "Bottom Screen",
+            "Both (70%)",
             "Controller",
             "No Music",
         ]

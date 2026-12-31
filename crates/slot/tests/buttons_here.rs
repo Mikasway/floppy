@@ -116,6 +116,7 @@ fn everything(platform: Platform) -> Here {
         colour: true,
         link_menu: true,
         shoulders: vec![Btn::L1, Btn::R1],
+        ds: [None; 2],
     })
 }
 
@@ -349,6 +350,9 @@ fn each_console_has_its_own_sheet() {
         }
         if !ds && !matches!(platform, Platform::Ps1 | Platform::Dc) {
             want.push(Does::LockFastForward);
+        }
+        if ds {
+            want.push(Does::SwitchScreens);
         }
         want.extend([Action::QuickMenu, Action::Polaroids, Action::Eject].map(act));
         let mut got = does(&a);

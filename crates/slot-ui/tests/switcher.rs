@@ -65,6 +65,7 @@ fn quads(out: &[Draw]) -> Vec<Quad> {
             } => Quad { x, y, w, h, alpha },
             Draw::Game
             | Draw::Shot { .. }
+            | Draw::Screen { .. }
             | Draw::Capture
             | Draw::Quad { .. }
             | Draw::Paper { .. } => Quad {

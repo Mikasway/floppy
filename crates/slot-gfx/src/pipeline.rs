@@ -201,6 +201,10 @@ impl GamePass {
         self.layout = rect;
     }
 
+    pub fn layout(&self) -> [f32; 4] {
+        self.layout
+    }
+
     pub fn set_fills_frame(&mut self, on: bool) {
         self.fills = on;
     }

@@ -309,6 +309,8 @@ impl Session {
         for btn in self.app.taken_buttons() {
             self.pad.apply(Action::GbaUp(btn));
         }
+        let [_, touch] = self.app.ds_buttons();
+        self.app.set_ds_touching(touch.is_some_and(|b| self.pad.holds(b)));
         if let Some(emu) = &self.emu {
             let mut mask = self.pad.mask(&self.app.playing_controls());
             if self.app.console_triggers() {
@@ -382,7 +384,12 @@ impl Session {
                 self.pad.apply(Action::GbaUp(btn));
             }
         } else {
+            let [switch, _] = self.app.ds_buttons();
+            let was = switch.is_some_and(|b| self.pad.holds(b));
             self.pad.apply(action);
+            if !was && switch.is_some_and(|b| self.pad.holds(b)) {
+                self.app.switch_ds_screens();
+            }
         }
         self.sync_rumble();
     }

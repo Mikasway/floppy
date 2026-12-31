@@ -2563,6 +2563,63 @@ msgstr "Commandes du jeu"
 msgid "Apply to"
 msgstr "Pour"
 
+msgid "Layout"
+msgstr "Disposition"
+
+msgid "Switch Screens"
+msgstr "Changer d'écran"
+
+msgid "Touch (Stylus)"
+msgstr "Toucher (stylet)"
+
+msgid "Touch"
+msgstr "Toucher"
+
+msgid "Top Screen"
+msgstr "Écran du haut"
+
+msgid "Bottom Screen"
+msgstr "Écran du bas"
+
+msgid "Both (70%)"
+msgstr "Les deux (70 %)"
+
+msgid "Circle"
+msgstr "Rond"
+
+msgid "Cross"
+msgstr "Croix"
+
+msgid "Square"
+msgstr "Carré"
+
+msgid "Triangle"
+msgstr "Triangle"
+
+msgid "L1 Button"
+msgstr "Bouton L1"
+
+msgid "R1 Button"
+msgstr "Bouton R1"
+
+msgid "X Button"
+msgstr "Bouton X"
+
+msgid "Y Button"
+msgstr "Bouton Y"
+
+msgid "Z Button"
+msgstr "Bouton Z"
+
+msgid "C Button"
+msgstr "Bouton C"
+
+msgid "D Button"
+msgstr "Bouton D"
+
+msgid "Mode Button"
+msgstr "Bouton Mode"
+
 msgid "Restore controls"
 msgstr "Rétablir les commandes"
 

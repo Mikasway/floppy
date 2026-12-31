@@ -102,6 +102,21 @@ fn changing_game_buttons_keeps_menu_save_and_eject_reachable() {
 }
 
 #[test]
+fn a_button_the_console_has_not_has_no_row() {
+    let hidden_on = |dir: &tempfile::TempDir| app_playing_in(dir.path(), "Sample").in_game_hidden();
+    let gb = hidden_on(&common::tmp_root_with_gb_carts(&["Sample"]));
+    let gba = hidden_on(&tmp_root_with_carts(&["Sample"]));
+    for row in [QuickRow::LocalL, QuickRow::LocalR] {
+        assert!(gb.contains(&row) && !gba.contains(&row), "{row:?}");
+    }
+    assert!(!gb.contains(&QuickRow::LocalTurboA));
+    // The rows of a DS game's screens.
+    for row in [QuickRow::LocalLayout, QuickRow::LocalSwitch, QuickRow::LocalTouch] {
+        assert!(gb.contains(&row) && gba.contains(&row), "{row:?}");
+    }
+}
+
+#[test]
 fn corrupt_or_unknown_settings_fall_back_to_general() {
     let dir = tmp_root_with_carts(&["Sample"]);
     for contents in ["{\"", r#"{"GBA":{"Sample":{"rumble":"future"}}}"#] {

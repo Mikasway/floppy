@@ -1,4 +1,6 @@
 use super::*;
+use crate::ds_screens::Shown;
+use crate::game_controls::DsKeys;
 
 impl App {
     pub(super) fn game_control_value(&self, row: QuickRow) -> Option<QuickValue> {
@@ -11,12 +13,96 @@ impl App {
             QuickRow::LocalRumble => Some(QuickValue::flag(
                 self.control_options(self.local_controls_console).1,
             )),
+            QuickRow::LocalLayout => Some(match self.ds_options(self.local_controls_console).shown {
+                Shown::Top => QuickValue::TopScreen,
+                Shown::Bottom => QuickValue::BottomScreen,
+                Shown::Both => QuickValue::BothScreens,
+            }),
             _ => None,
         }
     }
 
+    /// The buttons of the game in the slot. One that a DS game's screens take is none of them.
     pub(crate) fn playing_controls(&self) -> Controls {
-        self.control_options(false).0
+        let mut controls = self.control_options(false).0;
+        for taken in self.ds_buttons().into_iter().flatten() {
+            for button in GameButton::ALL {
+                if controls.game(button) == Some(taken) {
+                    controls.set_game(button, None);
+                }
+            }
+        }
+        controls
+    }
+
+    pub(super) fn ds_options(&self, console: bool) -> DsKeys {
+        let Some(cart) = self.seated_cart() else {
+            return DsKeys::default();
+        };
+        let stem = if console { "" } else { &cart.stem };
+        self.game_controls.ds_keys(cart.platform, stem)
+    }
+
+    pub(super) fn step_ds_layout(&mut self, forward: bool) {
+        let shown = self.ds_options(self.local_controls_console).shown.step(forward);
+        self.show_ds_as_set();
+        self.edit_local_controls(|options| options.set_shown(shown));
+    }
+
+    /// The rows that do nothing for the game in the slot.
+    pub(super) fn hide_local_controls(&self, hidden: &mut Vec<QuickRow>) {
+        if !self.one_panel_ds() {
+            hidden.extend([QuickRow::LocalLayout, QuickRow::LocalSwitch]);
+        }
+        if !self.has_stylus() {
+            hidden.push(QuickRow::LocalTouch);
+        }
+        let platform = self.playing_platform();
+        hidden.extend(QuickRow::LocalScope.page().iter().filter(|row| {
+            row.local_game_button().is_some_and(|button| !button.works_on(platform))
+        }));
+    }
+
+    /// The row that takes the same button as `row`, where one of the two belongs to the screens
+    /// of a DS game: the game would never get it.
+    pub(super) fn local_clash(&self, row: QuickRow) -> Option<QuickRow> {
+        if !self.one_panel_ds() || !row.local_binds() {
+            return None;
+        }
+        let controls = self.control_options(self.local_controls_console).0;
+        let keys = self.ds_options(self.local_controls_console);
+        let bound = |row: QuickRow| match row {
+            QuickRow::LocalSwitch => keys.switch,
+            QuickRow::LocalTouch => keys.touch.filter(|_| self.has_stylus()),
+            _ => row.local_game_button().and_then(|button| controls.game(button)),
+        };
+        let mine = bound(row)?;
+        let screens = |row: QuickRow| row.local_game_button().is_none();
+        row.page()
+            .iter()
+            .copied()
+            .filter(|r| *r != row && r.local_binds() && (screens(row) || screens(*r)))
+            .find(|r| bound(*r) == Some(mine))
+    }
+
+    pub fn label_face(&self, row: QuickRow) -> Option<TexId> {
+        Some(self.quick_menu_faces.as_ref()?.labels.get(row.index())?[0].0)
+    }
+
+    pub fn set_label_face(
+        &mut self,
+        row: QuickRow,
+        faces: [(TexId, u32, u32); 2],
+        cuts: slot_ui::LabelCuts,
+    ) {
+        let Some(all) = self.quick_menu_faces.as_mut() else {
+            return;
+        };
+        if let (Some(label), Some(cut)) =
+            (all.labels.get_mut(row.index()), all.label_cuts.get_mut(row.index()))
+        {
+            (*label, *cut) = (faces, cuts);
+        }
     }
 
     fn control_options(&self, console: bool) -> (Controls, bool) {
@@ -33,16 +119,26 @@ impl App {
     }
 
     pub(super) fn local_binding(&self, row: QuickRow) -> Option<Binding> {
-        self.control_options(self.local_controls_console)
-            .0
-            .game(row.local_game_button()?)
+        match row {
+            QuickRow::LocalSwitch => self.ds_options(self.local_controls_console).switch,
+            QuickRow::LocalTouch => self.ds_options(self.local_controls_console).touch,
+            _ => self
+                .control_options(self.local_controls_console)
+                .0
+                .game(row.local_game_button()?),
+        }
     }
 
-    pub(super) fn edit_local_binding(&mut self, button: GameButton, binding: Option<Binding>) {
-        self.edit_local_controls(|options| options.bind(button, binding));
+    pub(super) fn edit_local_binding(&mut self, row: QuickRow, binding: Option<Binding>) {
+        self.edit_local_controls(|options| match (row, row.local_game_button()) {
+            (_, Some(button)) => options.bind(button, binding),
+            (QuickRow::LocalSwitch, _) => options.bind_switch(binding),
+            _ => options.bind_touch(binding),
+        });
     }
 
     pub(super) fn reset_local_controls(&mut self) {
+        self.show_ds_as_set();
         self.edit_local_controls(|options| *options = Default::default());
     }
 
@@ -55,7 +151,10 @@ impl App {
         if row != QuickRow::GameControls
             && !matches!(
                 row,
-                QuickRow::LocalScope | QuickRow::LocalRumble | QuickRow::RestoreLocalControls
+                QuickRow::LocalScope
+                    | QuickRow::LocalLayout
+                    | QuickRow::LocalRumble
+                    | QuickRow::RestoreLocalControls
             )
         {
             return false;
@@ -69,6 +168,7 @@ impl App {
                 self.in_game_menu = Some(QuickRow::LocalScope);
             }
             QuickRow::LocalScope => self.local_controls_console = !self.local_controls_console,
+            QuickRow::LocalLayout => self.step_ds_layout(true),
             QuickRow::LocalRumble => {
                 let on = self.control_options(self.local_controls_console).1;
                 self.edit_local_controls(|options| options.set_rumble(!on));

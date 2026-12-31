@@ -113,6 +113,9 @@ fn screen_shows_the_palette_only_when_palettes_are_live() {
             &[
                 QuickRow::GameFraming,
                 QuickRow::RestoreGameScreen,
+                QuickRow::LocalLayout,
+                QuickRow::LocalSwitch,
+                QuickRow::LocalTouch,
                 QuickRow::Disc,
                 QuickRow::PlayerOne,
                 QuickRow::PhonePad,
@@ -137,6 +140,9 @@ fn screen_shows_the_palette_only_when_palettes_are_live() {
             &[
                 QuickRow::GameFraming,
                 QuickRow::RestoreGameScreen,
+                QuickRow::LocalLayout,
+                QuickRow::LocalSwitch,
+                QuickRow::LocalTouch,
                 QuickRow::Disc,
                 QuickRow::PlayerOne,
                 QuickRow::PhonePad,
