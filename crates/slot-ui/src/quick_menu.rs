@@ -195,6 +195,7 @@ pub enum QuickRow {
     Achievements,
     NeoGeoBios,
     NeoGeoRegion,
+    GameLanguage,
     Preemptive,
     Ra,
     RaAccount,
@@ -263,7 +264,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 237 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 238 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -444,6 +445,7 @@ impl QuickRow {
         QuickRow::GameProfile,
         QuickRow::Achievements,
         QuickRow::NeoGeoBios,
+        QuickRow::GameLanguage,
         QuickRow::NeoGeoRegion,
         QuickRow::Preemptive,
         QuickRow::Ra,
@@ -764,7 +766,8 @@ impl QuickRow {
         QuickRow::GbStretch,
     ];
 
-    pub const GAME: [QuickRow; 11] = [
+    pub const GAME: [QuickRow; 12] = [
+        QuickRow::GameLanguage,
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Rewind,
@@ -930,6 +933,7 @@ impl QuickRow {
             | QuickRow::SnesCore
             | QuickRow::NeoGeoBios
             | QuickRow::NeoGeoRegion
+            | QuickRow::GameLanguage
             | QuickRow::Preemptive
             | QuickRow::Rumble
             | QuickRow::LeftStick
@@ -1253,6 +1257,7 @@ impl QuickRow {
             QuickRow::SnesCore => "SNES Core",
             QuickRow::NeoGeoBios => "Neo Geo BIOS",
             QuickRow::NeoGeoRegion => "Neo Geo Region",
+            QuickRow::GameLanguage => "Game Language",
             QuickRow::Preemptive => "Preemptive Frames",
             QuickRow::Ra => "RetroAchievements",
             QuickRow::RaAccount => "Account",
@@ -1643,6 +1648,10 @@ pub enum QuickValue {
     ProfileEvening,
     French,
     English,
+    German,
+    Spanish,
+    Italian,
+    LikeFloppy,
     Snes9x2005,
     Snes9x,
     Auto,
@@ -1678,7 +1687,7 @@ pub enum QuickValue {
 }
 
 impl QuickValue {
-    pub const ALL: [QuickValue; 108] = [
+    pub const ALL: [QuickValue; 112] = [
         QuickValue::Speed1_5,
         QuickValue::Speed2,
         QuickValue::Speed3,
@@ -1755,6 +1764,10 @@ impl QuickValue {
         QuickValue::ProfileEvening,
         QuickValue::French,
         QuickValue::English,
+        QuickValue::German,
+        QuickValue::Spanish,
+        QuickValue::Italian,
+        QuickValue::LikeFloppy,
         QuickValue::Snes9x2005,
         QuickValue::Snes9x,
         QuickValue::Auto,
@@ -1854,6 +1867,10 @@ impl QuickValue {
             QuickValue::ProfileEvening => "Evening",
             QuickValue::French => "Français",
             QuickValue::English => "English",
+            QuickValue::German => "Deutsch",
+            QuickValue::Spanish => "Español",
+            QuickValue::Italian => "Italiano",
+            QuickValue::LikeFloppy => "Same as Floppy",
             QuickValue::Snes9x2005 => "Snes9x 2005",
             QuickValue::Snes9x => "Snes9x",
             QuickValue::Auto => "Auto",

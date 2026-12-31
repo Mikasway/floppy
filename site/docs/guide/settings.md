@@ -55,6 +55,7 @@ The list is the collection `Kid Games`, so you can also fill it by holding <kbd>
 
 | Setting | Choices | Default | Does |
 | --- | --- | --- | --- |
+| Game Language | Same as Floppy, Français, English, Deutsch, Español, Italiano | Same as Floppy | The language Nintendo DS, PSP and Dreamcast games find their console set to. Only a game that has several and follows its console changes. A game resumed where you left it, or from a state, keeps the one it was in: reset it to change. The other consoles had no such setting |
 | Fast Forward | Off, 1.5x, 2x, 3x, 4x, 6x | 6x | The top speed when fast-forwarding |
 | Fast Forward Sound | On, Off | Off | Sound while fast-forwarding |
 | Rewind | On, Off | On | Hold <kbd>L2</kbd> to go back |

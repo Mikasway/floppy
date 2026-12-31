@@ -1834,6 +1834,7 @@ impl App {
         app.start_quiet();
         slot_store::set_default_snes_core(app.state.snes_core);
         slot_store::set_neo_geo_choice(app.state.neogeo_bios, app.state.neogeo_region);
+        slot_store::set_game_language(app.state.game_language, app.state.language);
         let turbo_off = slot_store::legacy_turbo_off(root);
         app.install_wallpapers(root);
         let sync = crate::sync::conf::SyncConf::load(root);
@@ -3097,6 +3098,7 @@ impl App {
         hidden.push(QuickRow::SnesCore);
         hidden.push(QuickRow::NeoGeoBios);
         hidden.push(QuickRow::NeoGeoRegion);
+        hidden.push(QuickRow::GameLanguage);
         if !Self::preempts(self.core) {
             hidden.push(QuickRow::Preemptive);
         }
@@ -3479,6 +3481,14 @@ impl App {
                 slot_store::NeoGeoRegion::Europe => QuickValue::Europe,
                 slot_store::NeoGeoRegion::Usa => QuickValue::Usa,
                 slot_store::NeoGeoRegion::Japan => QuickValue::Japan,
+            }),
+            QuickRow::GameLanguage => Some(match self.state.game_language {
+                slot_store::GameLanguage::Floppy => QuickValue::LikeFloppy,
+                slot_store::GameLanguage::French => QuickValue::French,
+                slot_store::GameLanguage::English => QuickValue::English,
+                slot_store::GameLanguage::German => QuickValue::German,
+                slot_store::GameLanguage::Spanish => QuickValue::Spanish,
+                slot_store::GameLanguage::Italian => QuickValue::Italian,
             }),
             QuickRow::Language => Some(match self.state.language {
                 Language::French => QuickValue::French,
@@ -9047,6 +9057,7 @@ impl App {
             | QuickRow::SnesCore
             | QuickRow::NeoGeoBios
             | QuickRow::NeoGeoRegion
+            | QuickRow::GameLanguage
             | QuickRow::Preemptive
             | QuickRow::KidMode
             | QuickRow::KidShelf
@@ -9508,6 +9519,10 @@ impl App {
                 s.neogeo_region = s.neogeo_region.step(right);
                 slot_store::set_neo_geo_choice(s.neogeo_bios, s.neogeo_region);
             }
+            QuickRow::GameLanguage => {
+                s.game_language = s.game_language.step(right);
+                slot_store::set_game_language(s.game_language, s.language);
+            }
             QuickRow::WallpaperTint => s.wallpaper_tint = s.wallpaper_tint.step(right),
             QuickRow::ScreenGeneral
             | QuickRow::Brightness
@@ -9735,6 +9750,7 @@ impl App {
     /// them anew; in a game the new words come with the next start.
     fn switch_language(&mut self) {
         slot_ui::i18n::set_lang(ui_lang(self.state.language));
+        slot_store::set_game_language(self.state.game_language, self.state.language);
         self.relaunch_for_faces();
     }
 

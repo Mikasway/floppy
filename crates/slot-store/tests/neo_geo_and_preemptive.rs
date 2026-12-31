@@ -1,4 +1,4 @@
-use slot_store::{read_slot_state, write_slot_state, NeoGeoBios, NeoGeoRegion, SlotState};
+use slot_store::{read_slot_state, write_slot_state, GameLanguage, NeoGeoBios, NeoGeoRegion, SlotState};
 
 #[test]
 fn the_neo_geo_starts_on_auto_in_the_usa_and_preemptive_frames_off() {
@@ -15,6 +15,7 @@ fn the_neo_geo_choice_and_preemptive_frames_survive_a_restart() {
     let s = SlotState {
         neogeo_bios: NeoGeoBios::UniBios,
         neogeo_region: NeoGeoRegion::Japan,
+        game_language: GameLanguage::Spanish,
         preemptive_frames: 2,
         ..SlotState::default()
     };
@@ -22,6 +23,7 @@ fn the_neo_geo_choice_and_preemptive_frames_survive_a_restart() {
     let back = read_slot_state(d.path());
     assert_eq!(back.neogeo_bios, NeoGeoBios::UniBios);
     assert_eq!(back.neogeo_region, NeoGeoRegion::Japan);
+    assert_eq!(back.game_language, GameLanguage::Spanish);
     assert_eq!(back.preemptive_frames, 2);
 }
 

@@ -195,6 +195,13 @@ slot_ds* slot_ds_open(const char* bios_dir) {
   return ds;
 }
 
+void slot_ds_set_language(slot_ds* ds, int language) {
+  if (!ds->nds.firmware_synthetic || language < 1 || language > 5) return;
+  ds::bios::UserSettings user;
+  user.language = static_cast<ds::u8>(language);
+  ds->nds.write_user_settings(ds::NDS::UserField::Language, user);
+}
+
 int slot_ds_load(slot_ds* ds, const char* rom) {
   ds->rom = rom ? rom : "";
   if (!boot(ds)) return 1;

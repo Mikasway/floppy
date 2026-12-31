@@ -41,6 +41,8 @@ struct Api {
     ram: Option<Ram>,
     /// Absent from an older `slot_ds.so`: the sticks do not reach the game.
     sticks: Option<Sticks>,
+    /// Absent from an older `slot_ds.so`: the games find a console set to English.
+    language: Option<unsafe extern "C" fn(Handle, i32)>,
 }
 
 struct Sticks {
@@ -88,6 +90,7 @@ impl Api {
                 close: sym(lib, b"slot_ds_close")?,
                 ram: sym(lib, b"slot_ds_ram").ok(),
                 sticks: Sticks::load(lib),
+                language: sym(lib, b"slot_ds_set_language").ok(),
             })
         }
     }
@@ -169,6 +172,14 @@ impl DsperateCore {
             lid: false,
             _lib: lib,
         })
+    }
+
+    /// The language of the DS's own settings, for the game loaded next: 1 English, 2 French,
+    /// 3 German, 4 Italian, 5 Spanish.
+    pub fn set_language(&mut self, language: i32) {
+        if let Some(set) = self.api.language {
+            unsafe { set(self.ds, language) };
+        }
     }
 
     fn ram(&self, part: i32) -> &[u8] {

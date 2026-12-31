@@ -243,6 +243,20 @@ language en_US
 rm -f "$state"
 language fr_FR
 untouched
+# The games' own language, a number of the PSP's, and back to Floppy's.
+games() { # EXPECTED LANGUAGE_OF_THE_GAMES
+	printf 'language=fr\ngame_language=%s\n' "$2" > "$state"
+	language fr_FR
+	[ "$(sed -n '/\[SystemParam\]/,$s/^GameLanguage = //p' "$ini" | tr -d '\r')" = "$1" ] \
+		|| fail "the games do not get $1 for $2: $(cat "$ini")"
+	grep -q '^Language = theirs' "$ini" || fail "another section's Language was lost: $(cat "$ini")"
+}
+games 1 en
+games 2 fr
+games 3 es
+games 4 de
+games 5 it
+games -1 floppy
 # Settings that name no language, that are empty, or that are not there at all.
 cp "$TMP/others.ini" "$ini"
 printf 'language=en\n' > "$state"

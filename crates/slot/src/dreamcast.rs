@@ -6,6 +6,8 @@
 use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 
+use slot_store::GameLanguage;
+
 /// In memory, so gone when the console is switched off.
 #[cfg(target_os = "linux")]
 pub const SYSTEM: &str = "/tmp/slot-dreamcast";
@@ -73,9 +75,10 @@ pub fn playable(rom: &Path, system: &Path) -> io::Result<PathBuf> {
     Ok(to)
 }
 
-/// The console's region and language for the game named `stem`, from its tags. The core lets any
-/// disc start whatever the region: this is what the game finds the console set to.
-pub fn region_options(stem: &str) -> [(&'static str, &'static str); 2] {
+/// The console's region and language for the game named `stem`: its tags', then `picked`, the
+/// player's language, for a disc that is of no one country. The core lets any disc start whatever
+/// the region: this is what the game finds the console set to.
+pub fn region_options(stem: &str, picked: GameLanguage) -> [(&'static str, &'static str); 2] {
     let tags = slot_store::label_tags(stem).join(",").to_lowercase();
     let has = |names: &[&str]| tags.split(',').any(|tag| names.contains(&tag.trim()));
     let region = match () {
@@ -95,7 +98,13 @@ pub fn region_options(stem: &str) -> [(&'static str, &'static str); 2] {
         _ if has(&["germany"]) => "german",
         _ if has(&["spain"]) => "spanish",
         _ if has(&["italy"]) => "italian",
-        _ => "english",
+        _ => match picked {
+            GameLanguage::French => "french",
+            GameLanguage::German => "german",
+            GameLanguage::Spanish => "spanish",
+            GameLanguage::Italian => "italian",
+            GameLanguage::English | GameLanguage::Floppy => "english",
+        },
     };
     [("nodosumi_region", region), ("nodosumi_language", language)]
 }
@@ -126,7 +135,7 @@ mod tests {
 
     #[test]
     fn a_game_plays_on_a_console_of_its_region() {
-        let of = |stem| region_options(stem).map(|(_, value)| value);
+        let of = |stem| region_options(stem, GameLanguage::English).map(|(_, value)| value);
         assert_eq!(of("Test (USA)"), ["usa", "english"]);
         assert_eq!(of("Test (Japan) (Disc 1)"), ["japan", "japanese"]);
         assert_eq!(of("Test (France)"), ["europe", "french"]);
@@ -135,6 +144,10 @@ mod tests {
         assert_eq!(of("Test (J)"), ["japan", "japanese"]);
         assert_eq!(of("Test (Ukraine)"), ["usa", "english"], "a word is not read inside another");
         assert_eq!(of("Test"), ["usa", "english"]);
+        let picked = |stem| region_options(stem, GameLanguage::French).map(|(_, value)| value);
+        assert_eq!(picked("Test (Europe) (En,Fr,De)"), ["europe", "french"]);
+        assert_eq!(picked("Test (Germany)"), ["europe", "german"], "a disc of one country");
+        assert_eq!(picked("Test (Japan)"), ["japan", "japanese"]);
     }
 
     #[test]

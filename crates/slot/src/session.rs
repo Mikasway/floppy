@@ -759,7 +759,7 @@ impl Session {
                 let mut opened = open_core(&root, core, platform, serial, colour, palette, player);
                 crate::core::apply_game_boy_player(&mut *opened.core, core, platform, &rom);
                 if core == slot_store::Core::Nodosumi {
-                    for (key, value) in crate::dreamcast::region_options(&stem) {
+                    for (key, value) in crate::dreamcast::region_options(&stem, slot_store::game_language()) {
                         opened.core.set_option(key, value);
                     }
                 }

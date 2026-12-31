@@ -210,6 +210,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
     assert_eq!(
         QuickRow::GAME.map(QuickRow::label),
         [
+            "Game Language",
             "Fast Forward",
             "Fast Forward Sound",
             "Rewind",

@@ -1566,6 +1566,12 @@ msgstr "BIOS Neo Geo"
 msgid "Neo Geo Region"
 msgstr "Région Neo Geo"
 
+msgid "Game Language"
+msgstr "Langue des jeux"
+
+msgid "Same as Floppy"
+msgstr "Comme Floppy"
+
 msgid "Preemptive Frames"
 msgstr "Images préemptives"
 

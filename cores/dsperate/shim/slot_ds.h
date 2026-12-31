@@ -17,6 +17,9 @@ double slot_ds_fps(void);
 double slot_ds_sample_rate(void);
 
 slot_ds* slot_ds_open(const char* bios_dir);
+/* The language of the console's settings, before slot_ds_load: 1 English, 2 French, 3 German,
+   4 Italian, 5 Spanish. The player's own firmware.bin keeps the one it was set to. */
+void slot_ds_set_language(slot_ds* ds, int language);
 int slot_ds_load(slot_ds* ds, const char* rom);
 void slot_ds_reset(slot_ds* ds);
 void slot_ds_run_frame(slot_ds* ds, uint16_t buttons, uint8_t touch_x, uint8_t touch_y, int touch_down, int lid_shut);
