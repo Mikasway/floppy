@@ -9,7 +9,7 @@ use crate::icon::icon_box;
 use crate::message_frame::FRAME_MARGIN;
 use crate::plate::HINT_H;
 use crate::readable;
-use crate::shelf::foot_y;
+use crate::shelf_size::foot_y;
 
 pub const ALERT_PX: f32 = 44.0;
 
@@ -161,7 +161,7 @@ impl SlotChrome<'_> {
             if let Some((tex, alpha)) = self.alert {
                 let (cw, ch) = cart_box(self.cart.platform);
                 let (cw, ch) = (cw as f32, ch as f32);
-                let y = foot_y(canvas, ch) - ch;
+                let y = foot_y(canvas, self.cart.platform) - ch;
                 out.push(alert_on([canvas.w / 2.0 - cw / 2.0, y, cw, ch], tex, alpha));
             }
             draw_slot_front(canvas, self.slot, slot_alpha, out);
@@ -182,7 +182,7 @@ impl SlotChrome<'_> {
         // its own top, not the canvas's transparent one, at the slot's, or it sinks out of sight.
         let share = mould.map_or(0.0, |m| m.top_share());
         let lift = share * sh;
-        let (foot0, seated_foot) = (foot_y(canvas, ch), SEATED_Y + drop(canvas) + sh - lift);
+        let (foot0, seated_foot) = (foot_y(canvas, self.cart.platform), SEATED_Y + drop(canvas) + sh - lift);
         let catch = catch_at(LIP_Y + drop(canvas), foot0, seated_foot);
         let travel = travel(seat, catch);
         let k = (travel / catch).min(1.0);

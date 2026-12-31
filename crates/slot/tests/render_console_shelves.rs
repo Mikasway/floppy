@@ -225,18 +225,14 @@ impl Bench {
 /// One test for all: the language is the process's.
 #[test]
 fn the_shelves_are_drawn() {
-    the_games_stand_as_high_and_every_shelf_has_its_name_at_the_top();
+    a_console_s_games_share_their_foot_and_every_shelf_has_its_name_at_the_top();
     the_bar_of_the_music_and_of_the_collections_is_bare();
     the_shelves_on_every_screen_under_both_bars();
 }
 
-fn the_games_stand_as_high_and_every_shelf_has_its_name_at_the_top() {
+fn a_console_s_games_share_their_foot_and_every_shelf_has_its_name_at_the_top() {
     for (lang, w) in [(Lang::En, 640), (Lang::En, 720), (Lang::Fr, 640), (Lang::Fr, 720)] {
         let mut b = bench(lang, (w, 480), false, ShelfView::default());
-        b.go_to("snes");
-        (0..60).for_each(|_| drop(b.frame()));
-        let out = b.frame();
-        let snes = b.feet(&out);
         for (key, ..) in GAMES {
             b.go_to(key);
             b.frame();
@@ -247,9 +243,8 @@ fn the_games_stand_as_high_and_every_shelf_has_its_name_at_the_top() {
             (0..120).for_each(|_| drop(b.frame()));
             let out = b.frame();
             b.save(&out, key);
-            if ["md", "ps1", "dc", "ports"].contains(&key) {
-                assert_eq!(b.feet(&out), snes, "{key} at {w}");
-            }
+            let [front, beside] = b.feet(&out);
+            assert_eq!(front, beside, "{key} at {w}");
             let under = |d: &Draw| matches!(d, Draw::Tex { tex, .. } if *tex == b.header);
             let game = |d: &Draw| matches!(d, Draw::Tex { tex, .. } if b.carts.contains(tex));
             let at = out.iter().position(under).unwrap_or_else(|| panic!("no name on {key}"));

@@ -7,7 +7,7 @@ use crate::app::App;
 use slot_gfx::{Canvas, Compositor, Draw, TexId};
 use slot_input::Millis;
 use slot_store::Platform;
-use slot_ui::{box_size, cart_box, foot_y, rest_y, CART_H, MOUTH_H};
+use slot_ui::{box_size, cart_box, foot_y, CART_H, MOUTH_H};
 
 const SHAKE_END: Millis = 520;
 const LID_AT: Millis = 520;
@@ -58,6 +58,9 @@ const BODY_PNG: &[u8] = include_bytes!("../../../assets/romm/box_body.png");
 const INSIDE_PNG: &[u8] = include_bytes!("../../../assets/romm/box_inside.png");
 const LID_PNG: &[u8] = include_bytes!("../../../assets/romm/lid.png");
 const GLOW_PNG: &[u8] = include_bytes!("../../../assets/romm/glow.png");
+
+/// The game's console, and the scale it is drawn at on the shelf: its box is too.
+pub type Gift = (Platform, f32);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct UnwrapScene {
@@ -150,27 +153,27 @@ fn box_scale(platform: Platform) -> f32 {
     box_size(platform).0 as f32 / LID_W
 }
 
-pub fn body_width(platform: Platform) -> f32 {
-    BODY_W * box_scale(platform)
+pub fn body_width((platform, scale): Gift) -> f32 {
+    BODY_W * box_scale(platform) * scale
 }
 
-pub fn rim_y(canvas: Canvas, platform: Platform) -> f32 {
-    foot_y(canvas, cart_box(platform).1 as f32) - BODY_H * box_scale(platform)
+pub fn rim_y(canvas: Canvas, (platform, scale): Gift) -> f32 {
+    foot_y(canvas, platform) - BODY_H * box_scale(platform) * scale
 }
 
 pub fn footer_top(canvas: Canvas) -> f32 {
     canvas.h - MOUTH_H
 }
 
-pub fn cart_rect(cart: (f32, f32), platform: Platform, canvas: Canvas) -> [f32; 4] {
-    let (scale, off) = cart;
+pub fn cart_rect(cart: (f32, f32), gift: Gift, canvas: Canvas) -> [f32; 4] {
+    let ((scale, off), (platform, shelf)) = (cart, gift);
     let (cw, ch) = cart_box(platform);
     let (cw, ch) = (cw as f32, ch as f32);
     let small = (1.0 - scale) / (1.0 - CART_SMALL);
-    let size = mix(1.0, START_H / ch, small);
+    let size = mix(1.0, START_H / ch, small) * shelf;
     let (w, h) = (cw * size, ch * size);
-    let rest = rest_y(canvas, ch) + ch / 2.0;
-    let mid = mix(rest, rim_y(canvas, platform), small) + off * START_H;
+    let rest = foot_y(canvas, platform) - ch * shelf / 2.0;
+    let mid = mix(rest, rim_y(canvas, gift), small) + off * START_H * shelf;
     [canvas.centred(w), mid - h / 2.0, w, h]
 }
 
@@ -247,15 +250,15 @@ fn piece(m: Aff, rect: [f32; 4], limit: f32, tex: TexId, alpha: f32) -> Option<D
 pub fn unwrap_draws(
     frame: &UnwrapFrame,
     tex: &UnwrapTextures,
-    gift: (Platform, &str),
+    gift: Gift,
     cart: impl FnOnce([f32; 4], &mut Vec<Draw>),
     canvas: Canvas,
     out: &mut Vec<Draw>,
 ) {
-    let (platform, _) = gift;
-    let k = box_scale(platform);
+    let (platform, shelf) = gift;
+    let k = box_scale(platform) * shelf;
     let mid = canvas.w / 2.0;
-    let foot = foot_y(canvas, cart_box(platform).1 as f32);
+    let foot = foot_y(canvas, platform);
     let floor = foot + frame.box_drop;
     let clip = footer_top(canvas);
     let limit = (clip - floor) / k;
@@ -264,7 +267,7 @@ pub fn unwrap_draws(
         .then(Aff::scale(k, k));
     if frame.glow > 0.0 {
         let (w, h) = (GLOW_SIZE.0 * k, GLOW_SIZE.1 * k);
-        let y = rim_y(canvas, platform) - GLOW_ABOVE * k + frame.box_drop;
+        let y = rim_y(canvas, gift) - GLOW_ABOVE * k + frame.box_drop;
         let rect = [mid - w / 2.0, y - h / 2.0, w, h];
         out.extend(piece(
             Aff::shift(0.0, 0.0),
@@ -279,7 +282,7 @@ pub fn unwrap_draws(
         out.extend(piece(base, INSIDE_RECT, limit, tex.inside, frame.box_alpha));
     }
     if let Some(c) = frame.cart {
-        cart(cart_rect(c, platform, canvas), out);
+        cart(cart_rect(c, gift, canvas), out);
     }
     if shown {
         out.extend(piece(base, BODY_RECT, limit, tex.body, frame.box_alpha));

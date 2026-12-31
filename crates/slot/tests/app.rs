@@ -1362,7 +1362,7 @@ fn a_ds_card_opens_from_its_own_outline_not_a_gba_carts() {
     let_it_open(&mut app);
 
     let card = slot_ui::cart_box(Platform::Nds);
-    let shelf = slot_ui::shelf_cart_boxed(Canvas::FRAMED, card, 0.0, 1.0);
+    let shelf = slot_ui::shelf_cart_boxed(Canvas::FRAMED, Platform::Nds, 0.0, 1.0);
     let (rest, _) = slot_ui::lid_from_boxed(Canvas::FRAMED, card, shelf, 1.0);
     let rest = grown(rest, TURN_PAD as f32 * rest.w / CART_W as f32);
     let (_, lid, _) = turned_at(&frame(&app), f.lid).expect("no lid once open");

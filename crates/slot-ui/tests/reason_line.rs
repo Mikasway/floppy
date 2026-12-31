@@ -5,7 +5,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use slot_store::Platform;
 
 use slot_ui::{
-    band_y, cart_box, draw_title_over_reason, foot_y, reason_face, title_line_face, title_over_reason_face,
+    band_y, draw_title_over_reason, foot_y, reason_face, title_line_face, title_over_reason_face,
     Canvas, Draw, Printed, TexId, UndoFace,
 };
 
@@ -79,8 +79,8 @@ fn the_title_and_the_reason_hold_between_the_cart_and_the_bar() {
 
     for w in [640.0, 720.0] {
         let canvas = Canvas { w, h: 480.0 };
-        // The Game Boy's cart is the tallest the title clears today, but for its two lines.
-        let foot = foot_y(canvas, cart_box(Platform::Gb).1 as f32);
+        // The NES's games are the lowest.
+        let foot = foot_y(canvas, Platform::Nes);
         for title in TITLES {
             for reason in REASONS {
                 let what = format!("{title} / {reason}, {w}");

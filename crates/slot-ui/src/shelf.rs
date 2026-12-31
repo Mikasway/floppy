@@ -1,13 +1,14 @@
-use slot_gfx::{Canvas, Draw, TexId, OUT_H, OUT_W};
+use slot_gfx::{Canvas, Draw, TexId, OUT_W};
 use slot_store::{Cart, Platform};
 
 use crate::home::{home_mould_of, HomeMould};
 use crate::board::{board_in, Placed};
-use crate::cart::{cart_box, label_colour, label_text, shelf_shape, CART_H, CART_W};
+use crate::cart::{cart_box, label_colour, label_text, shelf_shape, CART_W};
 use crate::cd_case::{case_shade, in_case};
 use crate::hud::Millis;
 use crate::silhouette::GbShell;
-use crate::slot_chrome::{draw_empty_slot, MOUTH_H};
+use crate::shelf_size::{foot_y, shelf_scale};
+use crate::slot_chrome::draw_empty_slot;
 
 const SIDE_SCALE: f32 = 0.78;
 const HIDDEN_BELOW: f32 = 0.25;
@@ -21,31 +22,6 @@ fn edge_fade(canvas: Canvas, x: f32, w: f32) -> f32 {
     ((shown - HIDDEN_BELOW) / (SHOWN_FROM - HIDDEN_BELOW)).clamp(0.0, 1.0)
 }
 const SIDE_ALPHA: f32 = 1.0;
-
-/// Mega Drive carts and CD cases stand on the Super Nintendo's foot. A game is known here by its
-/// box's height alone, which no other console has.
-fn on_snes_foot(h: f32) -> bool {
-    [Platform::Md, Platform::Ps1].iter().any(|p| cart_box(*p).1 as f32 == h)
-}
-
-pub fn rest_y(canvas: Canvas, h: f32) -> f32 {
-    if on_snes_foot(h) {
-        return foot_y(canvas, cart_box(Platform::Snes).1 as f32) - h;
-    }
-    let y = canvas.inset_y()
-        + if h > CART_H as f32 {
-            (OUT_H as f32 - MOUTH_H - h) / 2.0
-        } else {
-            (OUT_H + CART_H) as f32 / 2.0 - h
-        };
-    // A Game Boy pak is 337px in a 422px gap, which centres at 42.5. Snap to a
-    // whole pixel so the 312×337 bitmap hits the RG SP panel 1:1.
-    y.round()
-}
-
-pub fn foot_y(canvas: Canvas, h: f32) -> f32 {
-    rest_y(canvas, h) + h
-}
 
 pub fn box_size(platform: Platform) -> (u32, u32) {
     match platform {
@@ -186,6 +162,11 @@ impl Shelf {
     /// The mould a home console's cart is drawn with.
     pub(crate) fn mould(&self, i: usize) -> Option<HomeMould> {
         self.faces.get(i).copied().flatten().map_or_else(|| self.carts.get(i).and_then(home_mould_of), |f| f.mould)
+    }
+
+    /// The size this game is drawn at in the row, of its picture's.
+    pub fn scale_of(&self, i: usize) -> f32 {
+        self.carts.get(i).map_or(1.0, |c| shelf_scale(c.platform, self.mould(i)))
     }
 
     fn old_shell(&self, i: usize) -> Option<OldShell> {
@@ -670,23 +651,29 @@ impl Shelf {
         self.shell(self.index)
     }
 
+    /// The left edge of the game in front, and the scale its picture is drawn at.
     pub fn selected_at(&self, canvas: Canvas) -> (f32, f32) {
         let (w, _) = self.slot_width(0);
         let scale = shrink(self.placed() - self.scroll);
-        (self.centre(canvas, 0) - w * scale / 2.0, scale)
+        (self.centre(canvas, 0) - w * scale / 2.0, scale * self.scale_of(self.index))
     }
 
-    fn slot_width(&self, slot: i32) -> (f32, bool) {
-        match self.cart_at_offset(slot).map(|i| self.carts[i].platform) {
-            Some(Platform::Gba | Platform::Gbav) | None => (CART_W as f32, true),
-            Some(p) => (cart_box(p).0 as f32, false),
+    /// The width of the game there, and the one the gap beside it is a share of: its picture's.
+    fn slot_width(&self, slot: i32) -> (f32, f32) {
+        match self.cart_at_offset(slot) {
+            Some(i) => {
+                let w = cart_box(self.carts[i].platform).0 as f32;
+                (w * self.scale_of(i), w)
+            }
+            None => (CART_W as f32, CART_W as f32),
         }
     }
 
     fn pitch(&self, a: i32, u: f32) -> f32 {
-        let ((wa, gba_a), (wb, gba_b)) = (self.slot_width(a), self.slot_width(a + 1));
+        let ((wa, own), (wb, next)) = (self.slot_width(a), self.slot_width(a + 1));
         let (sa, sb) = (shrink(a as f32 - u), shrink((a + 1) as f32 - u));
-        let gap_of = if gba_a || gba_b { CART_W as f32 } else { wa };
+        let gba = CART_W as f32;
+        let gap_of = if next == gba { gba } else { own };
         wa * sa / 2.0 + gap_of * (1.0 - (sa + sb) / 2.0) + wb * sb / 2.0
     }
 
@@ -892,7 +879,7 @@ impl Shelf {
             let (dx, dy, grow) = shift(i);
             let offset = target + slot as f32 + dx - self.scroll;
             let t = offset.abs().min(1.0);
-            let scale = shrink(offset) * grow;
+            let scale = shrink(offset) * grow * self.scale_of(i);
             let mut alpha = (1.0 + (SIDE_ALPHA - 1.0) * t) * (1.0 - recede);
             let (cw, ch) = cart_box(cart.platform);
             let (w, h) = (cw as f32 * scale, ch as f32 * scale);
@@ -910,7 +897,7 @@ impl Shelf {
                 continue;
             }
             let x = x + shake;
-            let y = foot_y(canvas, ch as f32) - h + dy;
+            let y = foot_y(canvas, cart.platform) - h + dy;
             let start = out.len();
             let deg = turn(i);
             let centre = [x + w / 2.0, y + h / 2.0];

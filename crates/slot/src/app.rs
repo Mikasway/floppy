@@ -11218,7 +11218,7 @@ impl App {
                 let (rest, scale) = self.shelf().selected_at(canvas);
                 let (cw, ch) = slot_ui::cart_box(cart.platform);
                 let (w, h) = (cw as f32 * scale, ch as f32 * scale);
-                let foot = slot_ui::foot_y(canvas, ch as f32);
+                let foot = slot_ui::foot_y(canvas, cart.platform);
                 let (w2, h2) = (w * sx, h * sy);
                 let at = foot - lift * (foot + 8.0);
                 self.draw_moving_cart(stem, face, [rest + (w - w2) / 2.0, at - h2, w2, h2], out);
@@ -12818,7 +12818,7 @@ impl App {
         let canvas = self.canvas();
         match boxed {
             Some((platform, b)) => {
-                let shelf = shelf_cart_boxed(canvas, b, rest, scale);
+                let shelf = shelf_cart_boxed(canvas, platform, rest, scale);
                 let board = slot_ui::board_opening(canvas, platform, shelf, progress);
                 let lid = match is_card(platform) {
                     true => lid_from_boxed(canvas, b, shelf, progress),
@@ -16981,7 +16981,7 @@ impl App {
         unwrap_draws(
             &scene.frame(self.now()),
             tex,
-            (cart.platform, stem),
+            (cart.platform, shelf.scale_of(shelf.index)),
             |rect, out| shelf.draw_cart_at(shelf.index, rect, out),
             canvas,
             out,

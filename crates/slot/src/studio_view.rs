@@ -721,11 +721,7 @@ pub fn marker_rest(canvas_w: f32, cart: &slot_store::Cart) -> MarkerRest {
 pub fn tray(canvas_w: f32, cart: &slot_store::Cart) -> Tray {
     let l = layout(canvas_w, cart.platform);
     let well = well_of(cart);
-    let reference = slot_gfx::Canvas {
-        w: canvas_w,
-        h: slot_gfx::OUT_H as f32,
-    };
-    let scale = l.cart_w / shelf_rect(reference, cart)[2];
+    let scale = l.cart_w / slot_ui::cart_box(cart.platform).0 as f32;
     let (sticker_w, sticker_h) = (well[2] as f32 * scale, well[3] as f32 * scale);
     let (slip_w, slip_h) = (sticker_w + 2.0 * SLIP_PAD, sticker_h + 2.0 * SLIP_PAD);
     let printer_w = (slip_w + 2.0 * PRINTER_LIP).ceil();
@@ -778,23 +774,10 @@ pub fn well_of(cart: &slot_store::Cart) -> [u32; 4] {
     }
 }
 
+/// Where the game stands on the shelf: the studio takes it from there.
 pub fn shelf_rect(canvas: slot_gfx::Canvas, cart: &slot_store::Cart) -> [f32; 4] {
-    let (w, h) = match cart.platform {
-        Platform::Gba | Platform::Gbav => (slot_ui::CART_W as f32, slot_ui::CART_H as f32),
-        #[cfg(feature = "nds")]
-        Platform::Nds => (slot_ui::DS_CART_W as f32, slot_ui::DS_CART_H as f32),
-        Platform::Gb | Platform::Gbc => (GB_CART_W as f32, GB_CART_H as f32),
-        Platform::Ps1
-        | Platform::Dc
-        | Platform::Snes
-        | Platform::Nes
-        | Platform::Psp
-        | Platform::Md
-        | Platform::Sms
-        | Platform::Gg | Platform::NeoGeo | Platform::Port => {
-            let (w, h) = slot_ui::cart_box(cart.platform);
-            (w as f32, h as f32)
-        }
-    };
-    [(canvas.w - w) / 2.0, slot_ui::rest_y(canvas, h), w, h]
+    let scale = slot_ui::shelf_scale(cart.platform, slot_ui::home_mould_of(cart));
+    let (w, h) = slot_ui::cart_box(cart.platform);
+    let (w, h) = (w as f32 * scale, h as f32 * scale);
+    [canvas.centred(w), slot_ui::foot_y(canvas, cart.platform) - h, w, h]
 }
