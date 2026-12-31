@@ -445,8 +445,8 @@ impl QuickRow {
         QuickRow::GameProfile,
         QuickRow::Achievements,
         QuickRow::NeoGeoBios,
-        QuickRow::GameLanguage,
         QuickRow::NeoGeoRegion,
+        QuickRow::GameLanguage,
         QuickRow::Preemptive,
         QuickRow::Ra,
         QuickRow::RaAccount,
@@ -767,7 +767,6 @@ impl QuickRow {
     ];
 
     pub const GAME: [QuickRow; 12] = [
-        QuickRow::GameLanguage,
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Rewind,
@@ -775,6 +774,7 @@ impl QuickRow {
         QuickRow::SnesCore,
         QuickRow::NeoGeoBios,
         QuickRow::NeoGeoRegion,
+        QuickRow::GameLanguage,
         QuickRow::Rumble,
         QuickRow::LeftStick,
         QuickRow::ResumeInsert,
