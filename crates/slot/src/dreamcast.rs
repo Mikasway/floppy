@@ -98,6 +98,8 @@ pub fn region_options(stem: &str, picked: GameLanguage) -> [(&'static str, &'sta
         _ if has(&["germany"]) => "german",
         _ if has(&["spain"]) => "spanish",
         _ if has(&["italy"]) => "italian",
+        // An English disc, unless its tags list the language: "(USA) (En,Fr,Es)".
+        _ if has(&["usa", "us", "u", "ntsc-u", "uk", "australia"]) && !has(&[picked.key()]) => "english",
         _ => match picked {
             GameLanguage::French => "french",
             GameLanguage::German => "german",
@@ -148,6 +150,9 @@ mod tests {
         assert_eq!(picked("Test (Europe) (En,Fr,De)"), ["europe", "french"]);
         assert_eq!(picked("Test (Germany)"), ["europe", "german"], "a disc of one country");
         assert_eq!(picked("Test (Japan)"), ["japan", "japanese"]);
+        assert_eq!(picked("Test (UK)"), ["europe", "english"]);
+        assert_eq!(picked("Test (USA)"), ["usa", "english"]);
+        assert_eq!(picked("Test (USA) (En,Fr,Es)"), ["usa", "french"]);
     }
 
     #[test]
