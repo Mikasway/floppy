@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The Collections shelf is now a room of wooden crates, one for each collection, with its first games standing in it and its name on a paper label. Favorites is the red one with the heart. A collection with a cover of its own shows it whole, as a poster in its crate. A opens a crate: its games come up, then you are on its shelf. Not tried yet on the console.
+- The Collections shelf is now a room of wooden crates, one for each collection, with its first games standing in it and its name on a paper label. Favorites is the red one with the heart. A collection with a cover of its own shows it whole, as a poster in its crate. A opens a crate: its games come up, then you are on its shelf..
 
 - When the lid opens, slot now checks that the screen, the sound and the Wi-Fi came back, and starts again the one that did not, a few times at most. Each sleep is noted step by step, with its times, in the diagnostic report. It names no game and no network, and the time before power off does not change. The sleep and card logs are dated in the time of the city picked in Settings.
 
