@@ -2562,6 +2562,63 @@ msgstr ""
 msgid "Apply to"
 msgstr ""
 
+msgid "Layout"
+msgstr ""
+
+msgid "Switch Screens"
+msgstr ""
+
+msgid "Touch (Stylus)"
+msgstr ""
+
+msgid "Touch"
+msgstr ""
+
+msgid "Top Screen"
+msgstr ""
+
+msgid "Bottom Screen"
+msgstr ""
+
+msgid "Both (70%)"
+msgstr ""
+
+msgid "Circle"
+msgstr ""
+
+msgid "Cross"
+msgstr ""
+
+msgid "Square"
+msgstr ""
+
+msgid "Triangle"
+msgstr ""
+
+msgid "L1 Button"
+msgstr ""
+
+msgid "R1 Button"
+msgstr ""
+
+msgid "X Button"
+msgstr ""
+
+msgid "Y Button"
+msgstr ""
+
+msgid "Z Button"
+msgstr ""
+
+msgid "C Button"
+msgstr ""
+
+msgid "D Button"
+msgstr ""
+
+msgid "Mode Button"
+msgstr ""
+
 msgid "Restore controls"
 msgstr ""
 

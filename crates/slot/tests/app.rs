@@ -610,6 +610,7 @@ fn a_cart_in_flight_is_not_also_left_standing_on_the_shelf() {
             }
             Draw::Game
             | Draw::Shot { .. }
+            | Draw::Screen { .. }
             | Draw::Capture
             | Draw::Quad { .. }
             | Draw::Paper { .. } => false,

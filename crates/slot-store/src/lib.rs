@@ -15,6 +15,7 @@ mod arrivals;
 mod atomic;
 mod before_load;
 mod bindings;
+mod button_names;
 mod card_check;
 mod card_photo;
 pub mod cart_shell;

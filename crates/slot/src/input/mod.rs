@@ -15,6 +15,7 @@ mod table;
 pub mod touch;
 pub mod trace;
 
+pub(crate) use bind::chord;
 pub use bind::{btn_device, device_btn};
 pub use device::DeviceInput;
 #[cfg(feature = "host")]

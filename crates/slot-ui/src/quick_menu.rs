@@ -240,6 +240,10 @@ pub enum QuickRow {
     SilentStart,
     GameControls,
     LocalScope,
+    LocalLayout,
+    LocalScale,
+    LocalSwitch,
+    LocalTouch,
     LocalRumble,
     RestoreLocalControls,
     LocalUp,
@@ -258,7 +262,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 232 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 236 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -478,6 +482,10 @@ impl QuickRow {
         QuickRow::SilentStart,
         QuickRow::GameControls,
         QuickRow::LocalScope,
+        QuickRow::LocalLayout,
+        QuickRow::LocalScale,
+        QuickRow::LocalSwitch,
+        QuickRow::LocalTouch,
         QuickRow::LocalRumble,
         QuickRow::RestoreLocalControls,
         QuickRow::LocalUp,
@@ -844,12 +852,20 @@ impl QuickRow {
 
     const LOCAL_BUTTONS: [QuickRow; 12] = [QuickRow::LocalUp, QuickRow::LocalDown, QuickRow::LocalLeft, QuickRow::LocalRight, QuickRow::LocalA, QuickRow::LocalB, QuickRow::LocalSelect, QuickRow::LocalStart, QuickRow::LocalL, QuickRow::LocalR, QuickRow::LocalTurboA, QuickRow::LocalTurboB];
 
-    const LOCAL_CONTROLS: [QuickRow; 15] = [QuickRow::LocalScope,
+    const LOCAL_CONTROLS: [QuickRow; 19] = [QuickRow::LocalScope,
+        QuickRow::LocalLayout, QuickRow::LocalScale, QuickRow::LocalSwitch, QuickRow::LocalTouch,
         QuickRow::LocalUp, QuickRow::LocalDown, QuickRow::LocalLeft, QuickRow::LocalRight, QuickRow::LocalA, QuickRow::LocalB, QuickRow::LocalSelect, QuickRow::LocalStart, QuickRow::LocalL, QuickRow::LocalR, QuickRow::LocalTurboA, QuickRow::LocalTurboB, QuickRow::LocalRumble, QuickRow::RestoreLocalControls];
 
     pub fn local_game_button(self) -> Option<GameButton> {
         let at = Self::LOCAL_BUTTONS.iter().position(|row| *row == self)?;
         Self::CONTROLS[at].game_button()
+    }
+
+    /// A row of the game's own controls that takes a button: one of its console's, or one of the
+    /// two that the screens of a DS game take.
+    pub fn local_binds(self) -> bool {
+        self.local_game_button().is_some()
+            || matches!(self, QuickRow::LocalSwitch | QuickRow::LocalTouch)
     }
 
     pub fn local_controls(self) -> bool {
@@ -1150,6 +1166,9 @@ impl QuickRow {
             QuickRow::LocalTurboB => QuickRow::GameTurboB.label(),
             QuickRow::GameControls => "Game controls",
             QuickRow::LocalScope => "Apply to",
+            QuickRow::LocalLayout => "Layout",
+            QuickRow::LocalSwitch => "Switch Screens",
+            QuickRow::LocalTouch => "Touch (Stylus)",
             QuickRow::LocalRumble => "Rumble",
             QuickRow::RestoreLocalControls => "Restore controls",
             QuickRow::FastForward => "Fast Forward",
@@ -1322,7 +1341,7 @@ impl QuickRow {
             QuickRow::ScreenPsp => "PSP",
             QuickRow::ScreenNeoGeo => "Neo Geo",
             QuickRow::ConsoleShader => "Shader",
-            QuickRow::ConsoleScale => "Scale",
+            QuickRow::ConsoleScale | QuickRow::LocalScale => "Scale",
             QuickRow::ScreenThisGame | QuickRow::PlayScreenThisGame => "This game's screen",
             QuickRow::GbaProfile
             | QuickRow::GbcProfile
@@ -1527,7 +1546,7 @@ impl QuickRow {
 
     pub fn binds(self) -> bool {
         self.game_button().is_some()
-            || self.local_game_button().is_some()
+            || self.local_binds()
             || self.shortcut().is_some()
             || self.carousel_action().is_some()
     }
@@ -1648,12 +1667,15 @@ pub enum QuickValue {
     Plum,
     ControlGame,
     ControlConsole,
+    TopScreen,
+    BottomScreen,
+    BothScreens,
     Controller,
     NoMusic,
 }
 
 impl QuickValue {
-    pub const ALL: [QuickValue; 105] = [
+    pub const ALL: [QuickValue; 108] = [
         QuickValue::Speed1_5,
         QuickValue::Speed2,
         QuickValue::Speed3,
@@ -1757,6 +1779,9 @@ impl QuickValue {
         QuickValue::Plum,
         QuickValue::ControlGame,
         QuickValue::ControlConsole,
+        QuickValue::TopScreen,
+        QuickValue::BottomScreen,
+        QuickValue::BothScreens,
         QuickValue::Controller,
         QuickValue::NoMusic,
     ];
@@ -1853,6 +1878,9 @@ impl QuickValue {
             QuickValue::Plum => "Plum",
             QuickValue::ControlGame => "This game",
             QuickValue::ControlConsole => "This console",
+            QuickValue::TopScreen => "Top Screen",
+            QuickValue::BottomScreen => "Bottom Screen",
+            QuickValue::BothScreens => "Both (70%)",
             QuickValue::Controller => "Controller",
             QuickValue::NoMusic => "No Music",
             QuickValue::Dark => "Dark",

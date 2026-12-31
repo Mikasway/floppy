@@ -102,6 +102,7 @@ pub struct Frontend {
     notes: crate::notes_faces::NotesSync,
     booklet: crate::booklet::BookletSync,
     sheet: crate::buttons_sheet::SheetSync,
+    button_names: crate::button_name_faces::ButtonNames,
     tick_list: crate::tick_list_faces::TickListSync,
     search: crate::search_faces::SearchSync,
     shelf_list: crate::shelf_list_faces::ShelfListSync,
@@ -713,6 +714,7 @@ impl Frontend {
             booklet: Default::default(),
             sheet: Default::default(),
             tick_list: Default::default(),
+            button_names: Default::default(),
             search: Default::default(),
             shelf_list: Default::default(),
             collection_wall: Default::default(),
@@ -1379,6 +1381,7 @@ impl Frontend {
         sync_clock(self.session.app_mut(), compositor, &mut self.clocks);
         sync_box_art(self.session.app_mut(), compositor, &mut self.box_art);
         sync_binding_faces(self.session.app_mut(), compositor);
+        self.button_names.sync(self.session.app_mut(), compositor);
         sync_about(self.session.app_mut(), compositor, &mut self.about);
         sync_update(self.session.app_mut(), compositor, &mut self.update_text);
         sync_fetch_art(self.session.app_mut(), compositor, &mut self.fetch_sync);
@@ -1668,7 +1671,15 @@ impl Frontend {
         self.session.frames_published()
     }
 
-    pub fn set_sticks(&self, sticks: [i16; 4]) {
+    pub fn set_sticks(&mut self, sticks: [i16; 4]) {
+        if self.session.app().has_stylus() {
+            let touch = self.session.app_mut().steer_stylus([sticks[0], sticks[1]]);
+            if let Some(emu) = self.session.emu() {
+                emu.set_touch(touch);
+                emu.set_sticks([0; 4]);
+            }
+            return;
+        }
         if let Some(emu) = self.session.emu() {
             // They belong to player 1's port, which a gamepad may hold.
             emu.set_sticks(match self.session.app().pad_is_first() {
@@ -1683,7 +1694,10 @@ impl Frontend {
     }
 
     pub fn set_ds_touch(&self, at: Option<(u8, u8)>) {
-        crate::ds_view::set_touch(&self.session, at);
+        // On one panel the stylus touches (`set_sticks`).
+        if !self.session.app().has_stylus() {
+            crate::ds_view::set_touch(&self.session, at);
+        }
     }
 
     pub fn app_mut(&mut self) -> &mut crate::app::App {

@@ -203,6 +203,7 @@ fn everything(keys: ShortcutKeys, platform: Platform) -> (Vec<Line>, Vec<Row>) {
         colour: true,
         link_menu: true,
         shoulders: vec![Btn::L1, Btn::R1],
+        ds: [None; 2],
     });
     let lines = buttons_here(&table.entries(), &game, None);
     let rows = rows(&lines, platform.is_console());

@@ -33,6 +33,7 @@ fn placed(s: &Shelf) -> Vec<(f32, f32)> {
             Draw::Turned { x, w, .. } => (x, w),
             Draw::Game
             | Draw::Shot { .. }
+            | Draw::Screen { .. }
             | Draw::Capture
             | Draw::Quad { .. }
             | Draw::Paper { .. } => (0.0, OUT_W as f32),
@@ -46,7 +47,7 @@ fn xw(d: &Draw) -> (f32, f32) {
         | Draw::Tex { x, w, .. }
         | Draw::Part { x, w, .. }
         | Draw::Turned { x, w, .. } => (x, w),
-        Draw::Game | Draw::Shot { .. } | Draw::Capture | Draw::Quad { .. } | Draw::Paper { .. } => {
+        Draw::Game | Draw::Shot { .. } | Draw::Screen { .. } | Draw::Capture | Draw::Quad { .. } | Draw::Paper { .. } => {
             (0.0, OUT_W as f32)
         }
     }
@@ -638,6 +639,7 @@ fn cart_spans(out: &[Draw]) -> Vec<(f32, f32)> {
             | Draw::Turned { x, w, h, .. } => (h > 60.0).then_some((x, x + w)),
             Draw::Game
             | Draw::Shot { .. }
+            | Draw::Screen { .. }
             | Draw::Capture
             | Draw::Quad { .. }
             | Draw::Paper { .. } => None,

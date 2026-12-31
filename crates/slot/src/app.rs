@@ -68,6 +68,8 @@ use crate::picture_profile::{Profile, Profiles};
 
 #[path = "game_controls_menu.rs"]
 mod game_controls_menu;
+#[path = "ds_play.rs"]
+mod ds_play;
 use slow_state::StateWork;
 use slot_store::{
     read_carousel, read_controls, read_shortcuts, write_carousel, write_controls, write_shortcuts,
@@ -866,6 +868,7 @@ pub struct App {
     controls: Controls,
     game_controls: crate::game_controls::GameControls,
     local_controls_console: bool,
+    ds_play: ds_play::DsPlay,
     capture: Option<BindCapture>,
     binding_faces: HashMap<String, [(TexId, u32, u32); 2]>,
     carousel: CarouselKeys,
@@ -1333,6 +1336,7 @@ pub(crate) fn shift_down(draws: &mut [Draw], dy: f32) {
                 }
             }
             Draw::Paper { pivot, .. } => pivot[1] += dy,
+            Draw::Screen { rect, .. } => rect[1] += dy,
             Draw::Game | Draw::Shot { .. } | Draw::Capture => {}
         }
     }
@@ -1578,6 +1582,7 @@ impl App {
             controls: Controls::default(),
             game_controls: Default::default(),
             local_controls_console: false,
+            ds_play: Default::default(),
             capture: None,
             binding_faces: HashMap::new(),
             carousel: CarouselKeys::default(),
@@ -3073,6 +3078,7 @@ impl App {
         let no_bezel = self.playing_platform().hardware() == Platform::Gba && !self.framed_panel();
         let mut hidden = Vec::new();
         self.hide_game_screen_rows(&mut hidden);
+        self.hide_local_controls(&mut hidden);
         if self.kid_locked() {
             hidden.push(QuickRow::GameControls);
         }
@@ -3618,6 +3624,10 @@ impl App {
             | QuickRow::Shortcuts
             | QuickRow::GameControls
             | QuickRow::LocalScope
+            | QuickRow::LocalLayout
+            | QuickRow::LocalScale
+            | QuickRow::LocalSwitch
+            | QuickRow::LocalTouch
             | QuickRow::LocalRumble
             | QuickRow::RestoreLocalControls
             | QuickRow::LocalUp
@@ -5501,6 +5511,9 @@ impl App {
     }
 
     fn picture(&self) -> (Sizing, [f32; 4]) {
+        if self.ds_fills() {
+            return (Sizing::Panel, WHOLE_TEXTURE);
+        }
         let platform = self.playing_platform();
         match self.seated_cart().and_then(|cart| self.game_screens.get(cart).framing) {
             Some(Framing::Actual(scale)) if !platform.is_console() => {
@@ -5733,11 +5746,11 @@ impl App {
 
     fn bound_to_game(&self, b: Btn) -> bool {
         let controls = self.playing_controls();
-        GameButton::of(self.platform).iter().any(|g| {
-            controls
-                .game(*g)
-                .is_some_and(|x| x.modifier.is_none() && crate::input::device_btn(x.button) == b)
-        })
+        GameButton::of(self.platform)
+            .iter()
+            .filter_map(|g| controls.game(*g))
+            .chain(self.ds_buttons().into_iter().flatten())
+            .any(|x| x.modifier.is_none() && crate::input::device_btn(x.button) == b)
     }
 
     pub fn controls(&self) -> Controls {
@@ -5772,7 +5785,7 @@ impl App {
         let Some(mut c) = self.capture else {
             return;
         };
-        let pairs = c.row.game_button().is_none() && c.row.local_game_button().is_none();
+        let pairs = c.row.game_button().is_none() && !c.row.local_binds();
         match ev {
             RawEvent::Down(Btn::Menu) if c.first.is_none() => c.menu = true,
             RawEvent::Up(Btn::Menu) => c.menu = false,
@@ -5810,7 +5823,7 @@ impl App {
     }
 
     pub fn clash(&self, row: QuickRow) -> Option<QuickRow> {
-        self.binding_table().clash(row)
+        self.local_clash(row).or_else(|| self.binding_table().clash(row))
     }
 
     pub fn binding_table(&self) -> crate::input::Table {
@@ -5870,6 +5883,8 @@ impl App {
                 }
             }
         }
+        let ds = self.ds_chords();
+        entries.retain(|e| !ds.contains(&e.chord));
         entries
     }
 
@@ -5897,6 +5912,7 @@ impl App {
                 || crate::core::colour_option(self.core, platform, true).is_some(),
             link_menu: self.link_active() || self.no_link().is_none(),
             shoulders: self.taken_buttons(),
+            ds: self.ds_buttons(),
         }
     }
 
@@ -5949,7 +5965,7 @@ impl App {
     }
 
     fn binding_of(&self, row: QuickRow) -> Option<Binding> {
-        if row.local_game_button().is_some() {
+        if row.local_binds() {
             return self.local_binding(row);
         }
         if let Some(g) = row.game_button() {
@@ -6015,7 +6031,7 @@ impl App {
     }
 
     fn page_is_default(&self, row: QuickRow) -> bool {
-        if row.local_game_button().is_some() {
+        if row.local_binds() {
             return self.local_controls_are_default();
         }
         if row.game_button().is_some() {
@@ -6058,8 +6074,8 @@ impl App {
     }
 
     fn set_binding(&mut self, row: QuickRow, binding: Option<Binding>) {
-        if let Some(button) = row.local_game_button() {
-            self.edit_local_binding(button, binding);
+        if row.local_binds() {
+            self.edit_local_binding(row, binding);
         } else if let Some(g) = row.game_button() {
             self.controls.set_game(g, binding);
             self.write_setting("controls");
@@ -6597,7 +6613,8 @@ impl App {
     }
 
     pub fn left_stick_dpad(&self) -> bool {
-        self.left_stick && self.state.left_stick_dpad
+        // It is the stylus while a DS game answers.
+        self.left_stick && self.state.left_stick_dpad && !self.ds_answers()
     }
 
     pub fn ff_speed(&self) -> u8 {
@@ -8591,7 +8608,7 @@ impl App {
             self.in_game_menu = Some(QuickRow::More);
             return;
         }
-        if row.local_game_button().is_some() && action == Action::GbaDown(Btn::Y) {
+        if row.local_binds() && action == Action::GbaDown(Btn::Y) {
             self.reset_local_controls();
             return;
         }
@@ -9075,6 +9092,10 @@ impl App {
             | QuickRow::PlayControls
             | QuickRow::GameControls
             | QuickRow::LocalScope
+            | QuickRow::LocalLayout
+            | QuickRow::LocalScale
+            | QuickRow::LocalSwitch
+            | QuickRow::LocalTouch
             | QuickRow::LocalRumble
             | QuickRow::RestoreLocalControls
             | QuickRow::LocalUp
@@ -9130,6 +9151,12 @@ impl App {
     }
 
     fn change_setting(&mut self, row: QuickRow, right: bool) {
+        if row == QuickRow::LocalLayout {
+            return self.step_ds_layout(right);
+        }
+        if row == QuickRow::LocalScale {
+            return self.flip_ds_fill();
+        }
         if matches!(row, QuickRow::LocalScope | QuickRow::LocalRumble) && self.open_local_controls(row) {
             return;
         }
@@ -9574,6 +9601,10 @@ impl App {
             | QuickRow::Shortcuts
             | QuickRow::GameControls
             | QuickRow::LocalScope
+            | QuickRow::LocalLayout
+            | QuickRow::LocalScale
+            | QuickRow::LocalSwitch
+            | QuickRow::LocalTouch
             | QuickRow::LocalRumble
             | QuickRow::RestoreLocalControls
             | QuickRow::LocalUp
@@ -10057,6 +10088,7 @@ impl App {
             self.check.close();
         }
         self.clock += dt as f64 * 1000.0;
+        self.ds_frame_took(dt);
         self.step_state_work();
         if std::mem::take(&mut self.kid_toast_due) {
             self.hud.toast(Toast::KidUnlocked, self.now());
@@ -10962,6 +10994,7 @@ impl App {
         };
         *core_ready = true;
         let cart = cart.clone();
+        self.start_ds();
         self.retire_refused_resume(&cart);
     }
 
@@ -11882,6 +11915,7 @@ impl App {
             self.draw_sp_strip(out);
         }
         self.draw_capture(out);
+        self.draw_stylus(out);
         let cheat_list = matches!(self.phase, Phase::Playing { .. })
             && self.screen >= 1.0
             && self.in_game_menu_shown().is_some()
