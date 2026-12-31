@@ -392,7 +392,7 @@ it will come with the next one. There are no dates here, and the list can change
 <!-- roadmap:start -->
 **Updated: 31 December 2026**
 
-✅ **43 done**, in the next version · 🔨 **18 in progress** · 📝 **12 to come**
+✅ **44 done**, in the next version · 🔨 **17 in progress** · 📝 **12 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 6 · 🔨 1</summary>
@@ -491,11 +491,11 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>Playing together</b> · ✅ 1 · 🔨 4 · 📝 2</summary>
+<summary><b>Playing together</b> · ✅ 2 · 🔨 3 · 📝 2</summary>
 
 - ✅ **Protected linked games.** Each player’s save is copied and checked. If the link drops, Floppy tells you.
+- ✅ **Your phone as a controller.** Player 2 plays from their browser, with nothing to install.
 - 🔨 **Several controllers.** Connect controllers and choose who is player 1. NES first.<br>*Already there:* connecting a controller and picking who is player 1. *Still to do:* a test with real controllers.
-- 🔨 **Your phone as a controller.** Player 2 plays from their browser, with nothing to install.<br>*Already there:* the controller page, opened with a QR code and a 4-digit code, tested on the console from a computer. *Still to do:* a test with a real phone.
 - 🔨 **Two players, a console each.** On NES, Super Nintendo and Neo Geo.<br>*Already there:* the two-player game, over the same link as Game Boy. *Still to do:* a test with a real game, on two consoles.
 - 🔨 **Play with a computer.** A GBA game between Floppy and RetroArch, on the same Wi-Fi.<br>*Already there:* Floppy joins a game hosted by RetroArch, or hosts its own. *Still to do:* a test with a real RetroArch.
 - 📝 **Link two consoles with a cable.** Over USB-C, if the model allows it. Wi-Fi stays available.
