@@ -395,9 +395,9 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 3.0.4 : ça arrivera avec la prochaine. Il n’y a pas de dates ici, et la liste peut changer en route.
 
 <!-- roadmap:start -->
-**Mise à jour : 30 décembre 2026**
+**Mise à jour : 31 décembre 2026**
 
-✅ **41 faits**, dans la prochaine version · 🔨 **20 en cours** · 📝 **14 à venir**
+✅ **41 faits**, dans la prochaine version · 🔨 **20 en cours** · 📝 **12 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 6 · 🔨 1</summary>
@@ -470,13 +470,11 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>Nouvelles consoles et nouveaux jeux</b> · ✅ 1 · 🔨 2 · 📝 4</summary>
+<summary><b>Nouvelles consoles et nouveaux jeux</b> · ✅ 1 · 🔨 2 · 📝 2</summary>
 
 - ✅ **Savoir ce que ta console peut lire.** Les formats acceptés et les fichiers à ajouter, console par console.
 - 🔨 **Jeux PC et jeux indépendants.** Des jeux portés sur la console, avec retour à l’étagère quand tu les quittes.<br>*Déjà là :* l’étagère PortMaster et un premier jeu. *Reste :* d’autres jeux, les jeux d’aventure et les petites consoles imaginaires.
 - 🔨 **Ajouter la Dreamcast sur H700.** Intégrer le cœur libretro Nodosumi, lancer les jeux depuis l’étagère et valider sur RG34XX SP les commandes, les sauvegardes et les performances.<br>*Déjà là :* le moteur Nodosumi, l’étagère, les jeux dans leur boîtier, et une carte mémoire gardée pour chaque jeu. *Reste :* vérifier sur RG34XX SP de vrais jeux, les commandes, les sauvegardes et la fluidité.
-- 📝 **D’autres consoles légères.** Des portables et des consoles de salon des années 80 et 90, et l’arcade, chacune avec son propre support.
-- 📝 **Tout ce qui tourne bien sur la puce H700.** Une console entre sur l’étagère si l’image, le son et la batterie suivent sur la RG34XX SP.
 - 📝 **Mesurer les consoles 3D.** Essayer les consoles 3D de la fin des années 90, et ne garder que les jeux qui tournent bien.
 - 📝 **Une borne d’arcade.** Les jeux d’arcade se rangent sur une petite borne.
 
