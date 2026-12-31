@@ -5370,7 +5370,7 @@ impl App {
             .map(|(shelf, index)| FaceWant {
                 shelf,
                 index,
-                on_screen: shelf == self.shelf_at && screen.contains(&index) || wall.contains(&(shelf, index)),
+                on_screen: shelf == self.shelf_at && screen.contains(&index),
                 opens: false,
             })
             .collect();
@@ -20699,6 +20699,8 @@ mod preview_open;
 mod shelf_collections;
 #[path = "collection_wall.rs"]
 pub mod collection_wall;
+#[path = "wall_opening.rs"]
+mod wall_opening;
 #[path = "shelf_order.rs"]
 mod shelf_order;
 

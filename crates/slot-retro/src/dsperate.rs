@@ -14,6 +14,11 @@ const AUDIO_CHUNK: usize = 2048;
 static LIVE: AtomicBool = AtomicBool::new(false);
 
 type Handle = *mut u8;
+type Ram = unsafe extern "C" fn(Handle, i32, *mut usize) -> *const u8;
+
+/// Nintendo DS for RetroAchievements, and where its map puts the data TCM, after the main RAM.
+const RA_DS: u32 = 18;
+const RA_DTCM: u32 = 0x100_0000;
 
 struct Api {
     abi: unsafe extern "C" fn() -> u32,
@@ -32,6 +37,8 @@ struct Api {
     state_save: unsafe extern "C" fn(Handle, *mut *const u8) -> usize,
     state_load: unsafe extern "C" fn(Handle, *const u8, usize) -> i32,
     close: unsafe extern "C" fn(Handle),
+    /// Absent from a `slot_ds.so` older than this: the game plays, without achievements.
+    ram: Option<Ram>,
 }
 
 impl Api {
@@ -59,6 +66,7 @@ impl Api {
                 state_save: sym(lib, b"slot_ds_state_save")?,
                 state_load: sym(lib, b"slot_ds_state_load")?,
                 close: sym(lib, b"slot_ds_close")?,
+                ram: sym(lib, b"slot_ds_ram").ok(),
             })
         }
     }
@@ -67,6 +75,7 @@ impl Api {
 pub struct DsperateCore {
     api: Api,
     ds: Handle,
+    loaded: bool,
     video: Vec<u8>,
     touch: Option<(u8, u8)>,
     lid: bool,
@@ -133,11 +142,24 @@ impl DsperateCore {
         Ok(DsperateCore {
             api,
             ds,
+            loaded: false,
             video: vec![0; (DS_W * DS_H * 4) as usize],
             touch: None,
             lid: false,
             _lib: lib,
         })
+    }
+
+    fn ram(&self, part: i32) -> &[u8] {
+        let Some(ram) = self.api.ram.filter(|_| self.loaded) else {
+            return &[];
+        };
+        let mut n = 0;
+        let at = unsafe { ram(self.ds, part, &mut n) };
+        if at.is_null() {
+            return &[];
+        }
+        unsafe { std::slice::from_raw_parts(at, n) }
     }
 
     fn copy_video(&mut self) {
@@ -162,6 +184,7 @@ impl RetroCore for DsperateCore {
         let path = c_path(rom)?;
         match unsafe { (self.api.load)(self.ds, path.as_ptr()) } {
             0 => {
+                self.loaded = true;
                 self.copy_video();
                 Ok(())
             }
@@ -262,6 +285,13 @@ impl RetroCore for DsperateCore {
             0 => Ok(()),
             _ => Err(CoreError::State("no DS game is loaded".into())),
         }
+    }
+
+    fn achievement_regions(&self, console: u32) -> [(u32, &[u8]); 2] {
+        if console != RA_DS {
+            return [(0, &[]); 2];
+        }
+        [(0, self.ram(0)), (RA_DTCM, self.ram(1))]
     }
 
     fn av_info(&self) -> AvInfo {

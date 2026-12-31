@@ -311,3 +311,17 @@ fn a_timer_read_never_runs_ahead_of_its_overflow_flag() {
         "{c:06x}: a timer read returned a wrapped counter before its overflow flag, so an SDK tick went backwards"
     );
 }
+
+#[test]
+fn dsperate_core_shows_achievements_the_main_ram_and_the_data_tcm() {
+    use slot_retro::RetroCore;
+    let Some(path) = shim() else { return };
+    let (_one, _dir, mut core) = core_on_rom(&path);
+    core.run_frame(slot_retro::ButtonMask(0));
+    let [(main_at, main), (tcm_at, tcm)] = core.achievement_regions(18);
+    assert_eq!((main_at, main.len()), (0, 0x40_0000));
+    assert_eq!((tcm_at, tcm.len()), (0x100_0000, 0x4000));
+    // The test program is loaded at 0x02000000, the first byte of the main RAM.
+    assert_eq!(main[..4], 0xE59F0034u32.to_le_bytes());
+    assert!(core.achievement_regions(12)[0].1.is_empty());
+}
