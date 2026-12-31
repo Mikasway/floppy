@@ -28,6 +28,7 @@ const BACKOFF: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SetEntry {
+    pub front: Option<String>,
     pub real: Option<String>,
     pub logo: Option<String>,
     pub region: Option<String>,
@@ -53,13 +54,14 @@ impl SetIndex {
             .iter()
             .map(|(key, raw)| {
                 let entry = SetEntry {
+                    front: path(raw, "box"),
                     real: path(raw, "support-texture"),
                     logo: path(raw, "wheel"),
                     region: raw["region"].as_str().and_then(source::region_code),
                 };
                 (key.to_ascii_lowercase(), entry)
             })
-            .filter(|(_, e)| e.real.is_some() || e.logo.is_some())
+            .filter(|(_, e)| e.real.is_some() || e.logo.is_some() || e.front.is_some())
             .collect();
         Some(SetIndex { by_key })
     }
@@ -241,6 +243,21 @@ fn keys(root: &Path, cart: &Cart, index: &SetIndex) -> Vec<String> {
     keys
 }
 
+/// A box uses the disc's index and file stem, but never supplies its label.
+pub fn front(
+    root: &Path,
+    cart: &Cart,
+    fetch: &mut dyn FnMut(&str) -> Result<Vec<u8>, UpdateFail>,
+) -> Result<Option<Vec<u8>>, UpdateFail> {
+    let Some(index) = system(cart.platform).and_then(|s| index(root, s, fetch)) else {
+        return Ok(None);
+    };
+    let Some(path) = index.get(&cart.stem).and_then(|e| e.front.as_deref()) else {
+        return Ok(None);
+    };
+    Ok(picture(fetch, path)?.and_then(|bytes| cut_png(&bytes)))
+}
+
 /// The cart's label made from the set: its real scan, else one made from its logo. None when the
 /// set has neither; Err only when the network went away.
 pub fn label(
@@ -289,6 +306,10 @@ fn real(scan: &[u8], platform: Platform) -> Option<Vec<u8>> {
     if !cut {
         return make::real_label(scan, platform);
     }
+    cut_png(scan)
+}
+
+fn cut_png(scan: &[u8]) -> Option<Vec<u8>> {
     if scan.len() > MAX_CUT_BYTES || !header_fits(scan) {
         return None;
     }
@@ -343,10 +364,14 @@ mod tests {
             r#"{"0006612D":{"support-texture":"files/15/ab.webp","wheel":"files/56/cd.webp","region":"us"},
                 "00000001":{"support-texture":"../../etc/passwd"},
                 "mslug":{"wheel":"files/aa/ee.webp"},
+                "Box":{"box":"files/aa/b.webp"},
+                "Bad":{"box":"files/../b.webp"},
                 "0010B680":{}}"#,
         )
         .expect("parses");
-        assert_eq!(index.len(), 2);
+        assert!(index.get("Box").is_some());
+        assert!(index.get("Bad").is_none());
+        assert_eq!(index.len(), 3);
         let e = index.get("0006612d").expect("found in lower case");
         assert_eq!(e.real.as_deref(), Some("files/15/ab.webp"));
         assert_eq!(e.logo.as_deref(), Some("files/56/cd.webp"));
