@@ -99,18 +99,17 @@ impl App {
     }
 
     /// Who gets the sticks: the point touched, and what is left to the game. With the code on, the
-    /// right one is the stylus, only while it touches in a game that aims with it.
+    /// right one is the stylus. A game that aims with it has it too, but while the stylus is down:
+    /// its menus want a point chosen before it touches.
     pub fn share_ds_sticks(&mut self, [lx, ly, rx, ry]: [i16; 4]) -> (Option<(u8, u8)>, [i16; 4]) {
         if !self.stick_moves() {
             return (self.steer_stylus([lx, ly]), [0; 4]);
         }
-        let aims = self.ds_play.code == 2
-            && !(self.ds_play.touching && self.touched_screen().is_some());
-        let touch = self.steer_stylus(if aims { [0; 2] } else { [rx, ry] });
-        let game = match (self.ds_answers(), aims) {
-            (false, _) => [0; 4],
-            (true, true) => [lx, ly, rx, ry],
-            (true, false) => [lx, ly, 0, 0],
+        let touch = self.steer_stylus([rx, ry]);
+        let game = match self.ds_answers() {
+            false => [0; 4],
+            true if self.ds_play.code == 2 && touch.is_none() => [lx, ly, rx, ry],
+            true => [lx, ly, 0, 0],
         };
         (touch, game)
     }

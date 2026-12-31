@@ -336,12 +336,19 @@ fn a_game_with_a_code_is_moved_by_the_left_stick_and_touched_by_the_right_one() 
     let (touch, game) = p.app().share_ds_sticks(TILTED);
     assert!(touch.unwrap().0 > 128);
     assert_eq!((touch.unwrap().1, game), (96, [9000, -8000, 0, 0]));
-    // A game that aims with the right stick lends it while it touches.
+    // A game that aims with the right stick has it but while the stylus is down.
     p.app().set_stick_code(2);
-    assert_eq!(p.app().share_ds_sticks(TILTED).1, [9000, -8000, 0, 0]);
+    let (before, game) = p.app().share_ds_sticks(TILTED);
+    assert_eq!(game, [9000, -8000, 0, 0]);
     p.up(Btn::R2);
     p.app().set_stick_code(2);
     assert_eq!(p.app().share_ds_sticks(TILTED), (None, TILTED));
+    p.down(Btn::R2);
+    p.app().set_stick_code(2);
+    let (after, _) = p.app().share_ds_sticks([0; 4]);
+    assert!(after.unwrap().0 > before.unwrap().0, "the point is chosen before it touches");
+    p.up(Btn::R2);
+    p.app().set_stick_code(2);
     let a = p.app();
     controls(a, QuickRow::LocalStick);
     assert_eq!(a.share_ds_sticks(TILTED), (None, [0; 4]), "the menu has the sticks");
