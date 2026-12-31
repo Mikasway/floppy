@@ -32,32 +32,50 @@ it) game=5 ;;
 *) game=-1 ;;
 esac
 
-# PPSSPP writes its ini with a BOM, hence no ^ before a section's name.
-now() { # SECTION KEY
-	sed -n "/\[$1\]/,/^\[/s/^$2 *= *//p" "$ini" 2> /dev/null | head -n 1 | tr -d '\r'
-}
-
-put() { # SECTION KEY VALUE
-	[ "$(now "$1" "$2")" = "$3" ] && return 0
-	others() {
-		grep -v -e "^$key *=" -e "\[$section\]" "$1" 2> /dev/null
-	}
-	section="$1" key="$2"
-	new="$ini.floppy-language"
-	[ -f "$ini" ] && old="$ini" || old=/dev/null
-	if awk -v section="[$1]" -v key="$2" -v value="$3" '
-		index($0, section) && !done {
-			print
-			end = /\r$/ ? "\r" : ""
-			print key " = " value end
-			inside = done = 1
+# Read, rewrite and check the same section. Strip BOM and CR only for comparison.
+settings() { # ACTION FILE SECTION KEY [VALUE]
+	awk -v action="$1" -v bom="$(printf '\357\273\277')" -v section="[$3]" -v key="$4" -v value="$5" '
+		{
+			line = $0
+			sub("^" bom, "", line)
+			sub(/\r$/, "", line)
+		}
+		line ~ /^\[[^]]*\]$/ {
+			inside = line == section && !done
+			if (inside) {
+				done = 1
+				if (action == "write") {
+					print
+					print key " = " value (/\r$/ ? "\r" : "")
+				}
+				next
+			}
+		}
+		inside && $0 ~ "^" key " *=" {
+			if (action == "read") {
+				sub("^" key " *= *", "", line)
+				print line
+				exit
+			}
 			next
 		}
-		/^\[/ { inside = 0 }
-		inside && $0 ~ "^" key " *=" { next }
-		{ print }
-		END { if (!done) print section "\n" key " = " value }
-	' "$old" > "$new" && grep -q "^$2 = $3" "$new" && [ "$(others "$new")" = "$(others "$old")" ] \
+		action != "read" { print }
+		END { if (action == "write" && !done) print section "\n" key " = " value }
+	' "$2"
+}
+
+now() { settings read "$3" "$1" "$2" 2> /dev/null; }
+
+put() { # SECTION KEY VALUE
+	[ "$(now "$1" "$2" "$ini")" = "$3" ] && return 0
+	if [ -f "$ini" ] && { [ ! -w "$ini" ] || [ "$((0$(stat -c %a "$ini") & 0222))" -eq 0 ]; }; then
+		echo "language: read-only settings: $ini" >&2
+		return 1
+	fi
+	new="$ini.floppy-language"
+	[ -f "$ini" ] && old="$ini" || old=/dev/null
+	if settings write "$old" "$1" "$2" "$3" > "$new" && [ "$(now "$1" "$2" "$new")" = "$3" ] \
+		&& [ "$(settings others "$new" "$1" "$2")" = "$(settings others "$old" "$1" "$2")" ] \
 		&& $SYNC && mv -f "$new" "$ini"; then
 		echo "language: $2 $3, as in Floppy"
 	else
@@ -69,5 +87,5 @@ put() { # SECTION KEY VALUE
 
 put General Language "$lang" || exit 1
 # Never written is -1 already.
-[ "$game" = -1 ] && [ -z "$(now SystemParam GameLanguage)" ] && exit 0
+[ "$game" = -1 ] && [ -z "$(now SystemParam GameLanguage "$ini")" ] && exit 0
 put SystemParam GameLanguage "$game"
