@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The music player is now a red boombox: the tape goes in when an album starts, its reels turn, the loudspeakers follow the lows, and there is no slot bar on that screen. The Music shelf is a case of cassettes, three to a row, and the tracks are on the paper of the sleeve. The D-pad moves in the case both ways.
+- The music player is now a red boombox: the tape goes in when an album starts, its reels turn, the loudspeakers follow the lows, and there is no slot bar on that screen. The Music shelf shows one large cassette between its neighbours, and Left and Right change album as they do with the games. The tracks are on the green screen of the boombox, five at a time. The player says under it that L1 and R1 go back and on.
 - Turn the music off: START on the boombox ejects the tape, and Turn Off Music in MENU does the same from any shelf while a track is in the player.
 - The Collections shelf is now a room of wooden crates, one for each collection, with its first games standing in it and its name on a paper label. Favorites is the red one with the heart. A collection with a cover of its own shows it whole, as a poster in its crate. A opens a crate: its games come up, then you are on its shelf..
 

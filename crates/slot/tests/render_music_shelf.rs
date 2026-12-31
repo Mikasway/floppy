@@ -35,6 +35,18 @@ fn reread(b: &mut Bench, root: &std::path::Path, tapes: usize) {
     }
 }
 
+/// The tape `at` in front, wherever it was.
+fn to(b: &mut Bench, at: usize) {
+    let want = b.a.music().albums()[at].name.clone();
+    for _ in 0..40 {
+        match faces::of(&b.a).expect("the music's screen").page {
+            Page::Shelf(shelf) if shelf.name == want => return,
+            _ => b.press(Btn::Right),
+        }
+    }
+    panic!("no way to {want}");
+}
+
 fn check(lang: Lang, panel: (u32, u32)) {
     let (d, mut b) = Bench::open(lang, true, panel);
     assert_ne!(b.a.shelf_key(), "music", "slot never opens on it");
@@ -55,6 +67,9 @@ fn check(lang: Lang, panel: (u32, u32)) {
     b.press(Btn::A);
     b.read(false);
     b.shot("7-une-cassette");
+    put(root, "Zephyr/01 Breeze.wav", 5);
+    reread(&mut b, root, 2);
+    b.shot("7-deux-cassettes");
     for i in 1..=9 {
         let name = ["Opening", "Neon Avenue", "", "Rainy Window", "Été à Reykjavík", "Ночной поезд", "Slow Lane", "Harbor Lights", "Last Exit"][i - 1];
         let file = if i == 3 { LONG.to_string() } else { format!("{i:02} {name}.wav") };
@@ -62,13 +77,10 @@ fn check(lang: Lang, panel: (u32, u32)) {
     }
     put(root, "Broken Tapes/01 Tape Hiss from the Attic, Side A (Unmastered).mp3", 0);
     put(root, "The Extremely Long Name of a Compilation Album Nobody Could Ever Remember/01 One.wav", 5);
-    put(root, "Zephyr/01 Breeze.wav", 5);
     put(root, "loose.wav", 5);
     reread(&mut b, root, 6);
     let at = b.a.music().albums().iter().position(|x| x.name == "Night Drive").expect("the album");
-    // The tape in front before is still the one in front.
-    (0..9).for_each(|_| b.press(Btn::Left));
-    (0..at).for_each(|_| b.press(Btn::Right));
+    to(&mut b, at);
     b.shot("1-etagere");
     b.press(Btn::A);
     b.read(true);
@@ -82,16 +94,22 @@ fn check(lang: Lang, panel: (u32, u32)) {
     b.shot("6-titre-long");
     b.turn(150);
     b.shot("6-titre-long-defile");
+    (0..2).for_each(|_| b.press(Btn::Down));
+    b.shot("2-liste-au-milieu");
+    (0..4).for_each(|_| b.press(Btn::Down));
+    b.shot("2-liste-a-la-fin");
     b.press(Btn::B);
     b.shot("1-etagere-lecture");
     // On its way from one tape to the next.
     common::through(&mut b.a, Btn::Right);
     b.turn(3);
+    b.shot("1-etagere-glisse");
     b.turn(60);
+    let long = b.a.music().albums().iter().position(|x| x.name.starts_with("The Extremely")).expect("the album");
+    to(&mut b, long);
     b.shot("1-etagere-nom-long");
     let bad = b.a.music().albums().iter().position(|x| x.name == "Broken Tapes").expect("the album");
-    (0..9).for_each(|_| b.press(Btn::Left));
-    (0..bad).for_each(|_| b.press(Btn::Right));
+    to(&mut b, bad);
     b.press(Btn::A);
     b.press(Btn::A);
     let turn = b.a.music_order().expect("it tries").turn;
@@ -105,15 +123,15 @@ fn check(lang: Lang, panel: (u32, u32)) {
         put(root, &format!("Atelier/Volume {i:02}/01 One.wav"), 5);
     }
     reread(&mut b, root, 21);
-    (0..20).for_each(|_| b.press(Btn::Left));
     b.shot("8-vingt-cassettes");
-    (0..3).for_each(|_| b.press(Btn::Down));
-    b.shot("8-vingt-cassettes-au-milieu");
-    common::through(&mut b.a, Btn::Down);
-    b.turn(2);
-    b.shot("8-vingt-cassettes-defile");
-    (0..9).for_each(|_| b.press(Btn::Down));
-    b.shot("8-vingt-cassettes-a-la-fin");
+    // Past the first one: the last ones come round.
+    let at = b.a.music().albums().iter().position(|x| x.name == "Volume 01").expect("the album");
+    let here = b.a.music().albums().iter().position(|x| x.name == "Broken Tapes").expect("the album");
+    (at..here).for_each(|_| b.press(Btn::Left));
+    b.shot("8-vingt-cassettes-au-bout");
+    common::through(&mut b.a, Btn::Left);
+    b.turn(3);
+    b.shot("8-vingt-cassettes-glisse");
 }
 
 #[test]

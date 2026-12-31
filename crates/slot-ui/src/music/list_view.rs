@@ -1,9 +1,9 @@
-//! The tracks of a tape, on the paper of its sleeve: four at a time, the tape itself beside them.
+//! The tracks of a tape, on the boombox's green screen in large: five at a time.
 
-use super::cassette::{self, Reels};
-use super::sheet::{cut, ink, width, Ink, Sheet, At, INK, NIGHT, OUTLINE, PAPER, SHADOW, SMALL, TITLE};
+use super::boombox::RED;
+use super::lcd::{self, LIT, UNLIT};
+use super::sheet::{cut, ink, mix, width, Ink, Sheet, At, OUTLINE, SHADOW, SMALL, TITLE, WHITE};
 use super::Room;
-use crate::i18n::tr;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row {
@@ -17,9 +17,7 @@ pub struct Row {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ListView {
     pub name: String,
-    pub reels: Reels,
-    /// Whose it is when it is somebody's, how many tracks, and how long once it is known.
-    pub artist: String,
+    /// How many tracks, and how long once it is known.
     pub count: String,
     pub total: Option<String>,
     /// The ones on the screen, and which of them is chosen.
@@ -27,38 +25,37 @@ pub struct ListView {
     pub chosen: usize,
     /// For how long, in milliseconds: a long title goes by.
     pub chosen_ms: u64,
-    /// The chosen one's place in the whole tape, and its number of tracks.
+    /// The first of `rows` in the whole tape, and its number of tracks.
     pub of: (usize, usize),
 }
 
-const TOP: i32 = 34;
-const PITCH: i32 = 28;
-const TALL: i32 = 158;
-const NUMBER: Ink = ink(0xe0683c);
+/// Tracks on the screen.
+pub const ROWS: usize = 5;
+const PITCH: i32 = 24;
+const TALL: i32 = 170;
+/// The green screen in its shell.
+const SCREEN: (i32, i32) = (14, 13);
+const SCREEN_TALL: i32 = 128;
+/// The letters of the chosen row, whose ground is the other rows' ink.
+const CHOSEN: Ink = ink(0xb8dc74);
 
-/// Where the tape, the lines under it and the paper stand on a screen `w` wide.
-struct Place {
-    tape: [i32; 3],
-    paper: i32,
-    wide: i32,
-}
-
-impl Place {
-    fn on(w: i32) -> Place {
-        match w < 360 {
-            true => Place { tape: [8, 100, 61], paper: 118, wide: 192 },
-            false => Place { tape: [(w - 360) / 2 + 12, 112, 69], paper: (w - 360) / 2 + 136, wide: 212 },
-        }
-    }
+/// Left side and width of the green screen, on a screen `w` wide.
+fn screen(w: i32) -> (i32, i32) {
+    let wide = (w - 28).min(332) - 2 * SCREEN.0;
+    ((w - wide) / 2, wide)
 }
 
 impl ListView {
     /// The columns of the titles: where they start and how wide they are.
     fn column(&self, w: i32) -> (i32, i32) {
-        let place = Place::on(w);
-        let left = if self.of.1 > 99 { 33 } else { 27 };
-        let longest = self.rows.iter().map(|r| width(SMALL, &r.length)).max().unwrap_or(0).max(20);
-        (place.paper + left, place.wide - 9 - longest - 16 - left)
+        let (x, wide) = screen(w);
+        let left = x + if self.of.1 > 99 { 36 } else { 30 };
+        (left, x + wide - 12 - self.longest() - 28 - 6 - left)
+    }
+
+    /// The widest of the lengths in sight.
+    fn longest(&self) -> i32 {
+        self.rows.iter().map(|r| width(TITLE, &r.length)).max().unwrap_or(0).max(28)
     }
 
     /// The part of the chosen title that has gone by, on a screen `w` wide.
@@ -80,74 +77,65 @@ pub fn gone_by(title: &str, room: i32, ms: u64) -> i32 {
 }
 
 pub fn draw(sheet: &mut Sheet, room: &Room, view: &ListView) {
-    let Place { tape: [tx, tw, th], paper, wide } = Place::on(sheet.w);
-    let top = room.inset;
-    sleeve(sheet, paper, top + 30, wide, view);
     let w = sheet.w;
+    let (x, wide) = screen(w);
+    let top = room.inset + 32;
+    shell(sheet, x - SCREEN.0, top, wide + 2 * SCREEN.0, view);
+    let y = top + SCREEN.1;
+    lcd::draw(sheet, x, y, wide, SCREEN_TALL);
     let (left, long) = view.column(w);
+    let end = x + wide - 12;
     for (i, row) in view.rows.iter().enumerate() {
-        let y = top + 30 + TOP + PITCH * i as i32;
+        let y = y + 5 + PITCH * i as i32;
         let chosen = i == view.chosen;
         if chosen {
-            let marker = ink(0xffd968);
-            sheet.rect(paper + 7, y + 1, wide - 14, 21, marker);
-            sheet.rect(paper + 5, y + 3, wide - 10, 17, marker);
-            sheet.rect(paper + 9, y + 19, wide - 20, 2, ink(0xf2c03c));
+            sheet.rect(x + 4, y, wide - 8, 21, LIT);
         }
-        let number = if chosen { ink(0xa83c18) } else { NUMBER };
-        match row.bars {
-            Some(bars) => {
-                for (b, h) in (0..).zip(bars) {
-                    sheet.rect(paper + 10 + b * 4, y + 15 - i32::from(h), 3, i32::from(h), number);
-                }
+        let c = if chosen { CHOSEN } else { LIT };
+        sheet.flat(TITLE, &row.number.to_string(), x + 12, y + 7, c, 0..w);
+        match chosen {
+            true => sheet.flat(TITLE, &row.title, left - view.scrolled(w), y + 7, c, left..left + long),
+            false => sheet.flat(TITLE, &cut(TITLE, &row.title, long), left, y + 7, c, 0..w),
+        }
+        sheet.flat(TITLE, &row.length, end - width(TITLE, &row.length), y + 7, c, 0..w);
+        for (b, up) in (0..).zip(row.bars.into_iter().flatten()) {
+            for dash in 1..=(i32::from(up) * 6 + 4) / 8 {
+                sheet.rect(end - view.longest() - 28 + b * 4, y + 16 - dash * 2, 3, 1, c);
             }
-            None => sheet.flat(SMALL, &format!("{:02}", row.number), paper + 10, y + 8, number, At::Left),
         }
-        if chosen {
-            let from = left - view.scrolled(w);
-            sheet.text_in(TITLE, &row.title, from, y + 7, NIGHT, left..left + long);
-        } else {
-            sheet.text(TITLE, &cut(TITLE, &row.title, long), left, y + 7, NIGHT, At::Left);
-        }
-        let length = if chosen { NIGHT } else { ink(0x6a5f58) };
-        sheet.text(SMALL, &row.length, paper + wide - 9, y + 8, length, At::Right);
-        sheet.rect(paper + 6, y + 25, wide - 12, 1, ink(0x9db4c4));
     }
-    let (at, n) = view.of;
+    let (first, n) = view.of;
     let shown = view.rows.len();
     if n > shown {
-        let h = PITCH * shown as i32 - 4;
+        let h = SCREEN_TALL - 10;
         let thumb = (h * shown as i32 / n as i32).max(8);
-        let down = (h - thumb) * at as i32 / (n as i32 - 1);
-        let x = paper + wide - 5;
-        sheet.rect(x, top + 30 + TOP, 2, h, ink(0xdccfac));
-        sheet.rect(x, top + 30 + TOP + down, 2, thumb, NUMBER);
-    }
-
-    sheet.rect(tx + 4, top + 44 + th + 1, tw, 4, SHADOW);
-    cassette::draw(sheet, [tx, top + 44, tw, th], &view.name, view.reels);
-    let artist = Some((&view.artist, INK)).filter(|(a, _)| !a.is_empty());
-    for (i, (line, ink)) in (0..).zip(artist.into_iter().chain([(&view.count, [0xc2, 0xc0, 0xc8])])) {
-        sheet.text(SMALL, &cut(SMALL, line, tw), tx + tw / 2, top + 54 + th + 10 * i, ink, At::Centre);
+        let down = (h - thumb) * first as i32 / (n - shown) as i32;
+        sheet.rect(x + wide - 3, y + 5, 2, h, UNLIT);
+        sheet.rect(x + wide - 3, y + 5 + down, 2, thumb, LIT);
     }
 }
 
-/// The paper, its head in the colours of the tape's label.
-fn sleeve(sheet: &mut Sheet, x: i32, y: i32, w: i32, view: &ListView) {
-    let [head, second, third] = cassette::stripes(&view.name);
-    sheet.rect(x + 4, y + 4, w + 4, TALL + 4, SHADOW);
-    sheet.rect(x - 1, y - 1, w + 2, TALL + 2, OUTLINE);
-    sheet.rect(x, y, w, TALL, PAPER);
-    sheet.rect(x, y + TALL - 3, w, 3, ink(0xcdbf9a));
-    sheet.rect(x + w - 2, y, 2, TALL, ink(0xdccfac));
-    sheet.rect(x, y, w, 20, head);
-    sheet.rect(x, y + 20, w, 5, second);
-    sheet.rect(x, y + 25, w, 3, third);
-    // The paper's own colour, but on a head nearly as light.
-    let [r, g, b] = head.map(u32::from);
-    let ink = if r * 3 + g * 6 + b > 1500 { NIGHT } else { PAPER };
-    sheet.flat(TITLE, &tr("Side A"), x + 9, y + 6, ink, At::Left);
-    if let Some(total) = &view.total {
-        sheet.flat(SMALL, total, x + w - 9, y + 7, ink, At::Right);
+/// The boombox's own plastic around the screen, and what the whole tape has under it.
+fn shell(sheet: &mut Sheet, x: i32, y: i32, w: i32, view: &ListView) {
+    let light = mix(RED, [255, 220, 190], 0.45);
+    let (shade, dark) = (mix(RED, [20, 0, 30], 0.35), mix(RED, [12, 0, 24], 0.62));
+    for j in 0..5 {
+        sheet.rect(x - 2 + j * 2, y + TALL + j, w + 4 - 4 * j, 1, SHADOW);
     }
+    sheet.round2(x - 2, y - 2, w + 4, TALL + 4, OUTLINE);
+    sheet.round2(x - 1, y - 1, w + 2, TALL + 2, dark);
+    sheet.round2(x, y, w, TALL, RED);
+    sheet.rect(x + 2, y, w - 4, 2, light);
+    sheet.rect(x, y + 2, 2, TALL - 6, light);
+    sheet.rect(x + 2, y + TALL - 3, w - 4, 3, shade);
+    sheet.dither(x + 3, y + TALL - 9, w - 6, 6, shade, 2);
+    for i in 0..12 {
+        sheet.rect(x + 16 + i * 6, y + 150, 3, 10, dark);
+        sheet.rect(x + w - 86 + i * 6, y + 150, 3, 10, dark);
+    }
+    let whole = match &view.total {
+        Some(total) => format!("{}  -  {total}", view.count),
+        None => view.count.clone(),
+    };
+    sheet.text(SMALL, &whole, x + w / 2, y + 152, mix(RED, WHITE, 0.8), At::Centre);
 }

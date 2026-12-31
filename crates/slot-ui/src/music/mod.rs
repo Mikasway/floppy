@@ -13,10 +13,10 @@ mod sheet;
 mod shelf_view;
 
 pub use cassette::Reels;
-pub use list_view::{ListView, Row};
+pub use list_view::{ListView, Row, ROWS};
 pub use notice::Notice;
 pub use player_view::{PlayerView, Repeat, VOLUMES, WAY_IN};
-pub use shelf_view::{ShelfView, Tape, COLUMNS, IN_SIGHT, PITCH};
+pub use shelf_view::{ShelfView, Tape, AWAY, BESIDE};
 
 use crate::bitmaps::{self, ButtonLegend, SLOT_H, SLOT_W};
 use crate::console_slot::ConsoleSlot;
@@ -33,7 +33,7 @@ pub enum Page {
     Notice(Notice),
 }
 
-/// The track in the player, on the strip over the slot bar.
+/// The track in the player, on the strip over the tapes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Strip {
     pub title: String,
@@ -88,13 +88,11 @@ impl Scene {
             let mut scene = scene.clone();
             match &mut scene.page {
                 Page::Shelf(shelf) => {
-                    // Which tape is chosen, wherever the case is on its way to it.
-                    shelf.chosen = shelf.chosen.map(|i| shelf.row * COLUMNS + i);
-                    (shelf.row, shelf.gone) = (0, 0);
-                    shelf.tapes.clear();
+                    // Not the row on its way: each of its pictures is shown as it comes.
+                    shelf.tapes.iter_mut().for_each(|(_, tape)| tape.reels = Reels::default());
                 }
                 Page::List(list) => {
-                    (list.reels, list.chosen_ms) = (Reels::default(), 0);
+                    list.chosen_ms = 0;
                     list.rows.iter_mut().for_each(|row| row.bars = row.bars.map(|_| [0; 3]));
                 }
                 Page::Player(player) => {
@@ -118,12 +116,17 @@ impl Scene {
         let (w, h) = (self.canvas.0 as i32 / 2, self.canvas.1 as i32 / 2);
         let mut sheet = Sheet::new(w, h);
         let room = Room { floor: h - BAR, inset: (h - 240) / 2 };
-        if !matches!(self.page, Page::Notice(_)) {
-            floor::draw(&mut sheet, &room);
+        match self.page {
+            Page::Notice(_) => {}
+            Page::Player(_) => floor::draw(&mut sheet, &room, 150),
+            _ => floor::draw(&mut sheet, &room, 158),
         }
         let title = match &self.page {
             Page::Shelf(view) => {
                 shelf_view::draw(&mut sheet, &room, view);
+                if let Some(strip) = &self.strip {
+                    lcd::strip(&mut sheet, room.inset + 44, strip);
+                }
                 tr("Music").into_owned()
             }
             Page::List(view) => {
@@ -151,9 +154,6 @@ impl Scene {
     }
 
     fn draw_bar(&self, sheet: &mut Sheet, floor: i32) {
-        if let Some(strip) = &self.strip {
-            lcd::strip(sheet, floor - 20, strip);
-        }
         slot_bar(sheet, floor, self.slot, self.light);
         let ink = footer_ink(self.light);
         if self.back {

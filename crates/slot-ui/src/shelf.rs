@@ -51,6 +51,13 @@ pub fn box_size(platform: Platform) -> (u32, u32) {
 const OMEGA: f32 = 16.0;
 const PART: f32 = 130.0;
 
+/// The row on its way to its place: how far off it is and how fast it goes, `dt` seconds later.
+pub fn spring(off: f32, vel: f32, dt: f32) -> (f32, f32) {
+    let pull = vel + OMEGA * off;
+    let decay = (-OMEGA * dt).exp();
+    ((off + pull * dt) * decay, (vel - OMEGA * pull * dt) * decay)
+}
+
 const SLOTS: i32 = 3;
 
 /// How many games a glide scrolls past at most, however far its game is. At 2.0 a fourth cart
@@ -692,11 +699,8 @@ impl Shelf {
 
     pub fn update(&mut self, dt: f32) {
         let target = self.scroll_target();
-        let off = self.scroll - target;
-        let pull = self.vel + OMEGA * off;
-        let decay = (-OMEGA * dt).exp();
-        self.scroll = target + (off + pull * dt) * decay;
-        self.vel = (self.vel - OMEGA * pull * dt) * decay;
+        let (off, vel) = spring(self.scroll - target, self.vel, dt);
+        (self.scroll, self.vel) = (target + off, vel);
         if (self.scroll - target).abs() < ARRIVED {
             self.glide = None;
         }

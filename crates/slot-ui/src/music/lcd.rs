@@ -22,7 +22,7 @@ pub fn draw(sheet: &mut Sheet, x: i32, y: i32, w: i32, h: i32) {
     sheet.rect(x, y, 1, h, shade);
 }
 
-/// The track in the player, over the slot bar.
+/// The track in the player, over the tapes.
 pub fn strip(sheet: &mut Sheet, y: i32, strip: &Strip) {
     let (x, w) = (14, sheet.w - 28);
     draw(sheet, x, y, w, 14);

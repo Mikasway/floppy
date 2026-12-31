@@ -2662,12 +2662,6 @@ msgstr "votre Wi-Fi"
 msgid "Turn Off Music"
 msgstr "Éteindre la musique"
 
-msgid "Side A"
-msgstr "Face A"
-
-msgid "Prev."
-msgstr "Préc."
-
 msgid "10 s"
 msgstr "10 s"
 

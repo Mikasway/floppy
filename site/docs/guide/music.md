@@ -23,12 +23,12 @@ slot plays `.mp3`, `.flac`, `.ogg` (Vorbis), `.m4a` (AAC-LC) and `.wav` files. T
 
 As soon as the folder exists, a Music shelf appears after the consoles, with a cassette for each album. <kbd>L1</kbd> and <kbd>R1</kbd> change shelf there as everywhere else.
 
-- The D-pad picks a cassette, three to a row.
+- Left and Right pick a cassette. Hold them to go through your albums.
 - <kbd>A</kbd> opens it.
 
 ## The tracks
 
-- Up and Down pick a track, Left and Right move four at a time.
+- Up and Down pick a track, Left and Right move five at a time.
 - <kbd>A</kbd> plays the track and opens the player, or pauses it when it is the one playing.
 - <kbd>L1</kbd> and <kbd>R1</kbd> go to the previous and the next track.
 - <kbd>START</kbd> opens the player.

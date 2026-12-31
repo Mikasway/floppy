@@ -2661,12 +2661,6 @@ msgstr ""
 msgid "Turn Off Music"
 msgstr ""
 
-msgid "Side A"
-msgstr ""
-
-msgid "Prev."
-msgstr ""
-
 msgid "10 s"
 msgstr ""
 

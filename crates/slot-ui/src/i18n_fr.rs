@@ -317,8 +317,6 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Connect to your", "Connectez d’abord"),
     ("Wi-Fi first", "votre Wi-Fi"),
     ("Turn Off Music", "Éteindre la musique"),
-    ("Side A", "Face A"),
-    ("Prev.", "Préc."),
     ("10 s", "10 s"),
     ("Cassette...", "Cassette..."),
     ("Please switch to gpSP", "Passez à gpSP"),

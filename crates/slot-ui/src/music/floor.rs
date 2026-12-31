@@ -8,8 +8,9 @@ const WOOD: [u8; 3] = ink(0x3a2a3c);
 const GLOW: [u8; 3] = [255, 220, 220];
 const DEEP: [u8; 3] = [0, 0, 10];
 
-pub fn draw(sheet: &mut Sheet, room: &Room) {
-    let (w, h, top) = (sheet.w, sheet.h, room.inset + 150);
+/// `top`: where the floor starts, on the smallest screen.
+pub fn draw(sheet: &mut Sheet, room: &Room, top: i32) {
+    let (w, h, top) = (sheet.w, sheet.h, room.inset + top);
     sheet.veil(0, 0, w, h, [0, 0, 0, 51]);
     let (light, dark) = (mix(WOOD, GLOW, 0.16), mix(WOOD, DEEP, 0.45));
     sheet.rect(0, top - 3, w, 3, dark);

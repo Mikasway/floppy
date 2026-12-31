@@ -45,11 +45,6 @@ fn mark(name: &str) -> usize {
     name.bytes().fold(0x811c_9dc5u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193)) as usize
 }
 
-/// The three colours of its label.
-pub fn stripes(name: &str) -> [Ink; 3] {
-    COATS[mark(name) % COATS.len()].1
-}
-
 fn part(n: i32, share: f32) -> i32 {
     (n as f32 * share).round() as i32
 }
@@ -62,7 +57,7 @@ pub fn draw(sheet: &mut Sheet, [x, y, w, h]: [i32; 4], name: &str, reels: Reels)
     let (light, dark) = (mix(shell, WHITE, 0.35), mix(shell, [0; 3], 0.38));
     let big = w >= 120;
     // Wide enough for its name in letters.
-    let named = w >= 88;
+    let named = w >= 86;
 
     sheet.round(x - 1, y - 1, w + 2, h + 2, OUTLINE);
     sheet.round(x, y, w, h, shell);

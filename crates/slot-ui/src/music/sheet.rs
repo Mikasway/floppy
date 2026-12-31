@@ -19,7 +19,7 @@ pub const BLACK: Ink = [0; 3];
 /// The dark line around the things of the scene, and what they throw on the ground.
 pub const OUTLINE: Ink = ink(0x121018);
 pub const SHADOW: Ink = ink(0x08040e);
-/// A label's paper, a sleeve's.
+/// A label's paper.
 pub const PAPER: Ink = ink(0xf7edd0);
 pub const NIGHT: Ink = [0x1d, 0x28, 0x38];
 pub const RECESS: Ink = [0x1a, 0x1a, 0x1d];
@@ -47,7 +47,7 @@ fn one(face: Face) -> Size {
     Size { face, scale: 1 }
 }
 
-fn pixel(line: &str) -> bool {
+pub fn pixel(line: &str) -> bool {
     line.chars().all(|c| c == ' ' || lettering::has_glyph(TITLE, c))
 }
 
@@ -156,38 +156,21 @@ impl Sheet {
         self.rect(x, y, 1, 1, mix(was, c, t));
     }
 
-    /// What is drawn on another sheet of this size, within `[left, top, right, bottom]`.
-    pub fn paste(&mut self, other: &Sheet, clip: [i32; 4]) {
-        for (x, y) in (clip[1].max(0)..clip[3].min(self.h)).flat_map(|y| (clip[0].max(0)..clip[2].min(self.w)).map(move |x| (x, y))) {
-            let i = ((y * self.w + x) * 4) as usize;
-            if other.rgba[i + 3] == 255 {
-                self.rgba[i..i + 4].copy_from_slice(&other.rgba[i..i + 4]);
-            }
+    /// What is drawn on another sheet of this size.
+    fn paste(&mut self, other: &Sheet) {
+        for (to, from) in self.rgba.chunks_exact_mut(4).zip(other.rgba.chunks_exact(4)).filter(|(_, from)| from[3] == 255) {
+            to.copy_from_slice(from);
         }
     }
 
-    /// Two lines around what is drawn within `[left, top, right, bottom]`: gold, then its shade.
-    pub fn outline(&mut self, [left, top, right, bottom]: [i32; 4]) {
-        for c in [GOLD, GOLD_SHADE] {
-            let solid = |x: i32, y: i32| {
-                (0..self.w).contains(&x) && (0..self.h).contains(&y) && self.rgba[((y * self.w + x) * 4 + 3) as usize] == 255
-            };
-            let ring: Vec<_> = (top..bottom)
-                .flat_map(|y| (left..right).map(move |x| (x, y)))
-                .filter(|&(x, y)| !solid(x, y) && [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(i, j)| solid(x + i, y + j)))
-                .collect();
-            ring.into_iter().for_each(|(x, y)| self.rect(x, y, 1, 1, c));
-        }
-    }
-
-    /// A light ink on a light ground: `line` without its shadow, in the one ink.
-    pub fn flat(&mut self, face: Face, line: &str, x: i32, y: i32, ink: Ink, at: At) {
+    /// `line` in the one ink and without its shadow, and only what of it is in the columns `clip`.
+    pub fn flat(&mut self, face: Face, line: &str, x: i32, y: i32, ink: Ink, clip: Range<i32>) {
         let mut letters = Sheet::new(self.w, self.h);
-        letters.text(face, line, x, y, NIGHT, at);
+        letters.text_in(face, line, x, y, NIGHT, clip);
         for p in letters.rgba.chunks_exact_mut(4).filter(|p| p[3] == 255) {
             p[..3].copy_from_slice(&ink);
         }
-        self.paste(&letters, [0, 0, self.w, self.h]);
+        self.paste(&letters);
     }
 
     /// A black line, a grey one, the dark inside.

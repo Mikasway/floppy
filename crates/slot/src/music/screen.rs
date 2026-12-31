@@ -3,14 +3,12 @@
 //! themselves, whatever they are set to do on the wall.
 
 use slot_input::{Action, Btn, Millis};
-use slot_ui::music::{Repeat, COLUMNS};
+use slot_ui::music::{Repeat, ROWS};
 
 use crate::buttons_here::Does;
 
 use super::{Music, View};
 
-/// Rows of the list on the screen: Left and Right turn as many.
-pub const ROWS: usize = 4;
 /// What Left and Right go back and forward by.
 const SEEK_MS: i64 = 10_000;
 
@@ -44,13 +42,10 @@ impl Music {
     }
 
     fn shelf_key(&mut self, btn: Btn, now: Millis) {
-        let last = self.albums().len().saturating_sub(1);
+        let n = self.albums().len();
         match btn {
-            Btn::Left => self.album = self.album.saturating_sub(1),
-            Btn::Right => self.album = (self.album + 1).min(last),
-            Btn::Up if self.album >= COLUMNS => self.album -= COLUMNS,
-            // The last row may be short of a tape under this one.
-            Btn::Down if self.album / COLUMNS < last / COLUMNS => self.album = (self.album + COLUMNS).min(last),
+            Btn::Left => self.album = self.slide.step(-1, n),
+            Btn::Right => self.album = self.slide.step(1, n),
             Btn::A => match self.here() {
                 Some(_) => {
                     self.row = self.loaded_here().unwrap_or(0);
@@ -73,6 +68,7 @@ impl Music {
         match btn {
             Btn::Up => self.row = if row == 0 { last } else { row - 1 },
             Btn::Down => self.row = if row == last { 0 } else { row + 1 },
+            // As many as the screen has.
             Btn::Left => self.row = row.saturating_sub(ROWS),
             Btn::Right => self.row = (row + ROWS).min(last),
             Btn::L1 => self.step(-1),
@@ -132,7 +128,7 @@ impl Music {
         self.view = View::Shelf;
         if let Some(tape) = tape {
             self.album = tape;
-            self.settle();
+            self.slide.put(tape);
             self.row = self.loaded_here().unwrap_or(0);
             self.row_since = now;
             self.view = View::List;

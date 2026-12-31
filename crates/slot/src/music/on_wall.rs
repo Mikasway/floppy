@@ -98,6 +98,9 @@ impl App {
         }
         let (now, seen) = (self.now(), self.shows_music());
         self.music.tick(now, dt, seen);
+        if !self.scroll_shelf_titles() {
+            self.music.stand_still();
+        }
         // After the music has gone past a file that can't be read.
         self.tick_under_lid();
         let on = self.shelf_music() > 0;

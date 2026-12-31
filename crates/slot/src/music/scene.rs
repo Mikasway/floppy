@@ -3,11 +3,9 @@
 use slot_input::Millis;
 use slot_ui::i18n::tr;
 use slot_ui::music::{
-    ListView, Notice, Page, PlayerView, Reels, Row, Scene, ShelfView, Strip, Tape, COLUMNS, IN_SIGHT, PITCH, VOLUMES,
-    WAY_IN,
+    ListView, Notice, Page, PlayerView, Reels, Row, Scene, ShelfView, Strip, Tape, BESIDE, ROWS, VOLUMES, WAY_IN,
 };
 
-use super::screen::ROWS;
 use super::levels::{BANDS, FULL};
 use super::{door, Music, View};
 use crate::app::App;
@@ -48,7 +46,7 @@ pub fn of(app: &App) -> Option<Scene> {
     }
     let (music, canvas) = (app.music(), app.canvas());
     let (page, ok, back) = music.page(app.now(), app.output_volume());
-    let strip = music.track_title().filter(|_| matches!(page, Page::Shelf(_) | Page::List(_))).map(|title| Strip {
+    let strip = music.track_title().filter(|_| matches!(page, Page::Shelf(_))).map(|title| Strip {
         title,
         playing: music.playing(),
     });
@@ -96,7 +94,7 @@ impl Music {
             };
         };
         if self.view == View::Shelf {
-            return (Page::Shelf(self.case()), Some("Open"), false);
+            return (Page::Shelf(self.row_of_tapes(album)), Some("Open"), false);
         }
         let (n, loaded) = (album.tracks.len(), self.loaded_here());
         let top = self.row.saturating_sub(2).min(n.saturating_sub(ROWS));
@@ -108,14 +106,12 @@ impl Music {
         });
         let view = ListView {
             name: name_of(album),
-            reels: self.reels(album),
-            artist: self.library.artist(album, self.row),
             count: count(n),
             total: self.library.total(album).map(|ms| length(Some(ms))),
             rows: rows.collect(),
             chosen: self.row - top,
             chosen_ms: now.saturating_sub(self.row_since),
-            of: (self.row, n),
+            of: (top, n),
         };
         let pauses = loaded == Some(self.row) && self.playing();
         (Page::List(view), Some(if pauses { "Pause" } else { "Play Track" }), true)
@@ -142,18 +138,21 @@ impl Music {
         })
     }
 
-    /// The rows of tapes in sight, and the one that comes while the case moves.
-    fn case(&self) -> ShelfView {
-        let row = self.glide as usize;
-        let gone = ((self.glide - row as f32) * PITCH as f32).round() as i32;
-        let (first, held) = (row * COLUMNS, (IN_SIGHT + usize::from(gone > 0)) * COLUMNS);
-        let tapes = self.albums().iter().skip(first).take(held);
+    /// The tapes around the middle, as far round as they go: two are each other's neighbours.
+    fn row_of_tapes(&self, album: &slot_store::music::Album) -> ShelfView {
+        let (near, away) = self.slide.nearest();
+        let n = self.albums().len();
+        let beside = if n > 1 { BESIDE } else { 0 };
+        let tape = |place: i32| {
+            let album = &self.albums()[(near + place).rem_euclid(n as i32) as usize];
+            (place, Tape { name: name_of(album), reels: self.reels(album) })
+        };
         ShelfView {
-            tapes: tapes.map(|album| Tape { name: name_of(album), reels: self.reels(album) }).collect(),
-            chosen: self.album.checked_sub(first).filter(|i| *i < held),
-            gone,
-            row,
-            rows: self.albums().len().div_ceil(COLUMNS),
+            tapes: (-beside..=beside).map(tape).collect(),
+            away,
+            name: name_of(album),
+            artist: self.library.artist(album),
+            count: count(album.tracks.len()),
         }
     }
 

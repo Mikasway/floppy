@@ -18,6 +18,7 @@ mod on_wall;
 mod scene;
 mod screen;
 mod shelf;
+mod slide;
 pub mod source;
 pub mod stream;
 pub mod tags;
@@ -28,7 +29,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use slot_input::Millis;
-use slot_ui::music::{PlayerView, COLUMNS, IN_SIGHT};
+use slot_ui::music::PlayerView;
 use slot_store::music::{has_music, Album};
 
 use deck::{Heard, Order};
@@ -73,9 +74,8 @@ pub struct Music {
     library: Library,
     view: View,
     album: usize,
-    /// The first row of tapes in sight, and where the case is on its way to it.
-    top: usize,
-    glide: f32,
+    /// The row of tapes on its way to it.
+    slide: slide::Slide,
     row: usize,
     row_since: Millis,
     loaded: Option<Loaded>,
@@ -111,8 +111,7 @@ impl Music {
             library: Library::new(root),
             view: View::Shelf,
             album: 0,
-            top: 0,
-            glide: 0.0,
+            slide: Default::default(),
             row: 0,
             row_since: 0,
             loaded: None,
@@ -335,13 +334,18 @@ impl Music {
             // The same tape stays in front, wherever it is now.
             let same = self.library.albums.iter().position(|a| Some(&a.dir) == was.as_ref());
             self.album = same.unwrap_or(self.album.min(self.library.albums.len().saturating_sub(1)));
-            self.settle();
+            self.slide.put(self.album);
             match self.here().map(|a| a.tracks.len()) {
                 Some(n) => self.row = self.row.min(n - 1),
                 None => self.view = View::Shelf,
             }
         }
-        if let (true, View::List, Some(album)) = (seen, self.view, self.here().cloned()) {
+        // On the shelf for whose it is when its folder does not say, once it is not only gone past.
+        let asked = |album: &Album| match self.view {
+            View::Shelf => album.artist.is_empty() && self.slide.rested(),
+            view => view == View::List,
+        };
+        if let Some(album) = self.here().filter(|album| seen && asked(album)).cloned() {
             self.library.want_lengths(&album, self.loaded.as_ref().map(|l| &*l.list.album));
         }
         if let (true, View::Player, Some(loaded)) = (seen, self.view, &self.loaded) {
@@ -352,25 +356,11 @@ impl Music {
             (self.titled, self.titled_at) = (title.cloned(), now);
         }
         self.tick_door(now);
-        self.follow();
-        let away = self.top as f32 - self.glide;
-        // Most of the way in a tenth of a second, whatever the frames.
-        self.glide = match away.abs() < 0.02 {
-            true => self.top as f32,
-            false => self.glide + away * (1.0 - 0.4f32.powf(dt / 0.05)),
-        };
+        self.slide.update(dt);
     }
 
-    /// The rows in sight move only as far as the tape in front asks.
-    fn follow(&mut self) {
-        let (row, rows) = (self.album / COLUMNS, self.albums().len().div_ceil(COLUMNS));
-        let top = self.top.clamp((row + 1).saturating_sub(IN_SIGHT), row);
-        self.top = top.min(rows.saturating_sub(IN_SIGHT));
-    }
-
-    /// The same, already there.
-    fn settle(&mut self) {
-        self.follow();
-        self.glide = self.top as f32;
+    /// The tapes are where they go: nothing slides.
+    pub(crate) fn stand_still(&mut self) {
+        self.slide.arrive();
     }
 }

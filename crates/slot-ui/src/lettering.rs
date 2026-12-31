@@ -910,7 +910,7 @@ pub fn fit_even(_font: &Font, s: &str, max_w: f32, max_px: f32, min_px: f32) -> 
 
 /// One line at the largest size of `one` that fits, else two lines as close in width as the
 /// words allow, never the last word alone, at the largest size of `two` where they fit.
-fn fit_halves(upper: &str, max_w: f32, one: &[Size], two: &[Size]) -> Layout {
+pub(crate) fn fit_halves(upper: &str, max_w: f32, one: &[Size], two: &[Size]) -> Layout {
     let words: Vec<&str> = upper.split_whitespace().collect();
     let fits = |size: Size, ws: &[&str]| advance_px(size, &ws.join(" ")) as f32 <= max_w;
     for &size in one {

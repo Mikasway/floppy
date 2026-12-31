@@ -379,7 +379,11 @@ fn an_mp3_a_flac_an_ogg_and_an_m4a_are_heard() {
             player_page(s.app()).title == "Été à la mer"
         });
         common::through(s.app_mut(), Btn::B);
-        assert_eq!(list_page(s.app()).artist, "Floppy");
+        common::through(s.app_mut(), Btn::B);
+        until("whose it is", || {
+            s.update(0.001);
+            shelf_page(s.app()).artist == "Floppy"
+        });
         common::through(s.app_mut(), Btn::Start);
         assert!(s.app().music().track_length().is_some());
         common::through(s.app_mut(), Btn::R1);
@@ -572,6 +576,13 @@ fn list_page(a: &App) -> slot_ui::music::ListView {
     }
 }
 
+fn shelf_page(a: &App) -> slot_ui::music::ShelfView {
+    match slot::music::faces::of(a).expect("the music's screen").page {
+        slot_ui::music::Page::Shelf(view) => view,
+        page => panic!("{page:?}"),
+    }
+}
+
 /// Of all there is, only the slot bar changes with the light: a radio has none.
 #[test]
 fn the_player_has_no_slot_bar_playing_or_paused() {
@@ -715,10 +726,8 @@ fn the_menu_turns_it_off_from_any_shelf_while_there_is_a_track() {
     }
 }
 
-/// The case: three tapes to a row, its four ways, and its rows that follow.
-#[test]
-fn the_pad_goes_through_the_case_both_ways() {
-    let names: Vec<String> = (10..18).map(|i| format!("Tape {i}")).collect();
+fn tapes(n: usize) -> (TempDir, App) {
+    let names: Vec<String> = (10..10 + n).map(|i| format!("Tape {i}")).collect();
     let d = card(&names.iter().map(|n| (n.as_str(), "01 One.wav")).collect::<Vec<_>>());
     let mut a = boot(&d, SlotState::default());
     to_music(&mut a);
@@ -726,33 +735,115 @@ fn the_pad_goes_through_the_case_both_ways() {
         a.update(0.0);
         !a.music().albums().is_empty()
     });
-    // The first row in sight, and the place of the chosen one from there.
-    let at = |a: &mut App| {
-        (0..60).for_each(|_| a.update(1.0 / 60.0));
-        match slot::music::faces::of(a).unwrap().page {
-            slot_ui::music::Page::Shelf(case) => (case.row, case.chosen.unwrap(), case.gone),
-            page => panic!("{page:?}"),
-        }
-    };
-    assert_eq!(at(&mut a), (0, 0, 0));
-    for (key, want) in [
-        (Btn::Up, (0, 0, 0)),
-        (Btn::Left, (0, 0, 0)),
-        (Btn::Right, (0, 1, 0)),
-        (Btn::Right, (0, 2, 0)),
-        (Btn::Down, (0, 5, 0)),
-        // The last row holds two.
-        (Btn::Down, (1, 4, 0)),
-        (Btn::Down, (1, 4, 0)),
-        (Btn::Right, (1, 4, 0)),
-        (Btn::Up, (1, 1, 0)),
-        (Btn::Up, (0, 1, 0)),
-    ] {
-        common::through(&mut a, key);
-        assert_eq!(at(&mut a), want, "{key:?}");
+    (d, a)
+}
+
+/// The names of the one on the left, of the one in the middle and of the one on the right.
+fn in_sight(a: &App) -> [Option<String>; 3] {
+    let shelf = shelf_page(a);
+    [-1, 0, 1].map(|at| shelf.tapes.iter().find(|(place, _)| *place == at).map(|(_, tape)| tape.name.clone()))
+}
+
+/// Without a folder of its artist, a tape left in front says whose it is once its files are read.
+#[test]
+fn a_tape_in_front_says_whose_it_is() {
+    let d = card(&[("B", "01 One.wav")]);
+    let from = format!("{}/tests/fixtures/music/tone.mp3", env!("CARGO_MANIFEST_DIR"));
+    for file in ["A/01.mp3", "A/02.mp3", "B/02.mp3"] {
+        let to = d.path().join("Music").join(file);
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::copy(&from, to).unwrap();
     }
-    common::through(&mut a, Btn::L1);
-    assert_ne!(a.shelf_key(), "music");
+    let mut a = boot(&d, SlotState::default());
+    to_music(&mut a);
+    until("whose it is", || {
+        a.update(0.01);
+        a.music().albums().len() == 2 && shelf_page(&a).artist == "Floppy"
+    });
+    // One of its files does not say: nobody's.
+    common::through(&mut a, Btn::Right);
+    for _ in 0..100 {
+        a.update(0.01);
+        assert_eq!((shelf_page(&a).name.as_str(), shelf_page(&a).artist.as_str()), ("B", ""));
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// Left and right change tape and the ends meet, as with the games; up and down do nothing.
+#[test]
+fn left_and_right_go_round_the_tapes() {
+    for (n, want) in [
+        (1, [[None, Some(10), None], [None, Some(10), None]]),
+        (2, [[Some(11), Some(10), Some(11)], [Some(10), Some(11), Some(10)]]),
+        (20, [[Some(29), Some(10), Some(11)], [Some(28), Some(29), Some(10)]]),
+    ] {
+        let (_d, mut a) = tapes(n);
+        let want = want.map(|at| at.map(|i| i.map(|i: i32| format!("Tape {i}"))));
+        assert_eq!(in_sight(&a), want[0], "{n}");
+        for key in [Btn::Up, Btn::Down] {
+            common::through(&mut a, key);
+            assert_eq!((in_sight(&a), shelf_page(&a).away), (want[0].clone(), 0), "{n} {key:?}");
+        }
+        common::through(&mut a, Btn::Left);
+        assert_eq!(Some(shelf_page(&a).name), want[1][1], "its name does not wait");
+        (0..60).for_each(|_| a.update(1.0 / 60.0));
+        assert_eq!((in_sight(&a), shelf_page(&a).away), (want[1].clone(), 0), "{n}");
+        common::through(&mut a, Btn::Right);
+        (0..60).for_each(|_| a.update(1.0 / 60.0));
+        assert_eq!(in_sight(&a), want[0], "{n}");
+    }
+}
+
+/// The pad held goes on, faster and faster, and each picture of the way is another scene.
+#[test]
+fn the_pad_held_goes_through_the_tapes() {
+    let (_d, mut a) = tapes(20);
+    a.apply(Action::GbaDown(Btn::Right));
+    a.update(1.0 / 60.0);
+    let was = slot::music::faces::of(&a).unwrap();
+    a.update(1.0 / 60.0);
+    assert!(!was.goes_on_in(&slot::music::faces::of(&a).unwrap()), "it slides at each frame");
+    (0..60).for_each(|_| a.update(1.0 / 60.0));
+    let name = shelf_page(&a).name;
+    assert!(name.as_str() > "Tape 13", "{name}");
+    a.apply(Action::GbaUp(Btn::Right));
+    let name = shelf_page(&a).name;
+    (0..60).for_each(|_| a.update(1.0 / 60.0));
+    assert_eq!(shelf_page(&a).name, name);
+}
+
+#[test]
+fn with_reduced_motion_the_tapes_do_not_slide() {
+    let d = card(&[("A", "01 One.wav"), ("B", "01 One.wav")]);
+    let mut a = boot(&d, SlotState { reduced_motion: true, ..SlotState::default() });
+    to_music(&mut a);
+    until("the albums", || {
+        a.update(0.0);
+        !a.music().albums().is_empty()
+    });
+    common::through(&mut a, Btn::Right);
+    a.update(1.0 / 60.0);
+    assert_eq!((shelf_page(&a).name.as_str(), shelf_page(&a).away), ("B", 0));
+}
+
+/// The track that plays is marked wherever the cursor is, and the strip stays on the shelf.
+#[test]
+fn the_list_marks_the_track_that_plays() {
+    let names: Vec<String> = (10..19).map(|i| format!("{i} T{i}.wav")).collect();
+    let (_d, mut s, _) = playing(&names.iter().map(|n| ("Album", n.as_str())).collect::<Vec<_>>());
+    let a = s.app_mut();
+    common::through(a, Btn::B);
+    let marks = |a: &App| list_page(a).rows.iter().map(|row| row.bars.is_some()).collect::<Vec<_>>();
+    assert_eq!((marks(a), list_page(a).chosen), (vec![true, false, false, false, false], 0));
+    common::through(a, Btn::Down);
+    assert_eq!((marks(a), list_page(a).chosen), (vec![true, false, false, false, false], 1));
+    assert!(slot::music::faces::of(a).unwrap().strip.is_none());
+    common::through(a, Btn::Up);
+    common::through(a, Btn::Up);
+    let list = list_page(a);
+    assert_eq!((list.of, list.chosen, list.rows.len(), list.rows[4].number), ((4, 9), 4, 5, 9));
+    common::through(a, Btn::B);
+    assert!(slot::music::faces::of(a).unwrap().strip.is_some());
 }
 
 /// The bars are those of the file, and fall when it stops.

@@ -8,7 +8,7 @@ use super::sheet::{ink, mix, Ink, Sheet, At, GOLD, OUTLINE, SHADOW, SMALL, TITLE
 use crate::i18n::tr;
 use crate::shelf::HEART_INK;
 
-const RED: Ink = ink(0xb2363c);
+pub const RED: Ink = ink(0xb2363c);
 const STEEL: Ink = ink(0xb9b6c4);
 const SHINE: Ink = ink(0xe8e5ef);
 const IRON: Ink = ink(0x6a6778);
