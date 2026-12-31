@@ -46,7 +46,8 @@ pub struct Popup {
     pub badge: Option<PathBuf>,
     pub title: String,
     pub detail: String,
-    pub completed: bool,
+    /// An unlock's, "+10".
+    pub points: Option<String>,
 }
 
 /// The open sheet and the row selected in it.
@@ -176,14 +177,14 @@ impl Achievements {
         };
         service.set_online(online);
         while let Some(notice) = service.take_notice() {
-            if let Some((badge, title, detail, completed)) = said(notice) {
+            if let Some((badge, title, detail, points)) = said(notice) {
                 self.next_popup += 1;
                 self.queue.push_back(Popup {
                     id: self.next_popup,
                     badge,
                     title,
                     detail,
-                    completed,
+                    points,
                 });
             }
         }
@@ -309,18 +310,18 @@ impl Achievements {
     }
 }
 
-/// What a popup says of `notice`: its badge, title and detail, and whether the game is completed.
+/// What a popup says of `notice`: its badge, title and detail, and the points of an unlock.
 /// Nothing as a game starts: its count and the other statuses stay in the log.
-fn said(notice: Notice) -> Option<(Option<PathBuf>, String, String, bool)> {
+fn said(notice: Notice) -> Option<(Option<PathBuf>, String, String, Option<String>)> {
     match notice.kind {
         NoticeKind::Earned => {
             let (title, points) = split_points(&notice.title);
-            let (title, points) = (title.to_string(), points.map(|p| format!("+{p} points")));
-            Some((notice.badge, title, points.unwrap_or(notice.detail), false))
+            let head = slot_ui::i18n::tr("Achievement!").into_owned();
+            Some((notice.badge, head, title.to_string(), points.map(|p| format!("+{p}"))))
         }
         NoticeKind::Completed => {
             let detail = slot_ui::i18n::tr(&notice.detail).into_owned();
-            Some((notice.badge, notice.title, detail, true))
+            Some((notice.badge, notice.title, detail, None))
         }
         NoticeKind::Status | NoticeKind::Synced { .. } => None,
     }
@@ -394,8 +395,9 @@ mod tests {
             assert_eq!(said(notice(NoticeKind::Status, title, count)), None, "{title}");
         }
         let earned = said(notice(NoticeKind::Earned, "Ring Master (+10)", "Beat it")).unwrap();
-        assert_eq!((earned.1.as_str(), earned.2.as_str(), earned.3), ("Ring Master", "+10 points", false));
-        assert!(said(notice(NoticeKind::Completed, "Metroid Fusion", "All 94 achievements unlocked")).unwrap().3);
+        assert_eq!((earned.1.as_str(), earned.2.as_str(), earned.3.as_deref()), ("Achievement!", "Ring Master", Some("+10")));
+        let all = said(notice(NoticeKind::Completed, "Metroid Fusion", "All 94 achievements unlocked")).unwrap();
+        assert_eq!((all.1.as_str(), all.3), ("Metroid Fusion", None));
     }
 
     #[test]

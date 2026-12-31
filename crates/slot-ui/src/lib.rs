@@ -50,6 +50,7 @@ pub use home::{home_mould_of, home_pick, home_pick_labelled, HomeMould, HOME_CAR
 mod clock;
 mod draw;
 mod edit_text;
+mod engraved;
 mod empty_shelf;
 mod footer;
 mod guide;
@@ -148,7 +149,7 @@ mod umd_disc;
 pub use achievements::{
     achievement_badge_face, draw_trophy_plate, draw_unlock_popup, sheet_header_face,
     sheet_mark_face, trophy_badge_face, trophy_plate_clear_of, trophy_plate_face,
-    trophy_plate_rect, unlock_popup_face, AchievementSheet, SheetLine, TrophyLook, BADGE_PX, SPARKLE_FRAMES,
+    trophy_plate_rect, unlock_popup_face, AchievementSheet, SheetLine, TrophyLook, BADGE_PX, SPARKLE_FRAMES, POPUP_BADGE_PX,
 };
 pub use art::decode as decode_png;
 pub use backdrop::{

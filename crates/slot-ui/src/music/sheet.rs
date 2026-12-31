@@ -14,7 +14,6 @@ pub const WHITE: Ink = [0xff; 3];
 pub const INK: Ink = [0xf6, 0xf4, 0xef];
 pub const DIM: Ink = crate::quick_menu::DIM_INK;
 pub const GOLD: Ink = crate::icon::CHECK_INK;
-pub const GOLD_SHADE: Ink = crate::icon::CHECK_SHADE;
 pub const BLACK: Ink = [0; 3];
 /// The dark line around the things of the scene, and what they throw on the ground.
 pub const OUTLINE: Ink = ink(0x121018);
@@ -74,11 +73,6 @@ pub fn cut(face: Face, line: &str, room: i32) -> String {
     let dotted = |n: usize| format!("{}...", line[..ends[n]].trim_end());
     let n = ends.partition_point(|end| width(face, &format!("{}...", line[..*end].trim_end())) <= room);
     dotted(n.saturating_sub(1))
-}
-
-/// The largest of the faces `line` fits `room` in, the smallest if none.
-pub fn best(line: &str, room: i32) -> Face {
-    [TALL, TITLE].into_iter().find(|f| width(*f, line) <= room).unwrap_or(SMALL)
 }
 
 pub const fn ink(rgb: u32) -> Ink {

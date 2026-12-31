@@ -9,7 +9,7 @@ mod lcd;
 mod list_view;
 mod notice;
 mod player_view;
-mod sheet;
+pub(crate) mod sheet;
 mod shelf_view;
 
 pub use cassette::Reels;
@@ -20,10 +20,11 @@ pub use shelf_view::{ShelfView, Tape, AWAY, BESIDE};
 
 use crate::bitmaps::{self, ButtonLegend, SLOT_H, SLOT_W};
 use crate::console_slot::ConsoleSlot;
+use crate::engraved;
 use crate::hud::footer_ink;
 use crate::i18n::{lang, tr, Lang};
 use crate::plate::UndoFace;
-use sheet::{best, cut, width, Sheet, At, BLACK, GOLD, GOLD_SHADE, INK, RECESS, SMALL, TALL, TITLE};
+use sheet::{width, Sheet, At, INK, SMALL, TALL};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Page {
@@ -153,7 +154,7 @@ impl Scene {
         if !self.on_the_shelves_bar() {
             sheet.text(TALL, &self.clock, w - 10, 5, INK, At::Right);
         }
-        header(&mut sheet, &title, clock + 14);
+        header(&mut sheet, &title, clock + 14, self.light);
         match &self.page {
             Page::Player(_) => player_view::draw_foot(&mut sheet, self.back, self.menu, self.ok.map(on_a).as_deref()),
             _ if self.on_the_shelves_bar() => {}
@@ -185,25 +186,12 @@ fn on_a(word: &str) -> String {
     }
 }
 
-/// The frame hung from the top edge, as the shelf header does. `taken`: what the clock takes of the
-/// right side, and the frame leaves on the left too.
-fn header(sheet: &mut Sheet, name: &str, taken: i32) {
-    const PAD: i32 = 33;
-    let room = (sheet.w - 120).min(sheet.w - 2 * taken - PAD);
-    let face = best(name, room);
-    let name = cut(face, name, room);
-    let w = (width(face, &name) + PAD) & !1;
-    let x = (sheet.w - w) / 2;
-    for (c, foot, d, h) in [(BLACK, BLACK, 0, 20), (GOLD, GOLD_SHADE, 1, 19), (BLACK, BLACK, 2, 18), (RECESS, RECESS, 3, 17)] {
-        sheet.rect(x + d, 0, w - 2 * d, h - 1, c);
-        sheet.rect(x + d + 1, h - 1, w - 2 * d - 2, 1, foot);
-    }
-    let y = match face {
-        TALL => 5,
-        TITLE => 6,
-        _ => 7,
-    };
-    sheet.text(face, &name, sheet.w / 2, y, INK, At::Centre);
+/// The plate hung from the top edge, as the shelf header does. `taken`: what the clock takes of the
+/// right side, and the plate leaves on the left too.
+fn header(sheet: &mut Sheet, name: &str, taken: i32, light: bool) {
+    // Its black line on both sides.
+    let room = (sheet.w - 90).min(sheet.w - 2 * taken) - 2;
+    engraved::name(name, 0, room).draw(sheet, sheet.w / 2, 0, light);
 }
 
 /// The pixel slot, taken from the bar every other shelf has: one square in four of its pixels.

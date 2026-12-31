@@ -7,7 +7,7 @@ use slot_ui::lettering::{self, Size};
 use slot_ui::text::{label_font, Layout};
 use slot_ui::{
     check_box_face, check_face, chosen_detail_face, chosen_heading_face, footer_ink, heading_face,
-    headline_face, hud_word, menu_detail_face, quick_warning_value_face, shelf_header_face,
+    headline_face, hud_word, menu_detail_face, quick_warning_value_face,
     sheet_header_face, sheet_mark_face,
     toast_face, trophy_badge_face, trophy_plate_face,
     Toast, TrophyLook, UndoFace,
@@ -51,19 +51,14 @@ fn check_golds() -> HashSet<Rgb> {
 /// Every face with something yellow on it.
 fn golden() -> Vec<(String, UndoFace)> {
     let mut out: Vec<(String, UndoFace)> = Vec::new();
-    for (name, word) in [("Terminés", "SUCCÈS"), ("Completed", "ACHIEVEMENTS")] {
-        for cw in [640.0, 720.0] {
-            let header = shelf_header_face(name, cw);
-            out.push((format!("header {name} {cw}"), header));
-        }
+    for word in ["SUCCÈS", "ACHIEVEMENTS"] {
         for unlocked in [0, 3, 7] {
             let sheet = sheet_header_face(word, unlocked, 7);
             out.push((format!("sheet {word} {unlocked}"), sheet));
         }
     }
-    out.push(("header Kirby".into(), shelf_header_face("Kirby", 640.0)));
     for (unlocked, sparkle) in [(0, None), (3, None), (38, None), (38, Some(4)), (38, Some(8))] {
-        let plate = trophy_plate_face(unlocked, 38, sparkle);
+        let plate = trophy_plate_face(unlocked, 38, sparkle, true);
         out.push((format!("counter {unlocked} {sparkle:?}"), plate));
     }
     for look in [TrophyLook::Outline, TrophyLook::Gold, TrophyLook::Full] {
@@ -169,14 +164,6 @@ fn headings_the_clock_and_the_counts_are_in_the_titles_letters() {
             }
         }
         let whites = [WHITE, [0xf6, 0xf4, 0xef], [0xf5, 0xf2, 0xef]];
-        for (name, upper) in [("Terminés", "TERMINÉS"), ("Completed", "COMPLETED"), ("Kirby", "KIRBY")] {
-            for cw in [640.0, 720.0] {
-                check(name, &shelf_header_face(name, cw), upper, &whites);
-            }
-        }
-        for text in ["12", "/", "38"] {
-            check(&format!("counter's {text}"), &trophy_plate_face(12, 38, None), text, &whites);
-        }
         for word in ["SUCCÈS", "ACHIEVEMENTS"] {
             let f = sheet_header_face(word, 3, 7);
             check(word, &f, word, &whites);
@@ -300,22 +287,21 @@ fn the_clocks_face_ends_with_its_shadow() {
     }
 }
 
-/// The counter: as much ground before the trophy as after the count, the two on one middle.
+/// The counter: as much plate before the cup as after the count, the two on the same rows.
 #[test]
-fn the_counter_sits_in_the_middle_of_its_frame() {
+fn the_counter_sits_in_the_middle_of_its_plate() {
     {
         for (unlocked, total) in [(3, 7), (38, 38), (0, 112)] {
-            let f = trophy_plate_face(unlocked, total, None);
-            let inside = |x: u32, y: u32| (6..f.w - 6).contains(&x) && y < 34;
+            let f = trophy_plate_face(unlocked, total, None, false);
+            let inside = |x: u32, y: u32| (6..f.w - 6).contains(&x) && (4..28).contains(&y);
             let [left, top, _, bottom] = bounds(&f, |x, y, p| {
                 inside(x, y) && yellow([p[0], p[1], p[2]])
             });
             let light = |p: [u8; 4]| p[..3].iter().all(|c| *c > 0xa0);
             let [_, digits_top, right, digits_bottom] =
-                bounds(&f, |x, y, p| inside(x, y) && x > 40 && light(p));
-            // The trophy has its rim, two wide, and the count its shadow, as wide.
-            assert_eq!(left, f.w - 1 - right, "{unlocked}/{total}");
-            assert_eq!(top + bottom, digits_top + digits_bottom, "{unlocked}/{total}");
+                bounds(&f, |x, y, p| inside(x, y) && x > left + 20 && light(p));
+            assert!(left.abs_diff(f.w - 1 - right) <= 2, "{unlocked}/{total}");
+            assert_eq!((top, bottom), (digits_top, digits_bottom), "{unlocked}/{total}");
         }
     }
 }

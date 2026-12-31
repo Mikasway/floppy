@@ -1,5 +1,5 @@
 //! The header of a collection's shelf, drawn into one texture: again when the shelf's
-//! name, the language, the canvas' width or the room the trophy
+//! name, the language, the bar's colour, the canvas' width or the room the trophy
 //! counter leaves it changes.
 
 use slot_gfx::{Compositor, TexId};
@@ -15,6 +15,8 @@ pub struct HeaderKey {
     pub canvas_w: u32,
     /// The favorites have their heart before the name.
     pub heart: bool,
+    /// The light bar: the plate is made of its stuff.
+    pub light: bool,
 }
 
 #[derive(Default)]
@@ -39,12 +41,13 @@ impl HeaderKey {
             lang: lang(),
             canvas_w: slot_ui::shelf_header_room(canvas.w, counter) as u32,
             heart: app.header_has_heart(),
+            light: app.light(),
         })
     }
 
     pub fn face(&self) -> slot_ui::UndoFace {
         let draw = if self.heart { slot_ui::favorites_header_face } else { slot_ui::shelf_header_face };
-        draw(&self.name, self.canvas_w as f32)
+        draw(&self.name, self.canvas_w as f32, self.light)
     }
 }
 
@@ -88,11 +91,12 @@ mod tests {
             lang,
             canvas_w: 720,
             heart: false,
+            light: false,
         }
     }
 
     #[test]
-    fn the_header_is_drawn_again_when_the_type_or_the_language_changes() {
+    fn the_header_is_drawn_again_when_the_name_the_language_or_the_bar_changes() {
         let sync = ShelfHeaderSync {
             tex: None,
             shown: Some(key(Lang::En)),
@@ -104,6 +108,9 @@ mod tests {
             ..key(Lang::En)
         };
         assert!(sync.stale(&other), "another shelf kept the old header");
+        let light = HeaderKey { light: true, ..key(Lang::En) };
+        assert!(sync.stale(&light), "the light bar kept the dark plate");
+        assert_ne!(light.face().rgba, key(Lang::En).face().rgba, "the same plate over both bars");
         assert!(ShelfHeaderSync::default().stale(&key(Lang::En)));
     }
 

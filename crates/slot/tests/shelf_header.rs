@@ -199,7 +199,7 @@ fn rect(a: &App, tex: TexId) -> Option<[f32; 4]> {
 /// One frame of the frontend's syncs, in its order: the counter's face for `count`, then the
 /// header (a long name) set for the room its key gives.
 fn sync_frame(a: &mut App, (unlocked, total): (u32, u32)) {
-    let face = slot_ui::trophy_plate_face(unlocked, total, None);
+    let face = slot_ui::trophy_plate_face(unlocked, total, None, false);
     let plate = slot::achievements::Plate {
         unlocked,
         total,
@@ -211,7 +211,7 @@ fn sync_frame(a: &mut App, (unlocked, total): (u32, u32)) {
 
 fn sync_header(a: &mut App) {
     let key = slot::shelf_header_faces::HeaderKey::of(a).expect("a collection");
-    let face = slot_ui::shelf_header_face(LONG, key.canvas_w as f32);
+    let face = slot_ui::shelf_header_face(LONG, key.canvas_w as f32, false);
     a.set_shelf_header_face(Some((HEADER, face.w, face.h)));
 }
 
@@ -219,8 +219,8 @@ fn sync_header(a: &mut App) {
 fn after_one_sync_the_counter_shows_beside_a_long_header_never_over_it() {
     let (_d, mut a) = wall();
     go_to(&mut a, "Castlevania");
-    // "7 / 12" then the wider "12 / 112": each frame, both drawn, apart.
-    for count in [(7, 12), (12, 112), (7, 12)] {
+    // "7/12" then the wider "1200/1200": each frame, both drawn, apart.
+    for count in [(7, 12), (1200, 1200), (7, 12)] {
         sync_frame(&mut a, count);
         let header = rect(&a, HEADER).expect("the header");
         let plate = rect(&a, PLATE).unwrap_or_else(|| panic!("no counter for {count:?}"));
@@ -230,10 +230,10 @@ fn after_one_sync_the_counter_shows_beside_a_long_header_never_over_it() {
     // The header still set for the narrower counter (the syncs the other way round): the
     // counter is hidden that frame rather than drawn over it.
     sync_frame(&mut a, (7, 12));
-    let face = slot_ui::trophy_plate_face(12, 112, None);
+    let face = slot_ui::trophy_plate_face(1200, 1200, None, false);
     let plate = slot::achievements::Plate {
-        unlocked: 12,
-        total: 112,
+        unlocked: 1200,
+        total: 1200,
         sparkle: None,
     };
     a.achievements_mut().pose_plate(plate, (PLATE, face.w, face.h));
@@ -358,7 +358,7 @@ fn only_the_favorites_have_a_heart_in_their_header() {
 #[test]
 fn a_long_name_beside_the_heart_stays_inside_the_canvas() {
     for canvas in [640.0, 720.0] {
-        let face = slot_ui::favorites_header_face(LONG, canvas);
+        let face = slot_ui::favorites_header_face(LONG, canvas, false);
         assert!(face.w as f32 <= canvas - 32.0, "{} wide on {canvas}", face.w);
     }
 }

@@ -20,6 +20,9 @@ msgstr ""
 msgid "Achievements"
 msgstr ""
 
+msgid "Achievement!"
+msgstr ""
+
 msgid "Last Played"
 msgstr ""
 

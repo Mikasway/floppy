@@ -21,7 +21,7 @@ use slot::music::faces;
 use slot::shelf_header_faces::HeaderKey;
 use slot_gfx::{Draw, TexId, OUT_W};
 use slot_input::Btn;
-use slot_store::{write_slot_state, Language, Platform, Recent, ShelfView, SlotState};
+use slot_store::{write_slot_state, Appearance, Language, Platform, Recent, ShelfView, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
 use slot_ui::music::Page;
 use slot_ui::{hud_word, title_line_face, ConsoleSlot, SLOT_H};
@@ -62,10 +62,11 @@ struct Bench {
     /// The trophy counter to show.
     plate: Option<(TexId, u32, u32)>,
     tag: String,
-    w: u32,
+    size: (u32, u32),
+    light: bool,
 }
 
-fn bench(lang: Lang, w: u32, view: ShelfView) -> Bench {
+fn bench(lang: Lang, (w, h): (u32, u32), light: bool, view: ShelfView) -> Bench {
     std::env::remove_var("SLOT_LANG");
     let d = tmp_root_with_carts(&["Emerald"]);
     let put = |path: String, bytes: &[u8]| {
@@ -86,11 +87,13 @@ fn bench(lang: Lang, w: u32, view: ShelfView) -> Bench {
         let platform = Platform::ALL.into_iter().find(|p| p.dir_name() == dir).unwrap();
         finished.push(Recent { platform, stem: "Meteor Garden (USA)".into() });
     }
+    put("Games/MD/Virtua Racing (USA).md".into(), &[0; 0x9000]);
     PORT_FILES.iter().for_each(|file| put(file.to_string(), b"x"));
     put("BIOS/dc/boot.bin".into(), b"x");
     put("Music/Night Drive/01 Opening.mp3".into(), b"ID3");
     let mut state = SlotState {
         clock_set: true,
+        appearance: if light { Appearance::Light } else { Appearance::Dark },
         show_titles: true,
         language: if lang == Lang::Fr { Language::French } else { Language::English },
         language_picked: true,
@@ -103,13 +106,19 @@ fn bench(lang: Lang, w: u32, view: ShelfView) -> Bench {
     GAMES.iter().for_each(|(key, ..)| state.shelf_views.set(key, view));
     write_slot_state(d.path(), &state).unwrap();
     let (mut a, _) = app_booting_at(d.path(), CLOCK_IS_SET);
-    a.set_panel((w, 480));
+    a.set_panel((w, h));
     set_lang(lang);
     let mut r = Raster::new();
-    dress(&mut a, &mut r, (w, 480), true);
+    dress(&mut a, &mut r, (w, h), true);
+    if light {
+        for (word, clock) in [("21:48", true), ("76%", false)] {
+            let (tex, w, _) = up(&mut r, hud_word(word, slot_ui::footer_ink(true)));
+            if clock { a.set_shelf_clock_face(tex, w) } else { a.set_battery_percent_face(tex, w) }
+        }
+    }
     if let Some(wall) = std::env::var_os("SCRATCH_WALLPAPER") {
-        let wall = slot_ui::wallpaper_face(std::path::Path::new(&wall), w, 480).unwrap();
-        let wall = r.tex(w, 480, wall);
+        let wall = slot_ui::wallpaper_face(std::path::Path::new(&wall), w, h).unwrap();
+        let wall = r.tex(w, h, wall);
         a.set_ground(wall);
         a.set_wallpaper(wall);
     }
@@ -118,8 +127,8 @@ fn bench(lang: Lang, w: u32, view: ShelfView) -> Bench {
     let check = slot_ui::check_face(slot_ui::CHECK_SCALE);
     let (cw, ch) = (check.w, check.h);
     a.set_check_face(r.tex(cw, ch, check.rgba), cw, ch);
-    let tag = format!("{}-{w}", if lang == Lang::Fr { "fr" } else { "en" });
-    Bench { d, a, r, wall: WallSync::default(), slots: HashMap::new(), carts: Vec::new(), header: TexId::from_raw(0), plate: None, tag, w }
+    let tag = format!("{}-{w}x{h}-{}", if lang == Lang::Fr { "fr" } else { "en" }, if light { "clair" } else { "sombre" });
+    Bench { d, a, r, wall: WallSync::default(), slots: HashMap::new(), carts: Vec::new(), header: TexId::from_raw(0), plate: None, tag, size: (w, h), light }
 }
 
 impl Bench {
@@ -140,8 +149,8 @@ impl Bench {
                 self.a.set_cart_interior(want.shelf, want.index, tex);
             }
         }
-        let (want, r) = (self.a.wanted_slot(), &mut self.r);
-        let faces = *self.slots.entry(want).or_insert_with(|| want.faces(false).map(|f| r.tex(OUT_W, SLOT_H, f)));
+        let (want, r, light) = (self.a.wanted_slot(), &mut self.r, self.light);
+        let faces = *self.slots.entry(want).or_insert_with(|| want.faces(light).map(|f| r.tex(OUT_W, SLOT_H, f)));
         self.a.set_console_slot(want, faces);
         if let Some(header) = HeaderKey::of(&self.a).map(|key| up(r, key.face())) {
             self.header = header.0;
@@ -163,8 +172,22 @@ impl Bench {
 
     fn save(&mut self, out: &[Draw], name: &str) {
         if std::env::var_os("SCRATCH_PNG_DIR").is_some() {
-            let px = shoot(&mut self.r, out, (self.w, 480));
-            save_png(&px, (self.w, 480), &format!("{name}-{}", self.tag));
+            let px = shoot(&mut self.r, out, self.size);
+            save_png(&px, self.size, &format!("{name}-{}", self.tag));
+        }
+    }
+
+    /// The tapes and the crates come from threads.
+    fn settle(&mut self, key: &str) {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while key == "music" && !matches!(faces::of(&self.a).expect("the tapes").page, Page::Shelf(_)) {
+            assert!(std::time::Instant::now() < until, "the folder is never read");
+            self.a.update(1.0 / 60.0);
+        }
+        self.frame();
+        while !self.wall.all_in() {
+            assert!(std::time::Instant::now() < until, "the crates are never drawn");
+            self.frame();
         }
     }
 
@@ -180,7 +203,7 @@ impl Bench {
 
     /// The bottom of the game in front, and of the one after it.
     fn feet(&self, out: &[Draw]) -> [f32; 2] {
-        let mid = self.w as f32 / 2.0;
+        let mid = self.size.0 as f32 / 2.0;
         let carts = out.iter().filter_map(|d| match *d {
             Draw::Tex { tex, x, y, w, h, .. } if self.carts.contains(&tex) => Some((x + w / 2.0, y + h)),
             _ => None,
@@ -204,11 +227,12 @@ impl Bench {
 fn the_shelves_are_drawn() {
     the_games_stand_as_high_and_every_shelf_has_its_name_at_the_top();
     the_bar_of_the_music_and_of_the_collections_is_bare();
+    the_shelves_on_every_screen_under_both_bars();
 }
 
 fn the_games_stand_as_high_and_every_shelf_has_its_name_at_the_top() {
     for (lang, w) in [(Lang::En, 640), (Lang::En, 720), (Lang::Fr, 640), (Lang::Fr, 720)] {
-        let mut b = bench(lang, w, ShelfView::default());
+        let mut b = bench(lang, (w, 480), false, ShelfView::default());
         b.go_to("snes");
         (0..60).for_each(|_| drop(b.frame()));
         let out = b.frame();
@@ -232,7 +256,7 @@ fn the_games_stand_as_high_and_every_shelf_has_its_name_at_the_top() {
             assert!(out.iter().position(game).unwrap() > at, "the name is over the games of {key}");
 
             // Beside the widest counter there is.
-            let face = slot_ui::trophy_plate_face(112, 112, None);
+            let face = slot_ui::trophy_plate_face(112, 112, None, false);
             let plate = up(&mut b.r, face);
             b.plate = Some(plate);
             let out = b.frame();
@@ -248,7 +272,7 @@ fn the_games_stand_as_high_and_every_shelf_has_its_name_at_the_top() {
         assert!(b.rect(&out, b.header).is_some(), "no name on Recents");
     }
     for (view, name) in [(ShelfView::Grid, "grille"), (ShelfView::List, "liste")] {
-        let mut b = bench(Lang::Fr, 720, view);
+        let mut b = bench(Lang::Fr, (720, 480), false, view);
         b.go_to("snes");
         (0..60).for_each(|_| drop(b.frame()));
         let out = b.frame();
@@ -260,22 +284,12 @@ fn the_games_stand_as_high_and_every_shelf_has_its_name_at_the_top() {
 /// No game goes in from there: the bar has no slot, and the time once.
 fn the_bar_of_the_music_and_of_the_collections_is_bare() {
     for (lang, w) in [(Lang::En, 640), (Lang::En, 720), (Lang::Fr, 640), (Lang::Fr, 720)] {
-        let mut b = bench(lang, w, ShelfView::default());
+        let mut b = bench(lang, (w, 480), false, ShelfView::default());
         let (clock, cw, _) = up(&mut b.r, hud_word("21:48", slot_ui::footer_ink(false)));
         b.a.set_shelf_clock_face(clock, cw);
         for key in ["music", "collections"] {
             b.go_to(key);
-            let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
-            while key == "music" && !matches!(faces::of(&b.a).expect("the tapes").page, Page::Shelf(_)) {
-                assert!(std::time::Instant::now() < until, "the folder is never read");
-                b.a.update(1.0 / 60.0);
-            }
-            b.frame();
-            // The games of the crates come from threads.
-            while !b.wall.all_in() {
-                assert!(std::time::Instant::now() < until, "the crates are never drawn");
-                b.frame();
-            }
+            b.settle(key);
             let out = b.frame();
             b.save(&out, key);
             let slots: Vec<TexId> = b.slots.values().flatten().copied().collect();
@@ -289,6 +303,47 @@ fn the_bar_of_the_music_and_of_the_collections_is_bare() {
             assert_eq!(bar.iter().map(|(w, _)| w).sum::<f32>(), w as f32, "{key}");
             let times = out.iter().filter(|d| matches!(d, Draw::Tex { tex, .. } if *tex == clock));
             assert_eq!(times.count(), 1, "the time on {key}");
+        }
+    }
+}
+
+/// The screens of the consoles this runs on, the bar light and dark: for the eye.
+fn the_shelves_on_every_screen_under_both_bars() {
+    for (size, light) in [(720, 480), (640, 480), (720, 720)].into_iter().flat_map(|s| [(s, true), (s, false)]) {
+        let mut b = bench(Lang::Fr, size, light, ShelfView::default());
+        for (key, ..) in GAMES {
+            b.go_to(key);
+            b.plate = Some(up(&mut b.r, slot_ui::trophy_plate_face(23, 94, None, light)));
+            (0..150).for_each(|_| drop(b.frame()));
+            let out = b.frame();
+            b.save(&out, &format!("ecran-{key}"));
+            let name = b.rect(&out, b.header).expect("a name");
+            let plate = b.rect(&out, b.plate.unwrap().0).unwrap_or_else(|| panic!("no counter on {key} at {size:?}"));
+            assert!(name[0] + name[2] < plate[0], "{key} at {size:?}");
+            if key == "md" {
+                through(&mut b.a, Btn::Left);
+                assert_eq!(b.a.selected_stem(), Some("Virtua Racing (USA)"));
+                (0..150).for_each(|_| drop(b.frame()));
+                let out = b.frame();
+                b.save(&out, "ecran-md-virtua-racing");
+            }
+            if key == "gba" {
+                for (own, name) in [(true, "badge"), (false, "coupe")] {
+                    let badge = slot_ui::achievement_badge_face(&[0x30, 0x70, 0xd0, 0xff].repeat(64 * 64), 64, 64, false, slot_ui::POPUP_BADGE_PX);
+                    let words = ["Succès !", "Premier château"];
+                    let said = slot_ui::unlock_popup_face(own.then_some(&badge), words, Some("+10"), size.0 - 40, light);
+                    let mut out = out.clone();
+                    slot_ui::draw_unlock_popup(b.a.canvas(), Some(up(&mut b.r, said)), 1.0, &mut out);
+                    b.save(&out, &format!("ecran-succes-{name}"));
+                }
+            }
+        }
+        let mut b = bench(Lang::Fr, size, light, ShelfView::default());
+        for key in ["music", "collections"] {
+            b.go_to(key);
+            b.settle(key);
+            let out = b.frame();
+            b.save(&out, &format!("ecran-{key}"));
         }
     }
 }

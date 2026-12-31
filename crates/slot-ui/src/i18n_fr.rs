@@ -20,6 +20,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("NAS copy limit reached", "Limite de copie atteinte"),
     ("Waiting for first copy", "En attente de la première copie"),
     ("Achievements", "Succès"),
+    ("Achievement!", "Succès !"),
     ("Last Played", "Dernière partie"),
     ("Name", "Nom"),
     (
