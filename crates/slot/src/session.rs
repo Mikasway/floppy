@@ -762,7 +762,7 @@ impl Session {
                 if let Some(options) = &console {
                     let system = std::path::Path::new(crate::dreamcast::SYSTEM);
                     if let Err(e) = crate::dreamcast::configure(system, options) {
-                        eprintln!("slot: could not set the Dreamcast's region: {e}");
+                        eprintln!("slot: could not set the Dreamcast's language: {e}");
                     }
                 }
                 let mut opened = open_core(&root, core, platform, serial, colour, palette, player);
