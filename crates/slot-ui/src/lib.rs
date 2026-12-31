@@ -28,6 +28,8 @@ pub use bitmaps::{
 };
 mod backdrop;
 mod barcode;
+mod bare_bar;
+pub use bare_bar::draw_bare_bar;
 mod battery;
 mod big_socket;
 mod board;

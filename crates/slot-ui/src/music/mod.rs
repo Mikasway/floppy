@@ -111,6 +111,12 @@ impl Scene {
         still(self) == still(next)
     }
 
+    /// The shelf of the tapes has the bar of the other shelves under it, with the time: neither is
+    /// in this picture.
+    pub fn on_the_shelves_bar(&self) -> bool {
+        matches!(self.page, Page::Shelf(_) | Page::Notice(Notice::Empty | Notice::Reading { .. }))
+    }
+
     /// Half the canvas each way: to draw without smoothing, twice as large.
     pub fn picture(&self) -> UndoFace {
         let (w, h) = (self.canvas.0 as i32 / 2, self.canvas.1 as i32 / 2);
@@ -144,10 +150,13 @@ impl Scene {
             }
         };
         let clock = width(TALL, &self.clock);
-        sheet.text(TALL, &self.clock, w - 10, 5, INK, At::Right);
+        if !self.on_the_shelves_bar() {
+            sheet.text(TALL, &self.clock, w - 10, 5, INK, At::Right);
+        }
         header(&mut sheet, &title, clock + 14);
         match &self.page {
             Page::Player(_) => player_view::draw_foot(&mut sheet, self.back, self.menu, self.ok.map(on_a).as_deref()),
+            _ if self.on_the_shelves_bar() => {}
             _ => self.draw_bar(&mut sheet, room.floor),
         }
         UndoFace { rgba: sheet.rgba, w: w as u32, h: h as u32 }

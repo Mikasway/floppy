@@ -1323,6 +1323,19 @@ fn letter_jumps_held_through_slow_frames_keep_the_row_on_screen() {
 }
 
 #[test]
+fn mega_drive_playstation_dreamcast_and_ports_stand_on_the_super_nintendo_s_foot() {
+    for canvas in [Canvas::FRAMED, Canvas { w: 640.0, h: 480.0 }] {
+        let foot = |p| slot_ui::foot_y(canvas, slot_ui::cart_box(p).1 as f32);
+        for p in [Platform::Md, Platform::Ps1, Platform::Dc, Platform::Port] {
+            assert_eq!(foot(p), foot(Platform::Snes), "{p:?}");
+        }
+        // The other consoles stay where they were.
+        let others = [Platform::Gba, Platform::Gb, Platform::Nes, Platform::Sms, Platform::Gg, Platform::NeoGeo];
+        assert_eq!(others.map(foot), [346.0, 383.0, 390.0, 394.0, 398.0, 327.0]);
+    }
+}
+
+#[test]
 fn a_wrapped_cart_stands_on_the_cart_foot_with_no_cart_parts_around_it() {
     let mut s = shelf_with(1);
     s.select(0);

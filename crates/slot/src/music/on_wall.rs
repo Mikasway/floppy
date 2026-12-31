@@ -124,5 +124,9 @@ impl App {
         };
         let canvas = self.canvas();
         out.push(Draw::Tex { tex, x: 0.0, y: 0.0, w: canvas.w, h: canvas.h, alpha: 1.0 });
+        if self.music.on_tapes() {
+            slot_ui::draw_bare_bar(canvas, self.slot_faces, out);
+            self.draw_shelf_footer(out);
+        }
     }
 }

@@ -37,6 +37,39 @@ fn pak() -> Cart {
     }
 }
 
+/// Its way into the slot starts where it stood on the shelf.
+#[test]
+fn a_mega_drive_cart_leaves_the_shelf_from_the_super_nintendo_s_foot() {
+    let c = Cart { platform: Platform::Md, stem: "Ristar".into(), rom: "Games/MD/Ristar.md".into(), ..cart() };
+    let mut shelf = Shelf::new(vec![c.clone()]);
+    let face = TexId::from_raw(3);
+    shelf.set_face(0, face);
+    let mut row = Vec::new();
+    shelf.draw_row(Canvas::FRAMED, None, 0.0, 0.0, 1.0, &mut row);
+    let (rest, scale) = shelf.selected_at(Canvas::FRAMED);
+    let mut leaving = Vec::new();
+    SlotChrome {
+        cart: &c,
+        face: Some(face),
+        rest,
+        scale,
+        seat: 0.0,
+        alert: None,
+        dim: 0.0,
+        screen: 0.0,
+        game: false,
+        over: true,
+        behind: [None, None],
+        slot: None,
+        canvas: Canvas::FRAMED,
+    }
+    .draw(&mut leaving);
+    let at = |out: &[Draw]| out.iter().find(|d| matches!(d, Draw::Tex { .. })).map(quad).expect("the cart");
+    assert_eq!(at(&row), at(&leaving));
+    let snes = foot_y(Canvas::FRAMED, cart_box(Platform::Snes).1 as f32);
+    assert_eq!(at(&row).y + at(&row).h, snes);
+}
+
 fn both() -> [(&'static str, Cart); 2] {
     [("the GBA cart", cart()), ("the Game Boy pak", pak())]
 }

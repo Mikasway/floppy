@@ -4,6 +4,14 @@
 
 - The music player is now a red boombox: the tape goes in when an album starts, its reels turn, the loudspeakers follow the lows, and there is no slot bar on that screen. The Music shelf shows one large cassette between its neighbours, and Left and Right change album as they do with the games. The tracks are on the green screen of the boombox, five at a time. The player says under it that L1 and R1 go back and on.
 - Turn the music off: START on the boombox ejects the tape, and Turn Off Music in MENU does the same from any shelf while a track is in the player.
+- The games of the Mega Drive, PlayStation, Dreamcast and PortMaster shelves now stand as high as those of the Super Nintendo.
+
+- Every shelf now has its name at the top for good, in the same frame as Collections, and the game's title is under the games as soon as you arrive. How many games of a console you have finished still shows there first for a moment, on its own.
+
+- The bar of the Music and Collections shelves has only the battery, the network and the time: no slot, since no game goes in from there. The time of the Music shelf is no longer at the top.
+
+- A game no longer starts with a message about its achievements. The ones you unlock while you play are still announced, and the shelf keeps its trophy counter.
+
 - The Collections shelf is now a room of wooden crates, one for each collection, with its first games standing in it and its name on a paper label. Favorites is the red one with the heart. A collection with a cover of its own shows it whole, as a poster in its crate. A opens a crate: its games come up, then you are on its shelf..
 
 - When the lid opens, slot now checks that the screen, the sound and the Wi-Fi came back, and starts again the one that did not, a few times at most. Each sleep is noted step by step, with its times, in the diagnostic report. It names no game and no network, and the time before power off does not change. The sleep and card logs are dated in the time of the city picked in Settings.

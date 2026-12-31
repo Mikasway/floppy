@@ -474,9 +474,6 @@ fn the_reason_is_drawn_with_the_title_or_without_and_by_name_the_title_has_not_m
         a.set_shelf_title_face(TexId::from_raw(900), 120, slot_ui::TITLE_LINE_H);
         a.set_shelf_platform_face(TexId::from_raw(901), 80, slot_ui::TITLE_LINE_H);
         a.set_shelf_reason_face(reason);
-        // While the shelf says its name, neither is there.
-        a.update(0.1);
-        assert_eq!(words(&a).map(|w| w.map_or(0.0, |w| w.1)), [0.0; 2]);
         (0..4).for_each(|_| settle(&mut a));
         words(&a)
     };

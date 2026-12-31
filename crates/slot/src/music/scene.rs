@@ -67,6 +67,12 @@ pub fn of(app: &App) -> Option<Scene> {
 }
 
 impl Music {
+    /// `page` is the shelf of the tapes, or says why it has none.
+    pub(super) fn on_tapes(&self) -> bool {
+        let player = self.view == View::Player && self.loaded.is_some();
+        self.bad().is_none() && !player && (self.view == View::Shelf || self.here().is_none())
+    }
+
     /// The page, what A does on it, and whether B goes back.
     fn page(&self, now: Millis, volume: u8) -> (Page, Option<&'static str>, bool) {
         if let Some(file) = self.bad() {
