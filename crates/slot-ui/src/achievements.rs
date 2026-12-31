@@ -1,12 +1,11 @@
-//! RetroAchievements in the menus' pixel art: the shelf's trophy counter with the selected game's
-//! count, the achievements sheet a game's menu opens, and the popup an unlock brings up. Every
+//! RetroAchievements in the menus' pixel art: the shelf's gauge with the selected game's count, the achievements sheet a game's menu opens, and the popup an unlock brings up. Every
 //! piece is drawn on whole pixels at HUD_SCALE, in the menus' grey, highlight, shadow and gold.
 
 use crate::draw::{Canvas, Draw, TexId};
 use crate::engraved;
-use crate::icon::{check_gold, CHECK_LIGHT, CHECK_RIM};
+use crate::icon::{check_gold, CHECK_INK, CHECK_LIGHT, CHECK_RIM, CHECK_SHADE};
 use crate::list_parts::{draw_row_label, draw_row_value, ink_w};
-use crate::music::sheet::{width, Sheet, SMALL, TALL, TITLE};
+use crate::music::sheet::{width, At, Sheet, SMALL, TALL, TITLE, WHITE};
 use crate::network_menu::{net_row_top, net_window};
 use crate::readable;
 use crate::lettering::{self, Size};
@@ -30,8 +29,6 @@ pub const SPARKLE_FRAMES: u32 = 12;
 /// The unlock popup's gap to the top edge once down, and the least gap above the achievements
 /// sheet's header.
 pub const TROPHY_EDGE: f32 = 10.0;
-/// The trophy counter's gap to the screen's right edge.
-const COUNTER_EDGE: f32 = 8.0;
 /// A badge's size in the sheet, and in the popup.
 pub const BADGE_PX: u32 = 32;
 pub const POPUP_BADGE_PX: u32 = 56;
@@ -193,67 +190,66 @@ fn draw_sparkle(sheet: &mut Sheet, x: i32, y: i32, phase: u32) {
     }
 }
 
-/// The counter's plate in pixels of two, its black line left out: as wide for every count up to a
-/// thousand, lower than the name's.
-const COUNTER_W: i32 = 64;
-const COUNTER_H: i32 = 17;
-/// The cup's top and the count's, and from the cup to the count.
-const COUNTER_TOP: i32 = 4;
-const COUNTER_GAP: i32 = 4;
-/// The least left on each side of the two.
-const COUNTER_PAD: i32 = 4;
+/// The gauge: its parts, each `PART_W` pixels of two and a dark one after it.
+const PARTS: u32 = 12;
+const PART_W: i32 = 3;
+const GAUGE_H: i32 = 6;
+const GAUGE_GAP: i32 = 4;
+/// The sheet, tall enough for the sparkle around the cup, and the cup's top on it.
+const LINE_H: i32 = 12;
+const CUP_TOP: i32 = 2;
+const EMPTY: [[u8; 3]; 2] = [[0x5c, 0x54, 0x60], [0x44, 0x3e, 0x4a]];
 
-/// The shelf's trophy counter: the shelf header's plate hanging from the top edge, the gold cup
-/// and `unlocked/total` in the middle of it. `sparkle` is the frame (below SPARKLE_FRAMES) of the
-/// burst a newly completed game plays once.
-pub fn trophy_plate_face(unlocked: u32, total: u32, sparkle: Option<u32>, light: bool) -> UndoFace {
+/// How many parts are lit: one from the first unlock on, all of them only once every one is.
+fn lit(unlocked: u32, total: u32) -> u32 {
+    let share = u64::from(unlocked.min(total)) * u64::from(PARTS) / u64::from(total.max(1));
+    (share as u32).max(u32::from(unlocked > 0 && total > 0))
+}
+
+/// The selected game's achievements, the way a game shows its hero's experience: the gold cup, a
+/// gauge that fills, the count. `sparkle` is the frame (below SPARKLE_FRAMES) of the burst a newly
+/// completed game plays once.
+pub fn trophy_gauge_face(unlocked: u32, total: u32, sparkle: Option<u32>) -> UndoFace {
     let count = format!("{unlocked}/{total}");
-    let inside = engraved::CUP_W + COUNTER_GAP + width(TITLE, &count);
-    let w = ((inside + 2 * COUNTER_PAD + 1) & !1).max(COUNTER_W);
-    let mut sheet = Sheet::new(w + 2, COUNTER_H + 1);
-    engraved::hung(&mut sheet, 1, w, COUNTER_H, light);
-    let (x, y) = (1 + (w - inside) / 2, COUNTER_TOP);
-    engraved::cup(&mut sheet, (x, y), 1, true);
-    engraved::letters(&mut sheet, TITLE, &count, (x + engraved::CUP_W + COUNTER_GAP, y), light);
+    let bar = PARTS as i32 * (PART_W + 1) + 1;
+    let (cup, gauge) = (3, 3 + engraved::CUP_W + GAUGE_GAP);
+    let words = gauge + bar + GAUGE_GAP;
+    let mut sheet = Sheet::new(words + width(SMALL, &count) + 2, LINE_H);
+    engraved::cup(&mut sheet, (cup, CUP_TOP), 1, true);
+    let top = CUP_TOP + (engraved::CUP_H - GAUGE_H) / 2;
+    sheet.rect(gauge, top, bar, GAUGE_H, CHECK_RIM);
+    let lit = lit(unlocked, total) as i32;
+    for part in 0..PARTS as i32 {
+        let [upper, lower] = if part < lit { [CHECK_INK, CHECK_SHADE] } else { EMPTY };
+        let x = gauge + 1 + part * (PART_W + 1);
+        sheet.rect(x, top + 1, PART_W, 2, upper);
+        sheet.rect(x, top + 3, PART_W, 2, lower);
+    }
+    let y = CUP_TOP + (engraved::CUP_H - engraved::cap(SMALL)) / 2;
+    sheet.text(SMALL, &count, words, y, WHITE, At::Left);
     if let Some(frame) = sparkle.filter(|f| *f < SPARKLE_FRAMES) {
         let (w, h) = (engraved::CUP_W, engraved::CUP_H);
         for (dx, dy, start) in [(-2, -1, 0), (w + 1, 1, 3), (4, -2, 6), (-1, h - 2, 8), (w, h - 1, 5)] {
             if let Some(phase) = frame.checked_sub(start).filter(|p| *p <= 4) {
-                draw_sparkle(&mut sheet, x + dx, y + dy, phase);
+                draw_sparkle(&mut sheet, cup + dx, CUP_TOP + dy, phase);
             }
         }
     }
     engraved::doubled(&sheet)
 }
 
-/// The counter at the top right, hanging from the top edge as the shelf header does.
-pub fn trophy_plate_rect(canvas: Canvas, face: Face) -> [f32; 4] {
+/// The gauge around the column `cx`, on the line between the title and the bar.
+pub fn trophy_gauge_rect(canvas: Canvas, cx: f32, face: Face) -> [f32; 4] {
     let (w, h) = (face.1 as f32, face.2 as f32);
-    [(canvas.w - COUNTER_EDGE - w).round(), 0.0, w, h]
+    [(cx - w / 2.0).round(), band_y(canvas) - h, w, h]
 }
 
-/// Whether the counter `plate` stays clear of the shelf header `header` (none: always): it
-/// is hidden rather than drawn over the header.
-pub fn trophy_plate_clear_of(canvas: Canvas, plate: Face, header: Option<Face>) -> bool {
-    header.is_none_or(|(_, w, h)| {
-        let [hx, _, hw, _] = crate::shelf_header::shelf_header_rect(canvas, w, h);
-        hx + hw <= trophy_plate_rect(canvas, plate)[0]
-    })
-}
-
-pub fn draw_trophy_plate(canvas: Canvas, face: Option<Face>, out: &mut Vec<Draw>) {
-    let Some(face) = face else {
+pub fn draw_trophy_gauge(canvas: Canvas, cx: f32, face: Face, alpha: f32, out: &mut Vec<Draw>) {
+    if alpha <= 0.0 {
         return;
-    };
-    let [x, y, w, h] = trophy_plate_rect(canvas, face);
-    out.push(Draw::Tex {
-        x,
-        y,
-        w,
-        h,
-        tex: face.0,
-        alpha: 1.0,
-    });
+    }
+    let [x, y, w, h] = trophy_gauge_rect(canvas, cx, face);
+    out.push(Draw::Tex { x, y, w, h, tex: face.0, alpha });
 }
 
 /// A badge `size` pixels square: the server's image averaged down, greyed and darkened when

@@ -438,6 +438,11 @@ fn draw_words(canvas: Canvas, title: Printed, h: u32, drop: f32, alpha: f32, out
     });
 }
 
+/// The game's title with its achievements' gauge under it.
+pub fn draw_title_over_gauge(canvas: Canvas, title: Printed, h: u32, alpha: f32, out: &mut Vec<Draw>) {
+    draw_words(canvas, title, h, -TITLE_RISE, alpha, out);
+}
+
 /// The game's title with the reason's line under it, or that line alone where it always stands.
 /// Never larger: under the tallest cartridges, two lines have no more room.
 pub fn draw_title_over_reason(

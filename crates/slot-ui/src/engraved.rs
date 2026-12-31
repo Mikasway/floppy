@@ -1,20 +1,13 @@
 //! The engraved plate: the slot bar's own stuff, grey or black with it, and letters standing out
-//! of it. The shelf's name and its trophy counter hang from the top edge on one, an unlock is said
-//! on one. Drawn on a sheet of half the screen's pixels.
+//! of it: an unlock is said on one. The setting of a shelf's name and the gold cup too. Drawn on a
+//! sheet of half the screen's pixels.
 
 use crate::bitmaps::slot_bar_colour;
-use crate::icon::{CHECK_INK, CHECK_LIGHT, CHECK_SHADE};
+use crate::icon::{CHECK_INK, CHECK_SHADE};
 use crate::lettering;
 use crate::music::sheet::{width, Face, Ink, Sheet, BLACK, OUTLINE, SHADOW, SMALL, TALL, TITLE};
 use crate::plate::UndoFace;
 use crate::shelf_header::cut_to;
-
-/// The plate a name is on, its black line left out.
-pub(crate) const NAME_H: i32 = 21;
-/// The capitals' middle row on it, and on the counter's lower plate.
-const NAME_MID: i32 = 10;
-/// The room left around a name: as much as there is.
-const PADS: [i32; 3] = [24, 16, 8];
 
 struct Stuff {
     face: Ink,
@@ -50,15 +43,6 @@ fn stuff(light: bool) -> Stuff {
             relief: [0x08, 0x08, 0x0a],
         },
     }
-}
-
-/// A plate hung from the top edge, `x` its left side: a black line goes round it, one more pixel.
-pub(crate) fn hung(sheet: &mut Sheet, x: i32, w: i32, h: i32, light: bool) {
-    let s = stuff(light);
-    sheet.round2(x - 1, -4, w + 2, h + 5, BLACK);
-    sheet.round(x, -3, w, h + 3, s.face);
-    sheet.rect(x, 0, w, 1, s.trim);
-    sides(sheet, (x, 0, w, h), &s);
 }
 
 /// A plate on its own, over its shadow four pixels down.
@@ -116,51 +100,16 @@ fn inked(sheet: &mut Sheet, face: Face, line: &str, (x, y): (i32, i32), (inks, u
     }
 }
 
-fn cap(face: Face) -> i32 {
+pub(crate) fn cap(face: Face) -> i32 {
     lettering::Size { face, scale: 1 }.cap_px() as i32
 }
 
 /// A name as it is set: the largest letters that hold, the smallest and its end cut if none do.
-pub(crate) struct Name {
-    face: Face,
-    line: String,
-    /// The plate's width, its black line left out.
-    w: i32,
-}
-
-/// `before`: what stands before the name on its plate.
-pub(crate) fn name(line: &str, before: i32, room: i32) -> Name {
+pub(crate) fn name(line: &str, room: i32) -> (Face, String) {
     let line = line.split_whitespace().collect::<Vec<_>>().join(" ").to_uppercase();
-    let wide = |face: Face, line: &str| before + width(face, line);
-    for face in [TALL, TITLE, SMALL] {
-        if let Some(pad) = PADS.into_iter().find(|pad| wide(face, &line) + pad <= room) {
-            let w = (wide(face, &line) + pad + 1) & !1;
-            return Name { face, line, w };
-        }
-    }
-    let line = cut_to(&line, (room - PADS[2]) as f32, |line| wide(SMALL, line) as f32);
-    let w = (wide(SMALL, &line) + PADS[2]) & !1;
-    Name { face: SMALL, line, w }
-}
-
-impl Name {
-    pub(crate) fn line(&self) -> &str {
-        &self.line
-    }
-
-    pub(crate) fn w(&self) -> i32 {
-        self.w
-    }
-
-    /// Its plate around the column `cx`, the name in gold on the dark one. Where what stands `before` it goes comes back.
-    pub(crate) fn draw(&self, sheet: &mut Sheet, cx: i32, before: i32, light: bool) -> i32 {
-        let x = cx - self.w / 2;
-        hung(sheet, x, self.w, NAME_H, light);
-        let start = x + (self.w - before - width(self.face, &self.line)) / 2;
-        let s = stuff(light);
-        let ink = if light { s.ink } else { [CHECK_LIGHT, CHECK_INK, CHECK_SHADE] };
-        inked(sheet, self.face, &self.line, (start + before, NAME_MID - cap(self.face) / 2), (ink, s.relief));
-        start
+    match [TALL, TITLE, SMALL].into_iter().find(|face| width(*face, &line) <= room) {
+        Some(face) => (face, line),
+        None => (SMALL, cut_to(&line, room as f32, |line| width(SMALL, line) as f32)),
     }
 }
 

@@ -9,7 +9,7 @@ use slot_ui::{
     check_box_face, check_face, chosen_detail_face, chosen_heading_face, footer_ink, heading_face,
     headline_face, hud_word, menu_detail_face, quick_warning_value_face,
     sheet_header_face, sheet_mark_face,
-    toast_face, trophy_badge_face, trophy_plate_face,
+    toast_face, trophy_badge_face, trophy_gauge_face,
     Toast, TrophyLook, UndoFace,
 };
 
@@ -58,7 +58,7 @@ fn golden() -> Vec<(String, UndoFace)> {
         }
     }
     for (unlocked, sparkle) in [(0, None), (3, None), (38, None), (38, Some(4)), (38, Some(8))] {
-        let plate = trophy_plate_face(unlocked, 38, sparkle, true);
+        let plate = trophy_gauge_face(unlocked, 38, sparkle);
         out.push((format!("counter {unlocked} {sparkle:?}"), plate));
     }
     for look in [TrophyLook::Outline, TrophyLook::Gold, TrophyLook::Full] {
@@ -284,25 +284,6 @@ fn the_clocks_face_ends_with_its_shadow() {
         let f = hud_word("20:53", WHITE);
         let [left, _, right, _] = bounds(&f, |_, _, p| p[3] == 255 && p[..3] != [0, 0, 0]);
         assert_eq!((left, f.w - 1 - right), (0, 2));
-    }
-}
-
-/// The counter: as much plate before the cup as after the count, the two on the same rows.
-#[test]
-fn the_counter_sits_in_the_middle_of_its_plate() {
-    {
-        for (unlocked, total) in [(3, 7), (38, 38), (0, 112)] {
-            let f = trophy_plate_face(unlocked, total, None, false);
-            let inside = |x: u32, y: u32| (6..f.w - 6).contains(&x) && (4..28).contains(&y);
-            let [left, top, _, bottom] = bounds(&f, |x, y, p| {
-                inside(x, y) && yellow([p[0], p[1], p[2]])
-            });
-            let light = |p: [u8; 4]| p[..3].iter().all(|c| *c > 0xa0);
-            let [_, digits_top, right, digits_bottom] =
-                bounds(&f, |x, y, p| inside(x, y) && x > left + 20 && light(p));
-            assert!(left.abs_diff(f.w - 1 - right) <= 2, "{unlocked}/{total}");
-            assert_eq!((top, bottom), (digits_top, digits_bottom), "{unlocked}/{total}");
-        }
     }
 }
 

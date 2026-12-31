@@ -5235,13 +5235,24 @@ impl App {
         }
         match self.shelves[self.shelf_at].0 {
             Rack::Collection(i) => self.collection_shelves.shelf(i).map(|s| s.name.clone()),
+            Rack::Of(Platform::Psp) => self.has_header().then(|| "PSP".to_owned()),
             rack => self.has_header().then(|| slot_ui::i18n::tr(rack.name()).into_owned()),
         }
     }
 
-    /// The header has the heart: it names the favorites, not a page of the collections.
-    pub fn header_has_heart(&self) -> bool {
-        self.collection_list.is_none() && matches!(self.shelves[self.shelf_at].0, Rack::Favorites)
+    /// The drawing before the name: a collection has none, nor a page of the collections.
+    pub fn header_emblem(&self) -> Option<slot_ui::Emblem> {
+        if self.collection_list.is_some() {
+            return None;
+        }
+        match self.shelves[self.shelf_at].0 {
+            Rack::Of(p) => Some(slot_ui::Emblem::Console(p)),
+            Rack::Recents => Some(slot_ui::Emblem::Recents),
+            Rack::Favorites => Some(slot_ui::Emblem::Favorites),
+            Rack::Wall => Some(slot_ui::Emblem::Collections),
+            Rack::Music => Some(slot_ui::Emblem::Music),
+            Rack::Collection(_) | Rack::AllGames => None,
+        }
     }
 
     /// The shelf in front says its name at the top. In Visibility a console's says there what START
@@ -5279,11 +5290,12 @@ impl App {
         self.draw_kid_icon(out);
     }
 
-    /// The trophy counter's face when the wall shows it: not while picking or editing, when
-    /// the legends take the footer. The shelf header leaves it room.
-    pub fn shown_trophy_plate(&self) -> Option<(TexId, u32, u32)> {
+    /// The achievements' gauge when the wall shows it: not while picking or editing, nor where
+    /// the reason has its line under the title.
+    pub fn shown_trophy_gauge(&self) -> Option<(TexId, u32, u32)> {
         let editing = self.edit.is_some() && self.core_picker_shown().is_none();
-        self.ach.plate_face().filter(|_| !editing && self.collection_list.is_none())
+        let free = self.list_shown() || self.shelf_reason.is_none();
+        self.ach.plate_face().filter(|_| free && !editing && self.collection_list.is_none())
     }
 
     pub fn set_shelf_header_face(&mut self, face: Option<(TexId, u32, u32)>) {
@@ -11451,6 +11463,11 @@ impl App {
             let alpha = self.game_words_alpha();
             return slot_ui::draw_title_over_reason(self.canvas(), title, reason, alpha, out);
         }
+        if let Some(gauge) = self.shown_trophy_gauge() {
+            let canvas = self.canvas();
+            slot_ui::draw_title_over_gauge(canvas, self.shelf_title, self.shelf_title_h, self.title_alpha(), out);
+            return slot_ui::draw_trophy_gauge(canvas, canvas.w / 2.0, gauge, self.game_words_alpha(), out);
+        }
         slot_ui::draw_slot_title(
             self.canvas(),
             self.shelf_title,
@@ -11745,6 +11762,9 @@ impl App {
                         }
                         if !list {
                             self.draw_slot_words(out);
+                        } else if let Some(gauge) = self.shown_trophy_gauge() {
+                            let at = slot_ui::list_side_x(self.canvas());
+                            slot_ui::draw_trophy_gauge(self.canvas(), at, gauge, 1.0, out);
                         }
                     }
                 }
@@ -11756,12 +11776,6 @@ impl App {
                     self.draw_picking_legends(out);
                 } else {
                     self.draw_shelf_footer(out);
-                    // Never over the shelf header: hidden rather.
-                    let header = self.shelf_header.filter(|_| self.has_header());
-                    let plate = self.shown_trophy_plate().filter(|plate| {
-                        slot_ui::trophy_plate_clear_of(self.canvas(), *plate, header)
-                    });
-                    slot_ui::draw_trophy_plate(self.canvas(), plate, out);
                 }
                 if let Some(picker) = self.core_picker_shown() {
                     let lift = lift_of(picker.openness(self.now()));

@@ -59,7 +59,7 @@ struct Bench {
     slots: HashMap<ConsoleSlot, [TexId; 2]>,
     carts: Vec<TexId>,
     header: TexId,
-    /// The trophy counter to show.
+    /// The achievements' gauge to show.
     plate: Option<(TexId, u32, u32)>,
     tag: String,
     size: (u32, u32),
@@ -250,15 +250,13 @@ fn a_console_s_games_share_their_foot_and_every_shelf_has_its_name_at_the_top() 
             let at = out.iter().position(under).unwrap_or_else(|| panic!("no name on {key}"));
             assert!(out.iter().position(game).unwrap() > at, "the name is over the games of {key}");
 
-            // Beside the widest counter there is.
-            let face = slot_ui::trophy_plate_face(112, 112, None, false);
-            let plate = up(&mut b.r, face);
+            // Over the widest gauge there is.
+            let plate = up(&mut b.r, slot_ui::trophy_gauge_face(112, 112, None));
             b.plate = Some(plate);
             let out = b.frame();
             b.plate = None;
             b.save(&out, &format!("{key}-trophees"));
-            let (header, plate) = (b.rect(&out, b.header).unwrap(), b.rect(&out, plate.0).expect("the counter"));
-            assert!(header[0] + header[2] < plate[0], "{key} at {w}: {header:?} meets {plate:?}");
+            assert!(b.rect(&out, plate.0).is_some(), "no gauge on {key} at {w}");
         }
         b.go_to("recents");
         (0..60).for_each(|_| drop(b.frame()));
@@ -308,13 +306,12 @@ fn the_shelves_on_every_screen_under_both_bars() {
         let mut b = bench(Lang::Fr, size, light, ShelfView::default());
         for (key, ..) in GAMES {
             b.go_to(key);
-            b.plate = Some(up(&mut b.r, slot_ui::trophy_plate_face(23, 94, None, light)));
+            b.plate = Some(up(&mut b.r, slot_ui::trophy_gauge_face(23, 94, None)));
             (0..150).for_each(|_| drop(b.frame()));
             let out = b.frame();
             b.save(&out, &format!("ecran-{key}"));
-            let name = b.rect(&out, b.header).expect("a name");
-            let plate = b.rect(&out, b.plate.unwrap().0).unwrap_or_else(|| panic!("no counter on {key} at {size:?}"));
-            assert!(name[0] + name[2] < plate[0], "{key} at {size:?}");
+            assert!(b.rect(&out, b.header).is_some(), "no name on {key} at {size:?}");
+            assert!(b.rect(&out, b.plate.unwrap().0).is_some(), "no gauge on {key} at {size:?}");
             if key == "md" {
                 through(&mut b.a, Btn::Left);
                 assert_eq!(b.a.selected_stem(), Some("Virtua Racing (USA)"));
