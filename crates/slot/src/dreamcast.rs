@@ -111,6 +111,17 @@ pub fn region_options(stem: &str, picked: GameLanguage) -> [(&'static str, &'sta
     [("nodosumi_region", region), ("nodosumi_language", language)]
 }
 
+/// Writes `options` where the core looks as it opens. It makes its console right then, before it
+/// asks for any option: those only count from a reset on.
+pub fn configure(system: &Path, options: &[(&str, &str)]) -> io::Result<()> {
+    std::fs::create_dir_all(system.join("dc"))?;
+    let lines: String = options
+        .iter()
+        .map(|(key, value)| format!("{}: {value}\n", key.trim_start_matches("nodosumi_")))
+        .collect();
+    std::fs::write(system.join("dc/config"), lines)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -133,6 +144,16 @@ mod tests {
         huge.set_len(BIOS_MAX + 1).unwrap();
         assert!(prepare(card.path(), &system).is_err());
         assert!(!system.join(BIOS).exists(), "a file that is no BIOS fills the memory");
+    }
+
+    #[test]
+    fn the_core_finds_its_region_and_language_before_it_starts() {
+        let dir = tempfile::tempdir().unwrap();
+        configure(dir.path(), &region_options("Test (Europe) (En,Fr)", GameLanguage::French)).unwrap();
+        let config = || std::fs::read_to_string(dir.path().join("dc/config")).unwrap();
+        assert_eq!(config(), "region: europe\nlanguage: french\n");
+        configure(dir.path(), &region_options("Test (Japan)", GameLanguage::French)).unwrap();
+        assert_eq!(config(), "region: japan\nlanguage: japanese\n", "nothing left of the last game");
     }
 
     #[test]

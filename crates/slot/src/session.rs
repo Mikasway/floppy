@@ -756,12 +756,19 @@ impl Session {
                 };
                 launch("rom ready");
                 let palette = crate::core::palette_for(chosen, platform, &rom, player);
+                let console = (core == slot_store::Core::Nodosumi)
+                    .then(|| crate::dreamcast::region_options(&stem, slot_store::game_language()));
+                #[cfg(target_os = "linux")]
+                if let Some(options) = &console {
+                    let system = std::path::Path::new(crate::dreamcast::SYSTEM);
+                    if let Err(e) = crate::dreamcast::configure(system, options) {
+                        eprintln!("slot: could not set the Dreamcast's region: {e}");
+                    }
+                }
                 let mut opened = open_core(&root, core, platform, serial, colour, palette, player);
                 crate::core::apply_game_boy_player(&mut *opened.core, core, platform, &rom);
-                if core == slot_store::Core::Nodosumi {
-                    for (key, value) in crate::dreamcast::region_options(&stem, slot_store::game_language()) {
-                        opened.core.set_option(key, value);
-                    }
+                for (key, value) in console.into_iter().flatten() {
+                    opened.core.set_option(key, value);
                 }
                 launch("core opened");
                 let sav = match held_sav {
