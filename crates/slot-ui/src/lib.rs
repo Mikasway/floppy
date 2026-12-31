@@ -91,10 +91,21 @@ mod shelf;
 mod shelf_list;
 mod shelf_grid;
 mod collection_wall;
-pub use collection_wall::{
-    draw_wall, wall_front_face, wall_ground_face, wall_tint, WallFront, WallKind, WallPlan, WallTile, BANNER_GAMES,
-    TILE_GAMES,
+mod collection_crate;
+mod crate_floor;
+mod crate_games;
+mod crate_poster;
+mod crate_sprite;
+mod few_colours;
+mod pixel_sheet;
+pub use collection_crate::{
+    crate_back_face, crate_front_face, crate_halo_face, wall_tint, WallFront, WallHalo, WallKind,
 };
+pub use collection_wall::{draw_wall, poster_rect, WallPlan, WallTile, CRATE_GAMES};
+pub use crate_floor::crate_floor_face;
+pub use crate_games::{crate_games, CrateGame, GameShape};
+pub use crate_poster::crate_poster_face;
+pub use crate_sprite::crate_sprite;
 mod shell;
 mod shot_viewer;
 mod silhouette;

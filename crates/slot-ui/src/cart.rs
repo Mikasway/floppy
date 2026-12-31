@@ -297,6 +297,26 @@ pub fn cart_box(platform: Platform) -> (u32, u32) {
     (s.w, s.h)
 }
 
+/// A game as it stands on the shelf, by the mould and the shell it is drawn with: its size, its label
+/// (x, y, w, h) and its mask.
+#[allow(clippy::type_complexity)]
+pub(crate) fn shelf_mould(
+    platform: Platform,
+    mould: Option<HomeMould>,
+    shell: Option<GbShell>,
+) -> ((u32, u32), (u32, u32, u32, u32), &'static [u8]) {
+    let s = spec(match (platform, mould, shell) {
+        (_, Some(mould), _) => Shape::Home(mould),
+        (_, _, Some(shell)) => Shape::Gb(shell),
+        #[cfg(feature = "nds")]
+        (Platform::Nds, ..) => Shape::Ds,
+        (Platform::Psp, ..) => Shape::Umd,
+        (Platform::Ps1 | Platform::Dc | Platform::Port, ..) => Shape::Case,
+        _ => Shape::Gba,
+    });
+    ((s.w, s.h), s.label, s.mask)
+}
+
 pub fn cart_shadow() -> CartFace {
     shadow(CART_W, CART_H, cart_mask())
 }

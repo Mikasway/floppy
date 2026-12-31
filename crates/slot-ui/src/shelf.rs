@@ -159,7 +159,7 @@ impl Shelf {
         }
     }
 
-    fn shell(&self, i: usize) -> Option<GbShell> {
+    pub(crate) fn shell(&self, i: usize) -> Option<GbShell> {
         self.old_shell(i).map_or_else(|| self.carts.get(i).and_then(|c| shelf_shape(c).0), |s| s.shell)
     }
 
@@ -789,10 +789,6 @@ impl Shelf {
 
     pub fn draw_cart_at(&self, i: usize, rect: [f32; 4], out: &mut Vec<Draw>) {
         self.layers(i, rect, 1.0, out);
-    }
-
-    pub fn draw_cart_faded(&self, i: usize, rect: [f32; 4], alpha: f32, out: &mut Vec<Draw>) {
-        self.layers(i, rect, alpha, out);
     }
 
     pub fn draw_row_turned(

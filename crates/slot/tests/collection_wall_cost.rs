@@ -84,6 +84,10 @@ fn the_wall_holds_only_what_is_in_sight_and_no_more_than_a_shelf() {
             }
             let (mut wall, mut kept) = (WallSync::default(), Kept::default());
             wall.sync(&mut a, &mut kept);
+            while !wall.all_in() {
+                std::thread::sleep(std::time::Duration::from_millis(2));
+                wall.sync(&mut a, &mut kept);
+            }
             let (carts, count, us) = cost(&mut a);
             let own: usize = kept.0.iter().map(|k| k.1).sum();
             eprintln!("{collections} collections, {what}: {count} carts {} KB, own pictures {} KB, {us:.0} us a frame", carts / 1024, own / 1024);

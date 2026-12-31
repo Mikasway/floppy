@@ -854,6 +854,11 @@ pub fn to_shelf(a: &mut App, want: &str) {
     panic!("never reached {want}, but {}", a.shelf_key());
 }
 
+/// Lets the crate that A opened on the wall come to its shelf.
+pub fn crate_opens(a: &mut App) {
+    (0..20).for_each(|_| a.update(1.0 / 60.0));
+}
+
 /// Opens a tile of the wall in front, by the key or the name of its shelf.
 pub fn open_tile(a: &mut App, want: &str) -> bool {
     use slot_input::Btn;
@@ -865,6 +870,7 @@ pub fn open_tile(a: &mut App, want: &str) -> bool {
         };
         if tile.is_some_and(|t| key(&t) == want || t.name == want) {
             through(a, Btn::A);
+            crate_opens(a);
             return true;
         }
         through(a, Btn::Right);
@@ -894,6 +900,7 @@ pub fn all_shelves(a: &mut App) -> Vec<String> {
     }
     if opens(a) {
         through(a, Btn::A);
+        crate_opens(a);
         while !keys.contains(&a.shelf_key()) {
             keys.push(a.shelf_key());
             through(a, Btn::R2);

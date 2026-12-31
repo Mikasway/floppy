@@ -158,6 +158,7 @@ fn the_stack_remembers_its_collection_across_shelves_and_reboots() {
     press(&mut a, Btn::L1);
     assert_eq!(a.shelf_key(), "collections");
     press(&mut a, Btn::A);
+    common::crate_opens(&mut a);
     assert_eq!(a.shelf_platform_name(), Some("Castlevania"), "the wall is on the tile it was left on");
     press(&mut a, Btn::R1);
     a.flush_state();
@@ -313,6 +314,7 @@ fn leaving_collections_mode_on_favorites_keeps_the_stack_on_favorites() {
     press(&mut a, Btn::R1);
     press(&mut a, Btn::L1);
     press(&mut a, Btn::A);
+    common::crate_opens(&mut a);
     assert_eq!(a.shelf_platform_name(), Some("Favorites"), "the tile it was left on");
 }
 
