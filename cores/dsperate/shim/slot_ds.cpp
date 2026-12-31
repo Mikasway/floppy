@@ -140,7 +140,7 @@ void find_codes(slot_ds* ds) {
   ds->nds.cart->rom_read(0, header, sizeof header);
   find_stick_code(ds, header);
   ds::cheat::Code apply;
-  if (drawing_code(header, apply, ds->undo_drawing)) {
+  if (drawing_code(header, ds->nds.cart->source(), apply, ds->undo_drawing)) {
     ds->drawing = static_cast<int>(cheats.codes.size());
     cheats.codes.push_back(std::move(apply));
   }

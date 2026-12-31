@@ -16,12 +16,22 @@ constexpr Site dawn[] = {
     {0x0204625C, 0x13A00003, 0x13A00006},
 };
 
-constexpr struct {
-  char id[5];
-  ds::u32 checksum;
-  const Site* sites;
-  size_t count;
-} games[] = {{"ACVP", 0x6101BD47, dawn, sizeof dawn / sizeof *dawn}};
+// The EU header fixes the ARM9, overlay table and FAT ranges. Check the
+// mapping of overlay 0 (file 0) too, before trusting its two instruction sites.
+// Use the original secure area, before Cart re-encrypts it.
+bool original_dawn(const ds::cart::RomSource& rom) {
+  std::vector<ds::u8> bytes;
+  auto matches = [&](ds::u32 offset, ds::u32 size, ds::u32 crc) {
+    if (offset > rom.size() || size > rom.size() - offset) return false;
+    bytes.resize(size);
+    return rom.read_unpatched(offset, bytes.data(), size) == size &&
+           ~ds::cheat::header_checksum(bytes.data(), size) == crc;
+  };
+  return matches(0xCD600, 32, 0xACA095B5) &&    // overlay 0 descriptor
+         matches(0x449400, 8, 0xDED38488) &&    // FAT entry 0
+         matches(0x4000, 0xC9478, 0x8D2DFD05) && // ARM9
+         matches(0xCDC00, 0x7D9A0, 0x621C2FC9); // overlay 0
+}
 
 // AR: if the whole instruction matches, write one word, end if.
 // An overlay may have replaced it since the last frame.
@@ -30,15 +40,13 @@ void guarded(ds::cheat::Code& code, ds::u32 addr, ds::u32 before, ds::u32 after)
 }
 } // namespace
 
-bool drawing_code(const ds::u8* header, ds::cheat::Code& apply, ds::cheat::Code& undo) {
-  for (const auto& game : games) {
-    if (std::memcmp(header + 12, game.id, 4) || ds::cheat::header_checksum(header) != game.checksum) continue;
-    for (size_t i = 0; i < game.count; ++i) {
-      const auto& s = game.sites[i];
-      guarded(apply, s.address, s.original, s.replacement);
-      guarded(undo, s.address, s.replacement, s.original);
-    }
-    return true;
+bool drawing_code(const ds::u8* header, const ds::cart::RomSource& rom,
+                  ds::cheat::Code& apply, ds::cheat::Code& undo) {
+  if (std::memcmp(header + 12, "ACVP", 4) || ds::cheat::header_checksum(header) != 0x6101BD47 ||
+      !original_dawn(rom)) return false;
+  for (const auto& s : dawn) {
+    guarded(apply, s.address, s.original, s.replacement);
+    guarded(undo, s.address, s.replacement, s.original);
   }
-  return false;
+  return true;
 }
