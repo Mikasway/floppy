@@ -207,6 +207,38 @@ fn switching_is_for_this_time_and_the_row_brings_back_what_it_says() {
 }
 
 #[test]
+fn a_screen_shown_alone_fills_the_panel_when_asked() {
+    let d = card(SlotState::default());
+    let mut p = playing(d.path(), true);
+    let a = p.app();
+    let fitted = a.game_layout().rect;
+    assert!(a.in_game_hidden().contains(&QuickRow::LocalScale), "nothing to fill with both");
+    controls(a, QuickRow::LocalLayout);
+    press(a, Btn::Right);
+    assert!(!a.in_game_hidden().contains(&QuickRow::LocalScale));
+    assert_eq!(a.quick_value(QuickRow::LocalScale), Some(QuickValue::Fit));
+    assert_eq!(a.game_layout().rect, fitted);
+    press(a, Btn::Down);
+    press(a, Btn::Right);
+    assert_eq!(a.quick_value(QuickRow::LocalScale), Some(QuickValue::FullScreen));
+    let whole = a.game_layout().rect;
+    assert_eq!(whole, slot_gfx::GameLayout::BAND.rect);
+    assert_ne!(whole, fitted);
+    let kept = std::fs::read_to_string(d.path().join(FILE)).unwrap();
+    assert!(kept.contains("\"ds_fill\": \"on\""), "{kept}");
+    drop(p);
+    let mut again = playing(d.path(), true);
+    assert_eq!(again.app().game_layout().rect, whole);
+    controls(again.app(), QuickRow::LocalLayout);
+    press(again.app(), Btn::Left);
+    assert_eq!(again.app().game_layout().rect, fitted, "both screens keep their shape");
+    press(again.app(), Btn::Right);
+    press(again.app(), Btn::Down);
+    press(again.app(), Btn::A);
+    assert_eq!(again.app().game_layout().rect, fitted);
+}
+
+#[test]
 fn an_older_file_is_read_and_an_unknown_word_leaves_the_defaults() {
     let d = card(SlotState::default());
     std::fs::write(d.path().join(FILE), r#"{"NDS":{"Kart":{"a":"b","rumble":"off"}}}"#).unwrap();
@@ -301,7 +333,7 @@ fn two_panels_keep_l2_r2_and_the_stick_as_they_were() {
     assert!(a.left_stick_dpad());
     assert_eq!(a.steer_stylus(RIGHT), None);
     let hidden = a.in_game_hidden();
-    for row in [QuickRow::LocalLayout, QuickRow::LocalSwitch, QuickRow::LocalTouch] {
+    for row in [QuickRow::LocalLayout, QuickRow::LocalScale, QuickRow::LocalSwitch, QuickRow::LocalTouch] {
         assert!(hidden.contains(&row));
     }
     assert!(!a.buttons_here().iter().any(|l| matches!(l.does, Does::SwitchScreens | Does::TouchScreen)));

@@ -52,6 +52,11 @@ impl App {
         self.ds_options(false).shown.view(self.ds_play.switched)
     }
 
+    /// The screen shown alone takes the whole panel.
+    pub(super) fn ds_fills(&self) -> bool {
+        self.one_panel_ds() && !self.ds_view().both && self.ds_options(false).fill
+    }
+
     pub(super) fn show_ds_as_set(&mut self) {
         self.ds_play.switched = false;
     }

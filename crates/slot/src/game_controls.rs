@@ -8,6 +8,7 @@ pub(crate) const FILE: &str = "Config/game_controls.json";
 const MAX_FILE: u64 = 1024 * 1024;
 
 const DS_SCREENS: &str = "ds_screens";
+const DS_FILL: &str = "ds_fill";
 const DS_SWITCH: &str = "ds_switch";
 const DS_TOUCH: &str = "ds_touch";
 
@@ -15,6 +16,8 @@ const DS_TOUCH: &str = "ds_touch";
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) struct DsKeys {
     pub shown: Shown,
+    /// A screen shown alone takes the whole panel, out of its shape.
+    pub fill: bool,
     pub switch: Option<Binding>,
     pub touch: Option<Binding>,
 }
@@ -23,6 +26,7 @@ impl Default for DsKeys {
     fn default() -> Self {
         DsKeys {
             shown: Shown::default(),
+            fill: false,
             switch: Binding::plain(Device::L2),
             touch: Binding::plain(Device::R2),
         }
@@ -35,7 +39,7 @@ pub(crate) struct Options(BTreeMap<String, String>);
 impl Options {
     fn valid(&self) -> bool {
         self.0.iter().all(|(key, value)| {
-            if key == "rumble" {
+            if matches!(key.as_str(), "rumble" | DS_FILL) {
                 matches!(value.as_str(), "on" | "off")
             } else if key == DS_SCREENS {
                 Shown::parse(value).is_some()
@@ -57,6 +61,10 @@ impl Options {
 
     pub fn set_shown(&mut self, shown: Shown) {
         self.0.insert(DS_SCREENS.into(), shown.key().into());
+    }
+
+    pub fn set_fill(&mut self, on: bool) {
+        self.0.insert(DS_FILL.into(), if on { "on" } else { "off" }.into());
     }
 
     pub fn bind_switch(&mut self, binding: Option<Binding>) {
@@ -90,6 +98,9 @@ impl Options {
     fn apply_ds(&self, keys: &mut DsKeys) {
         if let Some(shown) = self.0.get(DS_SCREENS).and_then(|v| Shown::parse(v)) {
             keys.shown = shown;
+        }
+        if let Some(fill) = self.0.get(DS_FILL) {
+            keys.fill = fill == "on";
         }
         let binding = |key| self.0.get(key).and_then(|v: &String| Binding::parse(v));
         if let Some(switch) = binding(DS_SWITCH) {

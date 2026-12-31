@@ -3625,6 +3625,7 @@ impl App {
             | QuickRow::GameControls
             | QuickRow::LocalScope
             | QuickRow::LocalLayout
+            | QuickRow::LocalScale
             | QuickRow::LocalSwitch
             | QuickRow::LocalTouch
             | QuickRow::LocalRumble
@@ -5510,6 +5511,9 @@ impl App {
     }
 
     fn picture(&self) -> (Sizing, [f32; 4]) {
+        if self.ds_fills() {
+            return (Sizing::Panel, WHOLE_TEXTURE);
+        }
         let platform = self.playing_platform();
         match self.seated_cart().and_then(|cart| self.game_screens.get(cart).framing) {
             Some(Framing::Actual(scale)) if !platform.is_console() => {
@@ -9089,6 +9093,7 @@ impl App {
             | QuickRow::GameControls
             | QuickRow::LocalScope
             | QuickRow::LocalLayout
+            | QuickRow::LocalScale
             | QuickRow::LocalSwitch
             | QuickRow::LocalTouch
             | QuickRow::LocalRumble
@@ -9148,6 +9153,9 @@ impl App {
     fn change_setting(&mut self, row: QuickRow, right: bool) {
         if row == QuickRow::LocalLayout {
             return self.step_ds_layout(right);
+        }
+        if row == QuickRow::LocalScale {
+            return self.flip_ds_fill();
         }
         if matches!(row, QuickRow::LocalScope | QuickRow::LocalRumble) && self.open_local_controls(row) {
             return;
@@ -9594,6 +9602,7 @@ impl App {
             | QuickRow::GameControls
             | QuickRow::LocalScope
             | QuickRow::LocalLayout
+            | QuickRow::LocalScale
             | QuickRow::LocalSwitch
             | QuickRow::LocalTouch
             | QuickRow::LocalRumble

@@ -24,6 +24,7 @@ On a console with one screen, both screens of a DS game show at once, one large 
 These are set in <kbd>MENU</kbd> → More → Game controls:
 
 - **Layout**: Top Screen, Bottom Screen or Both (70%). <kbd>L2</kbd> still switches while you play, without changing the setting.
+- **Scale**, with one screen alone: Fit keeps the DS shape, Full Screen fills the whole panel.
 - **Switch Screens** and **Touch (Stylus)**: their buttons. The game never gets them.
 
 With only the top screen showing there's nothing to touch: press <kbd>L2</kbd> first. A console without a left stick has the screens but no stylus.

@@ -241,6 +241,7 @@ pub enum QuickRow {
     GameControls,
     LocalScope,
     LocalLayout,
+    LocalScale,
     LocalSwitch,
     LocalTouch,
     LocalRumble,
@@ -261,7 +262,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 235 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 236 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -482,6 +483,7 @@ impl QuickRow {
         QuickRow::GameControls,
         QuickRow::LocalScope,
         QuickRow::LocalLayout,
+        QuickRow::LocalScale,
         QuickRow::LocalSwitch,
         QuickRow::LocalTouch,
         QuickRow::LocalRumble,
@@ -850,8 +852,8 @@ impl QuickRow {
 
     const LOCAL_BUTTONS: [QuickRow; 12] = [QuickRow::LocalUp, QuickRow::LocalDown, QuickRow::LocalLeft, QuickRow::LocalRight, QuickRow::LocalA, QuickRow::LocalB, QuickRow::LocalSelect, QuickRow::LocalStart, QuickRow::LocalL, QuickRow::LocalR, QuickRow::LocalTurboA, QuickRow::LocalTurboB];
 
-    const LOCAL_CONTROLS: [QuickRow; 18] = [QuickRow::LocalScope,
-        QuickRow::LocalLayout, QuickRow::LocalSwitch, QuickRow::LocalTouch,
+    const LOCAL_CONTROLS: [QuickRow; 19] = [QuickRow::LocalScope,
+        QuickRow::LocalLayout, QuickRow::LocalScale, QuickRow::LocalSwitch, QuickRow::LocalTouch,
         QuickRow::LocalUp, QuickRow::LocalDown, QuickRow::LocalLeft, QuickRow::LocalRight, QuickRow::LocalA, QuickRow::LocalB, QuickRow::LocalSelect, QuickRow::LocalStart, QuickRow::LocalL, QuickRow::LocalR, QuickRow::LocalTurboA, QuickRow::LocalTurboB, QuickRow::LocalRumble, QuickRow::RestoreLocalControls];
 
     pub fn local_game_button(self) -> Option<GameButton> {
@@ -1339,7 +1341,7 @@ impl QuickRow {
             QuickRow::ScreenPsp => "PSP",
             QuickRow::ScreenNeoGeo => "Neo Geo",
             QuickRow::ConsoleShader => "Shader",
-            QuickRow::ConsoleScale => "Scale",
+            QuickRow::ConsoleScale | QuickRow::LocalScale => "Scale",
             QuickRow::ScreenThisGame | QuickRow::PlayScreenThisGame => "This game's screen",
             QuickRow::GbaProfile
             | QuickRow::GbcProfile
