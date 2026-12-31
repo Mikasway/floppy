@@ -832,6 +832,9 @@ impl Frontend {
         let picking =
             [false, true].map(|light| slot_ui::picking_legend_faces(footer_ink(light)).map(&mut legend_tex));
         self.session.app_mut().set_picking_faces(picking);
+        let capture_legend = [false, true]
+            .map(|light| legend_tex(slot_ui::capture_cancel_legend(footer_ink(light))));
+        self.session.app_mut().set_capture_legend(capture_legend);
         let moving = [false, true]
             .map(|light| prompt_legends(footer_ink(light), "Cancel", "Put Down").map(&mut legend_tex));
         self.session.app_mut().set_moving_faces(moving);

@@ -97,6 +97,42 @@ fn go_to(s: &mut Session, now: &mut Millis, row: QuickRow) {
 }
 
 #[test]
+fn menu_alone_cancels_capture_without_saving_or_resuming() {
+    let (mut s, d, mut now) = session_playing();
+    open_menu(&mut s, &mut now);
+    for row in [
+        QuickRow::More,
+        QuickRow::Settings,
+        QuickRow::PlayControls,
+        QuickRow::GameA,
+    ] {
+        common::reach(
+            &mut s,
+            row,
+            |s| s.app().in_game_menu(),
+            |s| tap(s, &mut now, Btn::Down),
+        );
+        tap(&mut s, &mut now, Btn::A);
+    }
+    let before = s.app().controls();
+    let path = d.path().join("Config/controls.txt");
+    assert!(!path.exists());
+    assert_eq!(s.app().capture_row(), Some(QuickRow::GameA));
+    step(&mut s, &mut now, &[RawEvent::Down(Btn::Menu)]);
+    assert!(s.app().capturing());
+    step(&mut s, &mut now, &[RawEvent::Up(Btn::Menu)]);
+    assert!(!s.app().capturing());
+    for _ in 0..30 {
+        step(&mut s, &mut now, &[]);
+    }
+    assert_eq!(s.app().in_game_menu(), Some(QuickRow::GameA));
+    assert_eq!(s.app().controls(), before);
+    assert!(!path.exists());
+    assert_eq!(s.pad_sent(), 0);
+    assert!(runs_at(&mut s, &mut now, Speed::Paused));
+}
+
+#[test]
 fn the_in_game_menu_pauses_the_game_and_resume_runs_it_again() {
     let (mut s, _d, mut now) = session_playing();
     assert!(

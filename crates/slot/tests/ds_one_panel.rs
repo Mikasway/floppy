@@ -258,6 +258,25 @@ fn an_older_file_is_read_and_an_unknown_word_leaves_the_defaults() {
 }
 
 #[test]
+fn menu_alone_cancels_the_ds_screen_and_stylus_captures() {
+    let d = card(SlotState::default());
+    let mut p = playing(d.path(), true);
+    let a = p.app();
+    let bindings = a.binding_texts();
+    for row in [QuickRow::LocalSwitch, QuickRow::LocalTouch] {
+        controls(a, row);
+        press(a, Btn::A);
+        assert_eq!(a.capture_row(), Some(row));
+        a.capture_input(RawEvent::Down(Btn::Menu));
+        a.capture_input(RawEvent::Up(Btn::Menu));
+        assert!(!a.capturing());
+        assert_eq!(a.in_game_menu(), Some(row));
+        assert_eq!(a.binding_texts(), bindings);
+        assert!(!d.path().join(FILE).exists());
+    }
+}
+
+#[test]
 fn the_two_buttons_are_set_as_the_others_and_say_what_they_clash_with() {
     let d = card(SlotState::default());
     let mut p = playing(d.path(), true);

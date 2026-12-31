@@ -871,6 +871,7 @@ pub struct App {
     local_controls_console: bool,
     ds_play: ds_play::DsPlay,
     capture: Option<BindCapture>,
+    capture_legend: Option<[(TexId, u32); 2]>,
     binding_faces: HashMap<String, [(TexId, u32, u32); 2]>,
     carousel: CarouselKeys,
     shortcuts: ShortcutKeys,
@@ -1586,6 +1587,7 @@ impl App {
             local_controls_console: false,
             ds_play: Default::default(),
             capture: None,
+            capture_legend: None,
             binding_faces: HashMap::new(),
             carousel: CarouselKeys::default(),
             shortcuts: ShortcutKeys::default(),
@@ -5802,7 +5804,10 @@ impl App {
         let pairs = c.row.game_button().is_none() && !c.row.local_binds();
         match ev {
             RawEvent::Down(Btn::Menu) if c.first.is_none() => c.menu = true,
-            RawEvent::Up(Btn::Menu) => c.menu = false,
+            RawEvent::Up(Btn::Menu) if c.menu => {
+                self.capture = None;
+                return;
+            }
             RawEvent::Down(b) => {
                 if let Some(button) = crate::input::btn_device(b) {
                     let binding = match (c.menu, c.first) {
@@ -12358,6 +12363,12 @@ impl App {
     }
 
     fn draw_menu_legends(&self, row: QuickRow, y: f32, out: &mut Vec<Draw>) {
+        if self.capturing() {
+            if let Some(legend) = self.capture_legend {
+                self.draw_side_legend(legend[self.light() as usize], false, y, out);
+            }
+            return;
+        }
         let Some(faces) = &self.quick_menu_faces else {
             return;
         };
@@ -12600,6 +12611,10 @@ impl App {
 
     pub fn set_picking_faces(&mut self, faces: [[(TexId, u32); 7]; 2]) {
         self.picking_faces = Some(faces);
+    }
+
+    pub fn set_capture_legend(&mut self, legend: [(TexId, u32); 2]) {
+        self.capture_legend = Some(legend);
     }
 
     fn draw_side_legend(&self, face: (TexId, u32), right: bool, y: f32, out: &mut Vec<Draw>) {

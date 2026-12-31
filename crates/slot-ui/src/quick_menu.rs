@@ -2261,6 +2261,10 @@ pub fn quick_legend_faces(ink: [u8; 3]) -> [UndoFace; 8] {
     ]
 }
 
+pub fn capture_cancel_legend(ink: [u8; 3]) -> UndoFace {
+    with_hint(button_face(ButtonLegend::Menu), "Cancel", Some(ink), true)
+}
+
 /// The way out of a screen that has a second legend on its left: Retour leaves no room for one.
 pub fn leave_word() -> &'static str {
     match crate::i18n::lang() {
