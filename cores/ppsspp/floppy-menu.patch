@@ -897,7 +897,7 @@ index 12b9d00..5658740 100644
  		Choice *infoButton = middleColumn->Add(new Choice(ImageID("I_INFO"), new LinearLayoutParams(64, 64)));
  		infoButton->OnClick.Add([this](UI::EventParams &e) {
  			screenManager()->push(new GameScreen(gamePath_, true));
-@@ -860,13 +937,32 @@ std::string GetConfirmExitMessage() {
+@@ -860,13 +937,33 @@ std::string GetConfirmExitMessage() {
  
  void GamePauseScreen::OnExit(UI::EventParams &e) {
  	std::string confirmExitMessage = GetConfirmExitMessage();
@@ -915,8 +915,9 @@ index 12b9d00..5658740 100644
 +		return;
 +	} else if (held && confirmExitMessage.empty() && coreState != CORE_RUNTIME_ERROR) {
 +		// PPSSPP lets a few unsaved minutes go without a word. A button held may be an accident.
++		// Two seconds at least: NiceTimeFormat has no singular.
 +		auto di = GetI18NCategory(I18NCat::DIALOG);
-+		confirmExitMessage = ApplySafeSubstitutions(di->T("You haven't saved your progress for %1."), NiceTimeFormat(std::max(0, (int)GetUnsavedProgressSeconds())));
++		confirmExitMessage = ApplySafeSubstitutions(di->T("You haven't saved your progress for %1."), NiceTimeFormat(std::max(2, (int)GetUnsavedProgressSeconds())));
 +	}
  
  	if (!confirmExitMessage.empty()) {
@@ -931,7 +932,7 @@ index 12b9d00..5658740 100644
  					System_ExitApp();
  				} else {
  					finishNextFrameResult_ = DR_OK;  // exit game
-@@ -875,7 +971,9 @@ void GamePauseScreen::OnExit(UI::EventParams &e) {
+@@ -875,7 +972,9 @@ void GamePauseScreen::OnExit(UI::EventParams &e) {
  			}
  		}));
  	} else {
@@ -988,8 +989,21 @@ index 3e6d519..d27467f 100644
  	}
  
  	int iconState = achievement->state;
+diff --git a/assets/lang/en_US.ini b/assets/lang/en_US.ini
+index e7f6e6f..c306d72 100644
+--- a/assets/lang/en_US.ini
++++ b/assets/lang/en_US.ini
+@@ -80,7 +80,7 @@ Statistics = Statistics
+ Submitted %1 for %2 = Submitted %1 for %2
+ Syncing achievements data... = Syncing achievements data...
+ Test Mode = Test Mode
+-This feature is not available in Hardcore Mode = This feature is not available in Hardcore Mode
++This feature is not available in Hardcore Mode = Not available in hardcore
+ This game has no achievements = This game has no achievements
+ Top players = Top players
+ Unlocked = Unlocked
 diff --git a/assets/lang/fr_FR.ini b/assets/lang/fr_FR.ini
-index 00aa139..a54e62c 100644
+index 00aa139..9def8b5 100644
 --- a/assets/lang/fr_FR.ini
 +++ b/assets/lang/fr_FR.ini
 @@ -23,6 +23,8 @@
@@ -1001,6 +1015,24 @@ index 00aa139..a54e62c 100644
  %1 achievements, %2 points = %1 succès, %2 points
  %1 loaded. = %1 chargé.
  %1: Attempt started = %1: La tentative a commencé
+@@ -80,7 +82,7 @@ Statistics = Statistiques
+ Submitted %1 for %2 = Soumis le %1 pour %2
+ Syncing achievements data... = Synchronisation des données relatives aux succès...
+ Test Mode = Mode test
+-This feature is not available in Hardcore Mode = Cette fonctionnalité n'est pas disponible en mode Hardcore
++This feature is not available in Hardcore Mode = Impossible en hardcore
+ This game has no achievements = Ce jeu ne propose aucun succès
+ Top players = Les meilleurs joueurs
+ Unlocked = Débloqué
+@@ -542,7 +544,7 @@ Username = Nom d'utilisateur
+ When you save, it will load on a PSP, but not an older PPSSPP = Si vous sauvegardez, le chargement sera possible sur une PSP, mais pas sur une ancienne version de PPSSPP.
+ When you save, it will not work on outdated PSP Firmware anymore = Si vous sauvegardez, le chargement ne sera plus possible sur une PSP avec un ancien firmware.
+ Yes = Oui
+-You haven't saved your progress for %1. = Vous n'avez pas enregistré votre progression pour %1.
++You haven't saved your progress for %1. = Vous n'avez pas enregistré votre progression depuis %1.
+ Zoom = Zoom
+ 
+ [Error]
 @@ -1062,6 +1064,21 @@ You're in Offline Mode, go to lobby or online hall = Vous êtes en mode hors lig
  [Pause]
  Cheats = Codes de triche
