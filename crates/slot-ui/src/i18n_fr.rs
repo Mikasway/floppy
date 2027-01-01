@@ -311,6 +311,9 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Picture: Fill", "Image : plein écran"),
     ("Finished!", "Terminé !"),
     ("Player 1", "Joueur 1"),
+    ("Stay on the TV?", "Rester sur la télé ?"),
+    ("Stay", "Rester"),
+    ("Console", "Console"),
     ("Controller", "Manette"),
     ("Phone as Gamepad", "Téléphone en manette"),
     ("Turn Off", "Éteindre"),
@@ -864,6 +867,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[
     ("Last copy: {}", "Dernière copie : {}"),
+    ("Back to the console in {n} s", "Retour à la console dans {n} s"),
     ("Partial copy. Files left out: {}", "Copie partielle. Fichiers manquants : {}"),
     (
         "All {n} achievements unlocked",

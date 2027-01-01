@@ -327,3 +327,90 @@ fn plays_both_ports(rom: &str, platform: Platform, core: Core) {
     });
     assert_eq!(s.pad_sent(), ButtonMask::B);
 }
+
+#[test]
+fn on_a_tv_the_gamepad_is_player_one_until_the_menu_says_otherwise() {
+    let (mut a, _d) = nes();
+    a.set_second_pad(true);
+    a.set_tv(true);
+    a.set_tv_pad(true);
+    assert!(a.pad_is_first());
+    to_player_one(&mut a);
+    assert_eq!(a.quick_value(QuickRow::PlayerOne), Some(QuickValue::Controller));
+    press(&mut a, Btn::Right);
+    assert!(!a.pad_is_first());
+    press(&mut a, Btn::Right);
+    // Back on the console, which is player 1 again. A phone never was on the TV.
+    a.set_tv(false);
+    a.set_tv_pad(false);
+    assert!(a.second_pad_plays() && !a.pad_is_first());
+}
+
+/// One session on the shelf of two games, and what the gamepad does to it.
+#[test]
+fn on_a_tv_the_gamepad_goes_through_the_shelf_too() {
+    let d = common::tmp_root_with_carts(&["Emerald", "Wario"]);
+    common::clocked(d.path());
+    let mut s = Session::boot_with(d.path().to_owned(), Box::new(StubSink::new()));
+    let mut now = 0;
+    // A press is short: held, it would go round the two games and back.
+    let mut step = |s: &mut Session, pad: Option<ButtonMask>| {
+        for _ in 0..if pad.is_some_and(|p| p.0 != 0) { 2 } else { 60 } {
+            now += 16;
+            s.set_second_pad(pad);
+            s.feed([], now);
+            s.update(1.0 / 60.0);
+        }
+    };
+    let at = |s: &Session| s.app().selected_stem().map(str::to_string);
+    step(&mut s, Some(ButtonMask::default()));
+    assert!(matches!(s.app().phase(), Phase::Shelf), "{:?}", s.app().phase());
+    let first = at(&s);
+    step(&mut s, Some(ButtonMask(ButtonMask::RIGHT)));
+    step(&mut s, Some(ButtonMask::default()));
+    assert_eq!(at(&s), first, "off a TV the gamepad only plays");
+    s.app_mut().set_tv(true);
+    step(&mut s, Some(ButtonMask(ButtonMask::RIGHT)));
+    step(&mut s, None);
+    assert_ne!(at(&s), first);
+}
+
+/// A real core file whose save keeps what each port pressed.
+#[test]
+fn on_a_tv_each_plays_its_own_port_and_neither_the_others() {
+    let _alone = common::core_lock();
+    let d = card("Games/NES/Slug.nes", Platform::Nes);
+    let core = format!("System/{}", slot::core::dylib_name(Core::Fceumm));
+    put(d.path(), &core, &std::fs::read(common::duo_core("pad")).unwrap());
+    let mut s = Session::boot_with(d.path().to_owned(), Box::new(StubSink::new()));
+    s.app_mut().set_tv(true);
+    let mut now = 0;
+    let mut step = |s: &mut Session, pad: ButtonMask, events: &[RawEvent]| {
+        now += 16;
+        s.set_second_pad(Some(pad));
+        s.feed(events.iter().copied(), now);
+        s.update(1.0 / 60.0);
+        std::thread::sleep(Duration::from_millis(1));
+    };
+    let ports = |s: &Session| -> (u8, u8) {
+        let save = s.emu().and_then(|e| e.snapshot().save_ram()).unwrap();
+        (save[0], save[1])
+    };
+    let none = ButtonMask::default();
+    until("in play", || {
+        step(&mut s, none, &[]);
+        matches!(s.app().phase(), Phase::Playing { .. })
+            && s.emu().map(EmuHandle::state) == Some(CoreState::Ready)
+    });
+    step(&mut s, none, &[RawEvent::Down(Btn::B)]);
+    until("the gamepad on the first port, the console on the second", || {
+        step(&mut s, ButtonMask(ButtonMask::START), &[]);
+        ports(&s) == (START.0 as u8, B.0 as u8)
+    });
+    // Its middle button opens the menu, where the gamepad is the console's buttons.
+    step(&mut s, ButtonMask(slot::second_pad::GUIDE), &[]);
+    until("the menu", || {
+        step(&mut s, none, &[]);
+        s.app().in_game_menu().is_some()
+    });
+}

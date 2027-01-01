@@ -11,6 +11,8 @@ pub mod alarm_face;
 pub mod app;
 mod hardcore;
 mod idle_tv;
+pub mod tv_mode;
+pub mod tv_question;
 #[cfg(target_os = "linux")]
 pub mod watchdog;
 pub mod art;

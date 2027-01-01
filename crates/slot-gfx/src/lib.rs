@@ -36,6 +36,7 @@ mod quad;
 mod shaders;
 mod shared_frame;
 mod surface;
+pub mod tv;
 mod video;
 
 pub use bezel::{bezel_column, framed, game_rect, hole_on_top, lifted_rect, screen_rect};

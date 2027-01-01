@@ -2702,6 +2702,7 @@ msgstr ""
 msgid "Waiting for first copy"
 msgstr ""
 
+#. template
 msgid "Last copy: {}"
 msgstr ""
 
@@ -2714,6 +2715,7 @@ msgstr ""
 msgid "Paused. It goes on from the shelf."
 msgstr ""
 
+#. template
 msgid "Partial copy. Files left out: {}"
 msgstr ""
 
@@ -2773,4 +2775,17 @@ msgstr ""
 
 #. template
 msgid "Vol. {n}"
+msgstr ""
+
+msgid "Stay on the TV?"
+msgstr ""
+
+#. template
+msgid "Back to the console in {n} s"
+msgstr ""
+
+msgid "Stay"
+msgstr ""
+
+msgid "Console"
 msgstr ""

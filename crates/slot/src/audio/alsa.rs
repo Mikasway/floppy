@@ -85,7 +85,7 @@ impl Alsa {
 
     fn open_pcm(&self, rate: u32, usb: Option<u32>) -> Result<*mut c_void, AudioError> {
         let mut last = AudioError::NoDevice;
-        for name in devices(usb, &DEVICES) {
+        for name in super::tv::first(usb, devices(usb, &DEVICES)) {
             let Ok(cname) = CString::new(name.as_str()) else {
                 continue;
             };
@@ -229,6 +229,7 @@ struct Playback {
     failing: bool,
     follow_jack: bool,
     usb: Option<u32>,
+    tv: bool,
 }
 
 fn play(ring: &Arc<Ring>, sample_rate: u32) -> Result<Playback, AudioError> {
@@ -241,6 +242,7 @@ fn play(ring: &Arc<Ring>, sample_rate: u32) -> Result<Playback, AudioError> {
         failing: false,
         follow_jack: follows_jack(std::env::var("IS_DSOS").ok().as_deref()),
         usb: present_usb_card(),
+        tv: super::tv::on(),
     })
 }
 
@@ -259,6 +261,13 @@ impl Playback {
             if rerouted && self.pcm.is_some() {
                 self.release();
                 eprintln!("slot: audio released to follow the new audio route");
+            }
+            let tv = super::tv::on();
+            if tv != self.tv {
+                eprintln!("slot: audio moved {} the TV", if tv { "to" } else { "off" });
+                self.tv = tv;
+                self.release();
+                self.failing = false;
             }
             if usb_checked.elapsed() >= USB_CHECK_EVERY {
                 usb_checked = Instant::now();
@@ -299,7 +308,7 @@ impl Playback {
                 Some(pcm) => {
                     pace.reset();
                     if !self.write(pcm, &buf, ring) {
-                        if self.usb.is_none() {
+                        if self.usb.is_none() && !self.tv {
                             return;
                         }
                         self.release();

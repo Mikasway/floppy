@@ -2,6 +2,7 @@
 //! between two consoles (`two_players`), where the other player's buttons come over the air:
 //! while one lasts, the gamepad plays no part.
 
+use slot_input::{Btn, RawEvent};
 use slot_retro::{mask_for, ButtonMask, RetroCore};
 use slot_store::{Core, Platform};
 
@@ -21,11 +22,53 @@ pub fn takes(core: Core, platform: Platform) -> bool {
         )
 }
 
-/// Which of the two is player 1. The console, until the menu swaps them for this game.
+/// Which of the two is player 1. The console, or on a TV the gamepad, until the menu swaps them
+/// for this game.
 #[derive(Default)]
 pub struct SecondPad {
     pub here: bool,
-    pub first: bool,
+    pub swapped: bool,
+    /// A real gamepad, with the picture on a TV.
+    pub on_tv: bool,
+}
+
+impl SecondPad {
+    pub fn first(&self) -> bool {
+        self.swapped != self.on_tv
+    }
+}
+
+/// A gamepad's middle button, MENU on a TV. No core has it: libretro's place for it is the left
+/// stick's own button, which no game here is given.
+pub const GUIDE: u16 = 1 << 14;
+
+const BUTTONS: [(u16, Btn); 15] = [
+    (ButtonMask::UP, Btn::Up),
+    (ButtonMask::DOWN, Btn::Down),
+    (ButtonMask::LEFT, Btn::Left),
+    (ButtonMask::RIGHT, Btn::Right),
+    (ButtonMask::A, Btn::A),
+    (ButtonMask::B, Btn::B),
+    (ButtonMask::X, Btn::X),
+    (ButtonMask::Y, Btn::Y),
+    (ButtonMask::L, Btn::L1),
+    (ButtonMask::R, Btn::R1),
+    (ButtonMask::L2, Btn::L2),
+    (ButtonMask::R2, Btn::R2),
+    (ButtonMask::START, Btn::Start),
+    (ButtonMask::SELECT, Btn::Select),
+    (GUIDE, Btn::Menu),
+];
+
+/// What a gamepad going from `was` to `now` is on the console's own buttons.
+pub fn presses(was: u16, now: u16) -> Vec<RawEvent> {
+    let changed = BUTTONS.iter().filter(|(bit, _)| (was ^ now) & bit != 0);
+    changed
+        .map(|&(bit, btn)| match now & bit {
+            0 => RawEvent::Up(btn),
+            _ => RawEvent::Down(btn),
+        })
+        .collect()
 }
 
 /// The buttons of a frame, before turbo: player 1's, and player 2's when a pad is plugged in.
