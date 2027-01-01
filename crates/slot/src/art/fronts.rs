@@ -13,7 +13,7 @@ use crate::update::UpdateFail;
 type Fetch<'a> = &'a dyn Fn(&str) -> Result<Vec<u8>, UpdateFail>;
 
 /// Names tried for one game: its own, then the same game of other regions.
-const TRIES: usize = 4;
+pub(super) const TRIES: usize = 4;
 
 /// Whether the game's case has no front yet, and one may be looked for.
 pub fn wanted(root: &Path, cart: &Cart) -> bool {
@@ -33,7 +33,7 @@ fn save(root: &Path, cart: &Cart, png: &[u8]) -> Result<bool, UpdateFail> {
         && make::write_new(&path(root, cart), png).map_err(|_| UpdateFail::Space)?)
 }
 
-fn readable(png: &[u8]) -> bool {
+pub(super) fn readable(png: &[u8]) -> bool {
     crate::cart_build::caught(|| slot_ui::front_art(png))
         .flatten()
         .is_some()

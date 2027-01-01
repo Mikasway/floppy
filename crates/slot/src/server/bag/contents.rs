@@ -32,7 +32,7 @@ pub const STATUS: &str = "Config/status.txt";
 /// The automatic collections an older slot ticked: no longer read, passed over in a bag from then.
 pub const OLD_SERIES: &str = "Config/series.txt";
 /// Every file a bag holds beside the saves.
-pub const CONFIG_FILES: [&str; 18] = [
+pub const CONFIG_FILES: [&str; 19] = [
     LISTS[0],
     LISTS[1],
     LISTS[2],
@@ -46,6 +46,7 @@ pub const CONFIG_FILES: [&str; 18] = [
     "Config/selected_core.txt",
     "Config/video_mode.txt",
     "Config/cart_shell.txt",
+    slot_store::CART_FORM_FILE,
     "Config/game_screen.json",
     crate::picture_profile::FILE,
     crate::game_controls::FILE,

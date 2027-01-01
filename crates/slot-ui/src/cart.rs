@@ -368,6 +368,9 @@ pub fn label_art_from(cart: &Cart, path: &std::path::Path, w: u32, h: u32) -> Op
     if matches!(cart.platform, Platform::Port | Platform::Tic80) {
         return cd_case::sleeve_art(path, w, h);
     }
+    if slot_store::form_of(cart.shell).is_some() {
+        return crate::form_label::whole_cover(path, w, h);
+    }
     if cart.platform == Platform::Snes {
         return crate::label_anchor::label_cover(path, w, h);
     }

@@ -185,6 +185,7 @@ pub fn with_patches(root: &Path, mut carts: Vec<Cart>) -> Vec<Cart> {
         return carts;
     }
     let shells = slot_store::cart_shell::load(root);
+    let forms = slot_store::cart_form::Forms::load(root);
     for cart in &mut added {
         let labels = root.join("Labels").join(cart.platform.dir_name());
         let own = labels.join(format!("{}.png", cart.stem));
@@ -192,7 +193,11 @@ pub fn with_patches(root: &Path, mut carts: Vec<Cart>) -> Vec<Cart> {
             cart.label = Some(own);
         }
         if let Some(shell) = shells.get(&slot_store::cart_shell::key(&cart.stem)) {
-            cart.shell = Some(*shell);
+            cart.shell = slot_store::with_form(Some(*shell), slot_store::form_of(cart.shell));
+        }
+        // Without a choice of its own, it has its original's form.
+        if let Some(form) = forms.get(cart.platform, &cart.stem) {
+            cart.shell = slot_store::with_form(cart.shell, form);
         }
     }
     carts.append(&mut added);
