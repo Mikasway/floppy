@@ -67,7 +67,11 @@ fn named(root: &Path, platform: Platform, stem: &str) -> Vec<(u64, PathBuf)> {
 
 /// A game renamed takes its copies along. One that cannot follow stays under the old name.
 pub fn follow(root: &Path, platform: Platform, stem: &str, to: &str) {
-    for (_, path) in named(root, platform, stem) {
+    rename(named(root, platform, stem).into_iter().map(|(_, path)| path), stem, to);
+}
+
+pub(super) fn rename(copies: impl Iterator<Item = PathBuf>, stem: &str, to: &str) {
+    for path in copies {
         // What follows the name: `.png`, or `.png.<seconds>`.
         let end = path.file_name().and_then(|n| n.to_str()).and_then(|n| n.get(stem.len()..));
         let Some(new) = end.map(|end| path.with_file_name(format!("{to}{end}"))) else {

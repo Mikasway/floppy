@@ -14230,6 +14230,11 @@ impl App {
                 Some(LabelTag::Text(ground)) => studio.adopt_text(ground),
                 None => {}
             }
+            if let Some(root) = self.root.as_deref().filter(|_| slot_ui::disc_case(studio.cart.platform)) {
+                let worn = slot_store::box_front(root, studio.cart.platform, &studio.cart.stem);
+                let fronts = crate::art::front_choices::on_card(root, &studio.cart);
+                studio.fronts = crate::studio_fronts::FrontRow::new(fronts, worn);
+            }
             self.studio = Some(studio);
             self.studio_art = None;
             self.studio_session += 1;
@@ -14599,6 +14604,7 @@ impl App {
             logo: art.and_then(|a| a.logo.clone()),
             wheel: art.and_then(|a| a.wheel.clone()),
             existing: studio.cart.label.clone(),
+            front: studio.fronts.shown().map(|f| f.file.clone()),
             look: art.and_then(|a| a.look.clone()),
             writing: self.studio_write.is_some(),
         })
@@ -14699,6 +14705,14 @@ impl App {
         self.studio
             .as_ref()
             .map_or(crate::studio::LabelKind::Hand, |s| s.shown_label())
+    }
+
+    fn studio_case_rect(&self) -> [f32; 4] {
+        let Some(studio) = &self.studio else {
+            return [0.0; 4];
+        };
+        let [x, y, w, h] = crate::studio_view::case_rect(self.canvas().w, studio.cart.platform);
+        [x, y + self.canvas().inset_y(), w, h]
     }
 
     fn studio_cart_rect(&self) -> [f32; 4] {
@@ -14892,11 +14906,16 @@ impl App {
         } else {
             ease(t)
         };
-        let (from, to) = (self.studio_from, self.studio_cart_rect());
+        let on_case = self.studio.as_ref().is_some_and(|s| s.on_case());
+        let (to, tilt) = match on_case {
+            true => (self.studio_case_rect(), 0.0),
+            false => (self.studio_cart_rect(), crate::studio_view::CART_TILT),
+        };
+        let from = self.studio_from;
         let at = |i: usize| from[i] + (to[i] - from[i]) * e;
         let rect = [at(0), at(1), at(2), at(3)];
         let centre = [rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0];
-        let corners = crate::studio_view::turned(rect, centre, crate::studio_view::CART_TILT * e);
+        let corners = crate::studio_view::turned(rect, centre, tilt * e);
         let quad = |tex: TexId| Draw::Quad {
             corners,
             tex,
@@ -14912,6 +14931,10 @@ impl App {
             }
             return;
         };
+        if on_case {
+            out.extend(self.studio_face(crate::studio::LabelKind::Case).map(quad));
+            return;
+        }
         for under in tex.under.into_iter().flatten() {
             out.push(quad(under));
         }
@@ -15552,7 +15575,7 @@ impl App {
                 Ok(kept) => kept,
                 Err(_) => return false,
             },
-            LabelKind::Hand => None,
+            LabelKind::Hand | LabelKind::Case => None,
         };
         if matches!(kind, LabelKind::Real | LabelKind::Logo) && src.is_none() {
             return false;
@@ -15597,8 +15620,19 @@ impl App {
         }
         let (platform, stem) = (studio.cart.platform, studio.cart.stem.clone());
         if let Some(root) = self.root.clone() {
-            if studio.shell != studio.cart.shell {
+            let form = slot_store::form_of(studio.shell);
+            if form != slot_store::form_of(studio.cart.shell) {
+                if let Err(e) = slot_store::cart_form::write(&root, platform, &stem, form) {
+                    eprintln!("slot: {}: {e}", slot_store::CART_FORM_FILE);
+                }
+            } else if studio.shell != studio.cart.shell {
                 let _ = slot_store::cart_shell::write_choice(&root, &stem, studio.shell.as_ref());
+            }
+            if let Some(front) = studio.fronts.chosen() {
+                if let Err(e) = crate::art::front_choices::wear(&root, &studio.cart, front) {
+                    eprintln!("slot: the front of a box: {e}");
+                }
+                self.reface(&stem);
             }
             if self.studio_applied {
                 self.set_cart_label(platform, &stem, worn_label(&root, &studio.cart));
@@ -15672,6 +15706,10 @@ impl App {
         };
         let from = studio.screen;
         let effect = studio.press(btn);
+        // It goes back to the shelf at the size it has there now.
+        if !studio.forms().is_empty() {
+            self.studio_from = crate::studio_view::shelf_rect(Canvas::of(self.panel), &studio.shaped());
+        }
         if let (crate::studio::Screen::Sheet { at: a }, crate::studio::Screen::Sheet { at: b }) =
             (from, studio.screen)
         {
@@ -16217,12 +16255,11 @@ impl App {
                 ],
             ),
             Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
-                let mould = slot_ui::home_pick_labelled(
-                    scene.cart.platform,
-                    &scene.cart.stem,
-                    Some(&scene.cart.path),
-                )
-                    .map_or(slot_ui::HomeMould::Nes, |(m, _, _)| m);
+                let cart = self.fetch_cart(scene.cart.platform, &scene.cart.stem);
+                let cart = cart.map(|c| Cart { label: Some(scene.cart.path.clone()), ..c });
+                let named = || slot_ui::home_pick(scene.cart.platform, &scene.cart.stem).map(|(m, ..)| m);
+                let mould = cart.and_then(|c| slot_ui::home_mould_of(&c)).or_else(named);
+                let mould = mould.unwrap_or(slot_ui::HomeMould::Nes);
                 let ((w, h), (x, y, lw, lh)) = (mould.size(), mould.label());
                 (if h > w { 0.72 } else { 1.0 }, [x, y, lw, lh])
             }
@@ -16438,6 +16475,9 @@ impl App {
                             studio.art_arrived(art.real.is_some(), art.logo.is_some());
                             studio.art_failed = art.failed.is_some();
                             studio.duplicates = art.duplicates;
+                            if !art.fronts.is_empty() {
+                                studio.fronts.arrived(art.fronts.clone());
+                            }
                             if let Some(ground) = art.logo_worn {
                                 studio.adopt_logo(ground);
                             }

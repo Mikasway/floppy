@@ -15,11 +15,13 @@ const SHARE: f32 = 0.95;
 /// the console decodes, or one where nothing is seen.
 pub fn whole_label(picture: &[u8], cart: &Cart) -> Option<Vec<u8>> {
     let (mut art, w, h) = slot_ui::decode_png_bytes(&as_png(picture)?)?;
-    let ground = ground_of(&art)?;
-    flatten(&mut art, ground);
-    // The place of a game without a label: the one it has now may have picked another cart.
+    let ground = slot_ui::ground_of(&art)?;
+    slot_ui::flatten(&mut art, ground);
+    // The place of a game without a label: the one it has now may have picked another cart. Nor
+    // of the form the player chose: back on Automatic, this label would keep it there.
     let (lw, lh) = slot_ui::label_size(&Cart {
         label: None,
+        shell: slot_store::with_form(cart.shell, None),
         ..cart.clone()
     });
     let (lw, lh) = (lw * SCALE, lh * SCALE);
@@ -50,29 +52,4 @@ fn fitted((w, h): (u32, u32), (lw, lh): (u32, u32), disc: bool) -> (u32, u32) {
     } * SHARE;
     let side = |n: f32, most: u32| ((n * scale).round() as u32).clamp(1, most);
     (side(fw, lw), side(fh, lh))
-}
-
-/// The picture's own colour, darker: what is seen of it, on average.
-fn ground_of(rgba: &[u8]) -> Option<[u8; 3]> {
-    let mut sum = [0u64; 3];
-    let mut seen = 0;
-    for px in rgba.chunks_exact(4) {
-        let a = u64::from(px[3]);
-        for (s, c) in sum.iter_mut().zip(px) {
-            *s += u64::from(*c) * a;
-        }
-        seen += a;
-    }
-    (seen > 0).then(|| sum.map(|s| (s * 9 / (seen * 20)) as u8))
-}
-
-/// Before it is shrunk: the colour hidden under see-through pixels would show around the rest.
-fn flatten(rgba: &mut [u8], ground: [u8; 3]) {
-    for px in rgba.chunks_exact_mut(4) {
-        let a = u32::from(px[3]);
-        for (c, g) in px.iter_mut().zip(ground) {
-            *c = ((u32::from(*c) * a + u32::from(g) * (255 - a) + 127) / 255) as u8;
-        }
-        px[3] = 255;
-    }
 }

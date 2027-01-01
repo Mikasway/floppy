@@ -287,6 +287,7 @@ mod apply {
                 logo_worn: None,
                 look: None,
                 failed: None,
+                ..StudioArt::default()
             }));
         press(&mut f, Btn::A);
         for _ in 0..200 {
@@ -1156,6 +1157,7 @@ mod apply {
                 logo_worn: None,
                 look: None,
                 failed: None,
+                ..StudioArt::default()
             }));
         press(&mut f, Btn::A);
         for _ in 0..200 {

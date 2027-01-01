@@ -383,6 +383,11 @@ fn references(root: &Path) {
     );
     put(
         root,
+        "Config/cart_form.txt",
+        b"# mine\nGBA/Alpha = famicom\nNES/Alpha = nes\nGBA/Beta = famicom\n",
+    );
+    put(
+        root,
         "Config/guides.txt",
         b"GBA/Alpha.txt = 3 4 1\nGBA/Beta.txt = 1 1 1\n",
     );
@@ -410,6 +415,11 @@ fn rename_carries_favorites_recents_shell_and_guide_spot() {
     assert!(
         shell.contains("Gamma = auto") && shell.contains("Beta = auto") && !shell.contains("Alpha"),
         "{shell}"
+    );
+    let forms = read(r, "Config/cart_form.txt");
+    assert!(
+        forms.contains("GBA/Gamma = famicom") && forms.contains("NES/Alpha = nes") && !forms.contains("GBA/Alpha"),
+        "{forms}"
     );
     let spots = read(r, "Config/guides.txt");
     assert!(
@@ -444,6 +454,7 @@ fn purge_removes_favorites_recents_shell_and_guide_spot() {
         shell.contains("Beta") && !shell.contains("Alpha"),
         "{shell}"
     );
+    assert_eq!(read(r, "Config/cart_form.txt"), "# mine\nNES/Alpha = nes\nGBA/Beta = famicom\n");
     let spots = read(r, "Config/guides.txt");
     assert!(
         spots.contains("Beta") && !spots.contains("Alpha"),

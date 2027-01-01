@@ -20,6 +20,7 @@ mod bindings;
 mod button_names;
 mod card_check;
 mod card_photo;
+pub mod cart_form;
 pub mod cart_shell;
 mod cheats;
 mod collections;
@@ -95,6 +96,7 @@ pub use neo_geo::{
     neo_geo_choice, set_neo_geo_choice, usable_bios, NeoGeoBios, NeoGeoBioses, NeoGeoRegion,
 };
 pub use card_photo::{card_photo, is_card_photo, CARD_PHOTO_SUFFIX};
+pub use cart_form::{form_of, with_form, CartForm, CART_FORM_FILE};
 pub use cart_shell::{Outline, ShellChoice, ShellFinish, CART_SHELL_FILE, LABELS_SHELL_FILE};
 pub use config::{move_config, CONFIG_DIR};
 pub use core::{

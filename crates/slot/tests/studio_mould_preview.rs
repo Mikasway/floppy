@@ -61,6 +61,7 @@ fn job(real: Option<PathBuf>, existing: Option<PathBuf>) -> PreviewJob {
         logo: None,
         wheel: None,
         existing,
+        front: None,
         look: None,
         writing: false,
     }
