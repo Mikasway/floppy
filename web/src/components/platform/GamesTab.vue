@@ -11,7 +11,7 @@ import ErrorNote from '@/components/ui/ErrorNote.vue'
 import Input from '@/components/ui/Input.vue'
 import Progress from '@/components/ui/Progress.vue'
 import ReadError from '@/components/ui/ReadError.vue'
-import { shownTitles } from '@/lib/names'
+import { fileStem, isNamed, shownTitles } from '@/lib/names'
 import GameCover from '@/components/game/GameCover.vue'
 import { MIN_PAGE_SIZE, pageSizeFor } from '@/lib/coverMode'
 import GameTable from '@/components/game/GameTable.vue'
@@ -46,7 +46,7 @@ const titles = computed(() => shownTitles(games.value.map(g => g.displayName)))
 const filtered = computed(() => {
   const q = search.value.toLowerCase().trim()
   if (!q) return games.value
-  return games.value.filter(g => g.displayName.toLowerCase().includes(q))
+  return games.value.filter(g => isNamed(g, q))
 })
 
 const gridRef = ref<HTMLElement | null>(null)
@@ -190,7 +190,7 @@ const renameTarget = computed(() => {
   if (selectedGameIds.size !== 1) return null
   const id = [...selectedGameIds][0]!
   const game = games.value.find(g => g.id === id)
-  return game ? { name: game.displayName, id, rom: game.rom } : null
+  return game ? { name: fileStem(game.rom), id, rom: game.rom } : null
 })
 
 function endSelection() {

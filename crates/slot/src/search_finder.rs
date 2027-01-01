@@ -16,6 +16,8 @@ use crate::search::Found;
 struct Wall {
     games: Vec<Found>,
     titles: TitleIndex,
+    /// The games shown under another name than their file's, still found by it.
+    files: (Vec<usize>, TitleIndex),
     by: ThreadId,
 }
 
@@ -23,14 +25,27 @@ impl Wall {
     fn read(games: Vec<Found>) -> Wall {
         let games: BTreeMap<_, Found> = games
             .into_iter()
-            .map(|g| ((sort_key(&g.stem), g.platform as u8, g.stem.clone()), g))
+            .map(|g| ((sort_key(&g.name), g.platform as u8, g.stem.clone()), g))
             .collect();
         let games: Vec<Found> = games.into_values().collect();
+        let titled: Vec<usize> = (0..games.len()).filter(|&i| games[i].name != games[i].stem).collect();
+        let files = TitleIndex::new(titled.iter().map(|&i| games[i].stem.as_str()));
         Wall {
-            titles: TitleIndex::new(games.iter().map(|g| g.stem.as_str())),
+            titles: TitleIndex::new(games.iter().map(|g| g.name.as_str())),
+            files: (titled, files),
             games,
             by: std::thread::current().id(),
         }
+    }
+
+    fn find(&self, text: &str) -> Vec<Found> {
+        let mut found = self.titles.find(text);
+        for at in self.files.1.find(text).into_iter().map(|i| self.files.0[i]) {
+            if !found.contains(&at) {
+                found.push(at);
+            }
+        }
+        found.into_iter().map(|at| self.games[at].clone()).collect()
     }
 }
 
@@ -59,7 +74,7 @@ pub struct Finder {
 pub fn mark<'a>(wall: impl Iterator<Item = &'a Cart>) -> u64 {
     let mut hasher = DefaultHasher::new();
     for cart in wall {
-        (cart.platform as u8, &cart.stem, &cart.tags).hash(&mut hasher);
+        (cart.platform as u8, &cart.stem, cart.name(), &cart.tags).hash(&mut hasher);
     }
     hasher.finish()
 }
@@ -79,8 +94,7 @@ fn work(jobs: Receiver<Job>, answers: Sender<Answer>) {
                 eprintln!("slot: search: {} games read in {:.1} ms", wall.games.len(), ms());
             }
             Job::Find(text) => {
-                let found = wall.titles.find(&text);
-                let games: Vec<Found> = found.into_iter().map(|at| wall.games[at].clone()).collect();
+                let games = wall.find(&text);
                 eprintln!("slot: search: {} found in {:.1} ms", games.len(), ms());
                 let read = (walls, wall.by);
                 if answers.send(Answer { text, games, mark, read }).is_err() {
@@ -162,6 +176,23 @@ mod tests {
         let mark_of = |tags: &[&str]| mark([cart("Golf (USA)", tags)].iter());
         assert_eq!(mark_of(&["USA"]), mark_of(&["USA"]));
         assert_ne!(mark_of(&["USA"]), mark_of(&[]));
+    }
+
+    #[test]
+    fn a_neo_geo_set_is_found_by_its_title_and_by_its_file() {
+        let set = |file: &str| Cart {
+            platform: slot_store::Platform::NeoGeo,
+            rom: format!("{file}.zip").into(),
+            ..cart(file, &[])
+        };
+        let wall = Wall::read([set("BLAZSTAR"), set("mslug3"), set("aof")].iter().map(Found::of).collect());
+        let found = |text: &str| wall.find(text).into_iter().map(|g| g.stem).collect::<Vec<_>>();
+        assert_eq!(found("blazing"), ["BLAZSTAR"]);
+        assert_eq!(found("blazstar"), ["BLAZSTAR"]);
+        assert_eq!(found("metal slug 3"), ["mslug3"]);
+        assert_eq!(found("mslug"), ["mslug3"]);
+        let order: Vec<_> = wall.games.iter().map(|g| g.name.as_str()).collect();
+        assert_eq!(order, ["Art of Fighting", "Blazing Star", "Metal Slug 3"]);
     }
 
     /// Asked on one wall, answered once another was sent: the answer still says the first.

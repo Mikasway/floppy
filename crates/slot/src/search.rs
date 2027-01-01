@@ -21,6 +21,8 @@ const PAGE: usize = 6;
 pub struct Found {
     pub platform: Platform,
     pub stem: String,
+    /// As the shelf names it.
+    pub name: String,
     pub tags: Vec<String>,
 }
 
@@ -29,6 +31,7 @@ impl Found {
         Found {
             platform: cart.platform,
             stem: cart.stem.clone(),
+            name: cart.name().to_string(),
             tags: cart.tags.clone(),
         }
     }
@@ -92,7 +95,7 @@ pub struct Search {
 
 fn row(game: &Found) -> Row {
     Row {
-        title: clean_label(&game.stem),
+        title: clean_label(&game.name),
         place: place(game.platform.name(), &game.tags),
     }
 }
