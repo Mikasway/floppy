@@ -2703,6 +2703,7 @@ msgstr "Limite de copie atteinte"
 msgid "Waiting for first copy"
 msgstr "En attente de la première copie"
 
+#. template
 msgid "Last copy: {}"
 msgstr "Dernière copie : {}"
 
@@ -2715,6 +2716,7 @@ msgstr "À régler dans Gamebit"
 msgid "Paused. It goes on from the shelf."
 msgstr "En pause. Elle reprendra sur l’étagère."
 
+#. template
 msgid "Partial copy. Files left out: {}"
 msgstr "Copie partielle. Fichiers manquants : {}"
 
@@ -2775,3 +2777,42 @@ msgstr "Cassette..."
 #. template
 msgid "Vol. {n}"
 msgstr "Vol. {n}"
+
+msgid "Bluetooth Headset"
+msgstr "Casque Bluetooth"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "Starting"
+msgstr "Démarrage"
+
+msgid "Searching"
+msgstr "Recherche"
+
+msgid "Search for a Headset"
+msgstr "Chercher un casque"
+
+msgid "Turn on Bluetooth to use a headset"
+msgstr "Activez le Bluetooth pour un casque"
+
+msgid "Put your headset in pairing mode"
+msgstr "Mettez le casque en mode appairage"
+
+msgid "No headset found"
+msgstr "Aucun casque trouvé"
+
+msgid "The headset did not connect"
+msgstr "Le casque ne s’est pas connecté"
+
+msgid "Bluetooth did not start"
+msgstr "Le Bluetooth n’a pas démarré"
+
+msgid "Loading State"
+msgstr "Chargement en cours"
+
+msgid "Saving State"
+msgstr "Sauvegarde en cours"
+
+msgid "Link stopped: unreadable data"
+msgstr "Lien arrêté : données illisibles"

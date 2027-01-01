@@ -22,6 +22,18 @@ fn wifi_off_round_trips_and_is_absent_by_default() {
 }
 
 #[test]
+fn the_headset_is_off_until_asked_for_and_then_remembered() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join("Config")).unwrap();
+    write_slot_state(d.path(), &SlotState::default()).unwrap();
+    let path = d.path().join("Config/slot.state");
+    assert!(!std::fs::read_to_string(&path).unwrap().contains("headset"));
+    assert!(!read_slot_state(d.path()).headset);
+    write_slot_state(d.path(), &SlotState { headset: true, ..SlotState::default() }).unwrap();
+    assert!(read_slot_state(d.path()).headset);
+}
+
+#[test]
 fn a_nickname_round_trips() {
     let d = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(d.path().join("Config")).unwrap();

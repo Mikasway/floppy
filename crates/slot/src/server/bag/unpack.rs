@@ -658,6 +658,7 @@ pub(crate) fn keep_card_keys(state: &mut SlotState, card: &SlotState) {
     state.clock_set = card.clock_set;
     state.language_picked = card.language_picked;
     state.wifi_off = card.wifi_off;
+    state.headset = card.headset;
     state.nickname = card.nickname.clone();
     // Set on the console, and only there.
     state.kid_mode = card.kid_mode;

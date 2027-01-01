@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use libloading::Library;
 
+use super::headset::{self, ROUTE};
 use super::jack::{follows_jack, Jack, RouteWatch};
 use super::pacer::Pacer;
 use super::ring::Ring;
@@ -17,6 +18,8 @@ const SND_PCM_STREAM_PLAYBACK: c_int = 0;
 const SND_PCM_FORMAT_S16_LE: c_int = 2;
 const SND_PCM_ACCESS_RW_INTERLEAVED: c_int = 3;
 const CHANNELS: c_uint = 2;
+const SND_PCM_NONBLOCK: c_int = 1;
+const EAGAIN: i64 = 11;
 
 const LATENCY_US: c_uint = 40_000;
 
@@ -86,35 +89,52 @@ impl Alsa {
     fn open_pcm(&self, rate: u32, usb: Option<u32>) -> Result<*mut c_void, AudioError> {
         let mut last = AudioError::NoDevice;
         for name in devices(usb, &DEVICES) {
-            let Ok(cname) = CString::new(name.as_str()) else {
-                continue;
-            };
-            let mut pcm: *mut c_void = std::ptr::null_mut();
-            let err = unsafe { (self.open)(&mut pcm, cname.as_ptr(), SND_PCM_STREAM_PLAYBACK, 0) };
-            if err < 0 || pcm.is_null() {
-                last = AudioError::Device(format!("{name}: {}", self.message(err)));
-                continue;
+            match self.open_named(&name, &name, rate, 0, LATENCY_US) {
+                Ok(pcm) => return Ok(pcm),
+                Err(e) => last = e,
             }
-            let err = unsafe {
-                (self.set_params)(
-                    pcm,
-                    SND_PCM_FORMAT_S16_LE,
-                    SND_PCM_ACCESS_RW_INTERLEAVED,
-                    CHANNELS,
-                    rate,
-                    1,
-                    LATENCY_US,
-                )
-            };
-            if err < 0 {
-                unsafe { (self.close)(pcm) };
-                last = AudioError::Config(format!("{name}: {}", self.message(err)));
-                continue;
-            }
-            eprintln!("slot: audio {name} at {rate} Hz");
-            return Ok(pcm);
         }
         Err(last)
+    }
+
+    /// The headphones at `mac`. Never waited for in a write: out of reach, they would hold the
+    /// thread. Their address stays out of the log.
+    fn open_headset(&self, rate: u32, mac: &str) -> Result<*mut c_void, AudioError> {
+        let name = headset::pcm(mac);
+        self.open_named(&name, "Bluetooth headphones", rate, SND_PCM_NONBLOCK, headset::LATENCY_US)
+    }
+
+    fn open_named(
+        &self,
+        name: &str,
+        said: &str,
+        rate: u32,
+        mode: c_int,
+        latency: c_uint,
+    ) -> Result<*mut c_void, AudioError> {
+        let cname = CString::new(name).map_err(|_| AudioError::NoDevice)?;
+        let mut pcm: *mut c_void = std::ptr::null_mut();
+        let err = unsafe { (self.open)(&mut pcm, cname.as_ptr(), SND_PCM_STREAM_PLAYBACK, mode) };
+        if err < 0 || pcm.is_null() {
+            return Err(AudioError::Device(format!("{said}: {}", self.message(err))));
+        }
+        let err = unsafe {
+            (self.set_params)(
+                pcm,
+                SND_PCM_FORMAT_S16_LE,
+                SND_PCM_ACCESS_RW_INTERLEAVED,
+                CHANNELS,
+                rate,
+                1,
+                latency,
+            )
+        };
+        if err < 0 {
+            unsafe { (self.close)(pcm) };
+            return Err(AudioError::Config(format!("{said}: {}", self.message(err))));
+        }
+        eprintln!("slot: audio {said} at {rate} Hz");
+        Ok(pcm)
     }
 }
 
@@ -229,6 +249,7 @@ struct Playback {
     failing: bool,
     follow_jack: bool,
     usb: Option<u32>,
+    headset: Option<String>,
 }
 
 fn play(ring: &Arc<Ring>, sample_rate: u32) -> Result<Playback, AudioError> {
@@ -241,6 +262,7 @@ fn play(ring: &Arc<Ring>, sample_rate: u32) -> Result<Playback, AudioError> {
         failing: false,
         follow_jack: follows_jack(std::env::var("IS_DSOS").ok().as_deref()),
         usb: present_usb_card(),
+        headset: None,
     })
 }
 
@@ -252,6 +274,7 @@ impl Playback {
         let mut pace = Pacer::new(span);
         let mut route = RouteWatch::new(std::env::var("ALSA_CONFIG_PATH").ok().as_deref());
         let mut usb_checked = Instant::now();
+        let mut settled_at = Instant::now();
         while !stop.load(Ordering::Relaxed) {
             ring.fill(&mut buf);
             let hold = silence.hear(&buf, span) || ring.awake();
@@ -260,6 +283,15 @@ impl Playback {
                 self.release();
                 eprintln!("slot: audio released to follow the new audio route");
             }
+            let headset = ROUTE.now();
+            if headset != self.headset {
+                eprintln!("slot: audio moved {} Bluetooth headphones", if headset.is_some() { "to" } else { "off" });
+                self.headset = headset;
+                self.release();
+                self.failing = false;
+                settled_at = Instant::now() + headset::SETTLE;
+            }
+            let hold = hold && Instant::now() >= settled_at;
             if usb_checked.elapsed() >= USB_CHECK_EVERY {
                 usb_checked = Instant::now();
                 let usb = present_usb_card();
@@ -278,12 +310,16 @@ impl Playback {
                     self.release();
                     eprintln!("slot: audio released after silence");
                 }
-                (None, true) => match self.alsa.open_pcm(self.rate, self.usb) {
+                (None, true) => match self.open_output() {
                     Ok(pcm) => {
                         eprintln!("slot: audio reopened at {:.1} ms", crate::boot_time::ms());
                         self.pcm = Some(pcm);
                         self.failing = false;
                         refused.store(false, Ordering::Relaxed);
+                    }
+                    Err(e) if self.headset.is_some() => {
+                        eprintln!("slot: audio: {e}");
+                        ROUTE.lose();
                     }
                     Err(e) => {
                         refused.store(true, Ordering::Relaxed);
@@ -299,7 +335,9 @@ impl Playback {
                 Some(pcm) => {
                     pace.reset();
                     if !self.write(pcm, &buf, ring) {
-                        if self.usb.is_none() {
+                        if self.headset.is_some() {
+                            ROUTE.lose();
+                        } else if self.usb.is_none() {
                             return;
                         }
                         self.release();
@@ -310,8 +348,16 @@ impl Playback {
         }
     }
 
+    fn open_output(&self) -> Result<*mut c_void, AudioError> {
+        match &self.headset {
+            Some(mac) => self.alsa.open_headset(self.rate, mac),
+            None => self.alsa.open_pcm(self.rate, self.usb),
+        }
+    }
+
     fn write(&self, pcm: *mut c_void, buf: &[i16], ring: &Ring) -> bool {
         let mut written = 0;
+        let mut moved = Instant::now();
         while written < PERIOD_FRAMES {
             let at = written * CHANNELS as usize;
             let frames = unsafe {
@@ -321,6 +367,14 @@ impl Playback {
                     (PERIOD_FRAMES - written) as u64,
                 )
             };
+            if frames == -EAGAIN {
+                if moved.elapsed() >= headset::STUCK {
+                    eprintln!("slot: audio: the Bluetooth headphones take no more sound");
+                    return false;
+                }
+                std::thread::sleep(Duration::from_millis(2));
+                continue;
+            }
             if frames < 0 {
                 ring.note_xrun();
                 let err = unsafe { (self.alsa.recover)(pcm, frames as c_int, 1) };
@@ -331,6 +385,7 @@ impl Playback {
                 continue;
             }
             written += frames as usize;
+            moved = Instant::now();
         }
         true
     }

@@ -138,6 +138,7 @@ pub enum QuickRow {
     Wifi,
     WifiPower,
     Networks,
+    Headset,
     CheckUpdates,
     Server,
     Romm,
@@ -268,7 +269,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 241 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 242 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -393,6 +394,7 @@ impl QuickRow {
         QuickRow::Wifi,
         QuickRow::WifiPower,
         QuickRow::Networks,
+        QuickRow::Headset,
         QuickRow::CheckUpdates,
         QuickRow::Server,
         QuickRow::Romm,
@@ -560,8 +562,9 @@ impl QuickRow {
         QuickRow::ReducedMotion,
     ];
 
-    pub const SYSTEM: [QuickRow; 18] = [
+    pub const SYSTEM: [QuickRow; 19] = [
         QuickRow::Wifi,
+        QuickRow::Headset,
         QuickRow::DateTime,
         QuickRow::Nickname,
         QuickRow::Language,
@@ -972,6 +975,7 @@ impl QuickRow {
             | QuickRow::ShelfMusic
             | QuickRow::SilentStart => &QuickRow::AMBIENCE,
             QuickRow::Wifi
+            | QuickRow::Headset
             | QuickRow::DateTime
             | QuickRow::LidOff
             | QuickRow::BatteryDisplay
@@ -1288,6 +1292,7 @@ impl QuickRow {
             QuickRow::Network => "Tools",
             QuickRow::Wifi | QuickRow::WifiPower => "Wi-Fi",
             QuickRow::Networks => "Network",
+            QuickRow::Headset => "Bluetooth Headset",
             QuickRow::CheckUpdates => "Check for Updates",
             QuickRow::TestVersions => "Test Versions",
             QuickRow::Server => "Gamebit",
@@ -1443,6 +1448,7 @@ impl QuickRow {
                 | QuickRow::GameNotes
                 | QuickRow::GameDescription
                 | QuickRow::PhonePad
+                | QuickRow::Headset
                 | QuickRow::ShelfDescription
                 | QuickRow::Booklet
                 | QuickRow::GameBooklet

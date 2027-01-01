@@ -59,7 +59,9 @@ It's there, and so is a grid. Pick one with `Shelf View` in the settings, shelf 
 
 ### Does slot allow you to pair Bluetooth headphones?
 
-No. Use the headphone jack.
+Yes, on a console whose system has Bluetooth: Settings → System → Bluetooth Headset. It is off until you turn it on. Put the headset in pairing mode, pick `Search for a Headset`, then pick yours in the list. The sound goes to it while it is connected, at a volume of its own, and back to the speaker when it leaves. A Bluetooth headset is always a little late on the picture: for a game where that matters, use the headphone jack.
+
+PSP games played in PPSSPP and PC games brought to the console keep the speaker or the headphone jack.
 
 ### Do you accept contributions?
 No.

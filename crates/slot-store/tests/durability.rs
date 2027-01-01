@@ -264,6 +264,7 @@ fn a_card_from_before_the_settings_keeps_all_its_values() {
             left_stick_dpad: true,
             lid_off_min: None,
             wifi_off: false,
+            headset: false,
             nickname: String::new(),
             network_time: true,
             bezel_gba: BezelPick::Ags102,
