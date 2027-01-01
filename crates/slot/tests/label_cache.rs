@@ -296,11 +296,6 @@ fn a_ps1_disc_cached_block_averaged_is_redrawn_with_lanczos_once() {
     assert_ne!(new, old);
     std::fs::create_dir_all(old.parent().unwrap()).unwrap();
     std::fs::write(&old, block_averaged_cache(&cart, [1, 2, 3])).unwrap();
-    assert_eq!(
-        stale(d.path(), [&cart].into_iter()).len(),
-        1,
-        "a block-averaged disc counted as current"
-    );
     let art = label_art(d.path(), &cart).unwrap();
     assert!(
         art.chunks_exact(4).all(|p| p != [1, 2, 3, 255]),
@@ -310,8 +305,29 @@ fn a_ps1_disc_cached_block_averaged_is_redrawn_with_lanczos_once() {
         new.exists() && !old.exists(),
         "the block-averaged cache was left behind"
     );
-    assert!(stale(d.path(), [&cart].into_iter()).is_empty());
-    assert!(fresh(d.path(), &cart));
+}
+
+/// The shelf shows a disc console's game by its box's front, not by its disc's picture.
+#[test]
+fn a_disc_game_is_made_ready_by_its_front() {
+    let d = tempfile::tempdir().unwrap();
+    let mut cart = cart_with_label(d.path(), [30, 60, 200]);
+    cart.platform = Platform::Ps1;
+    cart.stem = "Disc".into();
+    let waiting = |cart: &Cart| stale(d.path(), [cart].into_iter()).len();
+    assert_eq!((waiting(&cart), fresh(d.path(), &cart)), (0, true), "no front: nothing to make");
+    let front = d.path().join("Boxes/PS1/Disc.front.png");
+    std::fs::create_dir_all(front.parent().unwrap()).unwrap();
+    label_png(&front, 600, 600, [200, 10, 10]);
+    assert_eq!((waiting(&cart), fresh(d.path(), &cart)), (1, false));
+    let mut rebuild = Rebuild::start(d.path(), vec![cart.clone()]);
+    while !rebuild.finished() {
+        assert!(!rebuild.stalled());
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!((waiting(&cart), fresh(d.path(), &cart)), (0, true));
+    label_png(&front, 600, 580, [10, 200, 10]);
+    assert!(!fresh(d.path(), &cart), "a front the player replaced is drawn again");
 }
 
 #[test]
@@ -327,8 +343,6 @@ fn a_ps1_disc_cache_is_never_taken_for_another_disc_block_averaged_one() {
     assert_ne!(kept, d.path().join("Cache/Labels/PS1/X.l3.lz4"));
     assert!(label_art(d.path(), &x_l3).is_some());
     assert!(kept.exists(), "redrawing one disc deleted another's cache");
-    assert!(fresh(d.path(), &x) && fresh(d.path(), &x_l3));
-    assert!(stale(d.path(), [&x, &x_l3].into_iter()).is_empty());
 }
 
 #[test]

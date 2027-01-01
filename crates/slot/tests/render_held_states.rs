@@ -1,6 +1,6 @@
 //! What is said of a quick state the card refuses, over the game: that it waits, that the oldest
 //! went, that a load kept no way back, and the alarm that names it. Both styles, both languages,
-//! each width.
+//! each width; on two panels, over a DS game and over another.
 //! `SCRATCH_PNG_DIR` keeps the pictures.
 
 mod common;
@@ -22,7 +22,7 @@ use slot::screen::Screen;
 use slot_input::Action;
 use slot_store::{write_slot_state, Language, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
+
 use slot_ui::{cart_face, toast_face, TexId, Toast};
 
 const SAID: [Toast; 3] =
@@ -52,12 +52,12 @@ struct Seen {
 }
 
 impl Seen {
-    fn new(lang: Lang, pixel: bool, panel: (u32, u32)) -> Self {
+    fn new(lang: Lang, pixel: bool, panel: (u32, u32), ds: bool) -> Self {
         let fr = lang == Lang::Fr;
         let style = if pixel { "pixel" } else { "normal" };
-        let what = format!("{style}-{}-{}", if fr { "fr" } else { "en" }, panel.0);
-        // Of two panels, only a DS game has its words drawn over it.
-        let ds = panel.0 == 1024;
+        let two = panel.0 == 1024;
+        let game = if two && !ds { "-gba" } else { "" };
+        let what = format!("{style}-{}-{}{game}", if fr { "fr" } else { "en" }, panel.0);
         let carts: &[&str] = if ds { &[] } else { &["Emerald"] };
         let (d, own) = (tmp_root_with_carts(carts), tempfile::tempdir().unwrap());
         if ds {
@@ -68,7 +68,6 @@ impl Seen {
         let state = SlotState {
             clock_set: true,
             cart: Some("Emerald".into()),
-            pixel_ui: pixel,
             language: if fr { Language::French } else { Language::English },
             language_picked: true,
             ..SlotState::default()
@@ -79,11 +78,13 @@ impl Seen {
             mounted: has_a_card,
             ..Place::sound(own.path().join("slot-saves"))
         });
-        a.set_two_panels(ds);
+        a.set_two_panels(two);
         a.set_panel(panel);
         #[cfg(feature = "nds")]
-        a.set_platform(slot_store::Platform::Nds);
-        set_pixel(pixel);
+        if ds {
+            a.set_platform(slot_store::Platform::Nds);
+        }
+
         set_lang(lang);
         let size = (a.canvas().w as u32, a.canvas().h as u32);
         let mut r = Raster::new();
@@ -102,6 +103,9 @@ impl Seen {
         a.set_toast_faces(toasts.clone());
         a.set_snapshot(StubSnapshot::boxed());
         a.on_core_ready();
+        if two && !ds {
+            a.set_game_ready(true);
+        }
         for _ in 0..120 {
             a.update(1.0 / 60.0);
         }
@@ -136,8 +140,8 @@ impl Seen {
     }
 }
 
-fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
-    let mut s = Seen::new(lang, pixel, panel);
+fn check(lang: Lang, pixel: bool, panel: (u32, u32), ds: bool) {
+    let mut s = Seen::new(lang, pixel, panel, ds);
     let mut all = Vec::new();
     let steps = [
         ("1-state-waits", Action::SaveState, Toast::StateWaits, 1),
@@ -165,16 +169,15 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
 #[test]
 fn a_state_that_waits_the_oldest_lost_and_no_way_back_are_drawn() {
     std::env::remove_var("SLOT_LANG");
-    let panels: &[(u32, u32)] = match cfg!(feature = "nds") {
-        true => &[(1024, 768)],
-        false => &[(640, 480), (720, 480)],
+    let panels: &[((u32, u32), bool)] = match cfg!(feature = "nds") {
+        true => &[((1024, 768), true), ((1024, 768), false)],
+        false => &[((640, 480), false), ((720, 480), false)],
     };
-    for &panel in panels {
+    for &(panel, ds) in panels {
         for lang in [Lang::Fr, Lang::En] {
-            for pixel in [false, true] {
-                check(lang, pixel, panel);
-            }
+            let pixel = true;
+            check(lang, pixel, panel, ds);
         }
     }
-    set_pixel(false);
+
 }

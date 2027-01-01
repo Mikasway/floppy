@@ -12,6 +12,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Where a save goes before a blank, cut or unreadable one is replaced on this console.
 pub const BACKUPS: &str = "Backups/saves";
+/// Where the file of a collection goes before it is deleted.
+pub(crate) const COLLECTIONS: &str = "Backups/collections";
 /// Where a save or a state goes before the page puts another in its place.
 pub const WEB: &str = "Backups/web";
 /// Where a save goes before the older one a loaded state brought back is written over it.

@@ -1,5 +1,5 @@
-//! Sync between the consoles of one player: saves, Favorites, Finished marks, collections,
-//! and word of a newer Floppy.
+//! Sync between the consoles of one player: saves, Favorites, Finished marks, notes,
+//! statuses, hidden games, play time, and word of a newer Floppy.
 //!
 //! Consoles are linked once with a 4-digit code (one shows it, the other types it); they then
 //! share a secret, find each other on the same Wi-Fi and sync by themselves: every few minutes,
@@ -9,6 +9,8 @@
 //! Everything runs on one thread of its own ([`Syncer::spawn`]); the shelf sends [`SyncCmd`]s and
 //! reads [`SyncEvent`]s each frame.
 
+mod choice_merge;
+mod choices;
 pub mod clash;
 pub mod conf;
 pub mod files;
@@ -16,6 +18,7 @@ pub mod proto;
 pub mod session;
 pub mod whole;
 
+pub use choices::forget_hidden;
 use conf::{Peer, SyncConf};
 use proto::{MAGIC, PORT};
 use session::{Failure, Outcome};
@@ -72,7 +75,7 @@ pub enum SyncEvent {
     Failed {
         asked: bool,
     },
-    /// Favorites, Finished or collections changed here in a sync that did not go to its end,
+    /// Favorites, Finished or statuses changed here in a sync that did not go to its end,
     /// whichever console called: the shelf rereads them.
     Lists,
     /// The consoles of the group, as now known.

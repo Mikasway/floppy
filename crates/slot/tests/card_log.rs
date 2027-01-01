@@ -2,7 +2,7 @@ mod common;
 
 use std::sync::atomic::Ordering;
 
-use common::{app_playing_with_card_log, tmp_root_with_carts, STUB_KERNEL_LINE};
+use common::{app_playing_with_card_log, tmp_root_with_carts, CLOCK_IS_SET, STUB_KERNEL_LINE};
 use slot::card_log::CARD_LOG_NAME;
 
 fn lock_the_card(root: &std::path::Path) {
@@ -41,6 +41,22 @@ fn a_card_turning_read_only_is_logged_off_the_card() {
 }
 
 #[test]
+fn the_card_log_is_on_the_time_of_the_city() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let mut state = slot_store::read_slot_state(d.path());
+    state.zone = slot_store::Zone::parse("Europe/Paris").unwrap();
+    slot_store::write_slot_state(d.path(), &state).unwrap();
+    let off_card = tempfile::tempdir().unwrap();
+    let log = off_card.path().join(CARD_LOG_NAME);
+    let (mut a, read_only) = app_playing_with_card_log(d.path(), "Emerald", Some(log.clone()));
+    read_only.store(true, Ordering::Relaxed);
+    a.tick_ms(3_100);
+    let text = std::fs::read_to_string(&log).unwrap();
+    let summer = slot_store::format_stamp(CLOCK_IS_SET + 2 * 3_600);
+    assert!(text.starts_with(&summer), "{summer}: {text}");
+}
+
+#[test]
 fn a_refused_autosave_logs_the_error_it_got() {
     let d = tmp_root_with_carts(&["Emerald"]);
     let off_card = tempfile::tempdir().unwrap();
@@ -53,7 +69,35 @@ fn a_refused_autosave_logs_the_error_it_got() {
     assert!(a.card_alarm());
     let text = std::fs::read_to_string(&log).unwrap();
     assert!(text.contains("alarm on read-only false"), "{text}");
+    // The screen names the game alone.
+    assert!(text.contains(" alarm names Emerald.state\n"), "{text}");
+    // Once, however long the alarm stays.
+    for at in 1..40 {
+        a.tick_ms(300_010 + at * 1_000);
+        a.settle_saves();
+    }
+    let text = std::fs::read_to_string(&log).unwrap();
+    assert_eq!(text.matches(" alarm names Emerald.state\n").count(), 1, "{text}");
     assert!(text.contains("  write failed: autosave: "), "{text}");
+}
+
+/// The alarm was on before any file failed: the log still says which one did.
+#[test]
+fn a_file_refused_once_the_alarm_is_on_is_in_the_log() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let off_card = tempfile::tempdir().unwrap();
+    let log = off_card.path().join(CARD_LOG_NAME);
+    let (mut a, read_only) = app_playing_with_card_log(d.path(), "Emerald", Some(log.clone()));
+    read_only.store(true, Ordering::Relaxed);
+    a.tick_ms(3_100);
+    assert!(a.card_alarm());
+    assert!(!std::fs::read_to_string(&log).unwrap().contains("alarm names"));
+    lock_the_card(d.path());
+    a.tick_ms(300_000);
+    a.settle_saves();
+    a.tick_ms(300_010);
+    let text = std::fs::read_to_string(&log).unwrap();
+    assert!(text.contains(" alarm names Emerald.state\n"), "{text}");
 }
 
 #[test]

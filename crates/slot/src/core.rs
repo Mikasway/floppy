@@ -5,12 +5,7 @@ use slot_store::{Core, GbColors, Platform};
 
 use crate::root;
 
-pub use slot_store::SUNLIGHT_MAX;
-
 const CORE_ENV: &str = "SLOT_CORE";
-
-pub const SUNLIGHT_OPTION: &str = "mgba_solar_sensor_level";
-const SUNLIGHT_NOON: i64 = 8;
 
 pub fn dylib_name(core: Core) -> String {
     #[cfg(feature = "nds")]
@@ -115,8 +110,9 @@ fn open_ds(root: &Path, paths: &[PathBuf]) -> Opened {
     let bios = root::bios_dir(root);
     for path in paths.iter().filter(|p| p.exists()) {
         match slot_retro::DsperateCore::open(path, &bios) {
-            Ok(core) => {
+            Ok(mut core) => {
                 eprintln!("slot: core {}", path.display());
+                core.set_language(slot_store::game_language().ds());
                 return Opened {
                     core: Box::new(core),
                     named: true,
@@ -182,10 +178,11 @@ fn open_named(
         Core::MelonDs => root::saves_dir(root).join(Platform::Nds.dir_name()),
         _ => saves,
     };
-    // FinalBurn Neo has its own file there, off the card: see [`crate::romset_save`].
-    let saves = match core {
-        Core::Fbneo => crate::romset_save::dir(),
-        _ => saves,
+    // A guest's core writes its own files away from both the card and the host's staged save.
+    let saves = match (crate::two_players::guest(core, link), core) {
+        (true, _) => crate::two_players::guest_saves(),
+        (false, Core::Fbneo) => crate::romset_save::dir(),
+        (false, _) => saves,
     };
     let neo_options = neo_geo_options(core, &bios);
     let options = match neo_options.is_empty() {
@@ -196,7 +193,11 @@ fn open_named(
         if !path.exists() {
             continue;
         }
-        match LibretroCore::open_preset(path, &bios, &saves, options) {
+        let made = match core {
+            Core::Nodosumi => open_dreamcast(path, &bios, &saves, options),
+            _ => LibretroCore::open_preset(path, &bios, &saves, options),
+        };
+        match made {
             Ok(mut opened) => {
                 apply_core_options(
                     &mut opened,
@@ -210,7 +211,7 @@ fn open_named(
                 apply_blending_off(&mut opened, core);
                 opened.set_takes_xy(matches!(
                     core,
-                    Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo
+                    Core::Pcsx | Core::Nodosumi | Core::Snes9x | Core::Snes9x2005 | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo
                 ));
                 // melonDS: the DS's own X and Y, and both screens kept whole (256x384) for the
                 // DS view, as DSperate hands them over.
@@ -225,7 +226,7 @@ fn open_named(
                 opened.set_whole_frames(core == Core::GenesisPlusGx);
                 opened.set_answers_av(matches!(
                     core,
-                    Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Nestopia | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo
+                    Core::Pcsx | Core::Nodosumi | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Nestopia | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo
                 ));
                 if let Some(player) = link {
                     apply_link_options(&mut opened, core, player);
@@ -237,6 +238,31 @@ fn open_named(
         }
     }
     None
+}
+
+/// The Dreamcast's core draws with the console's graphics chip, from a folder of its own.
+#[cfg(target_os = "linux")]
+fn open_dreamcast(
+    path: &Path,
+    bios: &Path,
+    saves: &Path,
+    options: &[(&str, &str)],
+) -> Result<LibretroCore, slot_retro::CoreError> {
+    let system = crate::dreamcast::prepare(bios, Path::new(crate::dreamcast::SYSTEM))?;
+    let target = Box::new(crate::hardware_screen::ScreenTarget::default());
+    let mut opened = LibretroCore::open_with_hardware(path, &system, saves, options, target)?;
+    opened.set_card_folder(system.join("dc/vmu"));
+    Ok(opened)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn open_dreamcast(
+    _: &Path,
+    _: &Path,
+    _: &Path,
+    _: &[(&str, &str)],
+) -> Result<LibretroCore, slot_retro::CoreError> {
+    Err(slot_retro::CoreError::Unsupported("the Dreamcast needs the console's screen".into()))
 }
 
 /// The Neo Geo's BIOS and region (Settings > Game) as the core's options, given before it
@@ -301,7 +327,7 @@ pub fn colour_option(
     match which {
         #[cfg(feature = "nds")]
         Core::Dsperate | Core::MelonDs => None,
-        Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo | Core::Nestopia => None,
+        Core::Pcsx | Core::Nodosumi | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo | Core::Nestopia => None,
         Core::Mgba => Some((
             "mgba_color_correction",
             if on && platform == Platform::Gb {
@@ -346,18 +372,13 @@ pub fn apply_game_boy_player(
     }
 }
 
-pub fn sunlight_at(local_secs: i64) -> u8 {
-    let from_noon = (local_secs.rem_euclid(86_400) / 60 - 720).abs();
-    (SUNLIGHT_NOON * (360 - from_noon) / 360).max(0) as u8
-}
-
 pub fn blending_off(which: Core) -> (&'static str, &'static str) {
     match which {
         Core::Mgba => ("mgba_interframe_blending", "OFF"),
         Core::Gpsp => ("gpsp_frame_mixing", "disabled"),
         Core::Gambatte => ("gambatte_mix_frames", "disabled"),
         // Never set: `apply_blending_off` leaves the home console cores as they are.
-        Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo | Core::Nestopia => ("", ""),
+        Core::Pcsx | Core::Nodosumi | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo | Core::Nestopia => ("", ""),
         #[cfg(feature = "nds")]
         Core::Dsperate => ("dsperate_blending", "off"),
         // Never set either: melonDS has no frame blending.
@@ -367,7 +388,7 @@ pub fn blending_off(which: Core) -> (&'static str, &'static str) {
 }
 
 pub fn apply_blending_off(core: &mut LibretroCore, which: Core) {
-    if matches!(which, Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo | Core::Nestopia) {
+    if matches!(which, Core::Pcsx | Core::Nodosumi | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo | Core::Nestopia) {
         return;
     }
     #[cfg(feature = "nds")]
@@ -379,6 +400,10 @@ pub fn apply_blending_off(core: &mut LibretroCore, which: Core) {
 }
 
 pub fn apply_link_options(core: &mut LibretroCore, which: Core, player: u8) {
+    if crate::two_players::shares(which) {
+        core.plug_second_pad();
+        eprintln!("slot: core: a second pad plugged in, player {player} here");
+    }
     if which != Core::Mgba {
         return;
     }
@@ -478,12 +503,21 @@ pub fn apply_core_options(
 ) {
     let no_frameskip = matches!(
         which,
-        Core::Gambatte | Core::Pcsx | Core::Ppsspp | Core::Snes9x2005 | Core::Nestopia
+        Core::Gambatte | Core::Pcsx | Core::Nodosumi | Core::Ppsspp | Core::Snes9x2005 | Core::Nestopia
     );
     #[cfg(feature = "nds")]
     let no_frameskip = no_frameskip || which == Core::MelonDs;
     if !no_frameskip {
         core.set_option(&format!("{}_frameskip", which.as_str()), "auto");
+    }
+    if which == Core::Ppsspp {
+        core.set_option("ppsspp_language", slot_store::game_language().name());
+    }
+    // A real firmware of the player's keeps the language it was set to, as with DSperate.
+    #[cfg(feature = "nds")]
+    if which == Core::MelonDs {
+        core.set_option("melonds_language", slot_store::game_language().name());
+        core.set_option("melonds_use_fw_settings", "enabled");
     }
     if which == Core::Mgba {
         core.set_option("mgba_sgb_borders", "OFF");

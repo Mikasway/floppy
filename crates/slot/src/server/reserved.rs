@@ -8,17 +8,19 @@ use super::files::same_inode;
 use super::paths::Refused;
 
 /// Accounts, networks, and what tells one card from another: never in a bag either.
-pub(super) const SECRETS: [&str; 6] = [
+pub(super) const SECRETS: [&str; 7] = [
     "wifi.conf",
     "sync.conf",
     "romm.conf",
+    crate::nas::SETTINGS,
     "retroachievements.toml",
     "card-id.txt",
     AUTH,
 ];
 const AUTH: &str = "auth.json";
 /// The rest of `Config` the page leaves alone. A bag may bring the first two.
-const KEPT: [&str; 7] = [
+const KEPT: [&str; 9] = [
+    crate::custom_theme::FOLDER,
     "slot.state",
     "visibility.txt",
     "sync",
@@ -27,6 +29,7 @@ const KEPT: [&str; 7] = [
     "romm_games.txt",
     "romm_saves.txt",
     "romm_states.txt",
+    "nas-copy.json",
 ];
 const ACHIEVEMENTS: [&str; 2] = ["Saves", "RetroAchievements"];
 const BACKUPS: &str = "Backups";

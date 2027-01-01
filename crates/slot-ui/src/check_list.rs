@@ -1,11 +1,13 @@
 //! A list of rows to tick: a check box, the row's name and a count on the right, in the quick
-//! menu's type, pointer, rows and scroll bar (the Auto Collections screen).
+//! menu's type, pointer, rows and scroll bar (the player's collections).
 
 use crate::draw::{Canvas, Draw};
 use crate::icon::gold_ink;
+use crate::list_parts::{draw_row_label, draw_row_value, ink_w};
 use crate::network_menu::{net_row_top, net_window, NetFace};
 use crate::plate::UndoFace;
 use crate::power_menu::{MENU_H, MENU_PAD};
+use crate::readable;
 use crate::quick_menu::{
     draw_menu_ground, row_ink, POINTER_BLEED, POINTER_GAP, QUICK_VALUE_GAP, TYPE_DROP,
 };
@@ -28,7 +30,8 @@ pub struct CheckLine {
     /// Where the label may be cut short.
     pub cuts: crate::LabelCuts,
     pub count: Option<[NetFace; 2]>,
-    pub on: bool,
+    /// None for a row with nothing to tick: its name takes the place of the box.
+    pub on: Option<bool>,
 }
 
 pub struct CheckList<'a> {
@@ -95,26 +98,28 @@ impl CheckList<'_> {
         let (start, len) = net_window(self.canvas, count, self.selected);
         for at in start..start + len {
             let line = &self.lines[at];
-            let top = net_row_top(self.canvas, count, self.selected, at);
+            let top = net_row_top(self.canvas, count, self.selected, at) + readable::lead(readable::pitch());
             let lit = at == self.selected;
             let y = top + TYPE_DROP;
+            let label = line.label[lit as usize];
             let count_x = match line.count {
                 Some(count) => {
-                    let count = count[lit as usize];
-                    let x = right - (count.1 as f32 - pad);
-                    push(out, count, x, y);
-                    x
+                    let room = right - CHECK_LABEL_X - ink_w(label) - QUICK_VALUE_GAP;
+                    draw_row_value(out, count[lit as usize], right, y, room)
                 }
-                None => right,
+                None => right + pad,
             };
-            let check = self.boxes[line.on as usize][lit as usize];
-            let box_y = y + (MENU_H as f32 - check.2 as f32) / 2.0;
-            push(out, check, CHECK_BOX_X, box_y);
-            let (tex, w, h) = line.label[lit as usize];
-            let room = count_x + pad - QUICK_VALUE_GAP - CHECK_LABEL_X;
-            crate::list_parts::draw_fitted_label(
-                out, (tex, w, h), &line.cuts, CHECK_LABEL_X, y, room, lit,
-            );
+            let label_x = match line.on {
+                Some(on) => {
+                    let check = self.boxes[on as usize][lit as usize];
+                    let box_y = y + (MENU_H as f32 - check.2 as f32) / 2.0;
+                    push(out, check, CHECK_BOX_X, box_y);
+                    CHECK_LABEL_X
+                }
+                None => CHECK_BOX_X,
+            };
+            let room = count_x - QUICK_VALUE_GAP - label_x;
+            draw_row_label(out, label, &line.cuts, label_x, y, room, lit, None);
             if let (true, Some(pointer)) = (lit, self.pointer) {
                 let px = CHECK_BOX_X - POINTER_GAP - pointer.1 as f32;
                 push(out, pointer, px, y - POINTER_BLEED as f32);

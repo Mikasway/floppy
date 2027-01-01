@@ -278,22 +278,27 @@ fn other_shortcuts_may_still_share_a_binding() {
     assert_eq!(keys.get(Shortcut::FastForward), plain(Device::L1));
 }
 
+/// Boktai's sun is gone: a card that still names its shortcuts keeps all the others.
 #[test]
-fn the_sunlight_shortcuts_start_unbound_and_round_trip_through_the_file() {
-    for (shortcut, label, key) in [
-        (Shortcut::SunlightUp, "Sunlight Up", "sunlight_up=r1"),
-        (Shortcut::SunlightDown, "Sunlight Down", "sunlight_down=r1"),
-    ] {
-        assert_eq!(ShortcutKeys::default().get(shortcut), None);
-        assert_eq!(shortcut.label(), label);
-        let d = card();
-        let mut keys = ShortcutKeys::default();
-        keys.set(shortcut, plain(Device::R1));
-        write_shortcuts(d.path(), &keys).unwrap();
-        assert_eq!(read_shortcuts(d.path()).get(shortcut), plain(Device::R1));
-        let text = std::fs::read_to_string(d.path().join("Config/shortcuts.txt")).unwrap();
-        assert!(text.contains(key), "{text}");
-    }
+fn a_file_with_the_old_sunlight_lines_keeps_every_other_shortcut() {
+    let d = card();
+    std::fs::create_dir_all(d.path().join("Config")).unwrap();
+    std::fs::write(
+        d.path().join("Config/shortcuts.txt"),
+        "save_state=select+l1\nsunlight_up=r1\nrewind=none\nsunlight_down=select+x\nreset=r1\nguide=l1\n",
+    )
+    .unwrap();
+    let keys = read_shortcuts(d.path());
+    let mut wanted = ShortcutKeys::default();
+    wanted.set(Shortcut::SaveState, Binding::with(Modifier::Select, Device::L1));
+    wanted.set(Shortcut::Rewind, None);
+    wanted.set(Shortcut::Reset, plain(Device::R1));
+    wanted.set(Shortcut::Guide, plain(Device::L1));
+    assert_eq!(keys, wanted);
+    write_shortcuts(d.path(), &keys).unwrap();
+    assert_eq!(read_shortcuts(d.path()), wanted);
+    let text = std::fs::read_to_string(d.path().join("Config/shortcuts.txt")).unwrap();
+    assert!(!text.contains("sunlight"), "{text}");
 }
 
 #[test]

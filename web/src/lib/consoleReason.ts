@@ -4,6 +4,8 @@ import type en from '@/i18n/en/reason'
 /** The words of the console for each reason the page can tell. `"{name}"` stands for a name it quotes. */
 export const SAID: Record<keyof typeof en, string> = {
   noGame: 'game not found',
+  invalidCollectionName: 'invalid collection name',
+  invalidCollectionCover: 'invalid PNG cover',
   notPng: 'label must be a png',
   readOnly: 'the card is read-only',
   notStored: 'the card could not store the file',

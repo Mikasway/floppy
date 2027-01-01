@@ -98,6 +98,7 @@ pub struct OverlayRequest {
     pub serial: u64,
     pub tile: Option<std::path::PathBuf>,
     pub both: Option<std::path::PathBuf>,
+    pub gamebit_frame: Option<std::path::PathBuf>,
     pub top: Option<std::path::PathBuf>,
     pub bottom: Option<std::path::PathBuf>,
 }
@@ -109,6 +110,7 @@ pub struct DecodedOverlay {
     pub serial: u64,
     pub tile: Option<Rgba>,
     pub both: Option<Rgba>,
+    pub gamebit_frame: bool,
     pub top: Option<Rgba>,
     pub bottom: Option<Rgba>,
 }
@@ -130,12 +132,26 @@ impl OverlayLoader {
                         req = newer;
                     }
                     let load = |p: &Option<std::path::PathBuf>| p.as_deref().and_then(decode_rgba);
-                    let done = DecodedOverlay {
-                        serial: req.serial,
-                        tile: load(&req.tile),
-                        both: load(&req.both),
-                        top: load(&req.top),
-                        bottom: load(&req.bottom),
+                    let custom = req
+                        .gamebit_frame
+                        .as_deref()
+                        .and_then(crate::custom_theme::read_frame);
+                    let done = if let Some(frame) = custom {
+                        DecodedOverlay {
+                            serial: req.serial,
+                            both: Some(frame),
+                            gamebit_frame: true,
+                            ..Default::default()
+                        }
+                    } else {
+                        DecodedOverlay {
+                            serial: req.serial,
+                            tile: load(&req.tile),
+                            both: load(&req.both),
+                            top: load(&req.top),
+                            bottom: load(&req.bottom),
+                            gamebit_frame: false,
+                        }
                     };
                     if outbox.send(done).is_err() {
                         return;

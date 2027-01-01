@@ -127,7 +127,7 @@ fn the_open_cart_starts_as_the_shelf_cart_and_lands_where_the_mockup_has_it() {
         shelf_cart(Canvas::FRAMED),
         Placed {
             x: 180.0,
-            y: 134.0,
+            y: 164.0,
             w: 360.0,
             h: 212.0
         }
@@ -260,16 +260,11 @@ fn board_units_land_on_the_panel_at_one_and_a_half_times() {
 }
 
 #[test]
-fn a_socket_names_its_core_and_stays_open_in_the_middle() {
+fn a_socket_stays_open_in_the_middle() {
     for core in Core::ALL {
         let face = socket_face(core);
         assert_eq!((face.w, face.h), (big(SOCKET_W), big(SOCKET_H)));
     }
-    assert_ne!(
-        socket_face(Core::Mgba).rgba,
-        socket_face(Core::Gpsp).rgba,
-        "both sockets wear the same name"
-    );
     let open = socket_face(Core::Mgba)
         .rgba
         .chunks_exact(4)
@@ -301,24 +296,11 @@ fn the_chip_is_padded_clear_on_every_side() {
 }
 
 #[test]
-fn a_seated_chip_wears_its_name_and_a_flying_one_is_blank() {
-    let differs = |a: &CartFace, b: &CartFace| {
-        a.rgba
-            .chunks_exact(4)
-            .zip(b.rgba.chunks_exact(4))
-            .filter(|(p, q)| p[..3] != q[..3])
-            .count()
-    };
+fn a_chip_keeps_its_body_when_its_name_is_drawn_separately() {
     let blank = chip_face(None);
-    assert!(
-        differs(&chip_face(Some(Core::Mgba)), &blank) > 20,
-        "mGBA left no name"
-    );
-    assert_ne!(
-        chip_face(Some(Core::Mgba)).rgba,
-        chip_face(Some(Core::Gpsp)).rgba,
-        "both cores wear the same mark"
-    );
+    for core in Core::ALL {
+        assert!(chip_face(Some(core)).rgba == blank.rgba, "{core:?} was drawn on the body");
+    }
 }
 
 #[test]
@@ -339,56 +321,6 @@ fn the_shadow_is_darkest_in_the_middle_and_gone_at_the_corners() {
     assert_eq!((s.w, s.h), (SHADOW_W, SHADOW_H));
     assert!(alpha(&s, SHADOW_W / 2, SHADOW_H / 2) > alpha(&s, SHADOW_W / 8, SHADOW_H / 2));
     assert_eq!(alpha(&s, 0, 0), 0);
-}
-
-#[test]
-fn the_seated_chips_name_is_antialiased_against_the_body() {
-    let red = |face: &CartFace, x: u32, y: u32| face.rgba[((y * face.w + x) * 4) as usize];
-    for core in [Core::Mgba, Core::Gpsp] {
-        let named = chip_face(Some(core));
-        let blank = chip_face(None);
-        let soft = (0..named.h)
-            .flat_map(|y| (0..named.w).map(move |x| (x, y)))
-            .filter(|&(x, y)| {
-                alpha(&named, x, y) == 255
-                    && red(&named, x, y) != red(&blank, x, y)
-                    && (0x40..0xc0).contains(&red(&named, x, y))
-            })
-            .count();
-        assert!(
-            soft > 5,
-            "{core:?}'s name has only {soft} antialiased pixels"
-        );
-    }
-}
-
-#[test]
-fn a_versioned_chip_and_socket_keep_their_lowercase_v() {
-    let chip = slot_ui::chip_face_text("v1.12.0");
-    assert_eq!(
-        (chip.w, chip.h),
-        (
-            big(CHIP_W) + 2 * big(TURN_PAD),
-            big(CHIP_H) + 2 * big(TURN_PAD)
-        )
-    );
-    assert_ne!(
-        chip.rgba,
-        slot_ui::chip_face_text("V1.12.0").rgba,
-        "the chip's v was capitalised"
-    );
-    assert_ne!(
-        chip.rgba,
-        chip_face(None).rgba,
-        "the chip carries no version"
-    );
-    let socket = slot_ui::socket_face_text("v1.10.0");
-    assert_eq!((socket.w, socket.h), (big(SOCKET_W), big(SOCKET_H)));
-    assert_ne!(
-        socket.rgba,
-        slot_ui::socket_face_text("V1.10.0").rgba,
-        "the socket's v was capitalised"
-    );
 }
 
 #[test]
@@ -413,22 +345,6 @@ fn the_floppy_update_mark_has_a_transparent_background_and_horizontal_layout() {
     };
     assert!(opaque(77, 142) > 2500, "missing disquette on the left");
     assert!(opaque(157, 282) > 500, "missing wordmark on the right");
-}
-
-#[test]
-fn the_baseos_cart_is_black_with_a_white_wordmark() {
-    let cart = slot_ui::baseos_cart_face();
-    assert_eq!((cart.w, cart.h), (360, 212));
-    let [r, g, b] = rgb(&cart, 20, 100);
-    assert!(
-        r < 60 && g < 60 && b < 60,
-        "the shell is not black: {r},{g},{b}"
-    );
-    let white = (60..300)
-        .flat_map(|x| (60..190).map(move |y| (x, y)))
-        .filter(|&(x, y)| rgb(&cart, x, y).iter().all(|&c| c > 220))
-        .count();
-    assert!(white > 100, "no white wordmark: {white}");
 }
 
 #[test]

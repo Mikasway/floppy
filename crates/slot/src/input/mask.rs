@@ -1,6 +1,6 @@
 use slot_input::{Action, Btn};
 use slot_retro::ButtonMask;
-use slot_store::{Controls, GameButton, Modifier};
+use slot_store::{Binding, Controls, GameButton, Modifier, Platform};
 
 use super::bind::device_btn;
 
@@ -28,18 +28,18 @@ impl Pad {
     pub fn mask(&self, controls: &Controls) -> ButtonMask {
         let bits = GameButton::ALL
             .into_iter()
-            .filter(|g| {
-                controls.game(*g).is_some_and(|binding| {
-                    let b = device_btn(binding.button);
-                    match binding.modifier {
-                        None => self.held.contains(&b),
-                        Some(Modifier::Menu) => self.chorded.contains(&b),
-                        Some(Modifier::Select | Modifier::Button(_)) => false,
-                    }
-                })
-            })
+            .filter(|g| controls.game(*g).is_some_and(|binding| self.holds(binding)))
             .fold(0, |bits, g| bits | bit(g));
         ButtonMask(bits)
+    }
+
+    pub fn holds(&self, binding: Binding) -> bool {
+        let b = device_btn(binding.button);
+        match binding.modifier {
+            None => self.held.contains(&b),
+            Some(Modifier::Menu) => self.chorded.contains(&b),
+            Some(Modifier::Select | Modifier::Button(_)) => false,
+        }
     }
 
     /// L2 and R2 held down, as the PlayStation's own buttons.
@@ -57,6 +57,15 @@ impl Pad {
     pub fn clear(&mut self) {
         self.held.clear();
         self.chorded.clear();
+    }
+}
+
+/// Every button a game of `platform` has.
+pub fn buttons_of(platform: Platform) -> u16 {
+    let own = GameButton::of(platform).iter().fold(0, |bits, g| bits | bit(*g));
+    match platform {
+        Platform::Ps1 => own | ButtonMask::L2 | ButtonMask::R2,
+        _ => own,
     }
 }
 

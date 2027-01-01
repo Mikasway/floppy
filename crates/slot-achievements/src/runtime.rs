@@ -42,6 +42,25 @@ unsafe extern "C" {
         presence_size: usize,
         indicators: *mut RawIndicators,
     ) -> usize;
+    fn slot_ra_direct_room(runtime: *const c_void) -> usize;
+    fn slot_ra_direct(
+        runtime: *mut c_void,
+        regions: *const RawRegion,
+        region_count: usize,
+        kept: *mut c_void,
+        earned: *mut u32,
+        capacity: usize,
+        indicators: *mut RawIndicators,
+    ) -> usize;
+    fn slot_ra_direct_presence(runtime: *mut c_void, text: *mut c_char, size: usize);
+}
+
+/// `slot_region` in direct.c.
+#[repr(C)]
+struct RawRegion {
+    start: u32,
+    len: usize,
+    data: *const u8,
 }
 
 pub(crate) struct Runtime {
@@ -51,7 +70,12 @@ pub(crate) struct Runtime {
     script: String,
     indicators: RawIndicators,
     progress: Option<(u32, String, Instant)>,
+    /// Room for direct.c to keep the values of the last frame, in 8-byte words.
+    kept: Vec<u64>,
 }
+
+// SAFETY: rcheevos keeps nothing per thread, and the pointer is this value's alone.
+unsafe impl Send for Runtime {}
 
 impl Runtime {
     pub fn new() -> Option<Self> {
@@ -62,6 +86,7 @@ impl Runtime {
             script: String::new(),
             indicators: RawIndicators::default(),
             progress: None,
+            kept: Vec::new(),
         })
     }
 
@@ -185,6 +210,55 @@ impl Runtime {
                 &mut self.indicators,
             )
         };
+        self.follow_progress();
+        &self.earned[..count]
+    }
+
+    /// A frame read in the core's own memory, `regions` being its places in RetroAchievements'
+    /// address space. What reads anywhere else is not earned, and the others go on.
+    pub fn frame_direct(&mut self, regions: &[(u32, &[u8])]) -> &[u32] {
+        let raw: Vec<RawRegion> = regions
+            .iter()
+            .map(|(start, bytes)| RawRegion {
+                start: *start,
+                len: bytes.len(),
+                data: bytes.as_ptr(),
+            })
+            .collect();
+        // SAFETY: the regions outlive the call, `kept` has the room direct.c asks for and
+        // `earned` one place for each active achievement.
+        let count = unsafe {
+            let room = slot_ra_direct_room(self.ptr.as_ptr());
+            self.kept.resize(room.div_ceil(8), 0);
+            slot_ra_direct(
+                self.ptr.as_ptr(),
+                raw.as_ptr(),
+                raw.len(),
+                self.kept.as_mut_ptr().cast(),
+                self.earned.as_mut_ptr(),
+                self.earned.len(),
+                &mut self.indicators,
+            )
+        };
+        self.follow_progress();
+        &self.earned[..count]
+    }
+
+    /// The rich presence after [`Self::frame_direct`], which leaves it out: once a second is
+    /// enough.
+    pub fn presence_direct(&mut self) -> String {
+        // SAFETY: `presence` is written within its length.
+        unsafe {
+            slot_ra_direct_presence(
+                self.ptr.as_ptr(),
+                self.presence.as_mut_ptr().cast(),
+                self.presence.len(),
+            );
+        }
+        self.presence()
+    }
+
+    fn follow_progress(&mut self) {
         if self.indicators.valid == 0 {
             self.clear_indicators();
         } else if self.indicators.progress_id != 0 {
@@ -205,7 +279,6 @@ impl Runtime {
                 }
             }
         }
-        &self.earned[..count]
     }
 }
 

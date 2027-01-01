@@ -23,27 +23,24 @@ fn the_date_reads_day_first_in_french_and_month_first_in_english() {
         ),
     ] {
         set_lang(lang);
-        for pixel in [false, true] {
-            slot_ui::text::set_pixel(pixel);
-            let mut c = ClockPicker::new(NOON_12_AUGUST_2026, Zone::ALL[0], true);
-            while c.row() != ClockRow::Date {
-                c.down();
-            }
-            assert_eq!(c.value_text(ClockRow::Date), want, "{lang:?}");
-            c.a();
-            let mut carets = Vec::new();
-            for part in parts {
-                assert_eq!(c.part(), Some(part), "{lang:?}");
-                carets.push(c.faces().caret.expect("a caret").0);
-                c.right();
-            }
-            assert!(
-                carets.windows(2).all(|p| p[0] < p[1]),
-                "{lang:?}, pixel {pixel}: the caret jumps about: {carets:?}"
-            );
+
+        let mut c = ClockPicker::new(NOON_12_AUGUST_2026, Zone::ALL[0], true);
+        while c.row() != ClockRow::Date {
+            c.down();
         }
+        assert_eq!(c.value_text(ClockRow::Date), want, "{lang:?}");
+        c.a();
+        let mut carets = Vec::new();
+        for part in parts {
+            assert_eq!(c.part(), Some(part), "{lang:?}");
+            carets.push(c.faces().caret.expect("a caret").0);
+            c.right();
+        }
+        assert!(
+            carets.windows(2).all(|p| p[0] < p[1]),
+            "{lang:?}: the caret jumps about: {carets:?}"
+        );
     }
-    slot_ui::text::set_pixel(false);
 
     // Day first, a day must outlive the shorter months on the way to its own.
     set_lang(Lang::Fr);

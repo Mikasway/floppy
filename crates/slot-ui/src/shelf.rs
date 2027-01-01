@@ -1,11 +1,14 @@
-use slot_gfx::{Canvas, Draw, TexId, OUT_H, OUT_W};
+use slot_gfx::{Canvas, Draw, TexId, OUT_W};
 use slot_store::{Cart, Platform};
 
+use crate::home::{home_mould_of, HomeMould};
 use crate::board::{board_in, Placed};
-use crate::cart::{cart_box, label_colour, label_rect, label_text, shelf_shape, CART_H, CART_W};
+use crate::cart::{cart_box, label_colour, label_text, shelf_shape, CART_W};
+use crate::cd_case::{case_shade, in_case};
 use crate::hud::Millis;
 use crate::silhouette::GbShell;
-use crate::slot_chrome::{draw_empty_slot, MOUTH_H};
+use crate::shelf_size::{foot_y, shelf_scale};
+use crate::slot_chrome::draw_empty_slot;
 
 const SIDE_SCALE: f32 = 0.78;
 const HIDDEN_BELOW: f32 = 0.25;
@@ -20,34 +23,25 @@ fn edge_fade(canvas: Canvas, x: f32, w: f32) -> f32 {
 }
 const SIDE_ALPHA: f32 = 1.0;
 
-pub fn rest_y(canvas: Canvas, h: f32) -> f32 {
-    let y = canvas.inset_y()
-        + if h > CART_H as f32 {
-            (OUT_H as f32 - MOUTH_H - h) / 2.0
-        } else {
-            (OUT_H + CART_H) as f32 / 2.0 - h
-        };
-    // A Game Boy pak is 337px in a 422px gap, which centres at 42.5. Snap to a
-    // whole pixel so the 312×337 bitmap hits the RG SP panel 1:1.
-    y.round()
-}
-
-pub fn foot_y(canvas: Canvas, h: f32) -> f32 {
-    rest_y(canvas, h) + h
-}
-
 pub fn box_size(platform: Platform) -> (u32, u32) {
     match platform {
         Platform::Gba | Platform::Gbav | Platform::Port => (318, 282),
         #[cfg(feature = "nds")]
         Platform::Nds => (318, 282),
-        Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => (318, 282),
+        Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => (318, 282),
         Platform::Gb | Platform::Gbc => (312, 277),
     }
 }
 
 const OMEGA: f32 = 16.0;
 const PART: f32 = 130.0;
+
+/// The row on its way to its place: how far off it is and how fast it goes, `dt` seconds later.
+pub fn spring(off: f32, vel: f32, dt: f32) -> (f32, f32) {
+    let pull = vel + OMEGA * off;
+    let decay = (-OMEGA * dt).exp();
+    ((off + pull * dt) * decay, (vel - OMEGA * pull * dt) * decay)
+}
 
 const SLOTS: i32 = 3;
 
@@ -59,24 +53,48 @@ const ARRIVED: f32 = 0.01;
 
 pub const REPEAT_DELAY_MS: Millis = 400;
 
-pub const HEART_SCALE: u32 = 2;
-/// The finished check is drawn bigger than the heart: it is the one to see from afar.
+pub const HEART_SCALE: u32 = 4;
 pub const CHECK_SCALE: u32 = 4;
-/// How much of the check hangs past the cart's top-right corner, as a share of its size.
-const CHECK_OVERHANG: (f32, f32) = (0.2, 0.35);
+/// How much of the check hangs past the cart's top-right corner, and of the heart past its
+/// top-left one, as a share of its size.
+pub(crate) const CHECK_OVERHANG: (f32, f32) = (0.2, 0.35);
 pub const HEART_INK: [u8; 3] = [0xe8, 0x3a, 0x3f];
-const HEART_INSET: f32 = 5.0;
 const REPEAT_MS: [Millis; 4] = [110, 85, 65, 50];
 
 pub fn repeat_gap(fired: usize) -> Millis {
     REPEAT_MS[fired.min(REPEAT_MS.len() - 1)]
 }
 
+/// A cart's picture, and the mould it was drawn with: its label's file may be written again before
+/// anyone hears of it. One that is no longer the cart's stays up until the next one lands, and
+/// keeps the shell of its time: what shows behind it goes with it, not with the cart.
+#[derive(Copy, Clone)]
+struct Face {
+    tex: TexId,
+    mould: Option<HomeMould>,
+    outdated: Option<OldShell>,
+}
+
+#[derive(Copy, Clone)]
+struct OldShell {
+    shell: Option<GbShell>,
+    clear: bool,
+}
+
+impl Face {
+    fn new(tex: TexId, cart: &Cart) -> Self {
+        Face { tex, mould: home_mould_of(cart), outdated: None }
+    }
+}
+
+/// How long a game is in front before what its case holds is drawn.
+const REST_S: f32 = 0.25;
+
 pub struct Shelf {
     pub carts: Vec<Cart>,
     pub index: usize,
     pub scroll: f32,
-    faces: Vec<Option<TexId>>,
+    faces: Vec<Option<Face>>,
     wrapped: Vec<Option<TexId>>,
     interiors: Vec<Option<TexId>>,
     shadow: Option<TexId>,
@@ -85,6 +103,8 @@ pub struct Shelf {
     backing: Option<TexId>,
     gb_backing: Option<TexId>,
     gbc_backing: Option<TexId>,
+    /// Under every CD case (`cd_case::case_shadow`).
+    case_shadow: Option<TexId>,
     hearted: Vec<bool>,
     heart: Option<(TexId, f32, f32)>,
     finished: Vec<bool>,
@@ -97,6 +117,8 @@ pub struct Shelf {
     glide: Option<usize>,
     /// How many games at the start are there for what was played, whatever their letter.
     played: usize,
+    /// How long the game in front has been there, in seconds.
+    rested: f32,
 }
 
 impl Shelf {
@@ -118,21 +140,37 @@ impl Shelf {
             backing: None,
             gb_backing: None,
             gbc_backing: None,
+            case_shadow: None,
             ride: 0.0,
             vel: 0.0,
             held: None,
             lead: 0.0,
             glide: None,
             played: 0,
+            rested: 0.0,
         }
     }
 
-    fn shell(&self, i: usize) -> Option<GbShell> {
-        self.carts.get(i).and_then(|c| shelf_shape(c).0)
+    pub(crate) fn shell(&self, i: usize) -> Option<GbShell> {
+        self.old_shell(i).map_or_else(|| self.carts.get(i).and_then(|c| shelf_shape(c).0), |s| s.shell)
     }
 
     fn clear(&self, i: usize) -> bool {
-        self.carts.get(i).is_some_and(|c| shelf_shape(c).1)
+        self.old_shell(i).map_or_else(|| self.carts.get(i).is_some_and(|c| shelf_shape(c).1), |s| s.clear)
+    }
+
+    /// The mould a home console's cart is drawn with.
+    pub(crate) fn mould(&self, i: usize) -> Option<HomeMould> {
+        self.faces.get(i).copied().flatten().map_or_else(|| self.carts.get(i).and_then(home_mould_of), |f| f.mould)
+    }
+
+    /// The size this game is drawn at in the row, of its picture's.
+    pub fn scale_of(&self, i: usize) -> f32 {
+        self.carts.get(i).map_or(1.0, |c| shelf_scale(c.platform, self.mould(i)))
+    }
+
+    fn old_shell(&self, i: usize) -> Option<OldShell> {
+        self.faces.get(i).copied().flatten().and_then(|f| f.outdated)
     }
 
     pub fn restock(&mut self, carts: Vec<Cart>) -> Vec<TexId> {
@@ -155,6 +193,7 @@ impl Shelf {
         let old: Vec<TexId> = self
             .faces
             .drain(..)
+            .map(|f| f.map(|f| f.tex))
             .chain(self.interiors.drain(..))
             .flatten()
             .collect();
@@ -203,6 +242,7 @@ impl Shelf {
             backing: self.backing,
             gb_backing: self.gb_backing,
             gbc_backing: self.gbc_backing,
+            case_shadow: self.case_shadow,
             heart: self.heart,
             check: self.check,
             ..Shelf::new(Vec::new())
@@ -267,12 +307,26 @@ impl Shelf {
         self.finished = self.carts.iter().map(finished).collect();
     }
 
+    /// Whether the game has the heart, and the check.
+    pub fn marks(&self, i: usize) -> [bool; 2] {
+        [&self.hearted, &self.finished].map(|list| list.get(i).copied().unwrap_or(false))
+    }
+
+    /// The pictures of the heart and of the check, and their sizes.
+    pub(crate) fn mark_faces(&self) -> [Option<(TexId, f32, f32)>; 2] {
+        [self.heart, self.check]
+    }
+
     pub fn finished_count(&self) -> usize {
         self.finished.iter().filter(|f| **f).count()
     }
 
     pub fn set_shadow(&mut self, face: TexId) {
         self.shadow = Some(face);
+    }
+
+    pub fn set_case_shadow(&mut self, face: TexId) {
+        self.case_shadow = Some(face);
     }
 
     pub fn set_gb_shadow(&mut self, shell: GbShell, face: TexId) {
@@ -295,13 +349,37 @@ impl Shelf {
 
     pub fn set_faces(&mut self, faces: Vec<TexId>) {
         let mut faces = faces.into_iter();
-        for face in &mut self.faces {
-            *face = faces.next();
+        for (face, cart) in self.faces.iter_mut().zip(&self.carts) {
+            *face = faces.next().map(|tex| Face::new(tex, cart));
         }
     }
 
     pub fn face(&self, i: usize) -> Option<TexId> {
-        self.faces.get(i).copied().flatten()
+        self.faces.get(i).copied().flatten().map(|f| f.tex)
+    }
+
+    /// The cart's picture is to be drawn again: before the cart changes. The one there stays up
+    /// until then.
+    pub fn outdate_face(&mut self, i: usize) {
+        let old = OldShell { shell: self.shell(i), clear: self.clear(i) };
+        if let Some(Some(face)) = self.faces.get_mut(i) {
+            face.outdated = Some(old);
+        }
+    }
+
+    /// No picture, or one that is no longer the cart's.
+    pub fn wants_face(&self, i: usize) -> bool {
+        self.faces.get(i).copied().flatten().is_none_or(|f| f.outdated.is_some())
+    }
+
+    /// The game in front is in a CD case and the player stays on it: what the case holds is only for
+    /// the slot, and big, so one game has it at a time and none does while they look through them.
+    pub fn opens_case(&self, i: usize) -> bool {
+        i == self.index && self.rested >= REST_S && self.drift().abs() < 0.3 && self.carts.get(i).is_some_and(|c| in_case(c.platform))
+    }
+
+    pub fn holds_inside(&self, i: usize) -> bool {
+        self.interiors.get(i).is_some_and(Option::is_some)
     }
 
     pub fn set_wrapped(&mut self, i: usize, tex: Option<TexId>) {
@@ -315,7 +393,8 @@ impl Shelf {
     }
 
     pub fn set_face(&mut self, i: usize, tex: TexId) -> Option<TexId> {
-        self.faces.get_mut(i).and_then(|f| f.replace(tex))
+        let face = Face::new(tex, self.carts.get(i)?);
+        self.faces.get_mut(i)?.replace(face).map(|f| f.tex)
     }
 
     pub fn set_interior(&mut self, i: usize, tex: TexId) -> Option<TexId> {
@@ -327,7 +406,7 @@ impl Shelf {
     }
 
     pub fn take_face(&mut self, i: usize) -> Option<TexId> {
-        self.faces.get_mut(i).and_then(Option::take)
+        self.faces.get_mut(i).and_then(Option::take).map(|f| f.tex)
     }
 
     pub fn on_screen(&self) -> Vec<usize> {
@@ -350,13 +429,13 @@ impl Shelf {
 
     /// What a see-through cart shows behind its front shell, back plastic first and then the board.
     /// The shelf draws these under the face. The slot has to as well, or the board vanishes
-    /// as the cart goes in or comes out. A PC game's CD case gives what it holds, for the slot alone.
+    /// as the cart goes in or comes out. A CD case gives what it holds and its shadow, for the slot alone.
     pub fn behind(&self, stem: &str) -> [Option<TexId>; 2] {
-        let Some(i) = self.carts.iter().position(|c| c.stem == stem) else {
+        let Some(i) = self.position(stem) else {
             return [None, None];
         };
-        if self.carts[i].platform == Platform::Port {
-            return [self.interiors.get(i).copied().flatten(), None];
+        if in_case(self.carts[i].platform) {
+            return [self.interiors.get(i).copied().flatten(), self.case_shadow];
         }
         if !self.clear(i) || self.face(i).is_none() {
             return [None, None];
@@ -369,9 +448,20 @@ impl Shelf {
         [self.interiors.get(i).copied().flatten(), board]
     }
 
+    /// The game in front when it has that name: another console's may have it too.
+    fn position(&self, stem: &str) -> Option<usize> {
+        let named = |i: &usize| self.carts.get(*i).is_some_and(|c| c.stem == stem);
+        Some(self.index).filter(named).or_else(|| (0..self.carts.len()).find(named))
+    }
+
     pub fn find(&self, stem: &str) -> Option<(&Cart, Option<TexId>)> {
-        let i = self.carts.iter().position(|c| c.stem == stem)?;
+        let i = self.position(stem)?;
         Some((&self.carts[i], self.face(i)))
+    }
+
+    /// The mould of the picture this game shows.
+    pub fn mould_of(&self, stem: &str) -> Option<HomeMould> {
+        self.mould(self.position(stem)?)
     }
 
     pub fn left(&mut self) {
@@ -537,6 +627,11 @@ impl Shelf {
         self.scroll_target() + self.lead
     }
 
+    /// How far the row still is from its place, in games.
+    pub fn drift(&self) -> f32 {
+        self.scroll - self.placed()
+    }
+
     pub fn set_lead(&mut self, lead: f32) {
         self.lead = lead;
     }
@@ -556,23 +651,29 @@ impl Shelf {
         self.shell(self.index)
     }
 
+    /// The left edge of the game in front, and the scale its picture is drawn at.
     pub fn selected_at(&self, canvas: Canvas) -> (f32, f32) {
         let (w, _) = self.slot_width(0);
         let scale = shrink(self.placed() - self.scroll);
-        (self.centre(canvas, 0) - w * scale / 2.0, scale)
+        (self.centre(canvas, 0) - w * scale / 2.0, scale * self.scale_of(self.index))
     }
 
-    fn slot_width(&self, slot: i32) -> (f32, bool) {
-        match self.cart_at_offset(slot).map(|i| self.carts[i].platform) {
-            Some(Platform::Gba | Platform::Gbav) | None => (CART_W as f32, true),
-            Some(p) => (cart_box(p).0 as f32, false),
+    /// The width of the game there, and the one the gap beside it is a share of: its picture's.
+    fn slot_width(&self, slot: i32) -> (f32, f32) {
+        match self.cart_at_offset(slot) {
+            Some(i) => {
+                let w = cart_box(self.carts[i].platform).0 as f32;
+                (w * self.scale_of(i), w)
+            }
+            None => (CART_W as f32, CART_W as f32),
         }
     }
 
     fn pitch(&self, a: i32, u: f32) -> f32 {
-        let ((wa, gba_a), (wb, gba_b)) = (self.slot_width(a), self.slot_width(a + 1));
+        let ((wa, own), (wb, next)) = (self.slot_width(a), self.slot_width(a + 1));
         let (sa, sb) = (shrink(a as f32 - u), shrink((a + 1) as f32 - u));
-        let gap_of = if gba_a || gba_b { CART_W as f32 } else { wa };
+        let gba = CART_W as f32;
+        let gap_of = if next == gba { gba } else { own };
         wa * sa / 2.0 + gap_of * (1.0 - (sa + sb) / 2.0) + wb * sb / 2.0
     }
 
@@ -594,14 +695,12 @@ impl Shelf {
 
     pub fn update(&mut self, dt: f32) {
         let target = self.scroll_target();
-        let off = self.scroll - target;
-        let pull = self.vel + OMEGA * off;
-        let decay = (-OMEGA * dt).exp();
-        self.scroll = target + (off + pull * dt) * decay;
-        self.vel = (self.vel - OMEGA * pull * dt) * decay;
+        let (off, vel) = spring(self.scroll - target, self.vel, dt);
+        (self.scroll, self.vel) = (target + off, vel);
         if (self.scroll - target).abs() < ARRIVED {
             self.glide = None;
         }
+        self.rested = if self.drift().abs() < 0.3 { self.rested + dt } else { 0.0 };
     }
 
     pub fn draw(
@@ -658,10 +757,8 @@ impl Shelf {
                 });
             }
         }
-        if self.carts[i].platform == Platform::Port && self.face(i).is_some() {
-            if let Some(inside) = self.interiors.get(i).copied().flatten() {
-                out.push(crate::cd_case::case_shade(inside, rect, alpha));
-            }
+        if let Some(shadow) = self.case_shadow.filter(|_| in_case(self.carts[i].platform) && self.face(i).is_some()) {
+            out.push(case_shade(shadow, rect, alpha));
         }
         out.push(match self.face(i) {
             Some(tex) => Draw::Tex {
@@ -692,10 +789,6 @@ impl Shelf {
 
     pub fn draw_cart_at(&self, i: usize, rect: [f32; 4], out: &mut Vec<Draw>) {
         self.layers(i, rect, 1.0, out);
-    }
-
-    pub fn draw_cart_faded(&self, i: usize, rect: [f32; 4], alpha: f32, out: &mut Vec<Draw>) {
-        self.layers(i, rect, alpha, out);
     }
 
     pub fn draw_row_turned(
@@ -786,7 +879,7 @@ impl Shelf {
             let (dx, dy, grow) = shift(i);
             let offset = target + slot as f32 + dx - self.scroll;
             let t = offset.abs().min(1.0);
-            let scale = shrink(offset) * grow;
+            let scale = shrink(offset) * grow * self.scale_of(i);
             let mut alpha = (1.0 + (SIDE_ALPHA - 1.0) * t) * (1.0 - recede);
             let (cw, ch) = cart_box(cart.platform);
             let (w, h) = (cw as f32 * scale, ch as f32 * scale);
@@ -804,7 +897,7 @@ impl Shelf {
                 continue;
             }
             let x = x + shake;
-            let y = foot_y(canvas, ch as f32) - h + dy;
+            let y = foot_y(canvas, cart.platform) - h + dy;
             let start = out.len();
             let deg = turn(i);
             let centre = [x + w / 2.0, y + h / 2.0];
@@ -842,16 +935,12 @@ impl Shelf {
             self.layers(i, [x, y, w, h], alpha * dim, out);
             // A home console's cart stands at the foot of its face, under the transparent
             // rows a taller mould of the same console would fill.
-            let mould = crate::home::home_mould_of(cart);
+            let mould = self.mould(i);
             if let (Some(true), Some((tex, sw, sh))) = (self.hearted.get(i), self.heart) {
-                let (lx, ly, lw, _) = match (mould, cart.platform) {
-                    (Some(m), _) => m.label_share(),
-                    (None, Platform::Port) => crate::cd_case::label_share(),
-                    (None, _) => label_rect(self.shell(i)),
-                };
                 out.push(Draw::Tex {
-                    x: (x + (lx + lw) * w - sw - HEART_INSET).round(),
-                    y: (y + ly * h + HEART_INSET).round(),
+                    x: (x - sw * CHECK_OVERHANG.0).round(),
+                    y: (y + mould.map_or(0.0, |m| m.top_share()) * h - sh * CHECK_OVERHANG.1)
+                        .round(),
                     w: sw,
                     h: sh,
                     tex,
@@ -859,7 +948,7 @@ impl Shelf {
                 });
             }
             // A finished game wears a check stamped on its top-right corner, whatever its
-            // shape, above the favorite heart.
+            // shape: a favorite has its heart on the other one.
             if let (Some(true), Some((tex, sw, sh))) = (self.finished.get(i), self.check) {
                 out.push(Draw::Tex {
                     x: (x + w - sw * (1.0 - CHECK_OVERHANG.0)).round(),

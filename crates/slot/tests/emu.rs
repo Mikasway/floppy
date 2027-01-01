@@ -485,6 +485,9 @@ fn battery_save_ram_reaches_the_core_and_comes_back() {
         .save_ram()
         .expect("the core reported no save ram");
     assert_eq!(got, sav);
+    let (state, with_it) = emu.snapshot().state_and_save().expect("no state");
+    assert!(!state.is_empty());
+    assert_eq!(with_it, Some(sav), "the save of the state's own instant");
 }
 
 #[test]
@@ -835,6 +838,27 @@ fn a_transport_that_closes_is_reported_as_a_lost_link() {
         wait_for(|| emu.link_lost()),
         "the closed transport was never noticed"
     );
+}
+
+#[test]
+fn a_link_given_up_on_is_reported_until_it_ends() {
+    struct GaveUp;
+    impl LinkChannel for GaveUp {
+        fn send(&mut self, _flags: i32, _buf: &[u8]) {}
+        fn try_recv(&mut self) -> Option<Vec<u8>> {
+            None
+        }
+        fn gave_up(&self) -> bool {
+            true
+        }
+    }
+    let emu = spawn();
+    assert!(!emu.link_gave_up());
+    emu.begin_link(0, Box::new(GaveUp));
+    assert!(wait_for(|| emu.link_gave_up()), "nobody was told");
+    assert!(!emu.link_lost());
+    emu.end_link();
+    assert!(wait_for(|| !emu.link_gave_up()), "the flag outlived the session");
 }
 
 #[test]

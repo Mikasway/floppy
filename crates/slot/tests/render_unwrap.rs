@@ -18,7 +18,7 @@ use slot_gfx::{Canvas, Compositor, Draw, HeadlessSurface, TexId, OUT_H, OUT_W};
 use slot_input::{Action, Btn, InputSource, Millis, RawEvent};
 use slot_power::SimPlatform;
 use slot_store::Platform;
-use slot_ui::{box_size, cart_box, default_background, foot_y};
+use slot_ui::{box_size, cart_box, default_background, foot_y, shelf_scale};
 
 const STEM: &str = "Emerald";
 const CART: [u8; 3] = [0xff, 0x00, 0xff];
@@ -95,6 +95,11 @@ fn save(name: &str, w: u32, px: &[u8]) {
     e.write_header().unwrap().write_image_data(&opaque).unwrap();
 }
 
+/// The game and its box, at the size the shelf shows them.
+fn gift(p: Platform) -> Gift {
+    (p, shelf_scale(p, None))
+}
+
 impl Rig {
     fn shot(&mut self, f: &UnwrapFrame, p: Platform, window: u32, under: TexId) -> Vec<u8> {
         let canvas = Canvas::of((window, OUT_H));
@@ -111,7 +116,7 @@ impl Rig {
         unwrap_draws(
             f,
             &self.tex,
-            (p, STEM),
+            gift(p),
             |[x, y, w, h], out| {
                 out.push(Draw::Tex {
                     x,
@@ -153,7 +158,7 @@ impl Rig {
             },
             Draw::Tex {
                 x: canvas.centred(w as f32),
-                y: foot_y(slot_ui::Canvas::FRAMED, cart_box(p).1 as f32) - h as f32,
+                y: foot_y(slot_ui::Canvas::FRAMED, p) - h as f32,
                 w: w as f32,
                 h: h as f32,
                 tex: self.face[i],
@@ -174,9 +179,9 @@ fn box_sits_in_the_cart_box() {
     let w = OUT_W as usize;
     for (i, p) in [Platform::Gba, Platform::Gb].into_iter().enumerate() {
         let (bw, bh) = box_size(p);
-        let (cw, ch) = cart_box(p);
+        let (cw, _) = cart_box(p);
         assert!(bw <= cw, "{p:?}");
-        let foot = foot_y(slot_ui::Canvas::FRAMED, ch as f32) as usize;
+        let foot = foot_y(slot_ui::Canvas::FRAMED, p) as usize;
         let px = r.face_shot(i, p);
         save(&format!("face-{p:?}"), OUT_W, &px);
         let mid = w / 2;
@@ -240,7 +245,7 @@ fn cart_stays_behind_the_front_wall() {
         let w = window as usize;
         for p in [Platform::Gba, Platform::Gb] {
             let px = r.at_ms(900, p, window, &format!("wall-{p:?}-{window}"));
-            let rim = rim_y(slot_ui::Canvas::FRAMED, p) as usize;
+            let rim = rim_y(slot_ui::Canvas::FRAMED, gift(p)) as usize;
             let mid = w / 2;
             assert!(
                 purple(at(&px, w, mid, rim + 1)),
@@ -254,7 +259,7 @@ fn cart_stays_behind_the_front_wall() {
                 );
             }
             let frame = UnwrapScene::new(0).frame(900);
-            let [_, top, _, _] = cart_rect(frame.cart.unwrap(), p, Canvas::of((window, OUT_H)));
+            let [_, top, _, _] = cart_rect(frame.cart.unwrap(), gift(p), Canvas::of((window, OUT_H)));
             let above = (top + 3.0) as usize;
             if above + 1 < rim {
                 assert!(
@@ -298,7 +303,7 @@ fn glow_is_gone_before_the_cart_lands() {
     let px = r.at_ms(1800, Platform::Gba, OUT_W, "glow");
     let [x, y, cw, ch] = cart_rect(
         UnwrapScene::new(0).frame(1800).cart.unwrap(),
-        Platform::Gba,
+        gift(Platform::Gba),
         Canvas::FRAMED,
     );
     for py in 0..footer_top(slot_ui::Canvas::FRAMED) as usize {
@@ -357,7 +362,7 @@ fn a_gift_unwraps_on_the_real_shelf() {
         tick(&mut f, &mut input, vec![RawEvent::Up(Btn::Right)]);
     }
     let w = OUT_W as usize;
-    let foot = foot_y(slot_ui::Canvas::FRAMED, cart_box(Platform::Gba).1 as f32) as usize;
+    let foot = foot_y(slot_ui::Canvas::FRAMED, Platform::Gba) as usize;
     let mut built = false;
     for _ in 0..400 {
         tick(&mut f, &mut input, Vec::new());

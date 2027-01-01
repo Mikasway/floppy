@@ -1,14 +1,16 @@
 use std::cell::Cell;
-use std::ffi::{c_char, c_int, c_uint, c_void, CString};
+use std::ffi::{c_char, c_int, c_uint, c_void, CStr, CString};
 use std::marker::PhantomData;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::ptr;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use libloading::Library;
 
+use crate::card_file::CardFile;
 use crate::core::{AvInfo, ButtonMask, CoreError, RetroCore, GBA_H, GBA_W};
 use crate::ffi::*;
+use crate::hardware::{HardwareTarget, HardwareVideo, HwRenderCallback, SET_HW_RENDER, SET_SYSTEM_AV_INFO};
 use crate::link::Link;
 use crate::rumble::Rumble;
 
@@ -30,6 +32,7 @@ enum PixelFormat {
 struct Host {
     video: Vec<u8>,
     format: PixelFormat,
+    hardware: Option<HardwareVideo>,
     audio: Vec<i16>,
     inputs: [u16; 2],
     system_dir: CString,
@@ -102,6 +105,23 @@ unsafe extern "C" fn set_rumble_state(port: c_uint, effect: c_uint, strength: u1
     with_host(|h| h.rumble.set(port, effect, strength)).unwrap_or(false)
 }
 
+unsafe extern "C" fn current_framebuffer() -> usize {
+    with_host(|h| h.hardware.as_ref().filter(|v| v.ready)
+        .map_or(0, |v| v.target.framebuffer() as usize)).unwrap_or(0)
+}
+
+unsafe extern "C" fn hardware_proc(name: *const c_char) -> Option<unsafe extern "C" fn()> {
+    if name.is_null() {
+        return None;
+    }
+    with_host(|h| h.hardware.as_ref().filter(|v| v.ready)
+        .and_then(|v| v.target.proc_address(CStr::from_ptr(name)))).flatten()
+}
+
+fn framebuffer_size(geometry: &GameGeometry) -> (u32, u32) {
+    (geometry.max_width.max(geometry.base_width), geometry.max_height.max(geometry.base_height))
+}
+
 unsafe extern "C" fn environment(cmd: c_uint, data: *mut c_void) -> bool {
     match cmd {
         GET_CAN_DUPE => {
@@ -121,6 +141,33 @@ unsafe extern "C" fn environment(cmd: c_uint, data: *mut c_void) -> bool {
                 _ => return false,
             };
             with_host(|h| h.format = want).is_some()
+        }
+        SET_HW_RENDER if !data.is_null() => {
+            let request = &mut *data.cast::<HwRenderCallback>();
+            with_host(|h| {
+                let Some(video) = &mut h.hardware else { return false; };
+                if !video.accept(*request) {
+                    return false;
+                }
+                request.get_current_framebuffer = Some(current_framebuffer);
+                request.get_proc_address = Some(hardware_proc);
+                true
+            }).unwrap_or(false)
+        }
+        SET_SYSTEM_AV_INFO if !data.is_null() => {
+            let av = &*data.cast::<SystemAvInfo>();
+            let size = framebuffer_size(&av.geometry);
+            with_host(|h| {
+                let Some(video) = h.hardware.as_mut().filter(|v| v.ready) else { return false; };
+                if video.timing != (av.timing.fps, av.timing.sample_rate) || !HardwareVideo::fits(size)
+                    || (video.size != size && video.target.resize(size).is_err())
+                {
+                    return false;
+                }
+                video.size = size;
+                h.aspect = av.geometry.aspect_ratio;
+                true
+            }).unwrap_or(false)
         }
         GET_SYSTEM_DIRECTORY | GET_SAVE_DIRECTORY => {
             if data.is_null() {
@@ -416,11 +463,18 @@ unsafe extern "C" fn video_refresh(
     height: c_uint,
     pitch: usize,
 ) {
-    // RETRO_HW_FRAME_BUFFER_VALID: a frame left on the GPU, with no pixels behind the pointer.
-    if data.is_null() || data as usize == usize::MAX {
+    if data.is_null() {
+        return;
+    }
+    // RETRO_HW_FRAME_BUFFER_VALID is a marker, never a pixel pointer.
+    if data as usize == usize::MAX {
+        with_host(|h| hardware_frame(h, width, height));
         return;
     }
     with_host(|h| {
+        if h.hardware.as_ref().is_some_and(|v| v.ready) {
+            return;
+        }
         if let Some((cols, rows)) = h.native {
             if !h.skipping {
                 video_native(h, data as *const u8, width, height, pitch, cols, rows);
@@ -437,7 +491,7 @@ unsafe extern "C" fn video_refresh(
             // (rarely, while the video pass draws) for thumbnails, stills and the rewind strip.
             h.fit_tick = h.fit_tick.wrapping_add(1);
             if !crate::core::hires_used() || h.fit_tick.is_multiple_of(6) {
-                video_fit(h, data as *const u8, width as usize, height as usize, pitch);
+                video_fit(h, h.format, data as *const u8, width as usize, height as usize, pitch);
             }
             video_publish(h, data as *const u8, width as usize, height as usize, pitch);
             return;
@@ -549,20 +603,77 @@ unsafe fn video_publish(h: &Host, data: *const u8, width: usize, height: usize, 
     });
 }
 
-/// Fits a frame larger than the 240x160 buffer (a home console's) into it at its shape,
-/// averaging the source pixels that land on each output pixel, with black bars either side.
-unsafe fn video_fit(h: &mut Host, data: *const u8, width: usize, height: usize, pitch: usize) {
+fn hardware_frame(h: &mut Host, width: u32, height: u32) {
+    let Some(video) = h.hardware.as_mut().filter(|v| v.ready) else { return; };
+    if h.skipping || width == 0 || height == 0 || width > video.size.0 || height > video.size.1 {
+        return;
+    }
+    let bottom_left = video.callback.is_some_and(|request| request.bottom_left_origin);
+    h.fit_tick = h.fit_tick.wrapping_add(1);
+    let fits = !crate::core::hires_used() || h.fit_tick.is_multiple_of(6);
+    if video.target.present(width, height, bottom_left) {
+        let (ow, oh) = fitted_size(h.aspect);
+        let small = match fits {
+            true => video.target.read_small((width, height), bottom_left, (ow as u32, oh as u32)),
+            false => None,
+        };
+        if let Some(small) = small.filter(|s| s.len() == ow * oh * 4) {
+            let (ox, oy) = ((GBA_W as usize - ow) / 2, (GBA_H as usize - oh) / 2);
+            h.video.fill(0);
+            for (y, row) in small.chunks_exact(ow * 4).enumerate() {
+                let at = ((y + oy) * GBA_W as usize + ox) * 4;
+                h.video[at..at + ow * 4].copy_from_slice(row);
+            }
+        }
+        return;
+    }
+    let pitch = width as usize * 4;
+    let rows = height as usize;
+    video.pixels.resize(pitch * rows, 0);
+    if !video.target.read_rgba(width, height, &mut video.pixels) {
+        return;
+    }
+    let mut pixels = std::mem::take(&mut video.pixels);
+    if bottom_left {
+        for row in 0..rows / 2 {
+            let (upper, lower) = pixels.split_at_mut((rows - 1 - row) * pitch);
+            upper[row * pitch..(row + 1) * pitch].swap_with_slice(&mut lower[..pitch]);
+        }
+    }
+    for pixel in pixels.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+        pixel[3] = 255;
+    }
+    crate::core::hires_publish(width, height, |out| out.copy_from_slice(&pixels));
+    if fits {
+        // The freshly read buffer is tightly packed and bounds were checked above.
+        unsafe { video_fit(h, PixelFormat::Xrgb8888, pixels.as_ptr(), width as usize, rows, pitch) };
+    }
+    if let Some(video) = &mut h.hardware {
+        video.pixels = pixels;
+    }
+}
+
+/// The size a picture of this shape takes in the 240x160 buffer.
+fn fitted_size(aspect: f32) -> (usize, usize) {
     let (dw, dh) = (GBA_W as usize, GBA_H as usize);
-    let aspect = if (1.2..=2.0).contains(&h.aspect) {
-        h.aspect
+    let aspect = if (1.2..=2.0).contains(&aspect) {
+        aspect
     } else {
         4.0 / 3.0
     };
-    let (ow, oh) = if aspect >= dw as f32 / dh as f32 {
+    if aspect >= dw as f32 / dh as f32 {
         (dw, ((dw as f32 / aspect) as usize).clamp(1, dh))
     } else {
         (((dh as f32 * aspect) as usize).clamp(1, dw), dh)
-    };
+    }
+}
+
+/// Fits a frame larger than the 240x160 buffer (a home console's) into it at its shape,
+/// averaging the source pixels that land on each output pixel, with black bars either side.
+unsafe fn video_fit(h: &mut Host, format: PixelFormat, data: *const u8, width: usize, height: usize, pitch: usize) {
+    let (dw, dh) = (GBA_W as usize, GBA_H as usize);
+    let (ow, oh) = fitted_size(h.aspect);
     let (ox, oy) = ((dw - ow) / 2, (dh - oh) / 2);
     h.video.fill(0);
     if width == 0 || height == 0 {
@@ -578,7 +689,7 @@ unsafe fn video_fit(h: &mut Host, data: *const u8, width: usize, height: usize, 
             for sy in y0..y1 {
                 let row = data.add(sy * pitch);
                 for sx in x0..x1 {
-                    let (pb, pg, pr) = match h.format {
+                    let (pb, pg, pr) = match format {
                         PixelFormat::Xrgb8888 => {
                             let p = ptr::read_unaligned((row as *const u32).add(sx));
                             (p & 0xff, (p >> 8) & 0xff, (p >> 16) & 0xff)
@@ -706,11 +817,16 @@ pub struct LibretroCore {
     state_size: Option<(usize, usize)>,
     takes_xy: bool,
     port_device: c_uint,
+    second_pad: bool,
+    /// What it holds down, for the frames run without a link.
+    second: ButtonMask,
     lib: std::mem::ManuallyDrop<Library>,
     /// PPSSPP leaves thread-exit hooks pointing into its library, so unmapping it makes the
     /// thread that ran it crash when that thread ends. It stays mapped after its last use, and
     /// the next open of it finds it already there.
     keep_mapped: bool,
+    /// Where the core keeps the game's save, when that is a file and not its save RAM.
+    card: Option<CardFile>,
 }
 
 /// Disc images and arcade archives are opened by the core, which may also need adjacent files.
@@ -796,11 +912,38 @@ impl LibretroCore {
         save_dir: &Path,
         preset: &[(&str, &str)],
     ) -> Result<Self, CoreError> {
+        Self::open_configured(dylib, system_dir, save_dir, preset, None)
+    }
+
+    /// Enables GLES 3 negotiation for a core with a full-path content API.
+    pub fn open_with_hardware(
+        dylib: &Path,
+        system_dir: &Path,
+        save_dir: &Path,
+        preset: &[(&str, &str)],
+        target: Box<dyn HardwareTarget>,
+    ) -> Result<Self, CoreError> {
+        Self::open_configured(dylib, system_dir, save_dir, preset, Some(HardwareVideo::new(target)))
+    }
+
+    fn open_configured(
+        dylib: &Path,
+        system_dir: &Path,
+        save_dir: &Path,
+        preset: &[(&str, &str)],
+        hardware: Option<HardwareVideo>,
+    ) -> Result<Self, CoreError> {
         if LIVE.swap(true, Ordering::SeqCst) {
             return Err(CoreError::Unsupported("a core is already open".into()));
         }
-        Self::open_inner(dylib, system_dir, save_dir, preset)
+        Self::open_inner(dylib, system_dir, save_dir, preset, hardware)
             .inspect_err(|_| LIVE.store(false, Ordering::SeqCst))
+    }
+
+    /// The core keeps its memory cards as files in `folder`, one folder a game: the card there is
+    /// the game's save. The folder is emptied as a game loads, so it holds nothing else.
+    pub fn set_card_folder(&mut self, folder: PathBuf) {
+        self.card = Some(CardFile::new(folder));
     }
 
     pub fn reported_system_dir(&self) -> String {
@@ -849,6 +992,7 @@ impl LibretroCore {
         system_dir: &Path,
         save_dir: &Path,
         preset: &[(&str, &str)],
+        hardware: Option<HardwareVideo>,
     ) -> Result<Self, CoreError> {
         let lib = unsafe { Library::new(dylib) }.map_err(|e| CoreError::Load(e.to_string()))?;
         let api = unsafe { Api::load(&lib) }?;
@@ -859,6 +1003,7 @@ impl LibretroCore {
         let mut host = Box::new(Host {
             video: vec![0; VIDEO_BYTES],
             format: PixelFormat::Xrgb8888,
+            hardware,
             audio: Vec::new(),
             inputs: [0; 2],
             system_dir: cdir(system_dir)?,
@@ -911,7 +1056,10 @@ impl LibretroCore {
             state_size: None,
             takes_xy: false,
             port_device: DEVICE_JOYPAD,
+            second_pad: false,
+            second: ButtonMask::default(),
             lib: std::mem::ManuallyDrop::new(lib),
+            card: None,
             keep_mapped: dylib
                 .file_name()
                 .and_then(|n| n.to_str())
@@ -923,14 +1071,57 @@ impl LibretroCore {
         if !self.loaded {
             return;
         }
+        let current = self.bind_render_target();
+        let destroy = current.then_some(self.host.hardware.as_ref())
+            .flatten().and_then(|v| v.callback).and_then(|v| v.context_destroy);
         {
             let _a = Active::bind(&mut self.host);
-            unsafe { (self.api.unload_game)() };
+            unsafe {
+                if let Some(destroy) = destroy {
+                    destroy();
+                }
+                (self.api.unload_game)();
+            }
+        }
+        if let Some(video) = &mut self.host.hardware {
+            video.stop();
         }
         // The descriptors point into the game's memory: never read them past its unload.
         self.host.memory.clear();
         self.loaded = false;
         crate::core::hires_clear();
+    }
+
+    fn start_render_target(&mut self, av: &SystemAvInfo) -> Result<(), CoreError> {
+        let Some(video) = &mut self.host.hardware else { return Ok(()); };
+        let Some(request) = video.callback else {
+            return Err(CoreError::Unsupported("core did not request GLES 3".into()));
+        };
+        let size = framebuffer_size(&av.geometry);
+        if !HardwareVideo::fits(size) {
+            return Err(CoreError::Unsupported(format!("hardware framebuffer {}x{}", size.0, size.1)));
+        }
+        video.target.start(size, request.depth, request.depth && request.stencil)?;
+        video.target.make_current()?;
+        video.ready = true;
+        video.size = size;
+        video.timing = (av.timing.fps, av.timing.sample_rate);
+        if let Some(reset) = request.context_reset {
+            let _a = Active::bind(&mut self.host);
+            unsafe { reset() };
+        }
+        self.release_render_target();
+        Ok(())
+    }
+
+    fn bind_render_target(&mut self) -> bool {
+        self.host.hardware.as_mut().is_none_or(|video| video.bind())
+    }
+
+    fn release_render_target(&mut self) {
+        if let Some(video) = self.host.hardware.as_mut().filter(|v| v.ready) {
+            video.target.release_current();
+        }
     }
 
     /// A home console core takes X and Y as its own buttons instead of turbo A and B.
@@ -952,6 +1143,11 @@ impl LibretroCore {
         self.port_device = device;
     }
 
+    /// Plugs a pad into port 2 as the game loads, for a game two consoles play together.
+    pub fn plug_second_pad(&mut self) {
+        self.second_pad = true;
+    }
+
     pub fn set_takes_xy(&mut self, on: bool) {
         self.takes_xy = on;
     }
@@ -964,11 +1160,15 @@ impl LibretroCore {
     }
 
     fn serialize_at(&mut self, size: usize) -> Option<Vec<u8>> {
+        if !self.bind_render_target() {
+            return None;
+        }
         let mut buf = vec![0u8; size];
         let ok = {
             let _a = Active::bind(&mut self.host);
             unsafe { (self.api.serialize)(buf.as_mut_ptr() as *mut c_void, size) }
         };
+        self.release_render_target();
         ok.then_some(buf)
     }
 
@@ -1228,7 +1428,56 @@ impl LibretroCore {
     }
 }
 
+/// PlayStation (rcheevos console 12): 2 MiB of RAM from 0, then the 1 KiB scratchpad, which
+/// PCSX-ReARMed describes only in its memory map.
+const PS1: u32 = 12;
+const PS1_RAM: usize = 0x20_0000;
+const PS1_SCRATCHPAD: usize = 0x400;
+const PS1_SCRATCHPAD_BUS: usize = 0x1f80_0000;
+
 impl RetroCore for LibretroCore {
+    fn work_ram(&self) -> Option<&[u8]> {
+        self.memory(MEMORY_SYSTEM_RAM).filter(|_| self.loaded)
+    }
+
+    fn achievement_regions(&self, console: u32) -> [(u32, &[u8]); 2] {
+        let empty: [(u32, &[u8]); 2] = [(0, &[]), (0, &[])];
+        if !self.loaded {
+            return empty;
+        }
+        if console != PS1 {
+            let size = match console {
+                18 => 0x40_0000, // melonDS main RAM
+                40 => 0x100_0000, // Nodosumi system RAM
+                _ => return empty,
+            };
+            let ram = self.memory(MEMORY_SYSTEM_RAM)
+                .and_then(|mem| mem.get(..size))
+                .unwrap_or_default();
+            // The currently shipped melonDS exports only main RAM. An absent DTCM
+            // stays unmapped rather than reading another region as achievement data.
+            return [(0, ram), (0, &[])];
+        }
+        let mut regions: [(u32, &[u8]); 2] = [(0, &[]), (PS1_RAM as u32, &[])];
+        let ram = unsafe { (self.api.get_memory_data)(MEMORY_SYSTEM_RAM) } as *const u8;
+        let size = unsafe { (self.api.get_memory_size)(MEMORY_SYSTEM_RAM) };
+        if !ram.is_null() && size >= PS1_RAM {
+            // SAFETY: the core's own RAM, that long, which it writes only while it runs a
+            // frame: that takes `&mut self`.
+            regions[0].1 = unsafe { std::slice::from_raw_parts(ram, PS1_RAM) };
+        }
+        let scratchpad = self.host.memory.iter().find(|d| {
+            !d.ptr.is_null() && d.start == PS1_SCRATCHPAD_BUS && d.len >= PS1_SCRATCHPAD
+        });
+        if let Some(desc) = scratchpad {
+            // SAFETY: as above, for the part of memory the core described.
+            regions[1].1 = unsafe {
+                std::slice::from_raw_parts((desc.ptr as *const u8).add(desc.offset), PS1_SCRATCHPAD)
+            };
+        }
+        regions
+    }
+
     fn achievement_memory_for_console(
         &self,
         ram: &mut [u8],
@@ -1315,7 +1564,10 @@ impl RetroCore for LibretroCore {
         self.unload();
         self.state_size = None;
         crate::core::hires_clear();
-        let by_path = content_needs_path(rom);
+        if let Some(card) = &mut self.card {
+            card.start(rom)?;
+        }
+        let by_path = self.host.hardware.is_some() || content_needs_path(rom);
         self.rom = if by_path {
             Vec::new()
         } else {
@@ -1340,6 +1592,9 @@ impl RetroCore for LibretroCore {
             unsafe { (self.api.load_game)(&info) }
         };
         if !ok {
+            if let Some(video) = &mut self.host.hardware {
+                video.stop();
+            }
             self.rom = Vec::new();
             self.rom_path = None;
             return Err(CoreError::Load(format!("core refused {}", rom.display())));
@@ -1347,34 +1602,57 @@ impl RetroCore for LibretroCore {
         self.loaded = true;
         let mut av = SystemAvInfo::default();
         unsafe { (self.api.get_system_av_info)(&mut av) };
+        if let Err(error) = self.start_render_target(&av) {
+            self.unload();
+            self.rom_path = None;
+            return Err(error);
+        }
         self.av = AvInfo {
             fps: av.timing.fps,
             sample_rate: av.timing.sample_rate,
         };
         self.host.aspect = av.geometry.aspect_ratio;
         unsafe { (self.api.set_controller_port_device)(0, self.port_device) };
+        if self.second_pad {
+            unsafe { (self.api.set_controller_port_device)(1, DEVICE_JOYPAD) };
+        }
         Ok(())
     }
 
     fn run_frame(&mut self, input: ButtonMask) {
-        self.run_frame_linked(input, ButtonMask::default());
+        self.run_frame_linked(input, self.second);
+    }
+
+    fn set_second_pad(&mut self, pad: Option<ButtonMask>) {
+        self.second = pad.unwrap_or_default();
+        if pad.is_some() && self.loaded && !self.second_pad {
+            self.second_pad = true;
+            let _a = Active::bind(&mut self.host);
+            unsafe { (self.api.set_controller_port_device)(1, DEVICE_JOYPAD) };
+        }
     }
 
     fn run_frame_linked(&mut self, p1: ButtonMask, p2: ButtonMask) {
-        if !self.loaded {
+        if !self.loaded || !self.bind_render_target() {
             return;
         }
         self.host.inputs = [p1.0, p2.0];
-        let _a = Active::bind(&mut self.host);
-        unsafe { (self.api.run)() };
+        {
+            let _a = Active::bind(&mut self.host);
+            unsafe { (self.api.run)() };
+        }
+        self.release_render_target();
     }
 
     fn reset(&mut self) {
-        if !self.loaded {
+        if !self.loaded || !self.bind_render_target() {
             return;
         }
-        let _a = Active::bind(&mut self.host);
-        unsafe { (self.api.reset)() };
+        {
+            let _a = Active::bind(&mut self.host);
+            unsafe { (self.api.reset)() };
+        }
+        self.release_render_target();
     }
 
     fn set_frame_skip(&mut self, skip: bool) {
@@ -1405,9 +1683,16 @@ impl RetroCore for LibretroCore {
         let (Some(eject), Some(set)) = (disk.set_eject_state, disk.set_image_index) else {
             return false;
         };
-        let _a = Active::bind(&mut self.host);
-        // As a player would: open the lid, change the disc, close it.
-        unsafe { eject(true) && set(at) && eject(false) }
+        if !self.bind_render_target() {
+            return false;
+        }
+        let changed = {
+            let _a = Active::bind(&mut self.host);
+            // As a player would: open the lid, change the disc, close it.
+            unsafe { eject(true) && set(at) && eject(false) }
+        };
+        self.release_render_target();
+        changed
     }
 
     fn option_cheats(&self) -> Vec<(String, String, Vec<String>)> {
@@ -1452,19 +1737,24 @@ impl RetroCore for LibretroCore {
             }
         }
         let codes: Vec<&String> = codes.iter().filter(|c| !c.starts_with(OPTION_CHEAT)).collect();
-        let _a = Active::bind(&mut self.host);
-        if let Some(reset) = self.api.cheat_reset {
-            unsafe { reset() };
-        }
-        let Some(set) = self.api.cheat_set else {
+        if !self.bind_render_target() {
             return;
-        };
-        for (at, code) in codes.iter().enumerate() {
-            let Ok(code) = std::ffi::CString::new(code.as_str()) else {
-                continue;
-            };
-            unsafe { set(at as c_uint, true, code.as_ptr()) };
         }
+        {
+            let _a = Active::bind(&mut self.host);
+            if let Some(reset) = self.api.cheat_reset {
+                unsafe { reset() };
+            }
+            if let Some(set) = self.api.cheat_set {
+                for (at, code) in codes.iter().enumerate() {
+                    let Ok(code) = std::ffi::CString::new(code.as_str()) else {
+                        continue;
+                    };
+                    unsafe { set(at as c_uint, true, code.as_ptr()) };
+                }
+            }
+        }
+        self.release_render_target();
     }
 
     fn take_audio(&mut self) -> Vec<i16> {
@@ -1480,7 +1770,11 @@ impl RetroCore for LibretroCore {
         {
             return Ok(buf);
         }
+        if !self.bind_render_target() {
+            return Err(CoreError::State("no graphics context".into()));
+        }
         let size = unsafe { (self.api.serialize_size)() };
+        self.release_render_target();
         self.state_size = (size > 0).then_some((size, chip));
         if size == 0 {
             return Err(CoreError::State("core reports no state".into()));
@@ -1493,10 +1787,14 @@ impl RetroCore for LibretroCore {
         if data.is_empty() {
             return Err(CoreError::State("empty state".into()));
         }
+        if !self.bind_render_target() {
+            return Err(CoreError::State("no graphics context".into()));
+        }
         let ok = {
             let _a = Active::bind(&mut self.host);
             unsafe { (self.api.unserialize)(data.as_ptr() as *const c_void, data.len()) }
         };
+        self.release_render_target();
         if ok {
             Ok(())
         } else {
@@ -1505,6 +1803,9 @@ impl RetroCore for LibretroCore {
     }
 
     fn save_ram(&self) -> Option<Vec<u8>> {
+        if let Some(card) = &self.card {
+            return card.read();
+        }
         let mut sav = self.memory(MEMORY_SAVE_RAM)?.to_vec();
         if let Some(rtc) = self.memory(MEMORY_RTC) {
             sav.extend_from_slice(rtc);
@@ -1513,6 +1814,9 @@ impl RetroCore for LibretroCore {
     }
 
     fn load_save_ram(&mut self, data: &[u8]) -> Result<(), CoreError> {
+        if let Some(card) = &mut self.card {
+            return Ok(card.write(data)?);
+        }
         let Some(ram) = self.memory_mut(MEMORY_SAVE_RAM) else {
             return Err(CoreError::Unsupported("core exposes no save ram".into()));
         };
@@ -1562,6 +1866,10 @@ impl RetroCore for LibretroCore {
 }
 
 #[cfg(test)]
+#[path = "hardware_tests.rs"]
+mod hardware_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::cell::RefCell;
@@ -1572,6 +1880,7 @@ mod tests {
         Box::new(Host {
             video: vec![0; VIDEO_BYTES],
             format: PixelFormat::Xrgb8888,
+            hardware: None,
             audio: Vec::new(),
             inputs: [0; 2],
             system_dir: CString::new(".").unwrap(),
@@ -2953,7 +3262,7 @@ mod tests {
     }
 
     /// A home console's core with nothing behind it: every frame it runs is a 256x224 picture.
-    fn console_core() -> LibretroCore {
+    pub(super) fn console_core() -> LibretroCore {
         unsafe extern "C" fn nothing() {}
         unsafe extern "C" fn version() -> c_uint {
             API_VERSION
@@ -3028,14 +3337,116 @@ mod tests {
             state_size: None,
             takes_xy: false,
             port_device: DEVICE_JOYPAD,
+            second_pad: false,
+            second: ButtonMask::default(),
             lib: std::mem::ManuallyDrop::new(lib.into()),
+            card: None,
             keep_mapped: true,
         }
     }
 
-    // The only test of this crate's unit tests that reads the shared console picture.
+    #[test]
+    fn ds_and_dreamcast_achievement_regions_borrow_only_their_own_ram() {
+        use std::cell::RefCell;
+        thread_local! {
+            static WORK: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+        }
+        unsafe extern "C" fn data(id: c_uint) -> *mut c_void {
+            assert_eq!(id, MEMORY_SYSTEM_RAM);
+            WORK.with(|ram| ram.borrow_mut().as_mut_ptr().cast())
+        }
+        unsafe extern "C" fn size(id: c_uint) -> usize {
+            assert_eq!(id, MEMORY_SYSTEM_RAM);
+            WORK.with(|ram| ram.borrow().len())
+        }
+        let mut core = console_core();
+        core.api.get_memory_data = data;
+        core.api.get_memory_size = size;
+        assert!(core.achievement_regions(18)[0].1.is_empty());
+        core.loaded = true;
+        for (console, size) in [(18, 0x40_0000), (40, 0x100_0000)] {
+            WORK.with(|ram| {
+                let mut ram = ram.borrow_mut();
+                ram.resize(size - 1, 0);
+            });
+            assert!(core.achievement_regions(console)[0].1.is_empty());
+            WORK.with(|ram| {
+                let mut ram = ram.borrow_mut();
+                ram.resize(size + 1, 0);
+                ram[size - 1] = 77;
+            });
+            let regions = core.achievement_regions(console);
+            assert_eq!(regions[0].0, 0);
+            assert_eq!(regions[0].1.len(), size);
+            assert_eq!(regions[0].1[size - 1], 77);
+            assert!(regions[1].1.is_empty());
+        }
+    }
+
+    /// Held by the tests that load a game, which touches the picture all cores share.
+    pub(super) static PICTURE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn a_core_with_a_card_folder_saves_on_the_card() {
+        let _picture = PICTURE.lock().unwrap_or_else(|e| e.into_inner());
+        let d = tempfile::tempdir().unwrap();
+        let mut core = console_core();
+        core.set_card_folder(d.path().join("vmu"));
+        core.load(Path::new("First.chd")).unwrap();
+        assert_eq!(core.save_ram(), None);
+        let save = vec![0x33; 128 * 1024];
+        core.load_save_ram(&save).unwrap();
+        assert_eq!(std::fs::read(d.path().join("vmu/First/vmu0.bin")).unwrap(), save);
+        assert_eq!(core.save_ram(), Some(save));
+        assert!(core.load_save_ram(b"short").is_err());
+        core.load(Path::new("Second.chd")).unwrap();
+        assert_eq!(core.save_ram(), None, "the card of the game before");
+    }
+
+    #[test]
+    fn a_second_pad_is_plugged_in_only_when_asked_for() {
+        static PLUGGED: std::sync::Mutex<Vec<(c_uint, c_uint)>> = std::sync::Mutex::new(Vec::new());
+        unsafe extern "C" fn plug(port: c_uint, device: c_uint) {
+            PLUGGED.lock().unwrap().push((port, device));
+        }
+        let _picture = PICTURE.lock().unwrap_or_else(|e| e.into_inner());
+        for (asked, ports) in [(false, vec![(0, DEVICE_JOYPAD)]), (true, vec![(0, DEVICE_JOYPAD), (1, DEVICE_JOYPAD)])] {
+            let mut core = console_core();
+            core.api.set_controller_port_device = plug;
+            if asked {
+                core.plug_second_pad();
+            }
+            core.load(Path::new("Game.iso")).unwrap();
+            assert_eq!(std::mem::take(&mut *PLUGGED.lock().unwrap()), ports);
+        }
+    }
+
+    #[test]
+    fn a_pad_plugged_in_during_a_game_is_plugged_once_and_heard() {
+        static PLUGGED: std::sync::Mutex<Vec<(c_uint, c_uint)>> = std::sync::Mutex::new(Vec::new());
+        unsafe extern "C" fn plug(port: c_uint, device: c_uint) {
+            PLUGGED.lock().unwrap().push((port, device));
+        }
+        let _picture = PICTURE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut core = console_core();
+        core.api.set_controller_port_device = plug;
+        core.load(Path::new("Game.iso")).unwrap();
+        core.set_second_pad(None);
+        assert_eq!(std::mem::take(&mut *PLUGGED.lock().unwrap()), [(0, DEVICE_JOYPAD)]);
+        for held in [ButtonMask::A, ButtonMask::B] {
+            core.set_second_pad(Some(ButtonMask(held)));
+            core.run_frame(ButtonMask(ButtonMask::START));
+            assert_eq!(core.host.inputs, [ButtonMask::START, held]);
+        }
+        core.set_second_pad(None);
+        core.run_frame(ButtonMask(ButtonMask::START));
+        assert_eq!(core.host.inputs, [ButtonMask::START, 0]);
+        assert_eq!(std::mem::take(&mut *PLUGGED.lock().unwrap()), [(1, DEVICE_JOYPAD)]);
+    }
+
     #[test]
     fn a_console_picture_never_outlives_its_game() {
+        let _picture = PICTURE.lock().unwrap_or_else(|e| e.into_inner());
         use crate::core::{hires_active, hires_publish, hires_swap};
         // As a renderer that has seen nothing yet: any picture left would be handed to it.
         let shown = || hires_swap(&mut 0, &mut Vec::new());

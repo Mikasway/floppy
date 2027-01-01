@@ -6,7 +6,9 @@
 //! frames sooner. Nothing is guessed: every picture shown is a real frame, and the rollback only
 //! happens when the buttons change.
 
-use slot_retro::{ButtonMask, RetroCore};
+use slot_retro::RetroCore;
+
+use crate::second_pad::Pads;
 
 /// At most two frames, as Run-Ahead.
 pub const MAX_FRAMES: usize = 2;
@@ -19,7 +21,7 @@ pub struct Preempt {
     head: usize,
     len: usize,
     /// The buttons every frame of the window ran with, before turbo.
-    input: Option<u16>,
+    input: Option<u32>,
     /// Set once the core refused a state: the window stays off for this game.
     broken: bool,
 }
@@ -47,7 +49,7 @@ impl Preempt {
     }
 
     /// True when a full window ran with other buttons than `input`.
-    pub fn needs_rollback(&self, input: u16) -> bool {
+    pub fn needs_rollback(&self, input: u32) -> bool {
         self.frames > 0 && self.len == self.frames && self.input.is_some_and(|ran| ran != input)
     }
 
@@ -62,7 +64,7 @@ impl Preempt {
 
     /// The buffer for the state at the start of the frame about to run with `input`, the oldest
     /// frame dropped once the window is full.
-    pub fn push(&mut self, input: u16) -> &mut Vec<u8> {
+    pub fn push(&mut self, input: u32) -> &mut Vec<u8> {
         self.input = Some(input);
         let slot = if self.len < self.frames {
             self.len += 1;
@@ -82,15 +84,15 @@ impl Preempt {
         self.clear();
     }
 
-    /// Before each real frame that runs with `raw` buttons (before turbo, at turbo phase
+    /// Before each real frame that runs with `pads` (before turbo, at turbo phase
     /// `turbo_frame`): replay the window with the new buttons if they changed, then keep the
     /// state this frame starts from. The replayed frames' sound was already heard: it is dropped.
-    pub fn before_frame(&mut self, core: &mut dyn RetroCore, raw: ButtonMask, turbo_frame: u32) {
+    pub fn before_frame(&mut self, core: &mut dyn RetroCore, pads: Pads, turbo_frame: u32) {
         let n = self.frames;
         if n == 0 {
             return;
         }
-        if self.needs_rollback(raw.0) {
+        if self.needs_rollback(pads.key()) {
             let first = turbo_frame.wrapping_sub(n as u32);
             if let Err(e) = core.unserialize(self.state(0)) {
                 return self.give_up(&e.to_string());
@@ -104,13 +106,13 @@ impl Preempt {
                 }
                 let frame = first.wrapping_add(k as u32);
                 core.set_frame_skip(true);
-                core.run_frame(slot_retro::mask_for(core.takes_xy(), raw, frame));
+                pads.run(core, frame);
                 let _ = core.take_audio();
             }
-            self.input = Some(raw.0);
+            self.input = Some(pads.key());
         }
         match core.serialize() {
-            Ok(state) => *self.push(raw.0) = state,
+            Ok(state) => *self.push(pads.key()) = state,
             Err(e) => self.give_up(&e.to_string()),
         }
     }
@@ -118,9 +120,15 @@ impl Preempt {
 
 #[cfg(test)]
 mod tests {
+    use slot_retro::ButtonMask;
+
     use super::*;
 
-    fn fill(p: &mut Preempt, input: u16, frame: u8) {
+    fn one(first: u16) -> Pads {
+        Pads { first: ButtonMask(first), second: None }
+    }
+
+    fn fill(p: &mut Preempt, input: u32, frame: u8) {
         *p.push(input) = vec![frame];
     }
 
@@ -165,11 +173,11 @@ mod tests {
         let mut p = Preempt::default();
         p.set_frames(2);
         for f in 0..3 {
-            p.before_frame(&mut core, ButtonMask(1), f);
+            p.before_frame(&mut core, one(1), f);
             core.run_frame(ButtonMask(1));
         }
         assert_eq!(frame(&mut core), 3);
-        p.before_frame(&mut core, ButtonMask(2), 3);
+        p.before_frame(&mut core, one(2), 3);
         assert_eq!(frame(&mut core), 3, "the replay ends where the game was");
         assert_eq!(p.state(0), &2u64.to_le_bytes()[..]);
         assert_eq!(p.state(1), &3u64.to_le_bytes()[..]);

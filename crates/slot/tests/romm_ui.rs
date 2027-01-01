@@ -89,6 +89,7 @@ fn tools_lists_romm_after_gamebit() {
             "Sync",
             #[cfg(feature = "nds")]
             "Fetch Box Art",
+            "NAS copy",
         ]
     );
     let (_d, mut a) = booted();

@@ -550,13 +550,14 @@ fn an_ordinary_step_keeps_its_title_up() {
 }
 
 #[test]
-fn the_letter_or_shelf_name_still_up_makes_way_for_the_drawn_game() {
+fn the_letter_or_finished_count_still_up_makes_way_for_the_drawn_game() {
     for btn in [Btn::Down, Btn::R1] {
         let d = tmp_root_with_carts(&MANY);
         for stem in ["Moor", "Nook", "Oasis"] {
             write_gb_cart(&d, stem, &stem.to_uppercase());
         }
-        let mut a = boot(d.path());
+        let finished = vec![Recent { platform: Platform::Gb, stem: "Moor".into() }];
+        let mut a = boot_with(d.path(), SlotState { finished, ..SlotState::default() });
         common::through(&mut a, btn);
         faces(&mut a);
         run(&mut a, 200);
@@ -598,7 +599,7 @@ fn in_kid_mode_the_draw_stays_on_the_shelf_the_kid_sees() {
 }
 
 #[test]
-fn in_kid_mode_with_nothing_on_the_kids_shelf_a_hidden_game_is_still_never_drawn() {
+fn in_kid_mode_with_nothing_on_the_kids_shelf_nothing_is_drawn() {
     let d = tmp_root_with_carts(&["Amber", "Birch", "Cedar"]);
     write_gb_cart(&d, "Dune", "DUNE");
     let mut hidden = Visibility::default();
@@ -616,10 +617,9 @@ fn in_kid_mode_with_nothing_on_the_kids_shelf_a_hidden_game_is_still_never_drawn
     };
     let mut a = boot_with(d.path(), state);
     assert!(a.kid_locked());
-    assert_eq!(stem(&a), "Amber", "every game still shown is on the shelf");
-    for want in ["Birch", "Amber", "Birch", "Amber", "Birch", "Amber"] {
+    for _ in 0..6 {
+        assert_eq!(a.selected_stem(), None);
         hold(&mut a, Btn::B, 600);
-        assert_eq!(stem(&a), want);
     }
     assert!(a.kid_locked());
 }

@@ -6,7 +6,7 @@ use crate::album_legend::draw_album_legends;
 use crate::album_title::ALBUM_TITLE_H;
 use crate::art;
 use crate::footer::{draw_corners, Printed};
-use crate::hud::{PLATE, PLATE_H};
+use crate::hud::{plate_colour, PLATE_H};
 use crate::icon::gold_ink;
 use crate::plate::{hint_row, Hint, TITLE_W};
 use crate::protect_tag::draw_protect_tag;
@@ -21,7 +21,6 @@ pub const DOT: f32 = 6.0;
 /// legends of a 640 screen. The normal style's words are wider, and leave less.
 pub const DOTS_MAX: usize = RING_MAX + Moment::ALL.len();
 const PIXEL_DOT_GAP: f32 = 4.0;
-const NORMAL_DOT_GAP: f32 = 3.0;
 /// Three to one against the plate, even over a white photo.
 const DOT_DIM: f32 = 0.45;
 
@@ -274,7 +273,7 @@ pub(crate) fn plate(canvas: Canvas, y: f32) -> Draw {
         y,
         w: canvas.w,
         h: PLATE_H,
-        colour: PLATE,
+        colour: plate_colour(),
     }
 }
 
@@ -311,10 +310,7 @@ pub fn draw_album_chrome(
             alpha: 1.0,
         });
     }
-    // The normal style's message goes across the screen, the pixel one keeps to its frame.
-    if chrome.message.is_none() || crate::text::pixel() {
-        draw_corners(canvas, gauge, bolt, clock, out);
-    }
+    draw_corners(canvas, gauge, bolt, clock, out);
 
     let top = canvas.h - PLATE_H;
     out.push(plate(canvas, top));
@@ -324,10 +320,7 @@ pub fn draw_album_chrome(
     let Some((n, index)) = chrome.dots else {
         return;
     };
-    let gap = match crate::text::pixel() {
-        true => PIXEL_DOT_GAP,
-        false => NORMAL_DOT_GAP,
-    };
+    let gap = PIXEL_DOT_GAP;
     // Past what fits, the row slides under the one on screen.
     let shown = n.min(DOTS_MAX);
     let first = index.saturating_sub(shown / 2).min(n - shown);

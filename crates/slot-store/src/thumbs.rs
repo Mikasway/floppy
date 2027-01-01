@@ -76,7 +76,7 @@ fn regions(name: &str) -> Vec<Region> {
         match tag.as_str() {
             "USA" => out.push(Region::Usa),
             "World" => out.push(Region::World),
-            "Europe" => out.push(Region::Europe),
+            "Europe" | "EU" => out.push(Region::Europe),
             "Japan" => out.push(Region::Japan),
             "Germany" => out.push(Region::Germany),
             "France" => out.push(Region::France),
@@ -156,6 +156,52 @@ const PREFIX_MIN: usize = 8;
 /// The libretro name for a ROM named `stem`, if any of `names` is a good match.
 pub fn best_match<'a>(stem: &str, names: &'a [String]) -> Option<&'a str> {
     same_title_match(stem, names).or_else(|| matching(stem, names, true))
+}
+
+/// Every picture that may stand for a ROM named `stem`, the best first: its own name, then the same
+/// title of the same region, of a region that shares a language, of any other.
+pub fn cover_names<'a>(stem: &str, names: &'a [String]) -> Vec<&'a str> {
+    let Some(best) = best_match(stem, names) else {
+        return Vec::new();
+    };
+    let (wanted, spoken, asked) = (regions(stem), languages(stem), tags(stem));
+    let unwanted = |name: &str| {
+        let odd = |t: &String| UNWANTED.iter().any(|u| t.starts_with(u) && !asked.iter().any(|a| a.starts_with(u)));
+        tags(name).iter().any(odd)
+    };
+    let (key, exact) = (loose_key(best), libretro_name(stem));
+    let rank = |name: &str| {
+        let near = match () {
+            _ if regions(name).iter().any(|r| wanted.contains(r)) => 0,
+            _ if languages(name).iter().any(|l| spoken.contains(l)) => 1,
+            _ => 2,
+        };
+        (!name.eq_ignore_ascii_case(&exact), near, -score(name, &wanted, &asked))
+    };
+    let mut same: Vec<&str> = names.iter().map(String::as_str).filter(|n| loose_key(n) == key && !unwanted(n)).collect();
+    same.sort_by_key(|name| (rank(name), name.len(), *name));
+    same
+}
+
+/// The languages a name gives, else those its regions are sold in.
+fn languages(name: &str) -> Vec<String> {
+    let two = |t: &String| t.len() == 2 && t.chars().all(char::is_alphabetic) && t.ends_with(|c: char| c.is_lowercase());
+    let given: Vec<String> = tags(name).into_iter().filter(two).collect();
+    if !given.is_empty() {
+        return given;
+    }
+    let sold = |region: Region| -> &[&str] {
+        match region {
+            Region::Usa | Region::World => &["En"],
+            Region::Europe => &["En", "Fr", "De", "Es", "It"],
+            Region::Japan => &["Ja"],
+            Region::Germany => &["De"],
+            Region::France => &["Fr"],
+            Region::Spain => &["Es"],
+            Region::Italy => &["It"],
+        }
+    };
+    regions(name).into_iter().flat_map(sold).map(|l| l.to_string()).collect()
 }
 
 /// As best_match, but only a name with the very same title: never a longer one that begins
@@ -326,6 +372,37 @@ fn loose_key(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn eu_prefers_the_european_box_over_the_us_one() {
+        for (stem, title, suffix) in [
+            ("Croc - Legend of The Gobbos (EU)", "Croc - Legend of the Gobbos", ""),
+            ("Diablo (EU)", "Diablo", " (En,Fr,De,Sv)"),
+        ] {
+            let names = ["USA", "Europe"].map(|region| format!("{title} ({region}){suffix}"));
+            assert_eq!(cover_names(stem, &names)[0], names[1]);
+        }
+    }
+
+    #[test]
+    fn a_missing_cover_is_looked_for_in_the_same_language_before_the_others() {
+        let names = [
+            "Croc (Japan)",
+            "Croc (USA)",
+            "Croc (USA) (Demo)",
+            "Croc (Germany)",
+            "Croc (Europe) (En,Fr)",
+            "Croc 2 (France)",
+        ]
+        .map(str::to_string);
+        assert_eq!(
+            cover_names("Croc (France)", &names),
+            ["Croc (Europe) (En,Fr)", "Croc (USA)", "Croc (Germany)", "Croc (Japan)"]
+        );
+        assert_eq!(cover_names("Croc (Japan)", &names)[0], "Croc (Japan)");
+        assert_eq!(cover_names("Croc (Europe)", &names)[..2], ["Croc (Europe) (En,Fr)", "Croc (USA)"]);
+        assert!(cover_names("Gex (France)", &names).is_empty());
+    }
 
     #[test]
     fn loose_names_keep_region_and_reject_ambiguous_titles() {

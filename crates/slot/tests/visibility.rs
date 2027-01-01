@@ -42,13 +42,7 @@ fn press(a: &mut App, btn: Btn) {
 }
 
 fn go_to(a: &mut App, shelf: &str) {
-    for _ in 0..12 {
-        if a.shelf_platform_name() == Some(shelf) {
-            return;
-        }
-        press(a, Btn::R1);
-    }
-    panic!("never reached the {shelf} shelf");
+    common::to_shelf(a, shelf);
 }
 
 fn open_visibility(a: &mut App) {
@@ -255,21 +249,23 @@ fn dress(a: &mut App) {
     for (i, want) in a.face_wants().into_iter().enumerate().take(40) {
         a.set_cart_face(want.shelf, want.index, TexId::from_raw(CARTS + i));
     }
-    a.update(0.016); // The shelf's name starts to show.
+    a.update(0.016); // The shelf's finished count starts to show.
     let now = a.now();
     a.tick_ms(now + 100);
 }
 
-/// Opening Visibility on `shelf` moves neither its carts nor its name, and whatever is chosen its
+/// Opening Visibility on `shelf` moves neither its carts nor its finished count, and whatever is chosen its
 /// legends stand on the bar, in one row at their own size, apart, on the screen and off the slot.
-/// The shelf's own stands over the shelf, clear of its name and its carts.
+/// The shelf's own stands over the shelf, clear of its count and its carts.
 fn visibility_is_laid_out(a: &mut App, shelf: &str, count: usize, at: &str) {
     go_to(a, shelf);
     common::hold(a, Btn::Select, 800);
     dress(a);
     let wall = |a: &App| drawn(a).into_iter().filter(|(i, _)| *i >= NAME).collect::<Vec<_>>();
     let before = wall(a);
-    assert!(before.iter().any(|d| d.0 == NAME) && before.iter().any(|d| d.0 >= CARTS), "{at}: {before:?}");
+    // A collection says no count.
+    assert_eq!(before.iter().any(|d| d.0 == NAME), shelf != "Favorites", "{at}: {before:?}");
+    assert!(before.iter().any(|d| d.0 >= CARTS), "{at}: {before:?}");
     press(a, Btn::Select);
     assert_eq!(wall(a), before, "{at}: opening Visibility moves the shelf");
     let canvas = a.canvas();
@@ -413,26 +409,25 @@ fn the_visibility_legends_stand_in_one_row_at_their_own_size() {
         return;
     }
     for language in [Language::French, Language::English] {
-        for pixel_ui in [false, true] {
-            for panel in [(640, 480), (720, 480), (1024, 768)] {
-                // Favorites has no shelf to hide: no START there.
-                for (shelf, count) in [("Game Boy Advance", 3), ("Game Boy", 3), ("Favorites", 3)] {
-                    let d = card();
-                    let state = SlotState {
-                        language,
-                        language_picked: true,
-                        pixel_ui,
-                        ..favorites(&[(Platform::Gb, "Catrap")])
-                    };
-                    let mut a = boot_with(d.path(), state);
-                    a.set_panel(panel);
-                    let at = format!("{language:?} pixel={pixel_ui} {panel:?} {shelf}");
-                    visibility_is_laid_out(&mut a, shelf, count, &at);
-                }
+        for panel in [(640, 480), (720, 480), (1024, 768)] {
+            // Favorites has no shelf to hide: no START there.
+            for (shelf, count) in [("Game Boy Advance", 3), ("Game Boy", 3), ("Favorites", 3)] {
+                let d = card();
+                let state = SlotState {
+                    language,
+                    language_picked: true,
+                    finished: [(Platform::Gba, "Apotris"), (Platform::Gb, "Catrap")]
+                        .map(|(platform, stem)| Recent { platform, stem: stem.into() })
+                        .into(),
+                    ..favorites(&[(Platform::Gb, "Catrap")])
+                };
+                let mut a = boot_with(d.path(), state);
+                a.set_panel(panel);
+                let at = format!("{language:?} {panel:?} {shelf}");
+                visibility_is_laid_out(&mut a, shelf, count, &at);
             }
         }
     }
-    slot_ui::text::set_pixel(false);
 }
 
 /// A card with no game: Select held asked the empty shelf for its front cart and stopped the app.
@@ -528,4 +523,36 @@ fn the_last_visible_games_cannot_be_hidden() {
     assert!(!Visibility::load(d.path()).has_hidden_games());
     press(&mut a, Btn::B);
     assert_eq!(a.shelf_stems(), ["Catrap"]);
+}
+
+/// What a linked console hid is on the shelf at once.
+#[test]
+fn what_a_sync_hides_or_shows_is_on_the_shelf_at_once() {
+    let d = card();
+    let file = d.path().join("Config/visibility.txt");
+    let mut a = boot_with(d.path(), SlotState::default());
+    go_to(&mut a, "Game Boy Advance");
+    std::fs::write(&file, "game=gba/Apotris\n").unwrap();
+    a.reload_synced();
+    assert_eq!(a.shelf_stems(), ["Drill Dozer"]);
+    std::fs::write(&file, "").unwrap();
+    a.reload_synced();
+    assert_eq!(a.shelf_stems(), ["Apotris", "Drill Dozer"]);
+    // The shelf in front hidden: another one takes its place.
+    std::fs::write(&file, "shelf=gba\n").unwrap();
+    a.reload_synced();
+    assert_ne!(a.shelf_platform_name(), Some("Game Boy Advance"));
+}
+
+/// The player hides a game before the shelf has read what a sync brought.
+#[test]
+fn a_game_hidden_before_the_shelf_reads_again_keeps_what_came() {
+    let d = card();
+    let mut a = boot_with(d.path(), SlotState::default());
+    go_to(&mut a, "Game Boy Advance");
+    open_visibility(&mut a);
+    std::fs::write(d.path().join("Config/visibility.txt"), "shelf=gb\n").unwrap();
+    press(&mut a, Btn::X);
+    let now = Visibility::load(d.path());
+    assert!(now.shelf_hidden("gb") && now.game_hidden(Platform::Gba, "Apotris"));
 }

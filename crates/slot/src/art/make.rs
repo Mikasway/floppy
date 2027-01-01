@@ -7,6 +7,7 @@ use slot_ui::house_label::{stops, Label};
 use slot_ui::hue::{fallback_hue, logo_luma};
 
 use super::index::Look;
+use crate::save_backup::exclusive;
 
 pub const STUDIO_CACHE: &str = "Cache/art/studio";
 
@@ -16,7 +17,7 @@ pub enum Kind {
     Logo,
 }
 
-fn encoded(width: u32, height: u32, color: png::ColorType, pixels: &[u8]) -> Option<Vec<u8>> {
+pub(super) fn encoded(width: u32, height: u32, color: png::ColorType, pixels: &[u8]) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     {
         let mut enc = png::Encoder::new(&mut out, width, height);
@@ -158,6 +159,8 @@ pub fn kept_label(root: &Path, cart: &Cart) -> std::io::Result<Option<PathBuf>> 
 
 pub fn apply_label(root: &Path, cart: &Cart, src: Option<&Path>) -> std::io::Result<()> {
     let label = label_path(root, cart);
+    let _one = exclusive();
+    super::kept::keep_current(root, cart)?;
     let done = match src {
         Some(src) => write_replacing(&label, &read_art(src)?),
         None if label.exists() => {
@@ -174,6 +177,8 @@ pub fn apply_label(root: &Path, cart: &Cart, src: Option<&Path>) -> std::io::Res
 
 pub fn relabel(root: &Path, cart: &Cart, png: &[u8]) -> std::io::Result<()> {
     let label = label_path(root, cart);
+    let _one = exclusive();
+    super::kept::keep_current(root, cart)?;
     let done = write_replacing(&label, png);
     forget_cached(root, cart);
     done

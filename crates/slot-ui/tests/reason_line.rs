@@ -2,12 +2,13 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use slot_store::Platform;
-use slot_ui::text::set_pixel;
 use slot_ui::{
-    band_y, cart_box, draw_title_over_reason, foot_y, reason_face, title_line_face, title_over_reason_face,
-    Canvas, Draw, Printed, TexId, UndoFace,
+    draw_slot_title, draw_title_over_gauge, draw_title_over_reason, reason_face, title_line_face, title_over_reason_face, words_foot,
+    words_over_games, Canvas, Draw, Printed, TexId, UndoFace,
 };
+
+/// Where the shelf's name ends.
+const NAME_FOOT: f32 = 46.0;
 
 const LONG: &str = "Quest for the Longest Title Ever Put on a Cartridge Sold in Europe Volume Two";
 /// Accents over the reason's capitals, a cedilla under the title's.
@@ -56,6 +57,7 @@ fn stood(canvas: Canvas, title: Option<&str>, reason: &str, of: fn(&UndoFace) ->
     let on = |id, f: &UndoFace| (Printed::new(TexId::from_raw(id), f.w), f.h);
     let mut out = Vec::new();
     draw_title_over_reason(canvas, title.as_ref().map(|t| on(1, t)), on(2, &reason), 1.0, &mut out);
+    words_over_games(canvas, &mut out);
     out.iter()
         .map(|d| {
             let Draw::Tex { x, y, w, h, tex, .. } = *d else {
@@ -73,72 +75,81 @@ fn stood(canvas: Canvas, title: Option<&str>, reason: &str, of: fn(&UndoFace) ->
 }
 
 #[test]
-fn the_title_and_the_reason_hold_between_the_cart_and_the_bar() {
+fn the_title_and_the_reason_hold_between_the_shelf_s_name_and_the_cart() {
     let _turn = turn();
-    for pixel in [false, true] {
-        set_pixel(pixel);
-        for w in [640.0, 720.0] {
-            let canvas = Canvas { w, h: 480.0 };
-            // The Game Boy's cart is the tallest the title clears today, but for its two lines.
-            let foot = foot_y(canvas, cart_box(Platform::Gb).1 as f32);
-            for title in TITLES {
-                for reason in REASONS {
-                    let what = format!("{title} / {reason}, pixel {pixel}, {w}");
-                    let at = stood(canvas, Some(title), reason, ink);
-                    let [t, r] = at[..] else {
-                        panic!("{what}: {} faces drawn", at.len());
-                    };
-                    assert!(r[3] <= band_y(canvas), "{what}: on the bar, {r:?}");
-                    let bare = stood(canvas, Some(title), reason, letters);
-                    // One pixel of the font is 2: a cedilla may come down to the height of an accent.
-                    assert!(bare[0][3] <= bare[1][2] + 2.0, "{what}: the title is on the reason, {bare:?}");
-                    let two = pixel && title == LONG;
-                    let over = if two { 9.0 } else { 0.0 };
-                    assert!(t[2] >= foot - over - 1.0, "{what}: on the cart, {t:?}, foot {foot}");
-                    for one in [t, r] {
-                        assert!(one[0] >= 20.0 && one[1] <= w - 20.0, "{what}: too wide, {one:?}");
-                        let off = (one[0] + one[1] - w) / 2.0;
-                        assert!(off.abs() <= 1.0, "{what}: {off} off the centre");
-                    }
+    for w in [640.0, 720.0] {
+        let canvas = Canvas { w, h: 480.0 };
+        for title in TITLES {
+            for reason in REASONS {
+                let what = format!("{title} / {reason}, {w}");
+                let at = stood(canvas, Some(title), reason, ink);
+                let [t, r] = at[..] else {
+                    panic!("{what}: {} faces drawn", at.len());
+                };
+                assert!(r[3] < words_foot(canvas) + 8.0, "{what}: on the game, {r:?}");
+                let bare = stood(canvas, Some(title), reason, letters);
+                // One pixel of the font is 2: a cedilla may come down to the height of an accent.
+                assert!(bare[0][3] <= bare[1][2] + 2.0, "{what}: the title is on the reason, {bare:?}");
+                assert!(t[2] >= NAME_FOOT, "{what}: on the shelf's name, {t:?}");
+                for one in [t, r] {
+                    assert!(one[0] >= 20.0 && one[1] <= w - 20.0, "{what}: too wide, {one:?}");
+                    let off = (one[0] + one[1] - w) / 2.0;
+                    assert!(off.abs() <= 1.0, "{what}: {off} off the centre");
                 }
             }
         }
     }
-    set_pixel(false);
+
+}
+
+/// The largest title, on two lines, over the gauge or alone.
+#[test]
+fn a_long_title_stays_under_the_shelf_s_name() {
+    let _turn = turn();
+    let face = title_line_face(LONG);
+    let printed = Printed::new(TexId::from_raw(1), face.w);
+    for size in [(640, 480), (720, 480), (720, 720)] {
+        let canvas = Canvas::of(size);
+        let mut out = Vec::new();
+        draw_title_over_gauge(canvas, printed, face.h, 1.0, &mut out);
+        draw_slot_title(canvas, printed, face.h, 1.0, &mut out);
+        words_over_games(canvas, &mut out);
+        for (d, what) in out.iter().zip(["over the gauge", "alone"]) {
+            let Draw::Tex { y, .. } = *d else { panic!("{d:?}") };
+            let top = y + ink(&face)[2] as f32;
+            assert!(top >= NAME_FOOT, "{what} at {size:?}: {top}");
+        }
+    }
 }
 
 #[test]
 fn the_reason_stands_at_the_same_place_without_a_title() {
     let _turn = turn();
-    for pixel in [false, true] {
-        set_pixel(pixel);
-        let canvas = Canvas { w: 640.0, h: 480.0 };
-        let with = stood(canvas, Some("Zelda"), "Joué hier", ink);
-        assert_eq!(with.len(), 2);
-        assert_eq!(stood(canvas, None, "Joué hier", ink), with[1..]);
-    }
-    set_pixel(false);
+
+    let canvas = Canvas { w: 640.0, h: 480.0 };
+    let with = stood(canvas, Some("Zelda"), "Joué hier", ink);
+    assert_eq!(with.len(), 2);
+    assert_eq!(stood(canvas, None, "Joué hier", ink), with[1..]);
+
 }
 
 #[test]
 fn the_reason_is_smaller_than_the_title() {
     let _turn = turn();
-    for pixel in [false, true] {
-        set_pixel(pixel);
-        let tall = |f: UndoFace| ink(&f)[3] - ink(&f)[2];
-        assert!(tall(reason_face("HIER")) + 4 <= tall(title_over_reason_face("HIER")), "pixel {pixel}");
-        // One line of title is the same picture as without a reason.
-        assert_eq!(title_over_reason_face("Zelda").rgba, title_line_face("Zelda").rgba);
-    }
-    set_pixel(false);
+
+    let tall = |f: UndoFace| ink(&f)[3] - ink(&f)[2];
+    assert!(tall(reason_face("HIER")) + 4 <= tall(title_over_reason_face("HIER")));
+    // One line of title is the same picture as without a reason.
+    assert_eq!(title_over_reason_face("Zelda").rgba, title_line_face("Zelda").rgba);
+
 }
 
 #[test]
 fn no_word_of_a_long_pixel_title_is_lost() {
     let _turn = turn();
-    set_pixel(true);
+
     let (over, alone) = (title_over_reason_face(LONG), title_line_face(LONG));
-    set_pixel(false);
+
     assert!(over.h < alone.h, "two lines take as much room over the reason");
     assert!(ink(&over)[1] - ink(&over)[0] > 300, "it does not hold both lines");
 }

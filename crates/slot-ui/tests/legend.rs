@@ -161,10 +161,10 @@ fn pixel_footer_legends_sit_on_the_baseline_and_beside_the_slot_mouth() {
         );
         return;
     }
-    slot_ui::text::set_pixel(true);
+
     pixel_legends_sit_on_the_capital_baseline();
     let w = slot_ui::SLOT_W as usize;
-    let front = slot_ui::slot_front_pixel();
+    let front = slot_ui::slot_front();
     let mouth = (0..w).find(|&x| front[(10 * w + x) * 4 + 3] == 0).unwrap();
     // A 640 screen shows the 720 bar centred; the legends start on the footer's margin.
     let room = (mouth - 40) as u32 - slot_ui::LEGEND_MARGIN as u32;
@@ -185,7 +185,7 @@ fn pixel_footer_legends_sit_on_the_baseline_and_beside_the_slot_mouth() {
             measured += 1;
         }
     }
-    slot_ui::text::set_pixel(false);
+
     assert!(measured >= 28, "only {measured} legends measured");
 }
 
@@ -231,65 +231,73 @@ fn neighbouring_footer_legends_stay_well_apart() {
         return;
     }
     let mut tightest = [f32::MAX; 2];
-    for pixel in [false, true] {
-        slot_ui::text::set_pixel(pixel);
-        for lang in [slot_ui::i18n::Lang::Fr, slot_ui::i18n::Lang::En] {
-            slot_ui::i18n::set_lang(lang);
-            let ink = footer_ink(false);
-            let [back, change, open, _, _, set, clear, reset] = quick_legend_faces(ink);
-            let [ok, turn, page, edit, finish] = slot_ui::clock_legend_faces(ink);
-            let [leave, tick, untick, visibility, hide, show, shelf] =
-                slot_ui::picking_legend_faces(ink);
-            let core = core_button_legends(ink);
-            // What each side of the slot says, left and right, on every screen with a second legend.
-            let rows: Vec<(bool, Vec<&UndoFace>)> = vec![
-                (false, vec![&back]),
-                (false, vec![&finish]),
-                (false, vec![&leave, &reset]),
-                (false, vec![&leave, &tick]),
-                (false, vec![&leave, &untick]),
-                (false, vec![&core[0]]),
-                (true, vec![&clear, &set]),
-                (true, vec![&page, &ok]),
-                (true, vec![&turn, &ok]),
-                (true, vec![&edit]),
-                (true, vec![&open]),
-                (true, vec![&change]),
-                (true, vec![&visibility]),
-                (true, vec![&hide]),
-                (true, vec![&show]),
-                (true, vec![&shelf]),
-                (true, vec![&core[1], &core[2]]),
-            ];
-            for w in [640.0, 720.0] {
-                let canvas = Canvas { w, h: 480.0 };
-                let mouth = canvas.centred(slot_ui::MOUTH_W);
-                for (i, (right, row)) in rows.iter().enumerate() {
-                    let at = format!("row {i}, pixel={pixel} {lang:?} {w}");
-                    let inks = side_ink(row, *right, canvas);
-                    let (first, last) = (inks[0].0, inks[inks.len() - 1].1);
-                    let (edge, air) = match right {
-                        true => (w - last, first - (mouth + slot_ui::MOUTH_W)),
-                        false => (first, mouth - last),
-                    };
-                    assert!((edge - slot_ui::LEGEND_MARGIN).abs() <= 1.0, "{at}: {edge} px from the edge");
-                    assert!(air >= 3.0, "{at}: {air} px from the slot");
-                    tightest[0] = tightest[0].min(air);
-                    for (k, p) in inks.windows(2).enumerate() {
-                        let gap = p[1].0 - p[0].1;
-                        assert!(gap >= 10.0, "{at}: two legends {gap} px apart");
-                        tightest[1] = tightest[1].min(gap);
-                        // Each button sits nearer its own word than the legend on its other side.
-                        for f in &row[k..k + 2] {
-                            let own = inner_gap(f);
-                            assert!((own as f32) < gap, "{at}: {own} px inside a legend, {gap} px to the next");
-                        }
+
+    for lang in [slot_ui::i18n::Lang::Fr, slot_ui::i18n::Lang::En] {
+        slot_ui::i18n::set_lang(lang);
+        let ink = footer_ink(false);
+        let [back, change, open, _, _, set, clear, reset] = quick_legend_faces(ink);
+        let [ok, turn, page, edit, finish] = slot_ui::clock_legend_faces(ink);
+        let [leave, tick, untick, visibility, hide, show, shelf] =
+            slot_ui::picking_legend_faces(ink);
+        let core = core_button_legends(ink);
+        let [_, case] = slot_ui::booklet_case_legends(false, true);
+        // What each side of the slot says, left and right, on every screen with a second legend.
+        let rows: Vec<(bool, Vec<&UndoFace>)> = vec![
+            (false, vec![&back]),
+            (false, vec![&finish]),
+            (false, vec![&leave, &reset]),
+            (false, vec![&leave, &tick]),
+            (false, vec![&leave, &untick]),
+            (false, vec![&core[0]]),
+            (true, vec![&clear, &set]),
+            (true, vec![&page, &ok]),
+            (true, vec![&turn, &ok]),
+            (true, vec![&edit]),
+            (true, vec![&open]),
+            (true, vec![&change]),
+            (true, vec![&visibility]),
+            (true, vec![&hide]),
+            (true, vec![&show]),
+            (true, vec![&shelf]),
+            (true, vec![&core[1], &core[2]]),
+            (true, vec![&case]),
+        ];
+        for w in [640.0, 720.0] {
+            let canvas = Canvas { w, h: 480.0 };
+            let mut slot = Vec::new();
+            slot_ui::draw_slot_back(canvas, None, 1.0, &mut slot);
+            let Draw::Rect { x: bay_x, w: bay_w, .. } = slot[0] else {
+                panic!("the slot housing is missing");
+            };
+            let case_ink = side_ink(&[&case], true, canvas)[0].0;
+            let clearance = case_ink - (bay_x + bay_w);
+            assert!(clearance >= 3.0, "box footer, {lang:?} {w}: {clearance} px from the housing");
+            let mouth = canvas.centred(slot_ui::MOUTH_W);
+            for (i, (right, row)) in rows.iter().enumerate() {
+                let at = format!("row {i}, {lang:?} {w}");
+                let inks = side_ink(row, *right, canvas);
+                let (first, last) = (inks[0].0, inks[inks.len() - 1].1);
+                let (edge, air) = match right {
+                    true => (w - last, first - (mouth + slot_ui::MOUTH_W)),
+                    false => (first, mouth - last),
+                };
+                assert!((edge - slot_ui::LEGEND_MARGIN).abs() <= 1.0, "{at}: {edge} px from the edge");
+                assert!(air >= 3.0, "{at}: {air} px from the slot");
+                tightest[0] = tightest[0].min(air);
+                for (k, p) in inks.windows(2).enumerate() {
+                    let gap = p[1].0 - p[0].1;
+                    assert!(gap >= 10.0, "{at}: two legends {gap} px apart");
+                    tightest[1] = tightest[1].min(gap);
+                    // Each button sits nearer its own word than the legend on its other side.
+                    for f in &row[k..k + 2] {
+                        let own = inner_gap(f);
+                        assert!((own as f32) < gap, "{at}: {own} px inside a legend, {gap} px to the next");
                     }
                 }
             }
         }
     }
-    slot_ui::text::set_pixel(false);
+
     println!("narrowest of every row: {} px to the slot, {} px between legends", tightest[0], tightest[1]);
 }
 
@@ -334,22 +342,20 @@ fn footer_buttons_sit_on_the_centre_of_their_capitals() {
         return;
     }
     slot_ui::i18n::set_lang(slot_ui::i18n::Lang::Fr);
-    for pixel in [false, true] {
-        slot_ui::text::set_pixel(pixel);
-        // The light bar's ink drops no shadow: the letters alone.
-        let [back, _, open, ..] = quick_legend_faces(footer_ink(true));
-        let [set, _] = slot_ui::prompt_legends(footer_ink(true), "Régler", "Effacer");
-        // RÉGLER keeps the baseline of RETOUR: the accent rises above, nothing drops below.
-        let bottom = |f: &UndoFace, xs: std::ops::Range<u32>| ink_rows(f, xs).1;
-        assert_eq!(bottom(&set, halves(&set).1), bottom(&back, halves(&back).1), "pixel={pixel}: two baselines");
-        // RETOUR and OUVRIR: capitals only, no accent, no descender.
-        for face in [&back, &open] {
-            let (button, word) = halves(face);
-            let (button, word) = (ink_rows(face, button), ink_rows(face, word));
-            println!("pixel={pixel}: button rows {button:?}, capitals {word:?}");
-            let off = (button.0 + button.1).abs_diff(word.0 + word.1);
-            assert!(off <= 1, "pixel={pixel}: button {button:?} and capitals {word:?} {off}/2 px apart");
-        }
+
+    // The light bar's ink drops no shadow: the letters alone.
+    let [back, _, open, ..] = quick_legend_faces(footer_ink(true));
+    let [set, _] = slot_ui::prompt_legends(footer_ink(true), "Régler", "Effacer");
+    // RÉGLER keeps the baseline of RETOUR: the accent rises above, nothing drops below.
+    let bottom = |f: &UndoFace, xs: std::ops::Range<u32>| ink_rows(f, xs).1;
+    assert_eq!(bottom(&set, halves(&set).1), bottom(&back, halves(&back).1), "two baselines");
+    // RETOUR and OUVRIR: capitals only, no accent, no descender.
+    for face in [&back, &open] {
+        let (button, word) = halves(face);
+        let (button, word) = (ink_rows(face, button), ink_rows(face, word));
+        println!("button rows {button:?}, capitals {word:?}");
+        let off = (button.0 + button.1).abs_diff(word.0 + word.1);
+        assert!(off <= 1, "button {button:?} and capitals {word:?} {off}/2 px apart");
     }
-    slot_ui::text::set_pixel(false);
+
 }

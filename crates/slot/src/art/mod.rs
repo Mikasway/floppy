@@ -1,10 +1,15 @@
 pub mod blocked;
 pub mod cart_photos;
 pub mod cheats;
+pub mod choices;
 pub mod covers;
 pub mod disc_key;
 pub mod floppy_set;
+pub mod fronts;
 pub mod index;
 pub mod jobs;
+pub mod kept;
 pub mod make;
 pub mod rom;
+pub mod source;
+pub mod whole;

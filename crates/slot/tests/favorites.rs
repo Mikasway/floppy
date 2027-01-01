@@ -38,13 +38,7 @@ fn press(a: &mut App, btn: Btn) {
 }
 
 fn go_to(a: &mut App, shelf: &str) {
-    for _ in 0..8 {
-        if a.shelf_platform_name() == Some(shelf) {
-            return;
-        }
-        press(a, Btn::R1);
-    }
-    panic!("never reached the {shelf} shelf");
+    common::to_shelf(a, shelf);
 }
 
 fn names(a: &mut App) -> Vec<String> {

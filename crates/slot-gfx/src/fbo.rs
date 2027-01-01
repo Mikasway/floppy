@@ -139,6 +139,10 @@ impl Compositor {
         self.game.upload_video(w, h, bgra)
     }
 
+    pub fn share_video(&mut self, w: u32, h: u32, texture: u32) -> bool {
+        self.game.share_video(w, h, texture)
+    }
+
     pub fn set_video_live(&mut self, on: bool) {
         self.game.set_video_live(on);
     }
@@ -186,6 +190,12 @@ impl Compositor {
                         });
                     }
                 }
+                Draw::Screen { tex, rect } => {
+                    self.sprites.draw(&items[from..i], &self.quad);
+                    if let Some(tex) = self.sprites.source(tex) {
+                        self.draw_screen(tex, rect);
+                    }
+                }
                 Draw::Capture => {
                     self.sprites.draw(&items[from..i], &self.quad);
                     let (w, h) = self.size;
@@ -196,6 +206,17 @@ impl Compositor {
             from = i + 1;
         }
         self.sprites.draw(&items[from..], &self.quad);
+    }
+
+    /// As [`Draw::Shot`], on a part of the canvas: an overlay made for the whole panel stays out.
+    fn draw_screen(&mut self, tex: gl::types::GLuint, [x, y, w, h]: [f32; 4]) {
+        let canvas = Canvas::of(self.window);
+        let (sx, sy) = (OUT_W as f32 / canvas.w, OUT_H as f32 / canvas.h);
+        let whole = self.game.layout();
+        self.game.set_layout([x * sx, y * sy, w * sx, h * sy]);
+        self.game.draw_still(tex, &self.quad);
+        self.draw_overlay_tile();
+        self.game.set_layout(whole);
     }
 
     pub fn create_texture(&mut self, w: u32, h: u32, rgba: &[u8]) -> TexId {
@@ -274,8 +295,14 @@ impl Compositor {
             self.overlay_pass.draw_full(tex, self.size, &self.quad);
             self.overlay_full_drawn = true;
         }
-        if let Some((tex, w, h)) = overlay
-            .tile
+        self.draw_overlay_tile();
+    }
+
+    fn draw_overlay_tile(&mut self) {
+        if let Some((tex, w, h)) = self
+            .overlay
+            .filter(|_| self.screen >= 1.0)
+            .and_then(|overlay| overlay.tile)
             .and_then(|(id, w, h)| Some((self.sprites.source(id)?, w, h)))
         {
             let [x, y, pw, ph] = self.game.picture_out();

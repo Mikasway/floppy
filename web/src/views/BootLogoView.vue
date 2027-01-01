@@ -14,7 +14,7 @@ import { ArrowLeft, Upload } from 'lucide-vue-next'
 const FILE = 'bootlogo.bmp'
 const FOLDER = ['card', 'Config']
 const PANEL_WIDTH = 720
-const SLOT_GROUND = '#0b0e11'
+const SLOT_GROUND = '#0d1424'
 const DOCS = 'https://github.com/Mikasway/floppy#boot-logo'
 
 const { t } = useI18n()

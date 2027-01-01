@@ -1,5 +1,5 @@
-use slot_store::scan;
-use slot_ui::{cart_face, rest_y, CartFace, CART_W, MOUTH_H, OUT_H, PLATE_H};
+use slot_store::{scan, Cart};
+use slot_ui::{cart_face, foot_y, CartFace, CART_W, MOUTH_H, OUT_H, PLATE_H};
 use tempfile::TempDir;
 
 const COLS: u32 = 4;
@@ -25,7 +25,12 @@ fn write_gba_rom(d: &TempDir, name: &str, code: &str) {
     std::fs::write(games.join(name), rom).expect("write rom");
 }
 
-fn paste(frame: &mut [u8], face: &CartFace, left: u32) {
+/// At the picture's own size, on the foot of the console's games.
+fn top_of(cart: &Cart, face: &CartFace) -> f32 {
+    foot_y(slot_ui::Canvas::FRAMED, cart.platform) - face.h as f32
+}
+
+fn paste(frame: &mut [u8], face: &CartFace, left: u32, top: u32) {
     for y in 0..face.h {
         for x in 0..face.w {
             let s = ((y * face.w + x) * 4) as usize;
@@ -33,7 +38,6 @@ fn paste(frame: &mut [u8], face: &CartFace, left: u32) {
             if a == 0 {
                 continue;
             }
-            let top = rest_y(slot_ui::Canvas::FRAMED, face.h as f32) as u32;
             let d = (((y + top) * SHEET_W + x + left) * 3) as usize;
             for c in 0..3 {
                 frame[d + c] =
@@ -74,13 +78,14 @@ fn render_gb_cart() {
 
     for (i, cart) in carts.iter().enumerate() {
         let face = cart_face(cart);
-        paste(&mut frame, &face, i as u32 * CART_W);
+        let top = top_of(cart, &face);
+        paste(&mut frame, &face, i as u32 * CART_W, top as u32);
         println!(
             "{} at column {}, standing {}..{}",
             cart.stem,
             i as u32 * CART_W,
-            rest_y(slot_ui::Canvas::FRAMED, face.h as f32),
-            rest_y(slot_ui::Canvas::FRAMED, face.h as f32) + face.h as f32
+            top,
+            top + face.h as f32
         );
     }
 

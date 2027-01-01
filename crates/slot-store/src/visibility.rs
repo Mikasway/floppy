@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard};
 
 use crate::slot_state::{platform_key, recent_value, Recent};
 use crate::{atomic_write, Platform};
@@ -15,6 +16,13 @@ pub struct Visibility {
 }
 
 impl Visibility {
+    /// Held from the read to the end of the write: the page, a sync and the console each have
+    /// their thread.
+    pub fn hold() -> MutexGuard<'static, ()> {
+        static ONE: Mutex<()> = Mutex::new(());
+        ONE.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     pub fn load(root: &Path) -> Self {
         Self::parse(&std::fs::read_to_string(root.join(VISIBILITY_FILE)).unwrap_or_default())
     }
@@ -51,6 +59,27 @@ impl Visibility {
         lines.extend(self.shelves.iter().map(|name| format!("shelf={name}\n")));
         lines.sort_unstable();
         atomic_write(&root.join(VISIBILITY_FILE), lines.concat().as_bytes())
+    }
+
+    /// Writes what the player changed since `was`, and gives what the file holds then: what a sync
+    /// brought meanwhile stays.
+    pub fn save_changes(&self, was: &Self, root: &Path) -> io::Result<Self> {
+        let _one = Self::hold();
+        // One that does not read is written over, from what was known.
+        let mut now = Self::reload(root).unwrap_or_else(|| was.clone());
+        for (from, hidden) in [(was, false), (self, true)] {
+            let other = if hidden { was } else { self };
+            for (&platform, stems) in &from.games {
+                for stem in stems.iter().filter(|stem| !other.game_hidden(platform, stem)) {
+                    now.set_game(&Recent { platform, stem: stem.clone() }, hidden);
+                }
+            }
+            for key in from.shelves.difference(&other.shelves) {
+                now.set_shelf(key, hidden);
+            }
+        }
+        now.save(root)?;
+        Ok(now)
     }
 
     pub fn game_hidden(&self, platform: Platform, stem: &str) -> bool {
@@ -92,5 +121,26 @@ impl Visibility {
         } else {
             self.shelves.remove(key);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_change_leaves_what_came_meanwhile() {
+        let d = tempfile::tempdir().unwrap();
+        let game = |stem: &str| Recent { platform: Platform::Gba, stem: stem.into() };
+        let was = Visibility::parse("game=gba/Alpha\nshelf=gb\n");
+        // A sync showed the shelf again and hid Beta.
+        std::fs::create_dir_all(d.path().join("Config")).unwrap();
+        std::fs::write(d.path().join(VISIBILITY_FILE), "game=gba/Alpha\ngame=gba/Beta\n").unwrap();
+        let mut now = was.clone();
+        now.set_game(&game("Alpha"), false);
+        now.set_game(&game("Gamma"), true);
+        let held = now.save_changes(&was, d.path()).unwrap();
+        assert_eq!(held, Visibility::parse("game=gba/Beta\ngame=gba/Gamma\n"));
+        assert_eq!(Visibility::load(d.path()), held);
     }
 }

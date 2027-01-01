@@ -6,6 +6,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crate::cable::{self, Cable};
+use crate::same_machine::{self, SameMachine, Verdict};
 use slot_retro::{mask_for, ButtonMask, Link, LinkChannel, RetroCore, Rumble, NETPACKET_RELIABLE};
 
 use crate::audio::Ring;
@@ -15,9 +16,13 @@ use crate::link_state;
 use crate::persist::Snapshot;
 use crate::resample::Resampler;
 use crate::save_backup;
+use crate::second_pad::Pads;
+use crate::keeping_up::{self, Cut, KeepingUp, Work};
 use crate::rewind::{RewindThread, REWIND_BYTES};
 
 const PRESENT: Duration = Duration::from_nanos(16_666_667);
+
+const NO_PAD: u32 = u32::MAX;
 
 pub const FAST_STEPS: u32 = 6;
 
@@ -91,10 +96,11 @@ enum Cmd {
     Load(Vec<u8>),
     Save(Sender<Vec<u8>>),
     Sav(Sender<Option<Vec<u8>>>),
+    Both(Sender<(Vec<u8>, Option<Vec<u8>>)>),
     Thumb(Sender<Option<Vec<u8>>>),
     BeginLink(u16, Box<dyn LinkChannel>),
     EndLink,
-    BeginCable(u8, Box<dyn LinkChannel>),
+    BeginCable(Cable, Box<dyn LinkChannel>),
     SetOption(String, String),
     SetDisc(u32),
     SetCheats(Vec<String>),
@@ -104,9 +110,16 @@ enum Cmd {
 
 struct Shared {
     input: AtomicU16,
+    /// Player 2's buttons on this console, `NO_PAD` with no second pad.
+    second: AtomicU32,
     touch: AtomicU32,
     lid: AtomicBool,
     sticks: AtomicU64,
+    /// What the core's code for the sticks does (`RetroCore::stick_code`), and whether it is on.
+    stick_code: AtomicU8,
+    stick_code_on: AtomicBool,
+    drawing_code: AtomicBool,
+    drawing_code_on: AtomicBool,
     /// The disc in the drive (low half) and how many there are (high half); 0 for one disc.
     discs: AtomicU64,
     speed: AtomicU8,
@@ -128,7 +141,9 @@ struct Shared {
     link_lost: AtomicBool,
     linked: AtomicU64,
     peer_ended: AtomicBool,
+    gave_up: AtomicBool,
     bios_mismatch: AtomicBool,
+    split: AtomicBool,
     driven: AtomicBool,
     fixed_present: AtomicBool,
     locked: AtomicBool,
@@ -138,6 +153,8 @@ struct Shared {
     option_cheats: Mutex<Option<OptionCheats>>,
     /// Preemptive Frames asked for this game: 0 off, 1 or 2.
     preempt: AtomicU8,
+    /// What was cut for the game to keep up (`EmuHandle::eased`).
+    eased: AtomicU8,
     clock: Mutex<Clock>,
     clocked: Condvar,
 }
@@ -220,9 +237,14 @@ impl EmuHandle {
         let frames = Frames::new((w * h * 4) as usize);
         let shared = Arc::new(Shared {
             input: AtomicU16::new(0),
+            second: AtomicU32::new(NO_PAD),
             touch: AtomicU32::new(NO_TOUCH),
             lid: AtomicBool::new(false),
             sticks: AtomicU64::new(0),
+            stick_code: AtomicU8::new(0),
+            stick_code_on: AtomicBool::new(false),
+            drawing_code: AtomicBool::new(false),
+            drawing_code_on: AtomicBool::new(false),
             discs: AtomicU64::new(0),
             speed: AtomicU8::new(Speed::Paused as u8),
             observed: AtomicU8::new(Speed::Paused as u8),
@@ -242,7 +264,9 @@ impl EmuHandle {
             link_lost: AtomicBool::new(false),
             linked: AtomicU64::new(0),
             peer_ended: AtomicBool::new(false),
+            gave_up: AtomicBool::new(false),
             bios_mismatch: AtomicBool::new(false),
+            split: AtomicBool::new(false),
             driven: AtomicBool::new(false),
             fixed_present: AtomicBool::new(false),
             locked: AtomicBool::new(false),
@@ -250,6 +274,7 @@ impl EmuHandle {
             requested: AtomicBool::new(false),
             option_cheats: Mutex::new(None),
             preempt: AtomicU8::new(0),
+            eased: AtomicU8::new(0),
             clock: Mutex::new(Clock::default()),
             clocked: Condvar::new(),
         });
@@ -300,10 +325,26 @@ impl EmuHandle {
         self.shared.peer_ended.load(Ordering::Relaxed)
     }
 
+    /// The link is still up, but what comes in could not be used.
+    pub fn link_gave_up(&self) -> bool {
+        self.shared.gave_up.load(Ordering::Relaxed)
+    }
+
     /// Preemptive Frames for this game: 0 off, 1 or 2 frames. Only played at normal speed,
     /// alone (never over a link), and dropped for good if the core refuses a state.
     pub fn set_preemptive(&self, frames: u8) {
         self.shared.preempt.store(frames, Ordering::Relaxed);
+    }
+
+    /// What slot gave up for this game to keep up, until it ends: `keeping_up::REACTIVE` and
+    /// `keeping_up::REWIND`. The player's settings are left as they are.
+    pub fn eased(&self) -> u8 {
+        self.shared.eased.load(Ordering::Relaxed)
+    }
+
+    /// The same game loaded again, for a link: what was given up stays so.
+    pub fn set_eased(&self, eased: u8) {
+        self.shared.eased.store(eased, Ordering::Relaxed);
     }
 
     /// The cheats the core offers as its own options (FinalBurn Neo), once, after it loaded.
@@ -328,7 +369,17 @@ impl EmuHandle {
     }
 
     pub fn begin_cable(&self, player: u8, transport: Box<dyn LinkChannel>) {
-        request(&self.cmds, &self.shared, Cmd::BeginCable(player, transport));
+        request(&self.cmds, &self.shared, Cmd::BeginCable(Cable::new(player), transport));
+    }
+
+    /// Two players on one machine: the host's, which both sides run from its state on.
+    pub fn begin_shared(&self, player: u8, transport: Box<dyn LinkChannel>) {
+        request(&self.cmds, &self.shared, Cmd::BeginCable(Cable::shared(player), transport));
+    }
+
+    /// The two sides no longer run the same machine, and a restart did not mend it.
+    pub fn split(&self) -> bool {
+        self.shared.split.load(Ordering::Relaxed)
     }
 
     pub fn end_link(&self) {
@@ -397,6 +448,11 @@ impl EmuHandle {
         crate::latency::applied(before, mask.0);
     }
 
+    /// Player 2's buttons from a pad on this console, `None` with no pad. Left out of a link.
+    pub fn set_second_pad(&self, pad: Option<ButtonMask>) {
+        self.shared.second.store(pad.map_or(NO_PAD, |mask| u32::from(mask.0)), Ordering::Relaxed);
+    }
+
     pub fn set_touch(&self, at: Option<(u8, u8)>) {
         self.shared.touch.store(pack_touch(at), Ordering::Relaxed);
     }
@@ -411,6 +467,22 @@ impl EmuHandle {
             .enumerate()
             .fold(0u64, |p, (i, v)| p | (u64::from(*v as u16) << (16 * i)));
         self.shared.sticks.store(packed, Ordering::Relaxed);
+    }
+
+    pub fn drawing_code(&self) -> bool {
+        self.shared.drawing_code.load(Ordering::Relaxed)
+    }
+
+    pub fn set_drawing_code(&self, on: bool) {
+        self.shared.drawing_code_on.store(on, Ordering::Relaxed);
+    }
+
+    pub fn stick_code(&self) -> u8 {
+        self.shared.stick_code.load(Ordering::Relaxed)
+    }
+
+    pub fn set_stick_code(&self, on: bool) {
+        self.shared.stick_code_on.store(on, Ordering::Relaxed);
     }
 
     /// The disc in the drive and how many the game has, for a game on more than one.
@@ -546,6 +618,12 @@ impl Snapshot for EmuSnapshot {
         let (tx, rx) = channel();
         request(&self.cmds, &self.shared, Cmd::Sav(tx)).then_some(())?;
         answer(rx, "save ram").flatten()
+    }
+
+    fn state_and_save(&self) -> Option<(Vec<u8>, Option<Vec<u8>>)> {
+        let (tx, rx) = channel();
+        request(&self.cmds, &self.shared, Cmd::Both(tx)).then_some(())?;
+        answer(rx, "state")
     }
 
     fn thumb(&self) -> Option<Vec<u8>> {
@@ -737,6 +815,8 @@ impl Worker {
             self.displaced(&started_from, &*core);
         }
         self.publish_discs(&*core);
+        self.shared.drawing_code.store(core.drawing_code(), Ordering::Relaxed);
+        self.shared.stick_code.store(core.stick_code(), Ordering::Relaxed);
         let offered = core.option_cheats();
         if !offered.is_empty() {
             *self.shared.option_cheats.lock().unwrap_or_else(|e| e.into_inner()) = Some(offered);
@@ -786,6 +866,8 @@ impl Worker {
         let mut ff = (0u32, 0u32, Duration::ZERO, Instant::now());
         let mut owed = 0u32;
         let mut preempt = crate::preempt::Preempt::default();
+        let mut two_pads = false;
+        let mut keeping = KeepingUp::default();
         while !self.shared.stop.load(Ordering::Relaxed) {
             for cmd in self.cmds.try_iter() {
                 // A state loaded, a reset or new cheats: the game's timeline jumps, and a
@@ -798,14 +880,18 @@ impl Worker {
             }
 
             if let Some(t) = transport.as_mut() {
+                // Asked before the rest is read: what was said just before the end counts.
+                let ended = t.peer_ended();
                 match cable.as_mut() {
                     Some(c) => {
                         while let Some(buf) = t.try_recv() {
                             c.accept(&buf);
                         }
+                        self.judge(c, core.as_mut(), t.as_mut());
                         if let Some(state) = c.take_state() {
                             let own = core.serialize().unwrap_or_default();
-                            if !link_state::same_bios(&state, &own) {
+                            // Only a GBA's state says its BIOS.
+                            if c.same().is_none() && !link_state::same_bios(&state, &own) {
                                 eprintln!("slot: cable: the host runs another GBA BIOS");
                                 self.shared.bios_mismatch.store(true, Ordering::Relaxed);
                             } else {
@@ -830,7 +916,10 @@ impl Worker {
                     }
                     None => drain_transport(t.as_mut(), &link, MAX_LINK_PACKETS_PER_PRESENT),
                 }
-                if t.peer_ended() {
+                if t.gave_up() {
+                    self.shared.gave_up.store(true, Ordering::Relaxed);
+                }
+                if ended {
                     self.shared.peer_ended.store(true, Ordering::Relaxed);
                 }
                 if t.is_closed() {
@@ -865,12 +954,27 @@ impl Worker {
             }
             let input = ButtonMask(self.shared.input.load(Ordering::Relaxed));
             let alone = cable.is_none() && transport.is_none() && self.player.is_none();
-            preempt.set_frames(match speed == Speed::Normal && !rewinding && alone {
-                true => usize::from(self.shared.preempt.load(Ordering::Relaxed)),
+            let second = u16::try_from(self.shared.second.load(Ordering::Relaxed))
+                .ok()
+                .map(ButtonMask)
+                .filter(|_| alone);
+            // A pad plugged in or out: a rollback must not cross it either.
+            if std::mem::replace(&mut two_pads, second.is_some()) != second.is_some() {
+                preempt.clear();
+            }
+            let judged = speed == Speed::Normal && !rewinding && alone;
+            let eased = self.shared.eased.load(Ordering::Relaxed);
+            preempt.set_frames(match judged {
+                true => usize::from(self.shared.preempt.load(Ordering::Relaxed)).min(keeping_up::most_frames(eased)),
                 false => 0,
             });
+            if !judged {
+                keeping.forget();
+            }
             core.set_touch(unpack_touch(self.shared.touch.load(Ordering::Relaxed)));
             core.set_lid(self.shared.lid.load(Ordering::Relaxed));
+            core.set_drawing_code(self.shared.drawing_code_on.load(Ordering::Relaxed));
+            core.set_stick_code(self.shared.stick_code_on.load(Ordering::Relaxed));
             let sticks = self.shared.sticks.load(Ordering::Relaxed);
             core.set_sticks(std::array::from_fn(|i| (sticks >> (16 * i)) as u16 as i16));
             crate::latency::emu_frame(input.0);
@@ -924,8 +1028,9 @@ impl Worker {
                 let budget = one + PRESENT * (span - 1);
                 let began = Instant::now();
                 let mut ran = 0u32;
+                let mut work = Work::default();
                 let (mut skipped, mut drawn) = (None::<Duration>, Duration::ZERO);
-                let raw = input;
+                let pads = Pads { first: input, second };
                 loop {
                     ran += 1;
                     let last = ran >= ceiling
@@ -960,6 +1065,14 @@ impl Worker {
                                 Some((p0, p1)) => {
                                     core.run_frame_linked(p0, p1);
                                     c.advance();
+                                    let (frame, player) = (c.frame(), c.player());
+                                    if let Some(same) = c.same().filter(|_| SameMachine::due(frame)) {
+                                        let print = print_of(core.as_mut());
+                                        same.mine(frame, print);
+                                        if let Some(t) = transport.as_deref_mut().filter(|_| player != 0) {
+                                            t.send(NETPACKET_RELIABLE, &same_machine::print_packet(frame, print));
+                                        }
+                                    }
                                     self.shared.linked.fetch_add(1, Ordering::Relaxed);
                                 }
                                 None => {
@@ -975,10 +1088,12 @@ impl Worker {
                         }
                         None => {
                             if preempt.frames() > 0 {
-                                preempt.before_frame(core.as_mut(), raw, phase);
+                                let helped = Instant::now();
+                                preempt.before_frame(core.as_mut(), pads, phase);
+                                work.reactive += helped.elapsed();
                                 core.set_frame_skip(!last);
                             }
-                            core.run_frame(input)
+                            pads.run(core.as_mut(), phase)
                         }
                     }
                     let took = frame_began.elapsed();
@@ -1040,17 +1155,44 @@ impl Worker {
                 if transport.is_some()
                     || speed == Speed::Fast
                     || !self.shared.recording.load(Ordering::Relaxed)
+                    || eased & keeping_up::REWIND != 0
                 {
                     since_snapshot = 0;
                 }
                 if since_snapshot >= every {
                     since_snapshot = 0;
+                    let helped = Instant::now();
                     if let Ok(state) = core.serialize() {
                         every = snapshot_every(state.len());
-                        rewind.push(state);
+                        rewind.offer(state);
                         self.shared
                             .rewind_fill
                             .store(rewind.fill(), Ordering::Relaxed);
+                    }
+                    work.rewind = helped.elapsed();
+                }
+                if judged {
+                    work.all = began.elapsed();
+                    let budget = Duration::from_nanos(self.shared.present_ns.load(Ordering::Relaxed));
+                    // Several frames in one go are the screen being caught up: each has its share.
+                    let each = Work {
+                        all: work.all / ran,
+                        reactive: work.reactive / ran,
+                        rewind: work.rewind / ran,
+                    };
+                    match keeping.frame(budget, each) {
+                        Some(Cut::Reactive) => {
+                            let most = preempt.frames().saturating_sub(1);
+                            self.shared.eased.store(keeping_up::with_most_frames(eased, most), Ordering::Relaxed);
+                            eprintln!("slot: emu: too slow, {most} preemptive frames at most for this game: {each:?}");
+                        }
+                        Some(Cut::Rewind) => {
+                            rewind.clear();
+                            self.shared.rewind_fill.store(0, Ordering::Relaxed);
+                            self.shared.eased.store(eased | keeping_up::REWIND, Ordering::Relaxed);
+                            eprintln!("slot: emu: too slow, no rewind for this game: {each:?}");
+                        }
+                        None => {}
                     }
                 }
 
@@ -1195,37 +1337,45 @@ impl Worker {
                 }
                 Err(e) => eprintln!("slot: refresh: {e}"),
             },
+            // No frame between the two, and the state first: it is what stops a core that runs
+            // ahead on a thread of its own.
+            Cmd::Both(reply) => match core.serialize() {
+                Ok(state) => {
+                    let sav = core.save_ram();
+                    let _ = reply.send((self.for_card(state), sav));
+                }
+                Err(e) => eprintln!("slot: {e}"),
+            },
             Cmd::Sav(reply) => {
                 let _ = reply.send(core.save_ram());
             }
             Cmd::Thumb(reply) => {
-                let _ = reply.send(crate::thumb::png(core.video_xrgb8888()));
+                let _ = reply.send(crate::thumb::of(core.video_xrgb8888(), core.video_size()));
             }
             Cmd::BeginLink(client_id, t) => {
                 self.shared.link_lost.store(false, Ordering::Relaxed);
                 self.shared.peer_ended.store(false, Ordering::Relaxed);
+                self.shared.gave_up.store(false, Ordering::Relaxed);
                 self.shared.bios_mismatch.store(false, Ordering::Relaxed);
+                self.shared.split.store(false, Ordering::Relaxed);
                 link.clear();
                 core.start_link(client_id);
                 link.set_active(true);
                 *transport = Some(t);
             }
-            Cmd::BeginCable(player, t) => {
+            Cmd::BeginCable(mut c, t) => {
                 self.shared.link_lost.store(false, Ordering::Relaxed);
                 self.shared.peer_ended.store(false, Ordering::Relaxed);
+                self.shared.gave_up.store(false, Ordering::Relaxed);
                 self.shared.bios_mismatch.store(false, Ordering::Relaxed);
-                let mut c = Cable::new(player);
+                self.shared.split.store(false, Ordering::Relaxed);
                 let mut wire = t;
-                if player == 0 {
-                    match core.serialize() {
-                        Ok(state) => {
-                            eprintln!("slot: cable: sending {} bytes of state", state.len());
-                            for p in cable::state_packets(&state) {
-                                wire.send(NETPACKET_RELIABLE, &p);
-                            }
-                        }
-                        Err(e) => eprintln!("slot: cable: the core would not serialize: {e}"),
-                    }
+                if c.same().is_some() {
+                    // Each side has its own: with them on, two machines.
+                    core.set_cheats(&[]);
+                }
+                if c.player() == 0 {
+                    send_state(&mut c, core, wire.as_mut());
                     c.prime();
                 }
                 *cable = Some(c);
@@ -1248,7 +1398,9 @@ impl Worker {
             Cmd::EndLink => {
                 self.shared.link_lost.store(false, Ordering::Relaxed);
                 self.shared.peer_ended.store(false, Ordering::Relaxed);
+                self.shared.gave_up.store(false, Ordering::Relaxed);
                 self.shared.bios_mismatch.store(false, Ordering::Relaxed);
+                self.shared.split.store(false, Ordering::Relaxed);
                 *cable = None;
                 core.stop_link();
                 if let Some(t) = transport.as_mut() {
@@ -1257,6 +1409,26 @@ impl Worker {
                 *transport = None;
                 link.clear();
                 link.set_active(false);
+            }
+        }
+    }
+
+    /// Acts on what the two sides' prints say. The joiner only ever hears that it is over.
+    fn judge(&self, c: &mut Cable, core: &mut dyn RetroCore, wire: &mut dyn LinkChannel) {
+        let (now, host) = (c.frame(), c.player() == 0);
+        match c.same().map_or(Verdict::Same, |same| same.verdict(now)) {
+            Verdict::Same => {}
+            Verdict::Restart(from) => {
+                eprintln!("slot: cable: the two machines differ, sending the host's again");
+                wire.send(NETPACKET_RELIABLE, &same_machine::restart_packet(from));
+                c.restart(from);
+                send_state(c, core, wire);
+            }
+            Verdict::Split => {
+                if !self.shared.split.swap(true, Ordering::Relaxed) && host {
+                    eprintln!("slot: cable: the two machines differ again, giving up");
+                    wire.send(NETPACKET_RELIABLE, &same_machine::split_packet());
+                }
             }
         }
     }
@@ -1300,6 +1472,34 @@ fn pack_touch(at: Option<(u8, u8)>) -> u32 {
 
 fn unpack_touch(packed: u32) -> Option<(u8, u8)> {
     (packed != NO_TOUCH).then_some(((packed >> 8) as u8, packed as u8))
+}
+
+/// The host's machine, for the joiner to run.
+fn send_state(c: &mut Cable, core: &mut dyn RetroCore, wire: &mut dyn LinkChannel) {
+    match core.serialize() {
+        Ok(state) => {
+            eprintln!("slot: cable: sending {} bytes of state", state.len());
+            for p in cable::state_packets(&state) {
+                wire.send(NETPACKET_RELIABLE, &p);
+            }
+            // What a core rebuilds as it loads a state is then rebuilt on both sides.
+            if c.same().is_some() {
+                if let Err(e) = core.unserialize(&state) {
+                    eprintln!("slot: cable: the host's own state was refused: {e}");
+                }
+            }
+        }
+        Err(e) => eprintln!("slot: cable: the core would not serialize: {e}"),
+    }
+}
+
+/// What two machines are compared by: their work RAM, a state holding addresses that are never
+/// the same on two consoles. A core that does not show it is compared by its state.
+fn print_of(core: &mut dyn RetroCore) -> u32 {
+    if let Some(ram) = core.work_ram() {
+        return crc32fast::hash(ram);
+    }
+    core.serialize().map_or(0, |state| crc32fast::hash(&state))
 }
 
 fn flush_outbound(transport: &mut Option<Box<dyn LinkChannel>>, link: &Link) {

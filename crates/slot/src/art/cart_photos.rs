@@ -1,5 +1,5 @@
 //! Real labels for the NES / Famicom, SNES, Mega Drive, Master System and Game Gear carts, and
-//! real PlayStation disc and PSP UMD prints, cut out of the pictures of the carts and discs in
+//! real PlayStation and Dreamcast disc and PSP UMD prints, cut out of the pictures of the carts and discs in
 //! the LaunchBox Games Database.
 //!
 //! Ported from Slot. for the TrimUI Brick (github.com/LordNordyx/slot-brick, GPL-3.0): the
@@ -11,10 +11,12 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use slot_store::{same_title_match, Cart, Platform};
 use slot_ui::HomeMould;
 
+use super::source::{self, Source};
 use crate::update::UpdateFail;
 
 pub const PHOTOS: &str = "https://images.launchbox-app.com/";
@@ -154,6 +156,9 @@ const PS1_DISC_PHOTO: CartPhoto = CartPhoto {
     disc: true,
 };
 
+/// A Dreamcast disc: as a PlayStation's.
+const DC_DISC_PHOTO: CartPhoto = CartPhoto { index: "System/dc-disc-labels.txt", ..PS1_DISC_PHOTO };
+
 /// A PSP UMD, printed side up in its shell: the picture is the whole UMD, kept whole.
 const PSP_UMD_PHOTO: CartPhoto = CartPhoto {
     index: "System/psp-umd-labels.txt",
@@ -170,6 +175,7 @@ const PSP_UMD_PHOTO: CartPhoto = CartPhoto {
 pub fn specs(cart: &Cart) -> &'static [&'static CartPhoto] {
     match cart.platform {
         Platform::Ps1 => &[&PS1_DISC_PHOTO],
+        Platform::Dc => &[&DC_DISC_PHOTO],
         Platform::Psp => &[&PSP_UMD_PHOTO],
         _ => match slot_ui::home_mould_of(cart) {
             Some(HomeMould::Nes) => &[&NES_PHOTO, &FAMICOM_PHOTO],
@@ -188,6 +194,15 @@ pub fn specs(cart: &Cart) -> &'static [&'static CartPhoto] {
         },
     }
 }
+
+// LaunchBox lists files in UUID order, including soundtracks and bonus discs.
+// Keep verified numbers separate so regenerating the indexes preserves them.
+static DISC_PRINTS: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
+    include_str!("disc-prints.txt")
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .collect()
+});
 
 /// Cart pictures by name, "Title (Region)".
 #[derive(Default)]
@@ -223,8 +238,35 @@ impl PhotoIndex {
     /// The pictures of the game `stem` names: the same title only, as the lists hold many
     /// hacks whose names begin with a real game's.
     pub fn files_for(&self, stem: &str) -> Option<(&str, &[String])> {
-        let name = same_title_match(stem, &self.names)?;
-        Some((name, self.files.get(name)?.as_slice()))
+        let mut name = same_title_match(stem, &self.names)?;
+        if stem.contains("(France)") && !name.contains("(France)") {
+            let pal = stem.replace("(France)", "(Europe)");
+            if let Some(europe) = same_title_match(&pal, &self.names) {
+                if europe.contains("(Europe)") && self.has_prints(europe) {
+                    name = europe;
+                }
+            }
+        }
+        let files = self.files.get(name)?.as_slice();
+        if !self.has_prints(name) {
+            return Some((name, files));
+        }
+        // A playlist has no number. Use the first game disc for it.
+        let tag = stem
+            .split('(')
+            .filter_map(|part| part.split_once(')').map(|(tag, _)| tag))
+            .find(|tag| tag.starts_with("Disc ") || *tag == "Shenmue Passport")
+            .unwrap_or("Disc 1");
+        let file = files
+            .iter()
+            .find(|f| DISC_PRINTS.get(f.as_str()) == Some(&tag))?;
+        Some((name, std::slice::from_ref(file)))
+    }
+
+    fn has_prints(&self, name: &str) -> bool {
+        self.files[name]
+            .iter()
+            .any(|f| DISC_PRINTS.contains_key(f.as_str()))
     }
 }
 
@@ -250,26 +292,24 @@ pub fn fetch_label(
     cart: &Cart,
     spec: &CartPhoto,
     index: &PhotoIndex,
+    replace: bool,
     fetch: &dyn Fn(&str) -> Result<Vec<u8>, UpdateFail>,
 ) -> Cut {
-    let label = match cut_label(cart, spec, index, fetch) {
+    let label = match cut_label(root, cart, spec, index, fetch) {
         Ok(Some(label)) => label,
         Ok(None) => return Cut::NoMatch,
         Err(e) => return Cut::Lost(e),
     };
-    let dir = root.join("Labels").join(cart.platform.dir_name());
-    let path = dir.join(format!("{}.png", cart.stem));
-    if std::fs::create_dir_all(&dir).is_err()
-        || super::make::write_replacing(&path, &label).is_err()
-    {
-        return Cut::Lost(UpdateFail::Space);
+    match super::kept::write(root, cart, &label, replace) {
+        Ok(_) => Cut::Saved(super::make::label_path(root, cart)),
+        Err(_) => Cut::Lost(UpdateFail::Space),
     }
-    Cut::Saved(path)
 }
 
 /// The first good cut of the game's pictures in the spec's list, as a PNG: none when the game
 /// is not in it or no picture cuts cleanly.
 pub fn cut_label(
+    root: &Path,
     cart: &Cart,
     spec: &CartPhoto,
     index: &PhotoIndex,
@@ -290,6 +330,7 @@ pub fn cut_label(
         };
         if let Ok(label) = made {
             eprintln!("slot: art: {} <- {name} {file}", cart.stem);
+            source::note(root, &label, Source::LaunchBox, source::region_named(name).as_deref());
             return Ok(Some(label));
         }
     }
@@ -584,6 +625,26 @@ mod tests {
         );
     }
 
+    /// LaunchBox's Dreamcast discs: see-through around, a few of them in a palette.
+    #[test]
+    fn a_dreamcast_disc_in_a_palette_is_cut_whole() {
+        let (side, r) = (800u32, 380.0f32);
+        let shown = |x: u32, y: u32| (x as f32 - 400.0).hypot(y as f32 - 408.0) < r;
+        let pixels: Vec<u8> = (0..side * side).map(|i| shown(i % side, i / side) as u8).collect();
+        let mut png = Vec::new();
+        let mut e = png::Encoder::new(&mut png, side, side);
+        e.set_color(png::ColorType::Indexed);
+        e.set_depth(png::BitDepth::Eight);
+        e.set_palette(vec![0, 0, 0, 230, 120, 30]);
+        e.set_trns(vec![0, 255]);
+        e.write_header().unwrap().write_image_data(&pixels).unwrap();
+        let (rgba, w, h) = decode_rgba(&disc_from_photo(&png, &DC_DISC_PHOTO).unwrap()).unwrap();
+        assert!(w.abs_diff(h) <= 2 && w > 400, "{w}x{h}");
+        assert_eq!(rgba[3], 0, "the corner is see-through");
+        let middle = ((h / 2 * w + w / 2) * 4) as usize;
+        assert_eq!(rgba[middle..middle + 4], [230, 120, 30, 255]);
+    }
+
     #[test]
     fn a_photo_too_wide_is_not_decoded() {
         // 8200x8: few pixels, but wider than any picture is decoded.
@@ -596,6 +657,24 @@ mod tests {
         let (w, h) = (300u32, 400u32);
         let rgba = vec![90u8; (w * h * 4) as usize];
         assert!(label_from_photo(&png_of(&rgba, w, h), &SNES_PHOTO).is_err());
+    }
+
+    #[test]
+    fn disc_prints_follow_the_disc_number_and_skip_bonus_audio() {
+        let ps = PhotoIndex::parse(include_str!("../../../../card/System/ps1-disc-labels.txt"));
+        let dc = PhotoIndex::parse(include_str!("../../../../card/System/dc-disc-labels.txt"));
+        for (index, stem, prefix) in [
+            (&ps, "Final Fantasy IX (France) (Disc 2)", "60c85e85"),
+            (&ps, "Driver 2 - Back on the Streets (France) (Disc 2)", "r2_908c31"),
+            (&dc, "Shenmue (Europe) (En,Fr,De,Es)", "a065a4a1"),
+            (&dc, "Grandia II (Europe)", "ef27afdc"),
+            (&dc, "Shenmue (Europe) (En,Fr,De,Es) (Shenmue Passport)", "acc9015d"),
+        ] {
+            let (_, files) = index.files_for(stem).unwrap();
+            assert_eq!(files.len(), 1);
+            assert!(files[0].starts_with(prefix), "{stem}: {files:?}");
+        }
+        assert!(ps.files_for("Metal Gear Solid (France) (Disc 2)").is_none());
     }
 
     #[test]

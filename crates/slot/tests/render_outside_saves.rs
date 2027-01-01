@@ -16,7 +16,7 @@ use slot::own_saves::Writer;
 use slot_gfx::{Draw, TexId, OUT_H, OUT_W};
 use slot_store::{write_slot_state, Appearance, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
+
 use slot_ui::{alarm_face, launch_notice_face, CartFace, LaunchNotice, Toast};
 
 /// The bar's own pictures and the ground, as the frontend hands them.
@@ -28,8 +28,8 @@ fn dress(a: &mut App, raster: &mut Raster, w: u32, pixel: bool, light: bool) {
     a.set_wallpaper(ground);
     a.set_ground_width(w);
     let (back, front) = match (pixel, light) {
-        (true, false) => (slot_ui::slot_back_pixel(), slot_ui::slot_front_pixel()),
-        (true, true) => (slot_ui::slot_back_light_pixel(), slot_ui::slot_front_light_pixel()),
+        (true, false) => (slot_ui::slot_back(), slot_ui::slot_front()),
+        (true, true) => (slot_ui::slot_back_light(), slot_ui::slot_front_light()),
         (false, false) => (slot_ui::slot_back(), slot_ui::slot_front()),
         (false, true) => (slot_ui::slot_back_light(), slot_ui::slot_front_light()),
     };
@@ -93,7 +93,7 @@ fn check(case: &str, lang: Lang, pixel: bool, light: bool, w: u32) {
     std::env::set_var("SLOT_RUN", run.path());
     std::env::set_var("SLOT_LANG", if lang == Lang::Fr { "fr" } else { "en" });
     let appearance = if light { Appearance::Light } else { Appearance::Dark };
-    let state = SlotState { clock_set: true, language_picked: true, pixel_ui: pixel, appearance, ..SlotState::default() };
+    let state = SlotState { clock_set: true, language_picked: true, appearance, ..SlotState::default() };
     write_slot_state(d.path(), &state).unwrap();
     match case {
         "after-full" => after(run.path(), "Blobby Volley 2", "full"),
@@ -102,10 +102,12 @@ fn check(case: &str, lang: Lang, pixel: bool, light: bool, w: u32) {
         _ => {}
     }
     let (mut a, _) = app_booting_at(d.path(), CLOCK_IS_SET);
-    set_pixel(pixel);
+
     set_lang(lang);
     match case {
         "before-full" => a.say_launch_notice(LaunchNotice::card_full("Lumines")),
+        "patch-full" => a.say_launch_notice(LaunchNotice::patch_card_full("FR v1.0.bps")),
+        "patch-locked" => a.say_launch_notice(LaunchNotice::patch_card_locked("FR v1.0.bps")),
         "after-cut" => after_cut(&mut a, d.path()),
         "before-locked-long" => a.say_launch_notice(LaunchNotice::card_locked(LONG)),
         _ => {}
@@ -154,15 +156,23 @@ fn check(case: &str, lang: Lang, pixel: bool, light: bool, w: u32) {
 #[test]
 fn what_is_said_of_a_card_that_refuses_fits_the_screen() {
     let _alone = common::core_lock();
-    for case in ["before-full", "before-locked-long", "after-full", "after-locked-long", "after-empty", "after-cut"] {
+    for case in [
+        "before-full",
+        "before-locked-long",
+        "patch-full",
+        "patch-locked",
+        "after-full",
+        "after-locked-long",
+        "after-empty",
+        "after-cut",
+    ] {
         for lang in [Lang::Fr, Lang::En] {
-            for pixel in [false, true] {
-                for (light, w) in [(false, 640), (true, 640), (false, 720), (true, 720)] {
-                    check(case, lang, pixel, light, w);
-                }
+            let pixel = true;
+            for (light, w) in [(false, 640), (true, 640), (false, 720), (true, 720)] {
+                check(case, lang, pixel, light, w);
             }
         }
     }
     std::env::remove_var("SLOT_RUN");
-    set_pixel(false);
+
 }

@@ -16,7 +16,7 @@ use slot_gfx::{Draw, OUT_H, OUT_W};
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Appearance, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
+
 use slot_ui::{
     footer_ink, quick_label_cuts, quick_label_face, quick_legend_faces,
     quick_name_pointer_face, quick_pointer_face, quick_value_face, save_list_faces, toast_face,
@@ -102,8 +102,8 @@ fn dress(a: &mut App, raster: &mut Raster, w: u32, pixel: bool, light: bool) {
     a.set_wallpaper(ground);
     a.set_ground_width(w);
     let (back, front) = match (pixel, light) {
-        (true, false) => (slot_ui::slot_back_pixel(), slot_ui::slot_front_pixel()),
-        (true, true) => (slot_ui::slot_back_light_pixel(), slot_ui::slot_front_light_pixel()),
+        (true, false) => (slot_ui::slot_back(), slot_ui::slot_front()),
+        (true, true) => (slot_ui::slot_back_light(), slot_ui::slot_front_light()),
         (false, false) => (slot_ui::slot_back(), slot_ui::slot_front()),
         (false, true) => (slot_ui::slot_back_light(), slot_ui::slot_front_light()),
     };
@@ -156,7 +156,6 @@ fn boot(root: &std::path::Path, look: Look, raster: &mut Raster) -> App {
     let appearance = if look.light { Appearance::Light } else { Appearance::Dark };
     let state = SlotState {
         clock_set: true,
-        pixel_ui: look.pixel,
         appearance,
         clock_24h: look.clock_24h,
         ..SlotState::default()
@@ -164,7 +163,7 @@ fn boot(root: &std::path::Path, look: Look, raster: &mut Raster) -> App {
     write_slot_state(root, &state).unwrap();
     std::env::set_var("SLOT_LANG", if look.lang == Lang::Fr { "fr" } else { "en" });
     let (mut a, _) = app_booting_at(root, CLOCK_IS_SET);
-    set_pixel(look.pixel);
+
     set_lang(look.lang);
     dress(&mut a, raster, look.w, look.pixel, look.light);
     a
@@ -367,18 +366,8 @@ fn check_all(lang: Lang, pixel: bool) {
 
 // Apart, so that the pictures can be made side by side, each in its own process.
 #[test]
-fn the_copies_are_whole_in_french() {
-    check_all(Lang::Fr, false);
-}
-
-#[test]
 fn the_copies_are_whole_in_french_pixels() {
     check_all(Lang::Fr, true);
-}
-
-#[test]
-fn the_copies_are_whole_in_english() {
-    check_all(Lang::En, false);
 }
 
 #[test]

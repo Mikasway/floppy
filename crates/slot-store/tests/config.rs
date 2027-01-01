@@ -124,3 +124,24 @@ fn settings_written_before_the_move_are_still_read_after_it() {
         (Some("Emerald"), 40, -240)
     );
 }
+
+#[test]
+fn old_and_new_console_filters_keep_their_saved_choices() {
+    use slot_store::{write_slot_state, Platform, Shader, SlotState};
+
+    let card = tempfile::tempdir().unwrap();
+    std::fs::create_dir(card.path().join("Config")).unwrap();
+    let mut state = SlotState::default();
+    assert_eq!(state.console_picture(Platform::Ps1).0, Shader::Sharp);
+    let golden_names = [
+        "sharp", "crisp", "smooth", "scanlines", "crt", "lcd1x", "lcd1x_psp",
+        "old_tv_low", "old_tv_medium", "old_tv_high",
+        "clear_pixels_low", "clear_pixels_medium", "clear_pixels_high",
+    ];
+    assert_eq!(Shader::CONSOLE.map(Shader::name), golden_names);
+    for shader in Shader::CONSOLE {
+        state.set_console_shader(Platform::Ps1, shader);
+        write_slot_state(card.path(), &state).unwrap();
+        assert_eq!(read_slot_state(card.path()).console_picture(Platform::Ps1).0, shader);
+    }
+}

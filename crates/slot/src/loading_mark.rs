@@ -8,9 +8,9 @@ const MARK_MAX: u64 = 1024;
 
 /// Writes a note in /run, always in a new file: written through a link a game left there, it would
 /// wipe what the link names, and a pipe would hold slot until a reader came.
-pub fn write_new(path: &Path, text: &str) -> io::Result<()> {
+pub fn write_new(path: &Path, bytes: impl AsRef<[u8]>) -> io::Result<()> {
     let _ = std::fs::remove_file(path);
-    std::fs::File::create_new(path)?.write_all(text.as_bytes())
+    std::fs::File::create_new(path)?.write_all(bytes.as_ref())
 }
 
 #[derive(Clone, Debug)]

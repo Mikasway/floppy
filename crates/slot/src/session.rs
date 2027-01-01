@@ -1,10 +1,11 @@
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use slot_input::{Action, Btn, Chord, Contexts, Entry, Gestures, Millis, Mod, RawEvent};
-use slot_retro::Rumble;
+use slot_input::{Action, Btn, Entry, Gestures, Millis, RawEvent};
+use slot_retro::{ButtonMask, Rumble};
 use slot_store::{Core, Platform};
 use slot_ui::FfState;
 
@@ -16,13 +17,14 @@ use crate::audio::{opened_sink, AudioSink, Ring, Sfx};
 use crate::core::{open_core, Opened};
 use crate::emu::{CoreState, EmuHandle, Speed};
 use crate::frames::FrameRef;
-use crate::input::Pad;
+use crate::input::{buttons_of, Pad};
 use crate::persist;
 use crate::prefetch::Prefetch;
 use crate::romset_save::{RomsetSave, Saved};
 use crate::print_scene::Cue;
 use crate::save_backup::daily::DayCopy;
 use crate::save_shelter::Place;
+use crate::second_pad::Pads;
 
 pub struct Session {
     root: PathBuf,
@@ -33,10 +35,15 @@ pub struct Session {
     launches: u64,
     opening: Option<Opening>,
     sink: Box<dyn AudioSink>,
+    deck: crate::music::deck::Deck,
     gestures: Gestures,
     entries: Vec<Entry>,
     captured: Vec<Btn>,
     pad: Pad,
+    /// A gamepad plugged into the console, and what it holds down.
+    second: Option<ButtonMask>,
+    /// The buttons of a phone, read once a frame.
+    phone: Option<ButtonMask>,
     sent: u16,
     rewinding: bool,
     fast: bool,
@@ -46,7 +53,6 @@ pub struct Session {
     reloading: bool,
     driven: bool,
     fixed_present: bool,
-    sunlight_sent: Option<u8>,
     buzz_ends: Option<Instant>,
 }
 
@@ -73,10 +79,13 @@ impl Session {
             launches: 0,
             opening: None,
             sink,
+            deck: Default::default(),
             gestures: Gestures::new(),
             entries: Vec::new(),
             captured: Vec::new(),
             pad: Pad::default(),
+            second: None,
+            phone: None,
             sent: 0,
             rewinding: false,
             fast: false,
@@ -86,7 +95,6 @@ impl Session {
             reloading: false,
             driven: false,
             fixed_present: false,
-            sunlight_sent: None,
             buzz_ends: None,
         };
         // A game left running comes straight back. Its core loads on its own thread, so start it
@@ -104,9 +112,29 @@ impl Session {
         if rate == 0 {
             return;
         }
-        let mut samples = sfx.render(rate);
+        let samples = sfx.render(rate);
+        self.mix_at(samples, self.app.cart_sounds());
+    }
+
+    /// A sound of slot's own over what plays, at its volume under the console's.
+    fn mix_at(&self, mut samples: Vec<i16>, level: u8) {
+        crate::audio::volume::apply(&mut samples, level.saturating_mul(100 / slot_store::SOUND_MAX));
         crate::audio::volume::apply(&mut samples, self.app.output_volume());
-        ring.mix(&samples);
+        self.sink.ring().mix(&samples);
+    }
+
+    /// The click of a button on the shelf and in the menus. In a game the buttons are the game's.
+    fn click(&self, action: Action) {
+        let (Action::GbaDown(btn), level) = (action, self.app.button_sounds()) else {
+            return;
+        };
+        let rate = self.sink.ring().sample_rate();
+        if level == 0 || rate == 0 || self.playing() {
+            return;
+        }
+        if let Some(click) = crate::audio::Click::of(btn) {
+            self.mix_at(click.render(rate), level);
+        }
     }
 
     fn play_print_cue(&mut self, cue: Cue) {
@@ -247,48 +275,7 @@ impl Session {
         let mut actions = Vec::new();
         let latched = self.gestures.ff_latched();
         self.gestures.set_context(self.app.input_context());
-        let mut entries = self.app.binding_table().entries();
-        if self.app.restart_chord() {
-            entries.insert(
-                0,
-                Entry {
-                    chord: Chord {
-                        modifier: Some(Mod::Select),
-                        button: Btn::Start,
-                    },
-                    action: Action::Restart,
-                    contexts: Contexts::ALL,
-                },
-            );
-        }
-        if self.app.repair_offered() {
-            let chord = Chord {
-                modifier: Some(Mod::Select),
-                button: Btn::Start,
-            };
-            entries.insert(
-                0,
-                Entry {
-                    chord,
-                    action: Action::RepairCard,
-                    contexts: Contexts::ALL,
-                },
-            );
-        }
-        if self.app.console_triggers() {
-            // The PlayStation has L2 and R2 of its own: plain presses go to the game instead of
-            // rewinding or fast-forwarding. Chords with SELECT or MENU still reach slot.
-            entries.retain(|e| {
-                e.chord.modifier.is_some() || !matches!(e.chord.button, Btn::L2 | Btn::R2)
-            });
-            // The palette has nothing to do on a PlayStation: its SELECT + R2 latches fast forward
-            // instead, as R2 alone is the game's.
-            for e in entries.iter_mut() {
-                if e.action == Action::PaletteNext {
-                    e.action = Action::FfToggle;
-                }
-            }
-        }
+        let entries = self.app.button_entries();
         if self.entries != entries {
             self.gestures.set_entries(entries.clone());
             self.entries = entries;
@@ -326,17 +313,37 @@ impl Session {
         for btn in self.app.taken_buttons() {
             self.pad.apply(Action::GbaUp(btn));
         }
+        let [_, touch] = self.app.ds_buttons();
+        self.app.set_ds_touching(touch.is_some_and(|b| self.pad.holds(b)));
         if let Some(emu) = &self.emu {
-            let mut mask = self.pad.mask(&self.app.controls());
+            let mut mask = self.pad.mask(&self.app.playing_controls());
             if self.app.console_triggers() {
                 mask.0 |= self.pad.triggers();
             }
+            let pads = Pads::of(mask, self.second_player(), self.app.pad_is_first());
+            let mask = pads.first;
             if trace() && mask.0 != self.sent {
                 eprintln!("slot: pad {:#06x}", mask.0);
             }
             self.sent = mask.0;
             emu.set_input(mask);
+            emu.set_second_pad(pads.second);
         }
+    }
+
+    /// The buttons of a second player's pad on this console, `None` when it is unplugged. It only
+    /// plays: slot's shortcuts and menus stay on the console's own buttons.
+    pub fn set_second_pad(&mut self, pad: Option<ButtonMask>) {
+        self.second = pad;
+        self.app.set_second_pad(pad.or(self.phone).is_some());
+    }
+
+    fn second_player(&self) -> Option<ButtonMask> {
+        let pad = self.second.or(self.phone).filter(|_| self.app.second_pad_plays())?;
+        Some(match self.playing() {
+            true => ButtonMask(pad.0 & buttons_of(self.app.playing_platform())),
+            false => ButtonMask::default(),
+        })
     }
 
     fn bridge_link(&mut self, f: impl FnOnce(&mut App)) {
@@ -355,13 +362,16 @@ impl Session {
         }
         let menu_open = self.app.in_game_menu().is_some();
         match action {
-            Action::RewindStart if !menu_open => self.rewinding = true,
+            Action::RewindStart if !menu_open && self.app.permits(crate::hardcore::Aid::Rewind) => {
+                self.rewinding = true;
+            }
             Action::RewindStop => self.rewinding = false,
             Action::FfStart if !menu_open => self.fast = true,
             Action::FfStop => self.fast = false,
             _ => {}
         }
         let menu = self.overlaid();
+        self.click(action);
         self.bridge_link(|app| app.apply(action));
         if matches!(
             action,
@@ -378,20 +388,33 @@ impl Session {
                 self.pad.apply(Action::GbaUp(btn));
             }
         } else {
+            let [switch, _] = self.app.ds_buttons();
+            let was = switch.is_some_and(|b| self.pad.holds(b));
             self.pad.apply(action);
+            if !was && switch.is_some_and(|b| self.pad.holds(b)) {
+                self.app.switch_ds_screens();
+            }
         }
         self.sync_rumble();
     }
 
     pub fn update(&mut self, dt: f32) {
         self.bridge_link(|app| app.update(dt));
+        self.phone = self.app.phone_presses(self.second.is_some());
+        self.set_second_pad(self.second);
         self.sink.hold_open(self.app.headphones());
         if let Some(emu) = &self.emu {
             emu.set_volume(self.app.output_volume());
         }
         if let Some((client_id, transport)) = self.app.take_link_transport() {
             match &self.emu {
+                Some(_) if self.app.link_player().is_some() && !self.app.allow_aid(crate::hardcore::Aid::LoadState) => {
+                    self.app.end_link();
+                }
                 Some(emu) => match self.app.link_player() {
+                    Some(player) if crate::two_players::shares(self.app.core()) => {
+                        emu.begin_shared(player, transport)
+                    }
                     Some(player) => emu.begin_cable(player, transport),
                     None => emu.begin_link(client_id, transport),
                 },
@@ -422,12 +445,6 @@ impl Session {
                 }
             }
         }
-        if let (Some(level), Some(emu)) = (self.app.sunlight(), &self.emu) {
-            if self.sunlight_sent != Some(level) {
-                emu.set_option(crate::core::SUNLIGHT_OPTION, &level.to_string());
-                self.sunlight_sent = Some(level);
-            }
-        }
         if recoloured && self.held() && !self.app.link_active() {
             if let Some(emu) = &self.emu {
                 emu.refresh();
@@ -435,6 +452,10 @@ impl Session {
         }
         if let Some(emu) = &self.emu {
             emu.set_preemptive(self.app.preemptive_frames());
+            self.app.set_eased(emu.eased());
+            self.app.set_stick_code(emu.stick_code());
+            self.app.set_drawing_code(emu.drawing_code());
+            emu.set_drawing_code(self.app.skip_drawing());
             if let Some(offered) = emu.take_option_cheats() {
                 self.app.adopt_option_cheats(&offered);
             }
@@ -447,6 +468,8 @@ impl Session {
                 self.app.set_discs(emu.discs());
             }
         } else {
+            self.app.set_stick_code(0);
+            self.app.set_drawing_code(false);
             self.app.set_discs(None);
         }
         if let Some((stem, serial)) = self.app.take_link_reload() {
@@ -455,13 +478,26 @@ impl Session {
         if self.app.link_active() {
             if self.emu.as_ref().is_some_and(EmuHandle::bios_mismatch) {
                 self.bridge_link(|app| app.bios_mismatch());
+            } else if self.emu.as_ref().is_some_and(EmuHandle::split) {
+                self.bridge_link(|app| app.link_split());
+            } else if self.emu.as_ref().is_some_and(EmuHandle::link_gave_up) {
+                self.bridge_link(|app| app.link_garbled());
             } else if self.emu.as_ref().is_some_and(EmuHandle::peer_ended) {
                 self.bridge_link(|app| app.peer_ended());
             } else if self.emu.as_ref().is_some_and(EmuHandle::link_lost) {
                 self.app.peer_lost();
             }
         }
-        self.sink.ring().set_awake(self.app.expects_sound());
+        // Before the core: a game that starts finds the ring free of the music.
+        let (order, volume) = (self.app.music_order(), self.app.music_volume());
+        if let Some(heard) = self.deck.sync(order, &self.sink.ring(), volume) {
+            self.app.music_heard(heard);
+        }
+        self.sink.ring().set_awake(self.app.expects_sound() || self.deck.sounding());
+        let still = self.observed_speed().is_none_or(|s| s == Speed::Paused);
+        if self.app.lid_sound(still && !self.deck.sounding(), self.sink.alive()) {
+            self.sink.revive();
+        }
         if let Some(sfx) = self.app.take_sfx() {
             self.play_sfx(sfx);
         }
@@ -697,10 +733,12 @@ impl Session {
         let stem = stem.to_owned();
         let clean = self.app.starting_clean() || switched;
         let player = self.app.link_player();
+        let guest = crate::two_players::guest(core, player);
         // A save the card refused earlier is still newer than the one on it. Not read while a
         // retry is writing it.
         self.app.finish_writes();
         let held_sav = match core {
+            Core::Fbneo if guest => None,
             Core::Fbneo => self.app.held_romset(&stem),
             _ => self.app.held_sav(platform, &stem),
         };
@@ -710,6 +748,8 @@ impl Session {
         let chosen = self.app.gb_colors();
         let colour = self.app.colour_correction_for(platform);
         let here = self.app.held_saves().card_in();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = Arc::clone(&stop);
         let join = std::thread::Builder::new()
             .name("slot-open".into())
             .spawn(move || {
@@ -732,7 +772,7 @@ impl Session {
                 // A patched game is made there too, or does not start.
                 let dir = std::env::temp_dir().join("slot-rom");
                 let rom = match (crate::patch::shelf::is_patched(&cart), platform.takes_zip()) {
-                    (true, _) => crate::patch::launch::playable(&root, &cart, &dir)?,
+                    (true, _) => crate::patch::launch::playable(&root, &cart, &dir, &stopped)?,
                     (false, true) => {
                         slot_store::archive::playable_rom(&rom, &stem, &dir).unwrap_or_else(|e| {
                             eprintln!("slot: could not unpack {}: {e}", rom.display());
@@ -741,13 +781,37 @@ impl Session {
                     }
                     (false, false) => rom,
                 };
+                #[cfg(target_os = "linux")]
+                let rom = match core {
+                    slot_store::Core::Nodosumi => {
+                        let system = std::path::Path::new(crate::dreamcast::SYSTEM);
+                        crate::dreamcast::playable(&rom, system).unwrap_or_else(|e| {
+                            eprintln!("slot: could not prepare {}: {e}", rom.display());
+                            rom
+                        })
+                    }
+                    _ => rom,
+                };
                 launch("rom ready");
                 let palette = crate::core::palette_for(chosen, platform, &rom, player);
+                let console = (core == slot_store::Core::Nodosumi)
+                    .then(|| crate::dreamcast::region_options(&stem, slot_store::game_language()));
+                #[cfg(target_os = "linux")]
+                if let Some(options) = &console {
+                    let system = std::path::Path::new(crate::dreamcast::SYSTEM);
+                    if let Err(e) = crate::dreamcast::configure(system, options) {
+                        eprintln!("slot: could not set the Dreamcast's language: {e}");
+                    }
+                }
                 let mut opened = open_core(&root, core, platform, serial, colour, palette, player);
                 crate::core::apply_game_boy_player(&mut *opened.core, core, platform, &rom);
+                for (key, value) in console.into_iter().flatten() {
+                    opened.core.set_option(key, value);
+                }
                 launch("core opened");
                 let sav = match held_sav {
                     Some(sav) => Ok(Some(sav)),
+                    None if core == Core::Fbneo && guest => Ok(None),
                     None if core == Core::Fbneo => persist::read_romset(&root, &stem),
                     None => persist::read_sav(&root, platform, &stem),
                 };
@@ -772,7 +836,7 @@ impl Session {
                 })
             })
             .ok();
-        self.opening = join.map(|join| Opening { join: Some(join) });
+        self.opening = join.map(|join| Opening { join: Some(join), stop });
     }
 
     fn finish_opening(&mut self) -> bool {
@@ -817,8 +881,9 @@ impl Session {
             resume.flatten(),
         );
         let named = loaded.opened.named;
+        let guest = crate::two_players::guest(self.app.core(), loaded.player);
         let core: Box<dyn slot_retro::RetroCore> = match self.app.core() {
-            Core::Fbneo => {
+            Core::Fbneo if !guest => {
                 let saved = Arc::new(Saved::default());
                 // Started without a save that is there but does not read: none is written over it.
                 self.romset = (!sav_unread).then(|| (loaded.cart.stem.clone(), saved.clone()));
@@ -835,19 +900,23 @@ impl Session {
         if sav_unread {
             emu.refuse_save_ram();
         }
-        if resume_unread || loaded.switched {
+        // What is played until the joiner's own core is back is not kept either.
+        let borrowed = loaded.switched || guest;
+        if resume_unread || borrowed {
             emu.refuse_resume();
         }
-        self.app.set_resume_unread(resume_unread || loaded.switched);
+        self.app.set_resume_unread(resume_unread || borrowed);
         emu.set_volume(self.app.output_volume());
         emu.set_driven(self.driven);
+        if self.reloading {
+            emu.set_eased(self.app.eased());
+        }
         emu.set_fixed_present(self.fixed_present);
         self.app.set_snapshot(Box::new(emu.snapshot()));
         // The same game loaded again for a link is still the same session.
         self.app.begin_session(loaded.start.filter(|_| !self.reloading));
         self.emu = Some(emu);
         self.launches += 1;
-        self.sunlight_sent = None;
         true
     }
 
@@ -903,10 +972,13 @@ struct Loaded {
 struct Opening {
     /// The words of a patched game that could not be made, in place of it.
     join: Option<JoinHandle<Result<Loaded, slot_ui::LaunchNotice>>>,
+    /// Set when it is given up: a patched game made on the card takes a while.
+    stop: Arc<AtomicBool>,
 }
 
 impl Drop for Opening {
     fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
         if let Some(join) = self.join.take() {
             let _ = join.join();
         }

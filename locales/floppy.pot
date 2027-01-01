@@ -20,6 +20,9 @@ msgstr ""
 msgid "Achievements"
 msgstr ""
 
+msgid "Achievement!"
+msgstr ""
+
 msgid "Last Played"
 msgstr ""
 
@@ -34,6 +37,60 @@ msgid "Play Time"
 msgstr ""
 
 msgid "Sort By"
+msgstr ""
+
+msgid "Shelf View"
+msgstr ""
+
+msgid "Accessibility"
+msgstr ""
+
+msgid "Larger Text"
+msgstr ""
+
+msgid "High Contrast"
+msgstr ""
+
+msgid "Reduced Motion"
+msgstr ""
+
+msgid "Ambience"
+msgstr ""
+
+msgid "Menu Colors"
+msgstr ""
+
+msgid "Cartridge Sounds"
+msgstr ""
+
+msgid "Button Sounds"
+msgstr ""
+
+msgid "Shelf Music"
+msgstr ""
+
+msgid "No Music"
+msgstr ""
+
+msgid "Silent Start"
+msgstr ""
+
+msgid "Ocean"
+msgstr ""
+
+msgid "Forest"
+msgstr ""
+
+msgid "Ember"
+msgstr ""
+
+msgid "Plum"
+msgstr ""
+
+msgid "Cartridges"
+msgstr ""
+
+msgid "List"
 msgstr ""
 
 msgid "Up"
@@ -108,12 +165,6 @@ msgstr ""
 msgid "FF Toggle"
 msgstr ""
 
-msgid "Sunlight Up"
-msgstr ""
-
-msgid "Sunlight Down"
-msgstr ""
-
 msgid "Reset Game"
 msgstr ""
 
@@ -181,9 +232,6 @@ msgid "Australia"
 msgstr ""
 
 msgid "Authenticating"
-msgstr ""
-
-msgid "Auto Collections"
 msgstr ""
 
 msgid "Auto-Join"
@@ -292,9 +340,6 @@ msgid "Close"
 msgstr ""
 
 msgid "Color Correction"
-msgstr ""
-
-msgid "Completed"
 msgstr ""
 
 msgid "Connect"
@@ -438,9 +483,6 @@ msgstr ""
 msgid "Cheats Added"
 msgstr ""
 
-msgid "Finished Games"
-msgstr ""
-
 msgid "Eject"
 msgstr ""
 
@@ -463,6 +505,9 @@ msgid "Fetch Missing Art"
 msgstr ""
 
 msgid "Fetching Art"
+msgstr ""
+
+msgid "Case"
 msgstr ""
 
 msgid "Fetching Box Art"
@@ -489,6 +534,9 @@ msgstr ""
 msgid "Filter: Smooth"
 msgstr ""
 
+msgid "Gloss"
+msgstr ""
+
 msgid "Finish"
 msgstr ""
 
@@ -511,6 +559,12 @@ msgid "Game Reset"
 msgstr ""
 
 msgid "Game title"
+msgstr ""
+
+msgid "Year Review"
+msgstr ""
+
+msgid "Idle TV"
 msgstr ""
 
 msgid "Game Titles"
@@ -615,6 +669,9 @@ msgstr ""
 msgid "Keyboard Help"
 msgstr ""
 
+msgid "Kid Games"
+msgstr ""
+
 msgid "Kid Mode"
 msgstr ""
 
@@ -715,6 +772,15 @@ msgid "No link support"
 msgstr ""
 
 msgid "No one joined, try again"
+msgstr ""
+
+msgid "Not the same game"
+msgstr ""
+
+msgid "Not the same emulator"
+msgstr ""
+
+msgid "Check versions and BIOS"
 msgstr ""
 
 msgid "None"
@@ -1107,9 +1173,6 @@ msgstr ""
 msgid "Theme"
 msgstr ""
 
-msgid "Pixel Mode"
-msgstr ""
-
 msgid "Boot Screen"
 msgstr ""
 
@@ -1176,6 +1239,24 @@ msgstr ""
 msgid "Game filter"
 msgstr ""
 
+msgid "Picture profile"
+msgstr ""
+
+msgid "Game profile"
+msgstr ""
+
+msgid "Handheld"
+msgstr ""
+
+msgid "Living room"
+msgstr ""
+
+msgid "Vivid"
+msgstr ""
+
+msgid "Evening"
+msgstr ""
+
 msgid "Game framing"
 msgstr ""
 
@@ -1233,6 +1314,24 @@ msgstr ""
 msgid "in Settings"
 msgstr ""
 
+msgid "This shelf is gone"
+msgstr ""
+
+msgid "A parent unlocks Kid Mode"
+msgstr ""
+
+msgid "and picks another shelf"
+msgstr ""
+
+msgid "No games chosen yet"
+msgstr ""
+
+msgid "and picks them in Settings"
+msgstr ""
+
+msgid "Choose Games"
+msgstr ""
+
 msgid "Keep one shelf visible"
 msgstr ""
 
@@ -1252,6 +1351,57 @@ msgid "Waiting"
 msgstr ""
 
 msgid "Waiting for a friend"
+msgstr ""
+
+msgid "Looking for RetroArch"
+msgstr ""
+
+msgid "Connect to your Wi-Fi first"
+msgstr ""
+
+msgid "No RetroArch at this address"
+msgstr ""
+
+msgid "RetroArch asks for a password"
+msgstr ""
+
+msgid "RetroArch is not on gpSP"
+msgstr ""
+
+msgid "The versions do not match"
+msgstr ""
+
+msgid "RetroArch has another game"
+msgstr ""
+
+msgid "RetroArch refused the link"
+msgstr ""
+
+msgid "Start a netplay host there"
+msgstr ""
+
+msgid "Remove it on the computer"
+msgstr ""
+
+msgid "Install its gpSP core"
+msgstr ""
+
+msgid "Update RetroArch and gpSP"
+msgstr ""
+
+msgid "Use the same game file"
+msgstr ""
+
+msgid "Only one player can join"
+msgstr ""
+
+msgid "Computer Address"
+msgstr ""
+
+msgid "Like 192.168.1.20"
+msgstr ""
+
+msgid "No RetroArch found nearby"
 msgstr ""
 
 msgid "Wallpaper"
@@ -1404,6 +1554,9 @@ msgstr ""
 msgid "BIOS does not match"
 msgstr ""
 
+msgid "The games went out of step"
+msgstr ""
+
 msgid "SNES Core"
 msgstr ""
 
@@ -1411,6 +1564,12 @@ msgid "Neo Geo BIOS"
 msgstr ""
 
 msgid "Neo Geo Region"
+msgstr ""
+
+msgid "Game Language"
+msgstr ""
+
+msgid "Same as Floppy"
 msgstr ""
 
 msgid "Preemptive Frames"
@@ -1726,6 +1885,18 @@ msgstr ""
 msgid "The game it makes won't fit in memory"
 msgstr ""
 
+msgid "A patch can be 32 MB at most"
+msgstr ""
+
+msgid "Free some space for the game it makes"
+msgstr ""
+
+msgid "This game can't be made"
+msgstr ""
+
+msgid "The card can't be written"
+msgstr ""
+
 #. template
 msgid "Put it in {}"
 msgstr ""
@@ -1838,6 +2009,9 @@ msgstr ""
 msgid "1 problem"
 msgstr ""
 
+msgid "Gone"
+msgstr ""
+
 msgid "Missing"
 msgstr ""
 
@@ -1868,12 +2042,76 @@ msgstr ""
 msgid "Details"
 msgstr ""
 
+msgid "A file name is misspelled"
+msgstr ""
+
+msgid "The file is there. This can be repaired"
+msgstr ""
+
+msgid "1 line to repair"
+msgstr ""
+
+msgid "Repair this file?"
+msgstr ""
+
+msgid "Choose"
+msgstr ""
+
+msgid "Change nothing"
+msgstr ""
+
+msgid "Original kept in Backups/repair"
+msgstr ""
+
+msgid "File repaired"
+msgstr ""
+
+msgid "Nothing was changed"
+msgstr ""
+
+msgid "The file is not the same any more"
+msgstr ""
+
+msgid "The original could not be copied"
+msgstr ""
+
+msgid "The card refused the repair"
+msgstr ""
+
+msgid "Before"
+msgstr ""
+
+msgid "After"
+msgstr ""
+
+msgid "joined accents"
+msgstr ""
+
+msgid "split accents"
+msgstr ""
+
 #. template
 msgid "{n} games checked"
 msgstr ""
 
 #. template
 msgid "{n} problems"
+msgstr ""
+
+#. template
+msgid "{n} lines to repair"
+msgstr ""
+
+#. template
+msgid "Line {n}"
+msgstr ""
+
+#. template
+msgid "capital {}"
+msgstr ""
+
+#. template
+msgid "small {}"
 msgstr ""
 
 #. template
@@ -1922,7 +2160,34 @@ msgstr ""
 msgid "Note not saved"
 msgstr ""
 
+msgid "New Collection"
+msgstr ""
+
+msgid "Collection Cover"
+msgstr ""
+
+msgid "Create"
+msgstr ""
+
+msgid "START creates the collection"
+msgstr ""
+
+msgid "Name already taken"
+msgstr ""
+
+msgid "Name not allowed"
+msgstr ""
+
+msgid "64 collections at most"
+msgstr ""
+
+msgid "Collection not saved"
+msgstr ""
+
 msgid "Booklet"
+msgstr ""
+
+msgid "Description"
 msgstr ""
 
 msgid "Booklet Help"
@@ -1932,6 +2197,48 @@ msgid "This page is too big"
 msgstr ""
 
 msgid "This page can't be read"
+msgstr ""
+
+msgid "Box"
+msgstr ""
+
+msgid "Save Progress"
+msgstr ""
+
+msgid "Badges"
+msgstr ""
+
+msgid "Team"
+msgstr ""
+
+msgid "Pokémon"
+msgstr ""
+
+msgid "Level"
+msgstr ""
+
+msgid "Egg"
+msgstr ""
+
+msgid "Box Help"
+msgstr ""
+
+msgid "Side"
+msgstr ""
+
+msgid "Preview"
+msgstr ""
+
+msgid "Preview Help"
+msgstr ""
+
+msgid "Picture"
+msgstr ""
+
+msgid "This picture is too big"
+msgstr ""
+
+msgid "This picture can't be read"
 msgstr ""
 
 msgid "Recently Added"
@@ -1952,6 +2259,18 @@ msgstr ""
 msgid "Sync waits for the card"
 msgstr ""
 
+msgid "Description not opened"
+msgstr ""
+
+msgid "Too long or unreadable"
+msgstr ""
+
+msgid "Guide not opened"
+msgstr ""
+
+msgid "Too big or unreadable"
+msgstr ""
+
 msgid "A game is not saved"
 msgstr ""
 
@@ -1965,4 +2284,461 @@ msgid "State not saved yet"
 msgstr ""
 
 msgid "Oldest state lost"
+msgstr ""
+
+msgid "Buttons"
+msgstr ""
+
+msgid "Held"
+msgstr ""
+
+msgid "Twice"
+msgstr ""
+
+msgid "Fast Forward Lock"
+msgstr ""
+
+msgid "Actual Size"
+msgstr ""
+
+msgid "Collection"
+msgstr ""
+
+msgid "Letter"
+msgstr ""
+
+msgid "Previous Collection"
+msgstr ""
+
+msgid "Next Collection"
+msgstr ""
+
+msgid "Previous Letter"
+msgstr ""
+
+msgid "Next Letter"
+msgstr ""
+
+msgid "Play from Start"
+msgstr ""
+
+msgid "Random Game"
+msgstr ""
+
+msgid "Emulator"
+msgstr ""
+
+msgid "Cart Studio"
+msgstr ""
+
+msgid "Select Games"
+msgstr ""
+
+msgid "In Game: Eject"
+msgstr ""
+
+msgid "In Game: Menu"
+msgstr ""
+
+msgid "Player"
+msgstr ""
+
+msgid "Play Track"
+msgstr ""
+
+msgid "Pause"
+msgstr ""
+
+msgid "Music"
+msgstr ""
+
+msgid "No music on the card"
+msgstr ""
+
+msgid "Copy your albums to the folder"
+msgstr ""
+
+msgid "Rescan"
+msgstr ""
+
+msgid "Reading the card"
+msgstr ""
+
+msgid "Loose Tracks"
+msgstr ""
+
+msgid "Can't read this file"
+msgstr ""
+
+msgid "Unknown format or damaged file"
+msgstr ""
+
+msgid "Too many tracks, some left out"
+msgstr ""
+
+msgid "1 track"
+msgstr ""
+
+msgid "Volume"
+msgstr ""
+
+msgid "Shuffle"
+msgstr ""
+
+msgid "Repeat"
+msgstr ""
+
+msgid "Play/Pause"
+msgstr ""
+
+msgid "Track"
+msgstr ""
+
+msgid "Previous Track"
+msgstr ""
+
+msgid "Next Track"
+msgstr ""
+
+msgid "10 Seconds"
+msgstr ""
+
+msgid "Back 10 Seconds"
+msgstr ""
+
+msgid "Forward 10 Seconds"
+msgstr ""
+
+msgid "Volume Down"
+msgstr ""
+
+msgid "Volume Up"
+msgstr ""
+
+#. template
+msgid "{n} tracks"
+msgstr ""
+
+#. template
+msgid "{n} tracks found"
+msgstr ""
+
+msgid "Rename"
+msgstr ""
+
+msgid "START renames the collection"
+msgstr ""
+
+msgid "Options"
+msgstr ""
+
+msgid "Put Down"
+msgstr ""
+
+msgid "Delete this collection?"
+msgstr ""
+
+msgid "Its games stay on the card."
+msgstr ""
+
+msgid "Move Game"
+msgstr ""
+
+msgid "Old TV 1"
+msgstr ""
+
+msgid "Filter: Old TV 1"
+msgstr ""
+
+msgid "Old TV 2"
+msgstr ""
+
+msgid "Filter: Old TV 2"
+msgstr ""
+
+msgid "Old TV 3"
+msgstr ""
+
+msgid "Filter: Old TV 3"
+msgstr ""
+
+msgid "Clear pixels 1"
+msgstr ""
+
+msgid "Filter: Clear pixels 1"
+msgstr ""
+
+msgid "Clear pixels 2"
+msgstr ""
+
+msgid "Filter: Clear pixels 2"
+msgstr ""
+
+msgid "Clear pixels 3"
+msgstr ""
+
+msgid "Filter: Clear pixels 3"
+msgstr ""
+
+msgid "No box pictures"
+msgstr ""
+
+msgid "In Gamebit, open Tools, then File Manager."
+msgstr ""
+
+msgid "Open Boxes and your console's folder."
+msgstr ""
+
+msgid "Upload a JPG with the ROM file name."
+msgstr ""
+
+msgid "Example: Boxes/GBA/Game.front.jpg."
+msgstr ""
+
+msgid "Mystery Box"
+msgstr ""
+
+msgid "Keep this game?"
+msgstr ""
+
+msgid "You have played for 5 minutes."
+msgstr ""
+
+msgid "Your progress is saved either way."
+msgstr ""
+
+msgid "No new game to start"
+msgstr ""
+
+msgid "Only games never started count."
+msgstr ""
+
+msgid "PSP games and ports are left out."
+msgstr ""
+
+msgid "Connect to Wi-Fi?"
+msgstr ""
+
+msgid "To send games from your phone."
+msgstr ""
+
+msgid "No router? Use your phone's hotspot."
+msgstr ""
+
+msgid "Add your games?"
+msgstr ""
+
+msgid "Scan a code with your phone."
+msgstr ""
+
+msgid "It must be on the same Wi-Fi."
+msgstr ""
+
+msgid "Show Code"
+msgstr ""
+
+msgid "Local Hardcore"
+msgstr ""
+
+msgid "Casual points only"
+msgstr ""
+
+msgid "Hardcore: blocked"
+msgstr ""
+
+msgid "Hardcore next game"
+msgstr ""
+
+msgid "Hardcore: no resume"
+msgstr ""
+
+msgid "Preemptive Frames lowered"
+msgstr ""
+
+msgid "Rewind turned off"
+msgstr ""
+
+msgid "Too heavy for this game"
+msgstr ""
+
+
+msgid "Game controls"
+msgstr ""
+
+msgid "Apply to"
+msgstr ""
+
+msgid "Layout"
+msgstr ""
+
+msgid "Switch Screens"
+msgstr ""
+
+msgid "Touch (Stylus)"
+msgstr ""
+
+msgid "Skip Stylus Drawing"
+msgstr ""
+
+msgid "Move with Stick"
+msgstr ""
+
+msgid "Touch"
+msgstr ""
+
+msgid "Top Screen"
+msgstr ""
+
+msgid "Bottom Screen"
+msgstr ""
+
+msgid "Both (70%)"
+msgstr ""
+
+msgid "Circle"
+msgstr ""
+
+msgid "Cross"
+msgstr ""
+
+msgid "Square"
+msgstr ""
+
+msgid "Triangle"
+msgstr ""
+
+msgid "L1 Button"
+msgstr ""
+
+msgid "R1 Button"
+msgstr ""
+
+msgid "X Button"
+msgstr ""
+
+msgid "Y Button"
+msgstr ""
+
+msgid "Z Button"
+msgstr ""
+
+msgid "C Button"
+msgstr ""
+
+msgid "D Button"
+msgstr ""
+
+msgid "Mode Button"
+msgstr ""
+
+msgid "Restore controls"
+msgstr ""
+
+msgid "This game"
+msgstr ""
+
+msgid "1 game"
+msgstr ""
+
+msgid "Press Y on a game to add it"
+msgstr ""
+
+msgid "NAS copy"
+msgstr ""
+
+msgid "Check NAS address"
+msgstr ""
+
+msgid "Check NAS login"
+msgstr ""
+
+msgid "NAS is full"
+msgstr ""
+
+msgid "NAS unreachable"
+msgstr ""
+
+msgid "NAS refused the copy"
+msgstr ""
+
+msgid "Card read or write failed"
+msgstr ""
+
+msgid "NAS copy limit reached"
+msgstr ""
+
+msgid "Waiting for first copy"
+msgstr ""
+
+msgid "Last copy: {}"
+msgstr ""
+
+msgid "NAS copy interrupted"
+msgstr ""
+
+msgid "Set it up in Gamebit"
+msgstr ""
+
+msgid "Paused. It goes on from the shelf."
+msgstr ""
+
+msgid "Partial copy. Files left out: {}"
+msgstr ""
+
+msgid "Host for RetroArch"
+msgstr ""
+
+msgid "Waiting for RetroArch"
+msgstr ""
+
+msgid "The guest has another game"
+msgstr ""
+
+msgid "The guest is not on gpSP"
+msgstr ""
+
+msgid "The guest uses another version"
+msgstr ""
+
+msgid "Controller"
+msgstr ""
+
+msgid "Phone as Gamepad"
+msgstr ""
+
+msgid "Turn Off"
+msgstr ""
+
+msgid "Scan or open"
+msgstr ""
+
+msgid "Then enter"
+msgstr ""
+
+msgid "Controller plays"
+msgstr ""
+
+msgid "Phone connected"
+msgstr ""
+
+msgid "Too many tries"
+msgstr ""
+
+msgid "Connect to your"
+msgstr ""
+
+msgid "Wi-Fi first"
+msgstr ""
+
+msgid "Turn Off Music"
+msgstr ""
+
+msgid "10 s"
+msgstr ""
+
+msgid "Cassette..."
+msgstr ""
+
+#. template
+msgid "Vol. {n}"
 msgstr ""

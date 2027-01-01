@@ -1,4 +1,4 @@
-use slot_ui::{sticker_face, StickerFields};
+use slot_ui::{StickerFields};
 
 fn write(path: &str, px: &[u8], w: usize, h: usize) {
     let f = std::fs::File::create(path).unwrap();
@@ -19,14 +19,11 @@ fn render_sticker() {
         serial: "04738857",
         version: "0.1.0",
         baseos: Some("1.5.2"),
-        os: "BASEOS",
+        os: if std::env::var_os("SCRATCH_DS").is_some() { "DSOS" } else { "BASEOS" },
         model: &model,
         screen: Some((720, 480)),
     };
-    let face = match std::env::var("SCRATCH_DS").is_ok() {
-        true => slot_ui::ds_sticker_face(&fields),
-        false => sticker_face(&fields),
-    };
+    let face = slot_ui::pixel_sticker_face(&fields, 720);
     let (w, h) = (face.w as usize, face.h as usize);
     write(&out, &face.rgba, w, h);
 

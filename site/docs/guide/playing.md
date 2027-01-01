@@ -46,6 +46,12 @@ More holds the rest. Some of its rows only show up when the game has something f
 | Screenshots | Opens the [screenshot gallery](screenshots.md) |
 | Achievements | Lists the game's achievements |
 
+## Achievements
+
+Sign in under Settings → Tools → RetroAchievements, then leave the console on the shelf with Wi-Fi on: slot prepares your games one by one, and picks up where it stopped. After that, achievements unlock offline and are sent when you're back online.
+
+They work for Game Boy, Game Boy Color, Game Boy Advance, NES, Super Nintendo, Mega Drive, Master System, Game Gear, Neo Geo and PlayStation. PlayStation discs can be `.chd`, `.cue` or, for a game on several discs, `.m3u`; changing disc keeps the achievements going. A `.pbp` has none: RetroAchievements can't identify it.
+
 ## Notes
 
 Pick More → Notes in the in-game menu to write down a code or what to do next. The game stays paused.
@@ -57,6 +63,10 @@ Pick More → Notes in the in-game menu to write down a code or what to do next.
 Notes are plain text in `Notes/<system>/<game>.txt`, one note per line, newest first. You can write them on a computer too, up to 64 KB. A line longer than 80 characters shows on the console, but you can only change it on the computer.
 
 On the shelf, Settings → System → Notes opens the same notes for the game in front. That's the way in for PSP games and ports, which have no Notes row while you play. In a game, the row is off during link play.
+
+Linked consoles share notes and statuses. When you wrote notes for the same game on two consoles, both keep all of them. Deleting the file itself on a computer deletes nothing elsewhere: it comes back at the next sync.
+
+They also share the games and shelves you hid, and your play time. A game you hide or show again on one console follows on the others. While Kid Mode is on, a console keeps its own hidden games and changes none elsewhere. For play time, each game keeps the longest time and the latest date of the two consoles. If you play the same game on two consoles between two syncs, only the longer time counts: the two are not added up.
 
 ## Picking an emulator
 
@@ -87,18 +97,6 @@ Games that save on the cart write to `Saves/`.
 Games with a rumble pak rumble. Turn it off in Settings → Gameplay if you'd rather they didn't.
 
 Pokémon Pinball: Ruby & Sapphire still needs rumble turned on in the game's own options.
-
-## Solar sensor
-
-On OG hardware, the Boktai games have a light sensor built into the cart. 
-
-mGBA emulates this hardware. By default, slot sets the value based on the clock. The sun comes up at 6 AM, is strongest at noon and is gone by 6 PM.
-
-To manually pick the sun level yourself, bind Sunlight Up and Sunlight Down in [Shortcuts](controls.md). Your manual adjustment will only persist for that session.
-
-!!! important "gpSP does not have solar sensor support"
-
-    Be sure to run the Boktai games with the mGBA core.
 
 ## BIOS
 

@@ -84,7 +84,7 @@ pub fn shell_for(cart: &Cart) -> Shell {
         Platform::Gba | Platform::Gbav => gba_shell_for(&gba_code(cart)),
         #[cfg(feature = "nds")]
         Platform::Nds => gba_shell_for(""),
-        Platform::Ps1 | Platform::Psp | Platform::Port => gba_shell_for(""),
+        Platform::Ps1 | Platform::Dc | Platform::Psp | Platform::Port => gba_shell_for(""),
         Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
             match crate::home::home_pick_labelled(cart.platform, &cart.stem, cart.label.as_deref()) {
                 Some((_, colour, true)) => shell(colour, Finish::Glitter),
@@ -107,7 +107,7 @@ pub fn indexed_shell(cart: &Cart) -> Option<Shell> {
         },
         #[cfg(feature = "nds")]
         Platform::Nds => None,
-        Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => None,
+        Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => None,
         Platform::Gb | Platform::Gbc => slot_store::header_index::peek_gb_header(&cart.rom)
             .map(|h| gb_shell_from(h.as_ref(), &cart.rom)),
     }
@@ -123,7 +123,7 @@ fn gba_code(cart: &Cart) -> String {
 fn chosen_shell(cart: &Cart) -> Option<Shell> {
     let choice = cart.shell?;
     let finish = match choice.finish {
-        ShellFinish::Solid => Finish::Solid,
+        ShellFinish::Solid | ShellFinish::Gloss => Finish::Solid,
         ShellFinish::Clear => Finish::Translucent,
         ShellFinish::Glitter => Finish::Glitter,
     };

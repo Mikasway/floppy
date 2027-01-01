@@ -265,7 +265,8 @@ describe('the words for a bag', () => {
 
   it('has a name for every count', () => {
     const all = bagCounts({
-      ...nothing, saves_new: 1, saves_replaced: [zelda], lists_added: { favorites: 1, finished: 1, recents: 1 }, settings_replaced: 1,
+      ...nothing, saves_new: 1, saves_replaced: [zelda], lists_added: { favorites: 1, finished: 1, recents: 1 }, statuses_added: 1,
+      collections_new: 1, collections_merged: 1, collection_games_added: 2, settings_replaced: 1,
     })
     expect(all.map(({ key }) => key)).toEqual(Object.keys(en.tools.bag.count))
     expect(bagCounts(nothing)).toEqual([])
@@ -304,6 +305,8 @@ describe('the moving bag on the page', () => {
     }
     expect(await shown('preview', { ...nothing, played: true })).toEqual([en.tools.bag.previewTitle, false])
     expect(await shown('preview', { ...nothing, played: false })).toEqual([en.tools.bag.nothingTitle, true])
+    expect(await shown('preview', { ...nothing, statuses_added: 1 })).toEqual([en.tools.bag.previewTitle, false])
+    expect(await shown('preview', { ...nothing, collections_new: 1 })).toEqual([en.tools.bag.previewTitle, false])
     // A console from before says nothing of it.
     expect(await shown('preview', nothing)).toEqual([en.tools.bag.nothingTitle, true])
     expect(await shown('preview', { ...nothing, saves_new: 1 })).toEqual([en.tools.bag.previewTitle, false])

@@ -1,5 +1,7 @@
 export default {
   noGame: 'jeu introuvable, revenez à la liste',
+  invalidCollectionName: 'ce nom de collection est invalide',
+  invalidCollectionCover: 'choisissez un PNG lisible de 2048 × 2048 pixels maximum',
   notPng: 'l\'étiquette doit être un fichier PNG',
   readOnly: 'la carte est en lecture seule',
   notStored: 'la carte n\'a pas pu enregistrer le fichier',

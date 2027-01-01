@@ -4,6 +4,7 @@
 
 use std::io::{Error, ErrorKind, Read, Result};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 
 use crate::platform::Platform;
 use crate::scan::listing;
@@ -30,8 +31,19 @@ pub fn read_notes(path: &Path) -> Result<Vec<String>> {
         .collect())
 }
 
+/// Held from the read to the end of the write: a sync has its own thread.
+pub fn hold_notes() -> MutexGuard<'static, ()> {
+    static ONE: Mutex<()> = Mutex::new(());
+    ONE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// Puts a note on top. One with nothing to show is not kept.
 pub fn add_note(path: &Path, note: &str) -> Result<()> {
+    let _one = hold_notes();
+    add_held(path, note)
+}
+
+fn add_held(path: &Path, note: &str) -> Result<()> {
     let note = shown(note);
     if note.is_empty() {
         return Ok(());
@@ -57,6 +69,7 @@ pub fn change_note(path: &Path, at: usize, old: &str, new: &str) -> Result<()> {
     if new == old {
         return Ok(());
     }
+    let _one = hold_notes();
     let mut text = load(path)?;
     let mut notes = Vec::new();
     let mut from = 0;
@@ -73,7 +86,7 @@ pub fn change_note(path: &Path, at: usize, old: &str, new: &str) -> Result<()> {
         .filter(same)
         .or_else(|| notes.iter().find(same))
     else {
-        return add_note(path, &new);
+        return add_held(path, &new);
     };
     let line = &text[from..from + len];
     let start = from
@@ -96,7 +109,7 @@ fn lines(text: &str) -> impl Iterator<Item = &str> {
 
 /// A line without what cannot be seen: the control characters and the marks that only turn or
 /// join the letters around them.
-fn shown(line: &str) -> String {
+pub(crate) fn shown(line: &str) -> String {
     let unseen = |c: char| {
         c.is_control()
             || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | BOM)

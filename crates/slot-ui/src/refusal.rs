@@ -21,7 +21,8 @@ impl Refusal {
 
     pub fn offset(&self, now: Millis) -> f32 {
         let age = now.saturating_sub(self.started);
-        if age >= REFUSAL_MS {
+        // Without movement, the HUD's frame says it instead.
+        if age >= REFUSAL_MS || crate::readable::still() {
             return 0.0;
         }
         let decay = 1.0 - age as f32 / REFUSAL_MS as f32;

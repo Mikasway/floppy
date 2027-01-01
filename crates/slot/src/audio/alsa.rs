@@ -122,6 +122,8 @@ pub struct AlsaSink {
     ring: Arc<Ring>,
     jack: Arc<Jack>,
     device: Option<Device>,
+    /// The device would not open, and is asked again all along.
+    refused: Arc<AtomicBool>,
 }
 
 struct Device {
@@ -135,6 +137,7 @@ impl AlsaSink {
             ring: Arc::new(Ring::new(0)),
             jack: Arc::new(Jack::default()),
             device: None,
+            refused: Arc::default(),
         }
     }
 }
@@ -158,13 +161,15 @@ impl AudioSink for AlsaSink {
         let stop = Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
         let jack = self.jack.clone();
+        self.refused.store(false, Ordering::Relaxed);
+        let refused = self.refused.clone();
         let (ready_tx, ready_rx) = mpsc::channel();
         let join = std::thread::Builder::new()
             .name("slot-audio".into())
             .spawn(move || match play(&ring, sample_rate) {
                 Ok(mut device) => {
                     let _ = ready_tx.send(Ok(()));
-                    device.run(&ring, &flag, &jack);
+                    device.run(&ring, &flag, &jack, &refused);
                 }
                 Err(e) => {
                     let _ = ready_tx.send(Err(e));
@@ -201,6 +206,20 @@ impl AudioSink for AlsaSink {
     fn hold_open(&self, held: bool) {
         self.jack.set(held);
     }
+
+    fn alive(&self) -> Option<bool> {
+        let runs = self.device.as_ref().is_some_and(|d| !d.join.is_finished());
+        Some(runs && !self.refused.load(Ordering::Relaxed))
+    }
+
+    fn revive(&mut self) {
+        if self.device.as_ref().is_some_and(|d| !d.join.is_finished()) {
+            return;
+        }
+        if let Err(e) = self.open(super::OUTPUT_HZ) {
+            eprintln!("slot: audio: {e}");
+        }
+    }
 }
 
 struct Playback {
@@ -226,7 +245,7 @@ fn play(ring: &Arc<Ring>, sample_rate: u32) -> Result<Playback, AudioError> {
 }
 
 impl Playback {
-    fn run(&mut self, ring: &Ring, stop: &AtomicBool, jack: &Jack) {
+    fn run(&mut self, ring: &Ring, stop: &AtomicBool, jack: &Jack, refused: &AtomicBool) {
         let mut buf = vec![0i16; PERIOD_FRAMES * CHANNELS as usize];
         let span = Duration::from_secs_f64(PERIOD_FRAMES as f64 / self.rate as f64);
         let mut silence = Silence::quiet(RELEASE_AFTER);
@@ -264,8 +283,10 @@ impl Playback {
                         eprintln!("slot: audio reopened at {:.1} ms", crate::boot_time::ms());
                         self.pcm = Some(pcm);
                         self.failing = false;
+                        refused.store(false, Ordering::Relaxed);
                     }
                     Err(e) => {
+                        refused.store(true, Ordering::Relaxed);
                         if !self.failing {
                             eprintln!("slot: audio: {e}, retrying");
                             self.failing = true;

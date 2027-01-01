@@ -168,7 +168,7 @@ impl Binding {
         }
     }
 
-    fn key(binding: Option<Binding>) -> String {
+    pub fn key(binding: Option<Binding>) -> String {
         match binding {
             None => "none".to_string(),
             Some(Binding {
@@ -182,7 +182,7 @@ impl Binding {
         }
     }
 
-    fn parse(value: &str) -> Option<Option<Binding>> {
+    pub fn parse(value: &str) -> Option<Option<Binding>> {
         let value = value.trim();
         if value.eq_ignore_ascii_case("none") {
             return Some(None);
@@ -248,7 +248,7 @@ impl GameButton {
             Platform::Gba | Platform::Gbav => &GameButton::ALL,
             // X and Y (Turbo A and B on a handheld) are the console's own X and Y buttons.
             // The Mega Drive's six-button pad: A, B and C on Y, B and A; X, Y and Z on L, X and R.
-            Platform::Ps1 | Platform::Snes | Platform::Psp | Platform::Md | Platform::NeoGeo | Platform::Port => &GameButton::ALL,
+            Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Psp | Platform::Md | Platform::NeoGeo | Platform::Port => &GameButton::ALL,
             Platform::Gb | Platform::Gbc => &GameButton::GAME_BOY,
             // A, B, SELECT and START, with Turbo A and B on X and Y.
             Platform::Nes | Platform::Sms | Platform::Gg => &GameButton::GAME_BOY,
@@ -274,7 +274,7 @@ impl GameButton {
         }
     }
 
-    fn key(self) -> &'static str {
+    pub fn key(self) -> &'static str {
         match self {
             GameButton::Up => "up",
             GameButton::Down => "down",
@@ -330,14 +330,12 @@ pub enum Shortcut {
     FastForward,
     FastForwardToggle,
     Rewind,
-    SunlightUp,
-    SunlightDown,
     Reset,
     Guide,
 }
 
 impl Shortcut {
-    pub const ALL: [Shortcut; 19] = [
+    pub const ALL: [Shortcut; 17] = [
         Shortcut::SaveState,
         Shortcut::LoadState,
         Shortcut::Screenshot,
@@ -353,8 +351,6 @@ impl Shortcut {
         Shortcut::FastForward,
         Shortcut::FastForwardToggle,
         Shortcut::Rewind,
-        Shortcut::SunlightUp,
-        Shortcut::SunlightDown,
         Shortcut::Reset,
         Shortcut::Guide,
     ];
@@ -376,8 +372,6 @@ impl Shortcut {
             Shortcut::FastForward => "Fast Forward",
             Shortcut::FastForwardToggle => "FF Toggle",
             Shortcut::Rewind => "Rewind",
-            Shortcut::SunlightUp => "Sunlight Up",
-            Shortcut::SunlightDown => "Sunlight Down",
             Shortcut::Reset => "Reset Game",
             Shortcut::Guide => "Guide",
         }
@@ -400,8 +394,6 @@ impl Shortcut {
             Shortcut::FastForward => "fast_forward",
             Shortcut::FastForwardToggle => "fast_forward_toggle",
             Shortcut::Rewind => "rewind",
-            Shortcut::SunlightUp => "sunlight_up",
-            Shortcut::SunlightDown => "sunlight_down",
             Shortcut::Reset => "reset",
             Shortcut::Guide => "guide",
         }
@@ -425,9 +417,7 @@ impl Shortcut {
             Shortcut::FastForward => Binding::plain(Device::R2),
             Shortcut::FastForwardToggle => None,
             Shortcut::Rewind => Binding::plain(Device::L2),
-            Shortcut::SunlightUp | Shortcut::SunlightDown | Shortcut::Reset | Shortcut::Guide => {
-                None
-            }
+            Shortcut::Reset | Shortcut::Guide => None,
         }
     }
 
@@ -481,7 +471,7 @@ impl Controls {
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct ShortcutKeys {
-    keys: [Option<Binding>; 19],
+    keys: [Option<Binding>; 17],
 }
 
 impl Default for ShortcutKeys {

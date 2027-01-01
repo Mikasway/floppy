@@ -22,6 +22,7 @@ pub enum Core {
     Geolith,
     Fbneo,
     Nestopia,
+    Nodosumi,
     #[cfg(feature = "nds")]
     MelonDs,
 }
@@ -43,7 +44,7 @@ pub fn default_snes_core() -> Core {
 
 impl Core {
     #[cfg(not(feature = "nds"))]
-    pub const ALL: [Core; 12] = [
+    pub const ALL: [Core; 13] = [
         Core::Mgba,
         Core::Gpsp,
         Core::Gambatte,
@@ -56,9 +57,10 @@ impl Core {
         Core::Geolith,
         Core::Fbneo,
         Core::Nestopia,
+        Core::Nodosumi,
     ];
     #[cfg(feature = "nds")]
-    pub const ALL: [Core; 14] = [
+    pub const ALL: [Core; 15] = [
         Core::Mgba,
         Core::Gpsp,
         Core::Gambatte,
@@ -72,6 +74,7 @@ impl Core {
         Core::Geolith,
         Core::Fbneo,
         Core::Nestopia,
+        Core::Nodosumi,
         Core::MelonDs,
     ];
 
@@ -89,6 +92,7 @@ impl Core {
             Core::Geolith => "geolith",
             Core::Fbneo => "fbneo",
             Core::Nestopia => "nestopia",
+            Core::Nodosumi => "nodosumi",
             #[cfg(feature = "nds")]
             Core::Dsperate => "dsperate",
             #[cfg(feature = "nds")]
@@ -114,6 +118,7 @@ impl Core {
             Core::Geolith => "Geolith",
             Core::Fbneo => "FinalBurn Neo",
             Core::Nestopia => "Nestopia",
+            Core::Nodosumi => "Nodosumi",
             #[cfg(feature = "nds")]
             Core::Dsperate => "DSperate",
             #[cfg(feature = "nds")]
@@ -135,6 +140,7 @@ impl Core {
             "geolith" => Some(Core::Geolith),
             "fbneo" => Some(Core::Fbneo),
             "nestopia" => Some(Core::Nestopia),
+            "nodosumi" => Some(Core::Nodosumi),
             #[cfg(feature = "nds")]
             "dsperate" => Some(Core::Dsperate),
             #[cfg(feature = "nds")]
@@ -151,6 +157,7 @@ impl Core {
             Core::Gpsp => platform.hardware() == Platform::Gba,
             Core::Gambatte => matches!(platform, Platform::Gb | Platform::Gbc),
             Core::Pcsx => platform == Platform::Ps1,
+            Core::Nodosumi => platform == Platform::Dc,
             Core::Snes9x | Core::Snes9x2005 => platform == Platform::Snes,
             Core::Fceumm | Core::Nestopia => platform == Platform::Nes,
             Core::Ppsspp => platform == Platform::Psp,
@@ -166,6 +173,7 @@ impl Core {
             Platform::Gba | Platform::Gbav => [Core::Mgba, Core::Gpsp],
             Platform::Gb | Platform::Gbc => [Core::Mgba, Core::Gambatte],
             Platform::Ps1 => [Core::Pcsx, Core::Pcsx],
+            Platform::Dc => [Core::Nodosumi, Core::Nodosumi],
             Platform::Snes => [Core::Snes9x2005, Core::Snes9x],
             Platform::Nes => [Core::Nestopia, Core::Fceumm],
             Platform::Psp => [Core::Ppsspp, Core::Ppsspp],
@@ -197,6 +205,7 @@ pub fn core_for_platform(root: &Path, stem: &str, platform: Platform, gb_core: C
         .unwrap_or_else(|| match platform {
             Platform::Gb | Platform::Gbc if gb_core.runs(platform) => gb_core,
             Platform::Ps1 => Core::Pcsx,
+            Platform::Dc => Core::Nodosumi,
             Platform::Snes => snes_core_for(root, stem),
             Platform::Nes => nes_core_for(root, stem),
             Platform::Psp => Core::Ppsspp,

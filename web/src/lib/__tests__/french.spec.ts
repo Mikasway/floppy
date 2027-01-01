@@ -33,6 +33,11 @@ describe('page language', () => {
     }
   })
 
+  it('says vous to the player in French, never tu', () => {
+    const tu = /(^|[^\p{L}])(tu|ton|ta|tes|toi|t['’]\p{L}+|choisis|maintiens|(?<=^|[.:] )(retrouve|vérifie|sélectionne|place))(?!\p{L})/iu
+    expect(flat(fr).filter(([, text]) => tu.test(text))).toEqual([])
+  })
+
   it('writes sizes and ages in both languages', () => {
     const age = Date.now() - 3 * 3_600_000
     expect([formatSize(1536), formatSize(0), formatRelativeTime(age)]).toEqual(['1.5 KB', '', '3h ago'])

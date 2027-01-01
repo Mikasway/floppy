@@ -1,27 +1,35 @@
 mod achievements;
+pub mod tone;
 mod art;
 pub mod i18n;
 mod i18n_fr;
 pub use empty_shelf::{draw_empty_shelf, empty_shelf_face, empty_shelf_line};
 pub use art::{
-    cover, cover_bytes, decodable, decode_png_bytes, sound_palette, upright, MAX_PICTURE_BYTES,
+    collection_cover, cover, cover_bytes, decodable, decode_png_bytes, sound_palette, upright, MAX_PICTURE_BYTES,
 };
 mod lanczos;
 pub use lanczos::cover_lanczos;
 mod bitmaps;
 mod booklet;
+mod save_summary;
+mod button_sheet;
+pub use button_sheet::{button_sheet_faces, sheet_rows, SheetRow, SHEET_PITCH, SHEET_TOP};
 pub use booklet::{
-    booklet_help_face, booklet_legends, booklet_room, Booklet, BookletFaces, PageFace, PageWanted,
-    BOOKLET_HELP_TITLE, BOOKLET_SIDE, BOOKLET_ZOOM_MAX,
+    booklet_case_legends, booklet_help_face, booklet_legends, booklet_room, missing_box_face,
+    Booklet, BookletFaces, BookletKind, PageFace, PageWanted,
+    BOOKLET_HELP_TITLE, BOOKLET_SIDE, BOOKLET_ZOOM_MAX, BOX_HELP_TITLE,
+    PREVIEW_HELP_TITLE,
 };
 pub use bitmaps::{
-    link_port, link_port_light, slot_back, slot_back_light, slot_front, slot_front_light,
-    slot_back_light_pixel, slot_back_pixel, slot_front_light_pixel, slot_front_pixel,
-    slot_plugged, slot_plugged_light, slot_plugged_light_pixel, slot_plugged_pixel,
+    link_port, link_port_light,
+    slot_back_light, slot_back, slot_front_light, slot_front,
+    slot_plugged_light, slot_plugged,
     board_size, Mould, SLOT_H, SLOT_W,
 };
 mod backdrop;
 mod barcode;
+mod bare_bar;
+pub use bare_bar::draw_bare_bar;
 mod battery;
 mod big_socket;
 mod board;
@@ -30,7 +38,10 @@ mod box_screen;
 mod card_photo;
 mod cart;
 mod cd_case;
+mod crystal_case;
 mod console;
+mod console_slot;
+pub use console_slot::ConsoleSlot;
 pub use console::{
     umd_face, DISC_H, DISC_W, UMD_H, UMD_LABEL_H, UMD_LABEL_W, UMD_LABEL_X, UMD_LABEL_Y, UMD_W,
 };
@@ -39,6 +50,7 @@ pub use home::{home_mould_of, home_pick, home_pick_labelled, HomeMould, HOME_CAR
 mod clock;
 mod draw;
 mod edit_text;
+mod engraved;
 mod empty_shelf;
 mod footer;
 mod guide;
@@ -57,6 +69,7 @@ mod network_menu;
 mod result_row;
 mod list_parts;
 mod message_frame;
+pub mod music;
 mod check_list;
 pub use check_list::{check_box_face, CheckLine, CheckList, CHECK_BOX_X, CHECK_COUNT_EDGE, CHECK_LABEL_X};
 mod opening;
@@ -68,16 +81,40 @@ mod polaroids;
 mod power_menu;
 mod quick_menu;
 mod rebuild;
+pub mod readable;
 mod receipt;
 mod refusal;
-mod series_header;
-mod series_short;
-pub use series_header::{
-    draw_series_header, emblem_pixels, series_emblem, series_header_face, series_header_name,
-    series_header_rect, series_header_room,
-    Emblem, HEADER_H,
+mod shelf_emblem;
+pub use shelf_emblem::Emblem;
+mod shelf_header;
+pub use shelf_header::{
+    draw_shelf_header, shelf_header_face, shelf_header_name,
+    shelf_header_rect, shelf_header_room,
+    HEADER_H,
 };
 mod shelf;
+mod shelf_list;
+mod shelf_size;
+mod shelf_words;
+pub use shelf_size::{foot_y, shelf_scale};
+pub use shelf_words::{words_foot, words_over_games};
+mod shelf_grid;
+mod collection_wall;
+mod collection_crate;
+mod crate_floor;
+mod crate_games;
+mod crate_poster;
+mod crate_sprite;
+mod few_colours;
+mod pixel_sheet;
+pub use collection_crate::{
+    crate_back_face, crate_front_face, crate_halo_face, wall_tint, WallFront, WallHalo, WallKind,
+};
+pub use collection_wall::{draw_wall, poster_rect, WallPlan, WallTile, CRATE_GAMES};
+pub use crate_floor::crate_floor_face;
+pub use crate_games::{crate_games, CrateGame, GameShape};
+pub use crate_poster::crate_poster_face;
+pub use crate_sprite::crate_sprite;
 mod shell;
 mod shot_viewer;
 mod silhouette;
@@ -89,8 +126,7 @@ pub use album_title::{album_title_face, ALBUM_TITLE_H};
 pub use protect_tag::{draw_protect_tag, protect_tag_face};
 pub use album_legend::{album_legend_face, draw_album_legends, undo_legend_face};
 mod legend_row;
-pub use legend_row::{draw_legends, LEGEND_MARGIN};
-mod socket_label;
+pub use legend_row::{draw_bar_legends, draw_legends, LEGEND_MARGIN};
 mod core_name;
 pub use core_name::{core_name_face, CorePart};
 #[cfg(feature = "nds")]
@@ -117,9 +153,9 @@ mod toast;
 mod umd_disc;
 
 pub use achievements::{
-    achievement_badge_face, draw_trophy_plate, draw_unlock_popup, sheet_header_face,
-    sheet_mark_face, trophy_badge_face, trophy_plate_clear_of, trophy_plate_face,
-    trophy_plate_rect, unlock_popup_face, AchievementSheet, SheetLine, TrophyLook, BADGE_PX, SPARKLE_FRAMES,
+    achievement_badge_face, draw_trophy_gauge, draw_unlock_popup, sheet_header_face,
+    sheet_mark_face, trophy_badge_face, trophy_gauge_face, trophy_gauge_rect,
+    unlock_popup_face, AchievementSheet, SheetLine, TrophyLook, BADGE_PX, SPARKLE_FRAMES, POPUP_BADGE_PX,
 };
 pub use art::decode as decode_png;
 pub use backdrop::{
@@ -134,9 +170,7 @@ pub use battery::{
 };
 #[cfg(feature = "nds")]
 pub use bitmaps::{
-    ds_cart_mask, ds_slot_back, ds_slot_back_light, ds_slot_back_light_pixel, ds_slot_back_pixel,
-    ds_slot_front, ds_slot_front_light, ds_slot_front_light_pixel, ds_slot_front_pixel, DS_CART_H,
-    DS_CART_W, DS_MOUTH_W,
+    ds_cart_mask, DS_CART_H, DS_CART_W,
 };
 pub use board::{
     bare_board_face, baseos_cart_face, board_at, board_face, board_from, board_from_card, CARD_SEATS,
@@ -162,7 +196,10 @@ pub use cart::{
 };
 #[cfg(feature = "nds")]
 pub use cart::{DS_LABEL_H, DS_LABEL_W, DS_LABEL_X, DS_LABEL_Y};
-pub use cd_case::{case_inside, case_pose, cd_print, CasePose, CD, CASE_CD_HOME, CASE_EJECT_S, CASE_H, CASE_INSERT_S, CASE_W, CASE_WELL};
+pub use cd_case::{
+    case_face, case_inside, case_pose, case_shadow, cd_print, disc_case, front_art, in_case, CasePose, CD,
+    CASE_CD_HOME, CASE_EJECT_S, CASE_H, CASE_INSERT_S, CASE_W, CASE_WELL, FRONT,
+};
 pub use clock::{
     clock_label, date_time_text, hhmm, time_text, ClockFaceSet, ClockFaces, ClockPicker, ClockRow,
     ClockScreen, Part,
@@ -170,7 +207,7 @@ pub use clock::{
 pub use draw::{Canvas, Draw, TexId, OUT_H, OUT_W};
 pub use edit_text::heading_text_face;
 pub use footer::{
-    draw_corners, draw_footer, draw_kid_icon, draw_wifi_icon, footer_y, kid_icon_by_clock, Printed,
+    corners_room, draw_corners, draw_footer, draw_kid_icon, draw_wifi_icon, footer_y, kid_icon_by_clock, Printed,
     FOOTER_Y, KID_ICON_PX,
 };
 pub use guide::{
@@ -208,18 +245,18 @@ pub use polaroids::{
     PHOTO_H, PHOTO_W,
 };
 pub use power_menu::{
-    chosen_detail_face, chosen_heading_face, heading_face, menu_detail_face, menu_face,
+    chosen_detail_face, chosen_heading_face, heading_face, heading_width, menu_detail_face, menu_face,
     menu_face_ink, PowerChoice, MENU_PAD,
 };
 pub use list_parts::LabelCuts;
 pub use quick_menu::{
-    clock_legend_faces, core_button_legends, delete_legends, draw_menu_ground,
+    capture_cancel_legend, clock_legend_faces, core_button_legends, delete_legends, draw_menu_ground,
     fetch_choice_legends, fetch_legends, fetch_skip_legend, leave_word, link_button_legends,
     picking_legend_faces, print_stop_legend, prompt_legends, quick_description_face,
     quick_label_face, quick_legend_faces, quick_name_face, quick_placeholder_face,
     quick_label_cuts, quick_list_label_cuts, quick_list_label_face, quick_name_cuts,
     quick_name_pointer_face, quick_pointer_face, quick_row_top, quick_row_top_at, quick_scroll, quick_value_cuts,
-    quick_value_face,
+    quick_choice_face, quick_value_face,
     quick_warning_value_face, quick_window, repair_legends, reset_word, small_prompt_legends, studio_legend,
     update_legends, visible_rows, MenuGround, QuickMenu, QuickMenuFaces, QuickRow, QuickScroll,
     QuickValue, StudioGlyph, LEGEND_INK_MID, QUICK_EDGE, QUICK_LABEL_X, QUICK_PITCH, QUICK_VISIBLE,
@@ -231,8 +268,14 @@ pub use save_question::{drawable, save_question_faces, SaveWords};
 pub use rebuild::{headline_face, HEADLINE_PX, rebuild_count_face, rebuild_title_face, RebuildScreen};
 pub use receipt::{receipt_blank, receipt_face, ReceiptText};
 pub use refusal::Refusal;
+pub use shelf_list::{
+    list_side_x,
+    chosen_row_faces, draw_shelf_list, list_cart_rect, list_mark_faces, shelf_list_rooms, shelf_list_window,
+    shelf_row_face, ChosenRow, ShelfListFaces, LIST_ROWS,
+};
+pub use shelf_grid::{draw_shelf_grid, shelf_grid_beside, shelf_grid_step, shelf_grid_window};
 pub use shelf::{
-    box_size, foot_y, repeat_gap, rest_y, turn_about, Shelf, CHECK_SCALE, HEART_INK, HEART_SCALE,
+    box_size, repeat_gap, spring, turn_about, Shelf, CHECK_SCALE, HEART_INK, HEART_SCALE,
     REPEAT_DELAY_MS,
 };
 pub use shell::{
@@ -251,14 +294,14 @@ pub use message_frame::{
 };
 pub use slot_chrome::{
     band_y, draw_empty_slot, draw_slot_back, draw_slot_front, draw_slot_title,
-    draw_title_over_reason,
+    draw_title_over_gauge, draw_title_over_reason,
     ease, edge, housing, opening, recess, seated_rect, slot_name_y, SlotChrome, ALERT_PX, LIP_H,
     MOUTH_H, MOUTH_W,
 };
 pub use pixel_sticker::{pixel_sticker_face, pixel_sticker_layout};
 pub use sticker::{
-    draw_sticker, ds_head_rows, ds_sticker_face, ds_sticker_lines, head_rows, sticker_face,
+    draw_sticker, ds_head_rows, ds_sticker_lines, head_rows,
     sticker_lines, sticker_rect, sticker_rect_sized, StickerFields, COPYRIGHT, CREDITS, DC,
-    DS_CREDITS, DS_STICKER_H, DS_STICKER_W, HOME, ORIGIN, STICKER_H, STICKER_W,
+    DS_CREDITS, DS_STICKER_H, DS_STICKER_W, HOME, MAKERS, ORIGIN, STICKER_H, STICKER_W,
 };
 pub use toast::{alarm_face, alarm_rect, toast_box, toast_face, toast_face_text, toast_rect, Toast};

@@ -1,6 +1,7 @@
 use std::fmt;
 use std::path::Path;
 
+use crate::gpu_frames::{GpuFrame, GpuFrames};
 use crate::link::Link;
 use crate::rumble::Rumble;
 
@@ -92,6 +93,9 @@ pub trait RetroCore: Send {
     fn run_frame_linked(&mut self, p1: ButtonMask, _p2: ButtonMask) {
         self.run_frame(p1);
     }
+    /// A second pad on this console, and its buttons for the next `run_frame`. Plugged into the
+    /// machine the first time there is one.
+    fn set_second_pad(&mut self, _pad: Option<ButtonMask>) {}
     fn set_option(&mut self, _key: &str, _value: &str) {}
     fn set_frame_skip(&mut self, _skip: bool) {}
     fn video_size(&self) -> (u32, u32) {
@@ -100,6 +104,16 @@ pub trait RetroCore: Send {
     fn set_touch(&mut self, _at: Option<(u8, u8)>) {}
     fn set_lid(&mut self, _shut: bool) {}
     fn set_sticks(&mut self, _sticks: [i16; 4]) {}
+    /// What a code this core has for the game gives to the sticks, once it is on: 0 with none,
+    /// 1 the character to the left one, 2 the aim to the right one too.
+    fn stick_code(&self) -> u8 {
+        0
+    }
+    fn set_stick_code(&mut self, _on: bool) {}
+    fn drawing_code(&self) -> bool {
+        false
+    }
+    fn set_drawing_code(&mut self, _on: bool) {}
     /// The disc in the drive and how many the game has, when it has more than one.
     fn discs(&self) -> Option<(u32, u32)> {
         None
@@ -134,11 +148,20 @@ pub trait RetroCore: Send {
     fn start_link(&mut self, _client_id: u16) {}
     fn pump_link(&mut self) {}
     fn stop_link(&mut self) {}
+    /// The machine's work RAM, to compare two machines by. `None` when the core does not show it.
+    fn work_ram(&self) -> Option<&[u8]> {
+        None
+    }
     /// Copies the GBA's IWRAM (0x8000), EWRAM (0x40000) and cartridge SRAM (0x10000) into a
     /// 0x58000-byte snapshot and returns how many bytes of each are real. Missing RAM is never
     /// reported as zeroes. Called on the emulation thread between frames.
     fn achievement_memory(&self, _ram: &mut [u8]) -> [usize; 3] {
         [0; 3]
+    }
+    /// The memory of a console too big to copy at each frame, where it is: each part's address
+    /// for RetroAchievements and its bytes, the main one first, empty when the core gives none.
+    fn achievement_regions(&self, _console: u32) -> [(u32, &[u8]); 2] {
+        [(0, &[]); 2]
     }
     /// The RetroAchievements address space of `console`. Consoles other than the GBA mark the
     /// bytes a core really mapped in `coverage`, so unmapped addresses never read as zero.
@@ -159,6 +182,8 @@ pub struct HiresFrame {
     pub h: u32,
     pub seq: u64,
     pub bgra: Vec<u8>,
+    /// A hardware core's picture instead, left in a texture: `bgra` is then empty.
+    gpu: GpuFrames,
 }
 
 static HIRES: std::sync::Mutex<HiresFrame> = std::sync::Mutex::new(HiresFrame {
@@ -166,12 +191,14 @@ static HIRES: std::sync::Mutex<HiresFrame> = std::sync::Mutex::new(HiresFrame {
     h: 0,
     seq: 0,
     bgra: Vec::new(),
+    gpu: GpuFrames::new(),
 });
 
 pub fn hires_publish(w: u32, h: u32, fill: impl FnOnce(&mut [u8])) {
     let Ok(mut f) = HIRES.lock() else {
         return;
     };
+    f.gpu.drop_waiting();
     f.bgra.resize((w * h * 4) as usize, 0);
     fill(&mut f.bgra);
     f.w = w;
@@ -185,7 +212,49 @@ pub fn hires_clear() {
         f.h = 0;
         f.seq += 1;
         f.bgra = Vec::new();
+        f.gpu.renew();
     }
+}
+
+/// Starts a set of textures for a hardware core's pictures, and names it.
+pub fn gpu_pool() -> u32 {
+    HIRES.lock().map_or(0, |mut f| f.gpu.renew())
+}
+
+/// Offers the screen a picture kept in a texture, in place of the last one.
+pub fn gpu_publish(w: u32, h: u32, frame: GpuFrame) {
+    let Ok(mut f) = HIRES.lock() else {
+        return;
+    };
+    f.gpu.publish(frame);
+    f.bgra = Vec::new();
+    f.w = w;
+    f.h = h;
+    f.seq += 1;
+}
+
+/// The newest picture kept in a texture. The screen owns it until `gpu_give_back`.
+pub fn gpu_take(seen: &mut u64) -> Option<(u32, u32, GpuFrame)> {
+    let mut f = HIRES.lock().ok()?;
+    let frame = f.gpu.take()?;
+    *seen = f.seq;
+    Some((f.w, f.h, frame))
+}
+
+pub fn gpu_give_back(frame: GpuFrame) {
+    if let Ok(mut f) = HIRES.lock() {
+        f.gpu.give_back(frame);
+    }
+}
+
+/// A texture the core may draw into again.
+pub fn gpu_reclaim() -> Option<GpuFrame> {
+    HIRES.lock().ok()?.gpu.reclaim()
+}
+
+/// The textures neither side uses any more, for the screen's context to delete.
+pub fn gpu_trash() -> Vec<GpuFrame> {
+    HIRES.lock().map(|mut f| f.gpu.take_trash()).unwrap_or_default()
 }
 
 pub fn hires_active() -> bool {
@@ -195,7 +264,7 @@ pub fn hires_active() -> bool {
 /// Hands the newest frame to `take` when it is newer than the one `seen` names.
 pub fn hires_latest<R>(seen: &mut u64, take: impl FnOnce(u32, u32, &[u8]) -> R) -> Option<R> {
     let f = HIRES.lock().ok()?;
-    if f.w == 0 || f.seq == *seen {
+    if f.w == 0 || f.seq == *seen || f.bgra.is_empty() {
         return None;
     }
     *seen = f.seq;
@@ -207,7 +276,7 @@ pub fn hires_latest<R>(seen: &mut u64, take: impl FnOnce(u32, u32, &[u8]) -> R) 
 /// slow upload to the GPU never holds up the emulator.
 pub fn hires_swap(seen: &mut u64, buf: &mut Vec<u8>) -> Option<(u32, u32)> {
     let mut f = HIRES.lock().ok()?;
-    if f.w == 0 || f.seq == *seen {
+    if f.w == 0 || f.seq == *seen || f.bgra.is_empty() {
         return None;
     }
     *seen = f.seq;

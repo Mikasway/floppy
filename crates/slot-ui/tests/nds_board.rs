@@ -137,7 +137,7 @@ fn opening(progress: f32) -> (Vec<u8>, Placed, Placed, Placed) {
     let c = cart(Platform::Nds, "Kart");
     let canvas = Canvas::FRAMED;
     let b = cart_box(c.platform);
-    let shelf = shelf_cart_boxed(canvas, b, (OUT_W - b.0) as f32 / 2.0, 1.0);
+    let shelf = shelf_cart_boxed(canvas, c.platform, (OUT_W - b.0) as f32 / 2.0, 1.0);
     let board = board_from_card(canvas, shelf, progress);
     let (lid, _) = lid_from_boxed(canvas, b, shelf, progress);
     let mut r = Raster::new();

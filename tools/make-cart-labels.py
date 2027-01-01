@@ -34,6 +34,7 @@ CONSOLES = {
     'snes': ('Super Nintendo Entertainment System', AMERICAS, 'Cart - Front', 'cart'),
     'snes-pal': ('Super Nintendo Entertainment System', {**JAPAN, **EUROPE}, 'Cart - Front', 'cart'),
     'ps1': ('Sony Playstation', {**JAPAN, **AMERICAS, **EUROPE}, 'Disc', 'disc'),
+    'dc': ('Sega Dreamcast', {**JAPAN, **AMERICAS, **EUROPE}, 'Disc', 'disc'),
     'psp': ('Sony PSP', {**JAPAN, **AMERICAS, **EUROPE}, 'Disc', 'umd'),
     'md': ('Sega Genesis', {**AMERICAS, **EUROPE}, 'Cart - Front', 'cart'),
     'md-jp': ('Sega Genesis', JAPAN, 'Cart - Front', 'cart'),

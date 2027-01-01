@@ -92,6 +92,9 @@ impl CorePicker {
     }
 
     pub fn openness(&self, now: Millis) -> f32 {
+        if slot_ui::readable::still() {
+            return if self.close.is_none() && self.started.is_some() { 1.0 } else { 0.0 };
+        }
         match (self.close, self.started) {
             (Some(Close { started, from }), _) => {
                 (from - now.saturating_sub(started) as f32 / CLOSE_MS as f32).max(0.0)
@@ -189,6 +192,6 @@ impl CorePicker {
     fn hop_progress(&self, now: Millis) -> Option<f32> {
         let hop = self.hop?;
         let q = now.saturating_sub(hop.started) as f32 / HOP_MS as f32;
-        (q < 1.0).then_some(q)
+        (q < 1.0 && !slot_ui::readable::still()).then_some(q)
     }
 }

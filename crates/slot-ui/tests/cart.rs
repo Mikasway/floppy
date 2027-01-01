@@ -1,9 +1,9 @@
 use slot_store::{scan, Platform};
 use slot_ui::{
-    cart_face, clean_label, foot_y, gb_silhouette, label_colour, label_panel, label_text, rest_y,
+    cart_face, clean_label, gb_silhouette, label_colour, label_panel, label_text,
     seated_box, shell_for, silhouette, Finish, GbShell, CART_H, CART_W, GBC_LABEL_H, GBC_LABEL_W,
     GBC_LABEL_X, GBC_LABEL_Y, GB_CART_H, GB_CART_W, GB_LABEL_H, GB_LABEL_W, GB_LABEL_X, GB_LABEL_Y,
-    LABEL_H, LABEL_W, LABEL_X, LABEL_Y, MOUTH_H, OUT_H, PLATE_H,
+    LABEL_H, LABEL_W, LABEL_X, LABEL_Y,
 };
 use tempfile::TempDir;
 
@@ -418,38 +418,6 @@ fn a_game_boy_cart_face_is_drawn_at_the_game_boy_size() {
     let face = cart_face(&scan(d.path()).unwrap()[0]);
     assert_eq!((face.w, face.h), (GB_CART_W, GB_CART_H));
     assert!(face.rgba.iter().any(|b| *b != 0), "face is blank");
-}
-
-#[test]
-fn every_cartridge_is_centred_on_the_row_and_clears_both_the_plate_and_the_slot() {
-    let lip = OUT_H as f32 - MOUTH_H;
-    for (name, h, span) in [
-        ("the GBA cart", CART_H, OUT_H as f32),
-        ("the Game Boy pak", GB_CART_H, lip),
-    ] {
-        let (top, foot) = (
-            rest_y(slot_ui::Canvas::FRAMED, h as f32),
-            foot_y(slot_ui::Canvas::FRAMED, h as f32),
-        );
-        assert_eq!(top, top.round(), "{name} top is off the pixel grid: {top}");
-        assert_eq!(
-            foot,
-            foot.round(),
-            "{name} foot is off the pixel grid: {foot}"
-        );
-        assert!(
-            (top + foot - span).abs() <= 1.0,
-            "{name} stands at {top}..{foot}, which is not centred in {span}px"
-        );
-        assert!(
-            top > PLATE_H,
-            "{name}'s top edge at {top} is under the {PLATE_H}px HUD plate"
-        );
-        assert!(
-            foot < lip,
-            "{name}'s foot at {foot} has reached the lip at {lip}: it is standing in the slot"
-        );
-    }
 }
 
 #[test]

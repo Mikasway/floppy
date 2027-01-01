@@ -1,7 +1,7 @@
 use slot_store::{GbColors, GbPalette};
 use slot_ui::{
     toast_face, toast_face_text, toast_rect, Canvas, Draw, Hud, HudKind, Icon, QuickRow, TexId,
-    Toast, ALARM_BAND_H, OUT_H, OUT_W, PLATE_H,
+    Toast, ALARM_BAND_H, FRAME_BORDER, OUT_H, OUT_W, TOP_FRAME_H, TOP_FRAME_Y,
 };
 
 #[test]
@@ -18,7 +18,7 @@ fn the_link_shortcut_on_the_wrong_core_says_to_switch() {
 }
 
 #[test]
-fn sunlight_on_gpsp_says_to_switch_to_mgba() {
+fn a_link_that_needs_mgba_says_to_switch_to_it() {
     assert_eq!(Toast::NeedsMgba.text(), "Please switch to mGBA");
     let f = toast_face(Toast::NeedsMgba);
     assert!(f.rgba.chunks(4).any(|p| p[3] > 0), "the banner is blank");
@@ -41,8 +41,12 @@ fn the_link_ending_says_who_ended_it() {
 #[test]
 fn the_banner_says_what_happened_and_never_what_is_on_screen() {
     let all = Toast::all();
+    const FIXED: usize = 97;
+    for (index, toast) in all.iter().enumerate() {
+        assert_eq!(toast.index(), index, "wrong face for {toast:?}");
+    }
     assert_eq!(
-        all[..80],
+        all[..FIXED],
         [
             Toast::StateSaved,
             Toast::StateLoaded,
@@ -59,6 +63,8 @@ fn the_banner_says_what_happened_and_never_what_is_on_screen() {
             Toast::LinkEnded,
             Toast::PeerEnded,
             Toast::BiosMismatch,
+            Toast::LinkSplit,
+            Toast::LinkGarbled,
             Toast::ColourOn,
             Toast::ColourOff,
             Toast::ShaderOff,
@@ -120,22 +126,37 @@ fn the_banner_says_what_happened_and_never_what_is_on_screen() {
             Toast::SaveOfChd,
             Toast::SaveNotKnown,
             Toast::SaveTooBig,
+            Toast::DescriptionClosed,
+            Toast::GuideClosed,
             Toast::OnlyCopy,
             Toast::StateProtected,
             Toast::StateUnprotected,
             Toast::ProtectedFull,
+            Toast::FilterOldTvLow,
+            Toast::FilterOldTvMedium,
+            Toast::FilterOldTvHigh,
+            Toast::FilterClearPixelsLow,
+            Toast::FilterClearPixelsMedium,
+            Toast::FilterClearPixelsHigh,
+            Toast::HardcoreBlocked,
+            Toast::HardcoreNext,
+            Toast::HardcoreFresh,
+            Toast::ReactiveEased,
+            Toast::RewindStopped,
+            Toast::StateSaving,
+            Toast::StateLoading,
         ],
         "a banner was added or dropped: every face is uploaded by its place in this list"
     );
     let palettes = GbColors::all().count();
     assert_eq!(palettes, 49);
     assert_eq!(
-        all[80..80 + palettes],
+        all[FIXED..FIXED + palettes],
         GbColors::all().map(Toast::Palette).collect::<Vec<_>>()[..],
         "the palette banners do not follow the fixed ones in palette order"
     );
     assert_eq!(
-        all[80 + palettes..],
+        all[FIXED + palettes..],
         QuickRow::ALL
             .into_iter()
             .filter(|r| r.binds())
@@ -226,27 +247,18 @@ fn a_toast_carries_its_own_halo() {
 }
 
 #[test]
-fn a_toast_sits_in_the_plate_band_and_is_backed_by_it() {
+fn a_toast_sits_inside_its_dark_frame() {
     let mut h = Hud::new();
+    h.set_toasts((0..Toast::all().len()).map(TexId::from_raw).collect());
     h.toast(Toast::StateSaved, 0);
     let mut out = Vec::new();
     h.draw(Canvas::FRAMED, 0, &mut out);
 
-    let plate = out
-        .iter()
-        .find(|d| matches!(d, Draw::Rect { w, .. } if *w == OUT_W as f32))
-        .expect("the toast has nothing to be read against");
-    let Draw::Rect { colour, h: ph, .. } = plate else {
-        unreachable!()
-    };
-    assert!(colour[3] > 0.6, "the plate is too faint to give contrast");
-    assert!((*ph - PLATE_H).abs() < 0.01, "the plate is not the band");
-
-    let (_, y, _, th) = toast_rect(Canvas::FRAMED, Toast::StateSaved);
-    assert!(
-        y >= 0.0 && y + th <= PLATE_H,
-        "the toast at {y} is outside the band"
-    );
+    assert!(out.iter().any(|d| matches!(d, Draw::Rect { y, h, colour, .. }
+        if *y == TOP_FRAME_Y + FRAME_BORDER && *h == TOP_FRAME_H - 2.0 * FRAME_BORDER
+            && colour[0] < 0.2 && colour[3] > 0.6)), "the toast lost its dark ground");
+    assert!(matches!(out.last(), Some(Draw::Tex { y, h, .. })
+        if *y >= TOP_FRAME_Y && *y + *h <= TOP_FRAME_Y + TOP_FRAME_H));
 }
 
 #[test]
@@ -282,7 +294,8 @@ fn band(h: &Hud, now: u64) -> Option<(f32, f32, [f32; 4])> {
     out.iter().rev().find_map(|d| match d {
         Draw::Rect {
             y, w, h, colour, ..
-        } if *w == OUT_W as f32 && *h == ALARM_BAND_H => Some((*y, *h, *colour)),
+        } if *w < OUT_W as f32 && *h == ALARM_BAND_H - 2.0 * FRAME_BORDER
+            && colour[0] > 2.0 * colour[1] => Some((*y, *h, *colour)),
         _ => None,
     })
 }
@@ -355,7 +368,7 @@ fn the_card_alarm_is_drawn_over_the_volume_bar() {
     h.draw(Canvas::FRAMED, 1_100, &mut out);
     let alarm = out
         .iter()
-        .position(|d| matches!(d, Draw::Rect { h, .. } if *h == ALARM_BAND_H))
+        .position(|d| matches!(d, Draw::Rect { h, colour, .. } if *h == ALARM_BAND_H - 2.0 * FRAME_BORDER && colour[0] > 2.0 * colour[1]))
         .expect("the bar hid the alarm");
     assert!(alarm > 0, "the bar was not drawn under the alarm");
     assert!(
@@ -515,7 +528,7 @@ fn a_long_toast_wraps_onto_two_even_lines_at_full_size() {
     let short = ink_bands(&toast_face(Toast::StateSaved));
     let f = toast_face_text(
         Toast::Collection,
-        "Removed from A Very Long Collection Name",
+        "Removed from A Very Long Collection of Games",
     );
     let bands = ink_bands(&f);
     assert_eq!(bands.len(), 2, "{bands:?}");
@@ -568,25 +581,12 @@ fn bands_of_the_safe_line() -> u32 {
 }
 
 #[test]
-fn a_toast_is_set_the_size_of_the_shelf_title() {
-    let toast = ink_bands(&toast_face(Toast::StateSaved))[0].1;
-    let heading = slot_ui::heading_text_face("State Saved", true);
-    let title = ink_bands(&slot_ui::CartFace {
-        rgba: heading.rgba,
-        w: heading.w,
-        h: heading.h,
-    })[0]
-        .1;
-    assert_eq!(toast, title);
-}
-
-#[test]
 fn a_two_line_toast_deepens_the_band_to_hold_it() {
     let mut h = Hud::new();
     h.set_toasts((0..Toast::all().len()).map(TexId::from_raw).collect());
     h.toast_saying(
         Toast::Collection,
-        "Removed from A Very Long Collection Name",
+        "Removed from A Very Long Collection of Games",
         0,
     );
     let mut out = Vec::new();
@@ -594,7 +594,7 @@ fn a_two_line_toast_deepens_the_band_to_hold_it() {
     let band = out
         .iter()
         .find_map(|d| match d {
-            Draw::Rect { w, h, .. } if *w == OUT_W as f32 => Some(*h),
+            Draw::Rect { w, h, y, .. } if *w > 100.0 && *y == TOP_FRAME_Y + FRAME_BORDER => Some(*h + 2.0 * FRAME_BORDER),
             _ => None,
         })
         .unwrap();
@@ -605,24 +605,11 @@ fn a_two_line_toast_deepens_the_band_to_hold_it() {
             _ => None,
         })
         .unwrap();
-    assert!(band > PLATE_H, "the band stayed {band} px");
+    assert!(band > TOP_FRAME_H, "the band stayed {band} px");
     assert!(
-        y >= 0.0 && y + th <= band,
+        y >= TOP_FRAME_Y && y + th <= TOP_FRAME_Y + band,
         "the toast at {y}+{th} spills out of a {band} px band"
     );
-}
-
-#[test]
-fn an_edit_heading_is_set_the_size_of_a_toast() {
-    let toast = ink_bands(&toast_face(Toast::StateSaved))[0].1;
-    let heading = slot_ui::heading_text_face("State Saved", false);
-    let set = ink_bands(&slot_ui::CartFace {
-        rgba: heading.rgba,
-        w: heading.w,
-        h: heading.h,
-    })[0]
-        .1;
-    assert_eq!(set, toast);
 }
 
 #[test]
@@ -660,6 +647,16 @@ fn the_card_alarm_names_the_file_and_the_cause_inside_its_band() {
         let same = slot_ui::alarm_face(toast, Some((long, "read only")));
         assert_ne!(face.rgba, same.rgba, "a long name hid the cause");
     }
+}
+
+/// The player knows the game, not its files; a dot in its name is no file's.
+#[test]
+fn the_card_alarm_names_the_game_and_never_its_file() {
+    let said = |file| slot_ui::alarm_face(Toast::CardUnwritable, Some((file, "don't turn off"))).rgba;
+    let game = said("Emerald");
+    assert!(said("Emerald.sav") == game && said("Emerald.state") == game, "the file shows");
+    assert!(said("Dr. Mario.sav") == said("Dr. Mario") && said("Dr. Mario") != said("Dr"), "the name is cut");
+    assert!(said(".sav") == said(""), "a file with no game has no line of its own");
 }
 
 /// With no file to name, the cause has the line for itself: no dot, no colon before it.

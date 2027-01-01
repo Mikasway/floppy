@@ -2,7 +2,7 @@ use std::path::Path;
 
 use slot_store::cart_shell::{key, CART_SHELL_FILE, LABELS_SHELL_FILE};
 use slot_store::{
-    atomic_write, follow_game, ini, read_slot_state, write_slot_state, Arrivals, GameStatuses,
+    atomic_write, follow_collections, follow_game, ini, read_slot_state, write_slot_state, Arrivals, GameStatuses,
     Platform, PlayLog, CONFIG_DIR, GUIDE_SPOTS_FILE,
 };
 
@@ -24,6 +24,7 @@ pub fn carry(
     played(root, platform, stem, Some(new_stem));
     added(root, platform, stem, Some(new_stem));
     status(root, platform, stem, Some(new_stem));
+    follow_collections(root, platform, stem, Some(new_stem));
     shells(root, stem, Some(new_stem));
     let game = |stem| Game { platform, stem };
     game_settings::carry(root, game(stem), game(new_stem));
@@ -37,6 +38,7 @@ pub fn drop_all(root: &Path, platform: Platform, stem: &str, guide: Option<&str>
     played(root, platform, stem, None);
     added(root, platform, stem, None);
     status(root, platform, stem, None);
+    follow_collections(root, platform, stem, None);
     shells(root, stem, None);
     game_settings::drop_all(root, Game { platform, stem });
     if let Some(g) = guide {

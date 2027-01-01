@@ -13,6 +13,12 @@ fn lines(n: usize, width: usize) -> Vec<String> {
         .collect()
 }
 
+/// A guide opened before with its lines left whole.
+fn unwrapped(lines: Vec<String>, canvas: Canvas) -> Guide {
+    let zoom = fitting_zoom(canvas);
+    Guide::new(lines, Some(GuideSpot { line: 0, col: 0, zoom, wrap: false }), canvas)
+}
+
 #[test]
 fn a_new_guide_shows_eighty_columns_at_the_largest_size_that_fits() {
     for canvas in [WIDE, SQUARE] {
@@ -49,7 +55,7 @@ fn a_short_guide_does_not_scroll_or_pan() {
 
 #[test]
 fn panning_reaches_the_end_of_the_widest_line() {
-    let mut g = Guide::new(lines(3, 200), None, SQUARE);
+    let mut g = unwrapped(lines(3, 200), SQUARE);
     let cols = g.cols(SQUARE);
     g.pan(100, SQUARE);
     assert_eq!(g.spot().col as usize, 200 - cols);
@@ -138,9 +144,30 @@ fn prose(words: usize) -> String {
     vec!["word"; words].join(" ")
 }
 
+/// A new guide wraps when a line would leave the screen, in French as in English; one made for 79
+/// columns keeps its drawings as they are.
+#[test]
+fn nothing_leaves_the_screen_the_first_time() {
+    let fr = "Après le château, suivez la côte jusqu’au phare. ".repeat(20);
+    let en = "After the castle, follow the coast to the lighthouse. ".repeat(20);
+    for canvas in [WIDE, SQUARE] {
+        for text in [&fr, &en, &"x".repeat(500)] {
+            let g = Guide::new(vec![text.trim_end().into(), "|  A  |".into()], None, canvas);
+            assert!(g.wrap());
+            let mut row = 0;
+            while let Some(shown) = g.visible_text(row) {
+                assert!(shown.chars().count() <= g.cols(canvas), "{shown:?}");
+                row += 1;
+            }
+            assert!(row > 2);
+        }
+        assert!(!Guide::new(lines(50, 79), None, canvas).wrap());
+    }
+}
+
 #[test]
 fn wrapping_fits_every_word_on_screen_and_stops_panning() {
-    let mut g = Guide::new(vec![prose(200)], None, WIDE);
+    let mut g = unwrapped(vec![prose(200)], WIDE);
     g.zoom_by(7, WIDE);
     assert_eq!(g.view(WIDE).col, 0);
     g.toggle_wrap(WIDE);
@@ -162,7 +189,7 @@ fn wrapping_fits_every_word_on_screen_and_stops_panning() {
 #[test]
 fn a_word_wider_than_the_screen_is_cut_and_blank_lines_stay() {
     let long = "x".repeat(300);
-    let mut g = Guide::new(vec![long, String::new(), "end".into()], None, WIDE);
+    let mut g = unwrapped(vec![long, String::new(), "end".into()], WIDE);
     g.toggle_wrap(WIDE);
     let cols = g.cols(WIDE);
     assert_eq!(g.visible_text(0).unwrap().len(), cols);
@@ -174,7 +201,7 @@ fn a_word_wider_than_the_screen_is_cut_and_blank_lines_stay() {
 #[test]
 fn indentation_on_a_first_row_is_kept() {
     let line = format!("    {}", prose(100));
-    let mut g = Guide::new(vec![line], None, WIDE);
+    let mut g = unwrapped(vec![line], WIDE);
     g.toggle_wrap(WIDE);
     assert!(g.visible_text(0).unwrap().starts_with("    word"));
 }
@@ -182,7 +209,7 @@ fn indentation_on_a_first_row_is_kept() {
 #[test]
 fn toggling_and_zooming_keep_the_same_text_on_top() {
     let lines: Vec<String> = (0..100).map(|i| format!("{i} {}", prose(60))).collect();
-    let mut g = Guide::new(lines, None, WIDE);
+    let mut g = unwrapped(lines, WIDE);
     g.scroll(40, WIDE);
     g.toggle_wrap(WIDE);
     assert!(g.visible_text(0).unwrap().starts_with("40 "));
@@ -202,7 +229,7 @@ fn toggling_and_zooming_keep_the_same_text_on_top() {
 #[test]
 fn a_saved_wrapped_spot_reopens_on_the_same_row() {
     let lines: Vec<String> = (0..100).map(|i| format!("{i} {}", prose(60))).collect();
-    let mut g = Guide::new(lines.clone(), None, WIDE);
+    let mut g = unwrapped(lines.clone(), WIDE);
     g.toggle_wrap(WIDE);
     g.scroll(200, WIDE);
     let spot = g.spot();
@@ -227,7 +254,7 @@ fn a_spot_saved_before_wrapping_existed_stays_unwrapped() {
 
 #[test]
 fn wrapped_text_is_drawn_and_changes_the_view() {
-    let mut g = Guide::new(vec![prose(400)], None, WIDE);
+    let mut g = unwrapped(vec![prose(400)], WIDE);
     let before = g.view(WIDE);
     let plain = inked_rows(&g.render(WIDE, &mut GuideGlyphs::default()));
     g.toggle_wrap(WIDE);
@@ -252,7 +279,7 @@ fn the_help_fits_between_the_plates() {
 #[test]
 fn wrapped_rows_keep_the_indent_of_their_line() {
     let line = format!("    {}", prose(100));
-    let mut g = Guide::new(vec![line], None, WIDE);
+    let mut g = unwrapped(vec![line], WIDE);
     g.toggle_wrap(WIDE);
     let cols = g.cols(WIDE);
     assert_eq!(g.visible_indent(0), Some(0));
@@ -265,7 +292,7 @@ fn wrapped_rows_keep_the_indent_of_their_line() {
 #[test]
 fn a_line_indented_past_half_the_screen_still_wraps_in_what_is_left() {
     let line = format!("{}{}", " ".repeat(70), prose(60));
-    let mut g = Guide::new(vec![line], None, WIDE);
+    let mut g = unwrapped(vec![line], WIDE);
     g.toggle_wrap(WIDE);
     let cols = g.cols(WIDE);
     let mut row = 1;

@@ -5,14 +5,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
 use std::thread;
-use std::time::UNIX_EPOCH;
 
 use slot_input::Millis;
 use slot_store::{scan, Cart, Platform, ShellChoice};
 use slot_ui::ReceiptText;
 
 use super::{generate_pin, qr_modules, qr_url, shown_address, wifi_ip, Responder, Server, PORTS};
-use crate::label_cache::fresh;
+use crate::label_cache::{fresh, shown_stamp};
 use crate::print_scene::{
     Cue, PaperJob, PrintArtState, PrintArtWorker, PrintFrame, PrintScene, PrintTextures,
 };
@@ -58,19 +57,8 @@ struct Serving {
 type Sig = (Option<(u64, u64)>, Option<ShellChoice>);
 type Seen = HashMap<(Platform, String), Sig>;
 
-fn sig(cart: &Cart) -> Sig {
-    let stamp = cart
-        .label
-        .as_deref()
-        .and_then(|p| std::fs::metadata(p).ok())
-        .map(|m| {
-            let mtime = m
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok());
-            (m.len(), mtime.map_or(0, |d| d.as_secs()))
-        });
-    (stamp, cart.shell)
+fn sig(root: &Path, cart: &Cart) -> Sig {
+    (shown_stamp(root, cart), cart.shell)
 }
 
 fn seen(root: &Path) -> Seen {
@@ -78,7 +66,7 @@ fn seen(root: &Path) -> Seen {
         .map(|carts| {
             carts
                 .iter()
-                .map(|c| ((c.platform, c.stem.clone()), sig(c)))
+                .map(|c| ((c.platform, c.stem.clone()), sig(root, c)))
                 .collect()
         })
         .unwrap_or_default()
@@ -179,7 +167,7 @@ fn tear_down(serving: Serving, root: &Path, hurry: &AtomicBool) -> Option<Rescan
     let stale = carts
         .iter()
         .take_while(|_| !hurry.load(Ordering::SeqCst))
-        .filter(|c| serving.before.get(&(c.platform, c.stem.clone())) != Some(&sig(c)))
+        .filter(|c| serving.before.get(&(c.platform, c.stem.clone())) != Some(&sig(root, c)))
         .filter(|c| !fresh(root, c))
         .cloned()
         .collect();

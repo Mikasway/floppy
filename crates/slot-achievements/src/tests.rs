@@ -5,7 +5,10 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use storage::{Achievement, Auth, Game};
 
+mod direct;
+mod disc;
 mod made;
+mod made_disc;
 
 fn achievement(definition: &str) -> Achievement {
     Achievement {
@@ -40,6 +43,35 @@ fn configured() -> tempfile::TempDir {
     )
     .unwrap();
     root
+}
+
+/// The server slips its own warnings among a game's achievements, under one id every game shares.
+/// They award themselves after a few seconds: counted, they gave every game one too many, and an
+/// unrecognized version its trophy.
+#[test]
+fn the_servers_own_warnings_are_not_achievements() {
+    let warning = |title: &str| {
+        serde_json::json!({"BadgeName": "00000", "ID": 101000001, "Title": title,
+            "Description": "", "Points": 0, "Flags": 3, "MemAddr": "1=1.300."})
+    };
+    let real = serde_json::to_value(achievement("0xH000000=1")).unwrap();
+    let read = |achievements: Vec<serde_json::Value>| -> Game {
+        serde_json::from_value(
+            serde_json::json!({"ID": 1, "ConsoleID": 3, "Title": "Demon's Crest",
+            "Achievements": achievements}),
+        )
+        .unwrap()
+    };
+    let known = read(vec![warning("Warning: Unknown Emulator"), real]);
+    assert_eq!(
+        known.achievements.iter().map(|a| a.id).collect::<Vec<_>>(),
+        [7]
+    );
+    let unknown = read(vec![
+        warning("Warning: Unknown Emulator"),
+        warning("Unsupported Game Version"),
+    ]);
+    assert!(unknown.achievements.is_empty());
 }
 
 /// A service whose console is online, as on the shelf.
@@ -124,7 +156,7 @@ fn f10_only_real_frames_trigger_nonblocking_evaluator_wakeup() {
     let mut core = service.wrap(Box::<TestCore>::default(), 5, None);
     core.load(Path::new("test.gba")).unwrap();
     assert_eq!(wake_rx.try_recv(), Ok(()), "load must wake");
-    assert!(matches!(control_rx.try_recv(), Ok(Control::Load(_))));
+    assert!(matches!(control_rx.try_recv(), Ok(Control::Load(..))));
     assert_eq!(wake_rx.try_recv(), Err(mpsc::TryRecvError::Empty));
     assert!(matches!(
         frame_rx.try_recv(),
@@ -136,6 +168,12 @@ fn f10_only_real_frames_trigger_nonblocking_evaluator_wakeup() {
         frame_rx.try_recv().is_ok(),
         "real frame must enter bounded queue"
     );
+    // A second pad on this console is still its player's own game: heard, and tracked.
+    core.set_second_pad(Some(ButtonMask(1)));
+    core.run_frame(ButtonMask(0));
+    assert_eq!(core.serialize().unwrap(), [1], "player 2's buttons stopped at the wrapper");
+    assert_eq!(wake_rx.try_recv(), Ok(()));
+    assert!(frame_rx.try_recv().is_ok_and(|frame| frame.timeline == 0));
     drop(core);
     assert_eq!(wake_rx.try_recv(), Ok(()), "unload must wake");
     assert!(matches!(control_rx.try_recv(), Ok(Control::Unload(_))));
@@ -515,13 +553,17 @@ fn a_missing_badge_is_skipped_and_a_network_failure_waits() {
 #[derive(Default)]
 struct TestCore {
     value: u8,
+    second: u16,
 }
 impl RetroCore for TestCore {
     fn load(&mut self, _: &Path) -> Result<(), CoreError> {
         Ok(())
     }
     fn run_frame(&mut self, input: ButtonMask) {
-        self.value = u8::from(input.0 != 0);
+        self.value = u8::from(input.0 | self.second != 0);
+    }
+    fn set_second_pad(&mut self, pad: Option<ButtonMask>) {
+        self.second = pad.unwrap_or_default().0;
     }
     fn video_xrgb8888(&self) -> &[u8] {
         &[]
@@ -870,6 +912,7 @@ fn dropped_frames_and_rewinds_reset_partial_hit_counts() {
             warned_gap: false,
             left: Default::default(),
             completion: None,
+            remote: None,
         });
         let (notices, _) = mpsc::channel();
         let mut unsaved = BTreeMap::new();
@@ -995,6 +1038,7 @@ fn unsaved_unlocks_retry_with_the_original_time_after_storage_recovers() {
         warned_gap: false,
         left: Default::default(),
         completion: None,
+        remote: None,
     });
     let (notices, received) = mpsc::channel();
     let mut unsaved = BTreeMap::new();
@@ -1115,6 +1159,7 @@ fn unlocking_the_last_achievement_shows_the_game_completed() {
         warned_gap: false,
         left: [7].into(),
         completion: Some(("Game".into(), None, 1)),
+        remote: None,
     });
     let (notices, received) = mpsc::channel();
     let mut unsaved = BTreeMap::new();
@@ -1154,10 +1199,10 @@ fn home_console_hashes_skip_dump_headers_like_rcheevos() {
             "{ext}"
         );
     }
-    for console in [1, 3, 4, 5, 6, 7, 11, 15, 27] {
+    for console in [1, 3, 4, 5, 6, 7, 11, 12, 15, 18, 27, 40] {
         assert!(supported_console(console), "{console}");
     }
-    assert!(!supported_console(2) && !supported_console(12) && !supported_console(41));
+    assert!(!supported_console(2) && !supported_console(41) && !supported_console(78));
     // A Neo Geo set by its name; a Geolith .neo by its ROM data after the 4 KiB header.
     std::fs::write(root.path().join("mslug.zip"), b"PK").unwrap();
     assert_eq!(

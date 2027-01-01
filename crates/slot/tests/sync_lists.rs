@@ -170,6 +170,10 @@ fn call_a_hand(
                 // As an older console does.
                 "FORGET" => hand.say("NO"),
                 "BASE" => hand.say("OK"),
+                "CHOICES" => {
+                    hand.say("NO");
+                    continue;
+                }
                 _ => return asked,
             }
             asked.push(line);

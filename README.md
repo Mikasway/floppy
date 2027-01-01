@@ -16,7 +16,6 @@ Pour les Anbernic H700 : RG34XXSP, RG35XXH, RG35XXSP…
 <p align="center">
 <a href="https://github.com/Mikasway/floppy/releases/download/v3.0.4/floppy-v3.0.4-h700.zip"><b>⬇ Télécharger Floppy 3.0.4</b></a> ·
 <a href="#-nouveau--la-synchro-entre-consoles"><b>Synchro</b></a> ·
-<a href="#-nouveau--le-mode-pixel"><b>Mode pixel</b></a> ·
 <a href="#installation"><b>Installer</b></a> ·
 <a href="#consoles"><b>Consoles</b></a> ·
 <a href="#sources-et-crédits"><b>Crédits</b></a>
@@ -73,18 +72,7 @@ Rien ne bouge pendant qu'un jeu tourne, une sauvegarde supprimée n'est jamais s
 console, et seules les consoles liées avec le code se reconnaissent : le secret partagé ne passe
 jamais en clair sur le réseau. *Délier cette console* la sort du groupe sans rien effacer.
 
-## ✨ Nouveau : le mode pixel
-
-Trois réglages pour faire de la console un petit objet pixel art, du démarrage jusqu'à l'étagère.
-
-### 🕹️ Mode pixel
-
-*Réglages > Étagère > Mode pixel*
-
-Tout le texte de Floppy passe en **police pixel** : menus, légendes des boutons, barre d'état,
-étiquettes. Les lettres sont dessinées à leur taille d'origine puis agrandies case par case, sans
-lissage : elles restent nettes à toutes les tailles, avec les accents, le Œ et le −. Floppy redémarre
-quand on change le réglage, comme pour la langue.
+## Fonds d’écran et écrans de démarrage
 
 ### 🌆 Fonds d'écran pixel art
 
@@ -153,23 +141,20 @@ Le *Statut* est aussi dans le menu en jeu (**Plus**). Seul *Terminé* passe d'un
 avec la synchro. Le nom de chaque console, en arrivant sur son étagère,
 dit où tu en es : *SUPER NINTENDO · 3/36 TERMINÉS*.
 
-### Collections automatiques
+### Tes collections
 
-Les collections se font toutes seules. Dans le menu **Étagère → Collections automatiques**, coche ce
-que tu veux voir sur le mur : **Terminés** (tes jeux marqués Terminé, dans l'ordre où tu les as
-finis), **À essayer**, **En cours**, **En pause** (selon le *Statut* de tes jeux) et chaque série
-dont tu as au moins deux jeux sur la carte (*Zelda*, *Final Fantasy*, *Castlevania*…), retrouvée
-d'après le nom des fichiers et rangée par date de sortie. Les étagères cochées se rangent après les
-Favoris : **L2 / R2** les feuillettent depuis les Favoris, et *Mode étagère → Collections* les met
-dans la rangée de L1 / R1. Les coches sont dans `Config/series.txt`. La case d'un statut se coche
-toute seule quand son premier jeu arrive ; si tu la décoches, elle le reste tant que l'étagère a des
-jeux. Le mode enfant *Étagères* ne montre pas À essayer, En cours et En pause. Une image
-`Wallpapers/Collections/<nom>.png` sert de fond à l'étagère du même nom.
+Maintiens **Y** sur un jeu pour le ranger dans une collection, ou en créer une. Les Favoris et tes
+collections sont au même endroit, l'étagère **Collections** : **A** en ouvre une, **B** revient au mur,
+**START** la renomme, la supprime ou change sa couverture, **L2 / R2** passent de l'une à l'autre.
+*Mode étagère → Collections* masque les consoles. Dans une collection, **SELECT** maintenu prend le jeu de devant : gauche et
+droite le déplacent, A le pose. Dans la liste (**Y** maintenu), START renomme, supprime ou choisit la
+couverture. Une image `Wallpapers/Collections/<nom>.png` sert de fond à l'étagère du même nom.
 
-Les collections faites à la main par les versions précédentes ne sont plus lues : leurs fichiers
-`Collections/*.txt` restent sur la carte, intacts. Une carte qui avait déjà des jeux terminés
-garde son étagère **Terminés**, cochée d'office tant que tu n'as rien coché ni décoché.
-
+Les collections automatiques (une étagère par série ou par statut) n'existent plus : le statut d'un
+jeu se donne et se lit avec **X maintenu**. Rien n'est effacé sur ta carte : tes statuts restent,
+`Config/series.txt` et l'ancienne collection des jeux terminés aussi, simplement plus affichés. Si
+l'étagère unique du mode enfant en était une, elle est vide et le mode enfant reste verrouillé : un
+parent le déverrouille (START + SELECT + L2 + R2 à l'ouverture) et choisit une autre étagère.
 
 ### Masquer des jeux et des étagères
 
@@ -196,10 +181,10 @@ appuie sur **SELECT** pour passer en **Visibilité**.
 - 🏷️ **De vraies étiquettes.** *Récupérer les images* découpe l'étiquette dans une photo de la vraie
   cartouche, la sérigraphie dans une photo du vrai disque PS1, et pose la photo du vrai UMD sur les
   jeux PSP. SELECT sur un jeu permet d'en choisir une autre.
-- ✔️ **Jeux terminés** : X maintenu puis A pose un ✔ jaune sur les jeux finis, les range sur l'étagère
-  *Terminés* (si elle est cochée) et compte, console par console, combien tu en as fini.
-- 📚 **Collections automatiques** : une étagère par série (*Zelda*, *Final Fantasy*…), dans
-  l'ordre de sortie, à cocher dans *Étagère → Collections automatiques* ; L2 / R2 les feuillettent.
+- ✔️ **Jeux terminés** : X maintenu puis A pose un ✔ jaune sur les jeux finis et compte, console par
+  console, combien tu en as fini.
+- 📚 **Tes collections** : Y maintenu range un jeu dans une étagère à toi, toutes consoles mêlées ;
+  L2 / R2 les feuillettent.
 - 🪄 **Cheats** : les codes de la base libretro (Game Genie, Action Replay, GameShark…)
   arrivent avec les images, et se cochent dans le menu en jeu.
 - 🔌 **Une carte par console** : START ouvre la cartouche (ou le disque) sur le circuit de sa
@@ -211,9 +196,11 @@ appuie sur **SELECT** pour passer en **Visibilité**.
   PS1 sur un second cœur, avance rapide réelle.
 - 🖼️ **Filtres d'image** : Net, Brut, Lisse, Lignes, CRT, LCD 1x et LCD PSP, plein écran ou format
   d'origine. LCD 1x et LCD PSP marchent sur toutes les consoles, Game Boy, GBA et PSP comprises.
-- 👾 **Mode pixel** : police pixel partout, six fonds d'écran pixel art et quatre écrans de
+- 🌙 **Profils d'image** : Portable, Salon, Vif ou Soir règlent d'un coup le filtre, les couleurs, la
+  lumière du soir et le cadre, pour une console ou pour un seul jeu. Sans profil, rien ne change.
+- 👾 **Pixel art** : police pixel partout, six fonds d'écran pixel art et quatre écrans de
   démarrage, ou le logo d'origine de la console.
-- 🇫🇷 **En français**, ou en anglais au choix, jusque dans le menu pause de PPSSPP.
+- 🇫🇷 **En français**, ou en anglais au choix, jusque dans les menus de PPSSPP.
 - 🔄 **Mises à jour depuis la console**, directement depuis ce dépôt.
 
 ## Installation
@@ -249,9 +236,10 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
 | **Master System** | `SMS` | Genesis Plus GX | cartouche Master System ou Mark III |
 | **Game Gear** | `GG` | Genesis Plus GX | cartouche Game Gear |
 | **PlayStation** | `PS1` | PCSX ReARMed | disque avec sa vraie sérigraphie |
+| **Dreamcast** | `DC` | Nodosumi | disque avec sa vraie sérigraphie |
 | **PSP** | `PSP` | PPSSPP v1.20.4 compilé par Floppy (GPU), cœur PPSSPP en secours | UMD |
 | **Neo Geo AES / MVS** | `NEOGEO` | FinalBurn Neo (.zip), Geolith (.neo) | cartouche et façade Neo Geo |
-| **Nintendo DS** (build RG DS+) | `NDS` | DSperate par défaut (`slot_ds.so`), melonDS au choix par jeu | carte DS |
+| **Nintendo DS** | `NDS` | DSperate par défaut (`slot_ds.so`), melonDS au choix par jeu | carte DS |
 
 - **Neo Geo** (pas encore dans une release : absente de la 3.0.4) : place les jeux dans `Games/NEOGEO/`. Floppy choisit le cœur selon le format.
   - **FinalBurn Neo** pour les romsets `.zip`. Garde le nom d’origine du fichier (par exemple `mslug.zip`) et utilise
@@ -263,11 +251,29 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
     Floppy privilégie l’AES si les deux BIOS sont présents. En MVS, **SELECT** ajoute un crédit.
     Si une cartouche et un romset ont le même nom, Floppy conserve l’entrée `.neo`. Renomme la cartouche pour afficher les deux.
     [Documentation Geolith](https://docs.libretro.com/library/geolith/)
-- **Nintendo DS** : uniquement dans le build RG DS+ (option de compilation `nds`), pas dans le paquet
-  H700. DSperate est le cœur par défaut ; un jeu qui a déjà des états melonDS reste sur melonDS. Si le
+- **Nintendo DS** (pas encore dans une release : absente de la 3.0.4) : jeux en `.nds` dans `Games/NDS/`,
+  sans BIOS à fournir. DSperate est le cœur par défaut ; melonDS est plus lent sur H700.
+  Un jeu qui a déjà des états melonDS reste sur melonDS. Si le
   `.so` d'un des deux cœurs manque sur la carte, Floppy ouvre le jeu sur l'autre.
+  Sur une console à un seul écran, les deux écrans du jeu s'affichent ensemble, l'un en grand et
+  l'autre en petit ; **L2** les échange. Le menu en jeu > Plus > Commandes du jeu > *Disposition*
+  propose *Écran du haut*, *Écran du bas* ou *Les deux (70 %)*, pour ce jeu ou pour tous les jeux DS.
+  Avec un seul écran affiché, *Échelle* propose *Format d'origine* ou *Plein écran*, sans bandes noires.
+  Avec un stick gauche, il déplace le stylet sur l'écran du bas et **R2** maintenu touche. L2 et R2 se
+  changent sur la même page. Essayé sur RG34XX SP.
+  Certains jeux au stylet se jouent aussi au stick, sur une console à deux sticks : le gauche déplace le
+  personnage, le droit déplace le stylet. *Déplacer au stick*, sur la même page, n'apparaît que dans ces jeux.
+  Essayé avec *Zelda: Phantom Hourglass*. Codes de
+  [shocoman](https://github.com/shocoman/Analog-Controls-for-NDS-Games-on-3DS), convertis par
+  [bmpriest](https://github.com/bmpriest/ds-emu-dac).
+  Pour les sceaux et la signature de *Castlevania: Dawn of Sorrow* (Europe), merci à
+  [LagoLunatic](https://github.com/LagoLunatic/DSVEdit) pour les recherches de DSVEdit (licence MIT).
 - **PlayStation** : changement de disque (`.m3u`, menu en jeu > Plus > Disque), sticks analogiques
   (manette DualShock), L2/R2, avance rapide (SELECT + R2).
+- **Dreamcast** (pas encore dans une release : absente de la 3.0.4) : jeux en `.gdi`, `.chd`, `.cdi`, `.cue`
+  ou `.m3u` dans `Games/DC/`. Place ton BIOS `boot.bin` dans `BIOS/dc/` : Floppy ne le fournit pas.
+  Stick gauche = stick de la manette, L2/R2 = gâchettes. Pas de cheats ni de retour arrière.
+  Chaque jeu a sa propre carte mémoire (VMU), gardée dans `Saves/DC/<jeu>.sav`.
 - **Mega Drive** : manette 6 boutons (L1/X/R1 = X/Y/Z, SELECT = Mode).
 - **Super Nintendo** : l'émulateur se choisit par jeu avec START. Un jeu laissé en cours sous Snes9x y
   reste, pour garder sa sauvegarde de reprise.
@@ -277,9 +283,12 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
   démarrer, Floppy repasse les jeux PSP sur son cœur intégré. Les sauvegardes et
   les réglages de PPSSPP sont dans `Saves/PSP` (`SAVEDATA`, `SYSTEM/ppsspp.ini`), les mêmes que
   ceux du cœur : une mise à jour n'y touche pas. En jeu, on retrouve les raccourcis de Floppy
-  (SELECT + R1 / L1 pour sauvegarder / charger un état, R2 maintenu pour l'avance rapide) et le
-  filtre choisi dans Floppy ; **MENU** ouvre le menu de PPSSPP, dont le dernier bouton, *Quitter*,
-  ramène à Floppy.
+  (SELECT + R1 / L1 pour sauvegarder / charger un état, R2 maintenu pour l'avance rapide, ou les
+  touches choisies dans Floppy) et le
+  filtre choisi dans Floppy ; **MENU** ouvre le même menu que sur les autres consoles : *Reprendre*,
+  *Sauvegarder*, *Charger*, *Plus* (les réglages de PPSSPP, aux couleurs de Floppy) et *Éjecter*, qui
+  ramène à l'étagère. Chaque emplacement montre sa date et son image, et un état n'est jamais écrasé
+  depuis ce menu sans confirmation.
 
 ## Images des jeux
 
@@ -288,7 +297,7 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
 | Console | Image |
 |---|---|
 | NES, Famicom, SNES, Mega Drive, Master System, Game Gear | la vraie étiquette, découpée dans une photo de la cartouche de la bonne région |
-| PlayStation | la vraie sérigraphie du disque (sinon la jaquette) |
+| PlayStation, Dreamcast | la vraie sérigraphie du disque (sinon la jaquette) |
 | PSP | la photo du vrai UMD (sinon l'écran titre) |
 
 *Remplacer les images*, juste en dessous, refait tout, images existantes comprises. Pour un seul jeu,
@@ -319,14 +328,14 @@ partie en link.
 | **SELECT + A / B** | filtre d'image précédent / suivant |
 | **SELECT + Y** | plein écran ⇄ format d'origine |
 | **SELECT + R1 / L1** | sauvegarder / charger un état (PSP comprise) |
-| **SELECT + R2** | avance rapide (PS1) ; sur PSP, **R2** maintenu |
+| **SELECT + R2** | avance rapide (PS1, Dreamcast) ; sur PSP, **R2** maintenu |
 | **Menu en jeu** | écran, filtres, disque (PS1), retour arrière, Cheats, Statut… |
-| **MENU** (PSP) | menu de PPSSPP ; *Quitter* ramène à Floppy |
+| **MENU** (PSP) | le même menu ; *Plus* ouvre les réglages de PPSSPP |
 
 **Choisir l'émulateur d'un jeu** : sur l'étagère, **START** sur une cartouche ouvre le sélecteur de
 cœur. **◄►** *Changer* passe d'un cœur à l'autre, **A** *Choisir* garde celui affiché pour ce jeu
 (il est retenu dans `selected_core.txt`), **B** *Annuler* referme sans rien changer. Là où il
-n'y a qu'un cœur (PlayStation, PSP, Mega Drive, Master System, Game Gear, et Neo Geo, dont le cœur
+n'y a qu'un cœur (PlayStation, Dreamcast, PSP, Mega Drive, Master System, Game Gear, et Neo Geo, dont le cœur
 dépend du format du fichier), il ne se change pas.
 
 ## Traduire Floppy
@@ -354,7 +363,8 @@ l'interface doit être ajoutée à la main dans `floppy.pot` et `fr.po`.
 
 ## Sources et crédits
 
-Floppy réunit le travail de beaucoup de monde :
+Floppy est créé par **[Mikasway](https://github.com/Mikasway)**, avec l’assistance de l’IA : le pixel art, les
+nouvelles consoles, les menus et la synchronisation. Il s’appuie aussi sur le travail de beaucoup de monde :
 
 - **[slot.](https://github.com/slot-cfw/slot)** (Brandon Kowalski, slot-cfw) : merci pour l'input
   de départ, l'art de [Markus](https://github.com/MarkusMaribu) et **BaseOS**, le système sur lequel
@@ -371,6 +381,9 @@ Floppy réunit le travail de beaucoup de monde :
   méthode de découpage des étiquettes et son générateur de listes (adapté ici dans
   `tools/make-cart-labels.py` pour la PSP et les consoles Sega), la recherche des noms de jeux
   (`thumbs.rs`).
+- **[Dan Patrick](https://archive.org/details/console-logos-professionally-redrawn-plus-official-versions)** :
+  ses logos de consoles ont servi de modèle aux signes PlayStation et Dreamcast, redessinés en
+  pixels. Les noms et les signes des consoles restent la propriété de leurs marques.
 - **[Anbernic H700 StockOS Modification](https://github.com/cbepx-me/Anbernic-H700-RG-xx-StockOS-Modification)**
   (cbepx-me) : la référence qui a montré comment l'OS Anbernic lance son PPSSPP.
 - **L'OS d'origine Anbernic** : la SDL avec le pilote « mali », les bibliothèques de
@@ -384,6 +397,9 @@ Floppy réunit le travail de beaucoup de monde :
   [Genesis Plus GX](https://github.com/libretro/Genesis-Plus-GX) (Eke-Eke, Charles MacDonald ;
   compilé pour le H700, licence non commerciale),
   [PCSX ReARMed](https://github.com/libretro/pcsx_rearmed),
+  [DSperate](https://github.com/beebono/DSperate) (Nintendo DS, compilé pour le H700),
+  [melonDS](https://github.com/libretro/melonDS),
+  [Nodosumi](https://github.com/cloudwithax/nodosumi) v1.4.0 (Dreamcast, issu de Redream),
   [PPSSPP](https://github.com/hrydgard/ppsspp) v1.20.4 (compilé pour le H700, avec les correctifs de
   `cores/ppsspp` : le cœur libretro et le PPSSPP autonome).
 - Images : la [LaunchBox Games Database](https://gamesdb.launchbox-app.com) (photos de cartouches,
@@ -391,7 +407,7 @@ Floppy réunit le travail de beaucoup de monde :
   (jaquettes et écrans titres). Les photos sont téléchargées par la console et restent la propriété
   de leurs auteurs.
 - Filtres : lcd1x de jdgleaver (d'après lcd3x de Gigaherz) et psp_color de hunterk et Pokefan531.
-- Police du mode pixel : [Jersey 10](https://github.com/scfried/soft-type-jersey) (The Soft Type
+- Police de Floppy : [Jersey 10](https://github.com/scfried/soft-type-jersey) (The Soft Type
   Project, licence SIL OFL 1.1), avec son em ajusté pour tomber sur la grille de pixels ; renommée
   « Floppy Pixel » comme le demande la licence.
 - Fonds d'écran et écrans de démarrage pixel art : illustrations originales pour Floppy,
@@ -406,7 +422,8 @@ indépendant, sans lien avec les auteurs de slot. ni avec Anbernic.
   (`DOSSIER` : le `out/` de `cores/ppsspp/build-sdl.sh`) produit le zip et
   `versions.json` ; une branche `release-vVERSION` qui les contient est publiée par le workflow
   *Publish release*, puis supprimée. Avant la première publication, indique en deuxième argument le dossier ou le ZIP de base local.
-  Tant qu'aucune release ne contient `nestopia_libretro.so`, ajoute-le à `System/` de la base :
+  Tant qu'aucune release ne contient `nestopia_libretro.so` et `melonds_libretro.so`, ajoute-les à
+  `System/` de la base ; pour Nestopia :
   [nestopia_libretro.so.zip](https://buildbot.libretro.com/nightly/linux/aarch64/latest/nestopia_libretro.so.zip)
   du buildbot Libretro, décompressé. Ajoute aussi `release-notes.md` à la branche de publication.
 - Refaire les listes de photos d'étiquettes : pousser une branche `cart-labels-*` ; le workflow

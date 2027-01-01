@@ -29,10 +29,7 @@ pub fn album_title_face(title: &str, date: Option<&str>) -> UndoFace {
         face.rgba = line(title, TITLE_PX, TITLE_MIN_PX);
         return face;
     };
-    let bare = match text::pixel() {
-        true => without_accent(title),
-        false => title.to_string(),
-    };
+    let bare = without_accent(title);
     let title = bare.as_str();
     // Each line cut to the rows it inks, then the two of them centred as one block.
     let (title, date) = (line(title, TITLE_PX, TITLE_MIN_PX), line(date, LABEL_PX, LABEL_MIN_PX));
