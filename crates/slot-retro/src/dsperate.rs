@@ -41,8 +41,25 @@ struct Api {
     ram: Option<Ram>,
     /// Absent from an older `slot_ds.so`: the sticks do not reach the game.
     sticks: Option<Sticks>,
+    drawing: Option<Drawing>,
     /// Absent from an older `slot_ds.so`: the games find a console set to English.
     language: Option<unsafe extern "C" fn(Handle, i32)>,
+}
+
+struct Drawing {
+    code: unsafe extern "C" fn(Handle) -> i32,
+    set: unsafe extern "C" fn(Handle, i32),
+}
+
+impl Drawing {
+    fn load(lib: &Library) -> Option<Self> {
+        unsafe {
+            Some(Self {
+                code: *lib.get(b"slot_ds_drawing_code").ok()?,
+                set: *lib.get(b"slot_ds_set_drawing_code").ok()?,
+            })
+        }
+    }
 }
 
 struct Sticks {
@@ -90,6 +107,7 @@ impl Api {
                 close: sym(lib, b"slot_ds_close")?,
                 ram: sym(lib, b"slot_ds_ram").ok(),
                 sticks: Sticks::load(lib),
+                drawing: Drawing::load(lib),
                 language: sym(lib, b"slot_ds_set_language").ok(),
             })
         }
@@ -266,6 +284,16 @@ impl RetroCore for DsperateCore {
     fn set_sticks(&mut self, [lx, ly, rx, ry]: [i16; 4]) {
         if let Some(sticks) = &self.api.sticks {
             unsafe { (sticks.set)(self.ds, lx, ly, rx, ry) };
+        }
+    }
+
+    fn drawing_code(&self) -> bool {
+        self.loaded && self.api.drawing.as_ref().is_some_and(|d| unsafe { (d.code)(self.ds) != 0 })
+    }
+
+    fn set_drawing_code(&mut self, on: bool) {
+        if let Some(d) = self.api.drawing.as_ref().filter(|_| self.loaded) {
+            unsafe { (d.set)(self.ds, on as i32) };
         }
     }
 

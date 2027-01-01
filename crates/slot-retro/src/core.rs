@@ -110,6 +110,10 @@ pub trait RetroCore: Send {
         0
     }
     fn set_stick_code(&mut self, _on: bool) {}
+    fn drawing_code(&self) -> bool {
+        false
+    }
+    fn set_drawing_code(&mut self, _on: bool) {}
     /// The disc in the drive and how many the game has, when it has more than one.
     fn discs(&self) -> Option<(u32, u32)> {
         None

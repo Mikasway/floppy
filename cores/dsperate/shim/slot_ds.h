@@ -31,6 +31,10 @@ size_t slot_ds_take_audio(slot_ds* ds, int16_t* dst, size_t max_frames);
    NULL and 0 for any other part. The memory lives until slot_ds_close. */
 const uint8_t* slot_ds_ram(slot_ds* ds, int part, size_t* n);
 
+/* Whether this ROM has a code to skip stylus drawing, and how to switch it on or off. */
+int slot_ds_drawing_code(slot_ds* ds);
+void slot_ds_set_drawing_code(slot_ds* ds, int on);
+
 /* The code built in for this very ROM that gives its character to a stick, off until it is set:
    0 none, 1 the left stick, 2 the right one too, to aim. */
 int slot_ds_stick_code(slot_ds* ds);

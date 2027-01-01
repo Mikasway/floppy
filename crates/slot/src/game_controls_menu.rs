@@ -22,6 +22,9 @@ impl App {
                 true => QuickValue::FullScreen,
                 false => QuickValue::Fit,
             }),
+            QuickRow::LocalDrawing => {
+                Some(QuickValue::flag(self.ds_options(self.local_controls_console).skip_drawing))
+            }
             QuickRow::LocalStick => {
                 Some(QuickValue::flag(self.ds_options(self.local_controls_console).stick))
             }
@@ -61,6 +64,11 @@ impl App {
         self.edit_local_controls(|options| options.set_fill(fill));
     }
 
+    pub(super) fn flip_ds_drawing(&mut self) {
+        let skip = !self.ds_options(self.local_controls_console).skip_drawing;
+        self.edit_local_controls(|options| options.set_skip_drawing(skip));
+    }
+
     pub(super) fn flip_ds_stick(&mut self) {
         let stick = !self.ds_options(self.local_controls_console).stick;
         self.edit_local_controls(|options| options.set_stick(stick));
@@ -79,6 +87,9 @@ impl App {
         }
         if !self.has_stick_code() {
             hidden.push(QuickRow::LocalStick);
+        }
+        if !self.has_drawing_code() {
+            hidden.push(QuickRow::LocalDrawing);
         }
         let platform = self.playing_platform();
         hidden.extend(QuickRow::LocalScope.page().iter().filter(|row| {
@@ -178,6 +189,7 @@ impl App {
                     | QuickRow::LocalLayout
                     | QuickRow::LocalScale
                     | QuickRow::LocalStick
+                    | QuickRow::LocalDrawing
                     | QuickRow::LocalRumble
                     | QuickRow::RestoreLocalControls
             )
@@ -196,6 +208,7 @@ impl App {
             QuickRow::LocalLayout => self.step_ds_layout(true),
             QuickRow::LocalScale => self.flip_ds_fill(),
             QuickRow::LocalStick => self.flip_ds_stick(),
+            QuickRow::LocalDrawing => self.flip_ds_drawing(),
             QuickRow::LocalRumble => {
                 let on = self.control_options(self.local_controls_console).1;
                 self.edit_local_controls(|options| options.set_rumble(!on));

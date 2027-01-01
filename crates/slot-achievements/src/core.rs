@@ -179,6 +179,12 @@ impl RetroCore for Tracked {
     fn set_stick_code(&mut self, on: bool) {
         self.core.set_stick_code(on);
     }
+    fn drawing_code(&self) -> bool {
+        self.core.drawing_code()
+    }
+    fn set_drawing_code(&mut self, on: bool) {
+        self.core.set_drawing_code(on);
+    }
     fn discs(&self) -> Option<(u32, u32)> {
         self.core.discs()
     }

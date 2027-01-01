@@ -3641,6 +3641,7 @@ impl App {
             | QuickRow::LocalSwitch
             | QuickRow::LocalTouch
             | QuickRow::LocalStick
+            | QuickRow::LocalDrawing
             | QuickRow::LocalRumble
             | QuickRow::RestoreLocalControls
             | QuickRow::LocalUp
@@ -9115,6 +9116,7 @@ impl App {
             | QuickRow::LocalSwitch
             | QuickRow::LocalTouch
             | QuickRow::LocalStick
+            | QuickRow::LocalDrawing
             | QuickRow::LocalRumble
             | QuickRow::RestoreLocalControls
             | QuickRow::LocalUp
@@ -9175,6 +9177,9 @@ impl App {
         }
         if row == QuickRow::LocalScale {
             return self.flip_ds_fill();
+        }
+        if row == QuickRow::LocalDrawing {
+            return self.flip_ds_drawing();
         }
         if row == QuickRow::LocalStick {
             return self.flip_ds_stick();
@@ -9632,6 +9637,7 @@ impl App {
             | QuickRow::LocalSwitch
             | QuickRow::LocalTouch
             | QuickRow::LocalStick
+            | QuickRow::LocalDrawing
             | QuickRow::LocalRumble
             | QuickRow::RestoreLocalControls
             | QuickRow::LocalUp

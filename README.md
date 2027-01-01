@@ -266,6 +266,8 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
   Essayé avec *Zelda: Phantom Hourglass*. Codes de
   [shocoman](https://github.com/shocoman/Analog-Controls-for-NDS-Games-on-3DS), convertis par
   [bmpriest](https://github.com/bmpriest/ds-emu-dac).
+  Pour les sceaux et la signature de *Castlevania: Dawn of Sorrow* (Europe), merci à
+  [LagoLunatic](https://github.com/LagoLunatic/DSVEdit) pour les recherches de DSVEdit (licence MIT).
 - **PlayStation** : changement de disque (`.m3u`, menu en jeu > Plus > Disque), sticks analogiques
   (manette DualShock), L2/R2, avance rapide (SELECT + R2).
 - **Dreamcast** (pas encore dans une release : absente de la 3.0.4) : jeux en `.gdi`, `.chd`, `.cdi`, `.cue`

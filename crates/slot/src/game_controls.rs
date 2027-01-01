@@ -9,6 +9,7 @@ const MAX_FILE: u64 = 1024 * 1024;
 
 const DS_SCREENS: &str = "ds_screens";
 const DS_FILL: &str = "ds_fill";
+const DS_SKIP_DRAWING: &str = "ds_skip_drawing";
 const DS_STICK: &str = "ds_stick";
 const DS_SWITCH: &str = "ds_switch";
 const DS_TOUCH: &str = "ds_touch";
@@ -21,6 +22,7 @@ pub(crate) struct DsKeys {
     pub fill: bool,
     /// The left stick moves the character, in a game the core has a code for.
     pub stick: bool,
+    pub skip_drawing: bool,
     pub switch: Option<Binding>,
     pub touch: Option<Binding>,
 }
@@ -31,6 +33,7 @@ impl Default for DsKeys {
             shown: Shown::default(),
             fill: false,
             stick: true,
+            skip_drawing: true,
             switch: Binding::plain(Device::L2),
             touch: Binding::plain(Device::R2),
         }
@@ -43,7 +46,7 @@ pub(crate) struct Options(BTreeMap<String, String>);
 impl Options {
     fn valid(&self) -> bool {
         self.0.iter().all(|(key, value)| {
-            if matches!(key.as_str(), "rumble" | DS_FILL | DS_STICK) {
+            if matches!(key.as_str(), "rumble" | DS_FILL | DS_STICK | DS_SKIP_DRAWING) {
                 matches!(value.as_str(), "on" | "off")
             } else if key == DS_SCREENS {
                 Shown::parse(value).is_some()
@@ -69,6 +72,10 @@ impl Options {
 
     pub fn set_fill(&mut self, on: bool) {
         self.0.insert(DS_FILL.into(), if on { "on" } else { "off" }.into());
+    }
+
+    pub fn set_skip_drawing(&mut self, on: bool) {
+        self.0.insert(DS_SKIP_DRAWING.into(), if on { "on" } else { "off" }.into());
     }
 
     pub fn set_stick(&mut self, on: bool) {
@@ -109,6 +116,9 @@ impl Options {
         }
         if let Some(fill) = self.0.get(DS_FILL) {
             keys.fill = fill == "on";
+        }
+        if let Some(skip) = self.0.get(DS_SKIP_DRAWING) {
+            keys.skip_drawing = skip == "on";
         }
         if let Some(stick) = self.0.get(DS_STICK) {
             keys.stick = stick == "on";

@@ -67,6 +67,7 @@ ONE
 	find "DSperate-$COMMIT/src/core" -name '*.cpp' -o -name '*.c' |
 		grep -vE '/jit/a32/|/vk_shaders\.cpp$|/gl_lean_stub\.cpp$'
 	echo shim/slot_ds.cpp
+	echo shim/drawing.cpp
 	echo shim/blip_buf/blip_buf.c
 } | xargs -P "${JOBS:-4}" -n 1 sh obj/one.sh
 echo "{ global: slot_ds_*; local: *; };" > obj/exports
