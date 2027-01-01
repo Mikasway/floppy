@@ -202,6 +202,18 @@ impl Booklet {
         self.centre.1 += dy as f32 * STEP / h;
     }
 
+    /// The page follows the finger, `by` points of the screen. False when it has nowhere to go.
+    pub fn drag(&mut self, by: (f32, f32), canvas: Canvas) -> bool {
+        let Some((w, h)) = self.size(canvas).filter(|_| !self.crystal) else {
+            return false;
+        };
+        self.settle(canvas);
+        let before = self.centre;
+        self.centre = (before.0 - by.0 / w, before.1 - by.1 / h);
+        self.settle(canvas);
+        self.centre != before
+    }
+
     pub fn wants(&self, canvas: Canvas) -> PageWanted {
         let [_, _, w, h] = booklet_room(canvas);
         let zoom = if self.crystal { 1 } else { self.zoom };
@@ -274,9 +286,19 @@ impl Booklet {
         if let (true, Some(f)) = (self.help, &self.faces) {
             return draw_help_screen(canvas, Some(f.help_title), None, Some(f.help), out);
         }
+        self.draw_count(canvas, |_| COUNT_Y, out);
+        self.draw_page(canvas, out);
+    }
+
+    /// The number of the page, its top at `y` of its height.
+    pub(crate) fn draw_count(&self, canvas: Canvas, y: impl Fn(f32) -> f32, out: &mut Vec<Draw>) {
         if let Some(count) = self.count {
-            centred(canvas, count, COUNT_Y, out);
+            centred(canvas, count, y(count.2 as f32).round(), out);
         }
+    }
+
+    /// The page alone, without its number nor its keys.
+    pub(crate) fn draw_page(&self, canvas: Canvas, out: &mut Vec<Draw>) {
         match self.face {
             PageFace::Coming => {}
             PageFace::Said(words) => {

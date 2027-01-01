@@ -56,6 +56,7 @@ mod engraved;
 mod empty_shelf;
 mod footer;
 mod guide;
+mod guide_pad;
 mod hud;
 mod icon;
 mod keyboard;
@@ -215,6 +216,10 @@ pub use footer::{
 pub use guide::{
     cell, fitting_zoom, guide_help_face, mono_font, page_box, Guide, GuideGlyphs, GuideView,
     GUIDE_COLUMNS, GUIDE_HELP_HINT, GUIDE_HELP_TITLE, GUIDE_HINTS, GUIDE_ZOOMS, PAN_COLS,
+};
+pub use guide_pad::{
+    draw_pad, draw_pictures_below, draw_text_below, pad_face, pad_hit, pad_keys, pad_lit, PadFaces,
+    PadKey, PadState, PAD_WORDS,
 };
 pub use hud::{
     badge_at, ff_badge, footer_ink, low_badge_at, FfState, Hud, HudKind, LinkBadge, Millis, ALARM_BAND_H,

@@ -46,11 +46,13 @@ const PLAY: u32 = 0x0025;
 const MODE: u32 = 0x0026;
 const MODE_REFUSED: u32 = 0x0027;
 const NETPACKET: u32 = 0x0048;
-// The client sends up to 95 text bytes, without a nickname or terminator.
+// The client sends up to 95 text bytes, without a nickname or terminator. The host puts one first.
 const CHAT: u32 = 0x1000;
 const CHAT_MAX: usize = 95;
 const PING: u32 = 0x1100;
 const PONG: u32 = 0x1101;
+const PAUSES: u32 = 0x2000;
+const LATENCY: u32 = 0x2001;
 
 const NAME: usize = 32;
 const INFO_LEN: usize = 4 + NAME * 2;
@@ -71,8 +73,6 @@ const ANSWER_LEN: usize = 4 * 4 + NAME * 5 + 256 * 2;
 pub const MAX_PACKET: usize = 4096;
 const _: () = assert!(crate::link_packet::LONGEST <= MAX_PACKET);
 /// The most read and thrown away for a command of no use here.
-const MAX_SKIP: usize = 4 * 1024 * 1024;
-/// The same during the game, where nothing that long is due.
 const MAX_ASIDE: usize = 64 * 1024;
 /// Bytes read in a second, several times what a game sends. The rest waits on the network, and
 /// the host with it.
@@ -362,8 +362,8 @@ impl Wire<'_> {
     }
 
     fn skip(&mut self, mut len: usize) -> Result<(), Cut> {
-        if len > MAX_SKIP {
-            return Err(Cut::Gone);
+        if len > MAX_ASIDE {
+            return Err(Cut::Refused);
         }
         let mut bin = [0; 4096];
         while len > 0 {
@@ -372,6 +372,15 @@ impl Wire<'_> {
             len -= part;
         }
         Ok(())
+    }
+
+    /// Reads past a command of no use here. `refused` counts those with no place in a game.
+    fn pass_over(&mut self, command: u32, len: usize, refused: &mut u32) -> Result<(), Cut> {
+        *refused += u32::from(!aside(command, len));
+        if *refused >= MAX_REFUSED {
+            return Err(Cut::Refused);
+        }
+        self.skip(len)
     }
 }
 
@@ -479,6 +488,7 @@ fn shake(stream: &TcpStream, me: &Player, cancel: &Cancel) -> Result<(), RaFail>
     }
 
     say(&words(&[PLAY, 4, 0]))?;
+    let mut refused = 0;
     loop {
         match wire.command()? {
             (MODE, MODE_LEN) => {
@@ -490,8 +500,9 @@ fn shake(stream: &TcpStream, me: &Player, cancel: &Cancel) -> Result<(), RaFail>
             (NAK | DISCONNECT | MODE_REFUSED, _) => return Err(RaFail::Refused),
             (PING, 0) => say(&words(&[PONG, 0]))?,
             // It comes before the mode only from a host that does not keep to its own order.
-            (NETPACKET, len) => wire.skip(len.saturating_add(4))?,
-            (_, len) => wire.skip(len)?,
+            (NETPACKET, len) if len <= MAX_PACKET => wire.skip(len + 4)?,
+            (NETPACKET, _) => return Err(RaFail::Refused),
+            (command, len) => wire.pass_over(command, len, &mut refused)?,
         }
     }
 }
@@ -551,9 +562,18 @@ impl RaLink {
 }
 
 /// What a host may say during a game that is of no use here: the seats, a pause, a reset, a
-/// check, the settings, the chat. Its save, its state and what is unknown are refused.
-fn aside(command: u32) -> bool {
-    matches!(command, MODE | MODE_REFUSED | 0x0040 | 0x0043..=0x0046 | CHAT | PONG | 0x2000 | 0x2001)
+/// check, the settings, the chat. Its save, its state and what is unknown are refused, and so is
+/// one of these in another size than its own. RetroArch keeps the check, the pause, the stall and
+/// the reset out of a packet game: their size is left alone, in case an older one does not.
+fn aside(command: u32, len: usize) -> bool {
+    match command {
+        MODE => len == MODE_LEN,
+        MODE_REFUSED | PAUSES => len == 4,
+        LATENCY => len == 8,
+        CHAT => (NAME + 1..=NAME + CHAT_MAX).contains(&len),
+        0x0040 | 0x0043..=0x0046 => true,
+        _ => false,
+    }
 }
 
 /// Reads the other side until it leaves, goes quiet, or says too much that has no place here.
@@ -609,14 +629,7 @@ fn listen(
                 Ok(())
             }
             Ok(_) if hosting => Err(Cut::Refused),
-            Ok((_, len)) if len > MAX_ASIDE => Err(Cut::Refused),
-            Ok((command, len)) => {
-                refused += u32::from(!aside(command));
-                match refused >= MAX_REFUSED {
-                    true => Err(Cut::Refused),
-                    false => wire.skip(len),
-                }
-            }
+            Ok((command, len)) => wire.pass_over(command, len, &mut refused),
             Err(cut) => Err(cut),
         };
         if let Err(cut) = read {

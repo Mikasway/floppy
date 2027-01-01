@@ -27,10 +27,23 @@ You can also set a Guide shortcut under Controls. This is unbound by default.
 | <kbd>L1</kbd> and <kbd>R1</kbd> | Page         |
 | <kbd>A</kbd> and <kbd>B</kbd>   | Zoom in, out |
 | <kbd>X</kbd>                    | Wrap         |
+| <kbd>L2</kbd> and <kbd>R2</kbd> | Previous and next chapter |
+| <kbd>SELECT</kbd>               | Mark this page, or take the mark away |
+| <kbd>START</kbd>                | Go back to the marked page |
 | <kbd>MENU</kbd>                 | Help         |
 | <kbd>Y</kbd>                    | Close        |
 
-A guide opens at the largest size that shows 80 columns, and wraps by itself if a line is longer than the screen. Each guide remembers your place, size and wrap setting.
+A guide opens at the largest size that shows 80 columns, and wraps by itself if a line is longer than the screen. Each guide remembers your place, size, wrap setting and marked page.
+
+A chapter is a title with a line of `=` or `-` under it, or a line of its own such as `Chapter 3: The Bridge`. A guide without any has nothing to jump to.
+
+## On the second screen
+
+On a console with two screens, Guide and Booklet open on the bottom screen and the game goes on above. This works for every game that doesn't use the bottom screen itself: Nintendo DS games keep the guide over the game.
+
+It is read with the finger, so the game keeps all its buttons. The keys are named on the screen: page, chapter, size, Mark Page and Marked Page, and Pictures or Guide to go from one to the other. Drag an enlarged picture to move it. Maps of the game go in the same folder as a [booklet](#booklets).
+
+Close puts the bottom screen out. Picking the row again in the menu, or the Guide shortcut, does the same. Each guide and each booklet opens again where you left it.
 
 ## Booklets
 
