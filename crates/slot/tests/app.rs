@@ -2597,6 +2597,7 @@ fn the_baseos_update_keeps_its_mark_in_place_while_installing() {
             url: "https://example.invalid/slot.zip".into(),
             sha256: [0; 32],
             size: 1_000,
+            test: false,
         }]));
     a.tick_ms(a.now() + 1);
     tap(&mut a, Btn::A);

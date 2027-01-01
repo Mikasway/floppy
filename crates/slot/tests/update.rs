@@ -28,6 +28,7 @@ fn slot_only(slot: &str) -> Running<'_> {
         slot,
         baseos: None,
         rejected: None,
+        tests: false,
     }
 }
 
@@ -96,6 +97,7 @@ fn check_both(json: String, slot: &str, baseos: &str) -> UpdateEvent {
             slot,
             baseos: Some(("rgsp", baseos)),
             rejected: None,
+            tests: false,
         },
     )
 }
@@ -224,6 +226,7 @@ fn verify_rejects_one_flipped_byte() {
         url: String::new(),
         sha256: sha,
         size: bytes.len() as u64,
+        test: false,
     };
     assert_eq!(verify(&bytes, &release), Ok(()));
     let mut bad = bytes.clone();
@@ -264,6 +267,7 @@ fn a_version_that_was_rolled_back_is_not_offered_again() {
             slot: "2.0.0",
             baseos: None,
             rejected: Some("2.1.0"),
+            tests: false,
         };
         check_with(u64::MAX / 2, &mut fetch, running)
     };
@@ -414,6 +418,7 @@ fn release_for(bytes: &[u8]) -> Release {
         url: "https://example.invalid/slot.zip".into(),
         sha256: sha2::Sha256::digest(bytes).into(),
         size: bytes.len() as u64,
+        test: false,
     }
 }
 
@@ -527,6 +532,7 @@ fn bosupd_release(bytes: &[u8]) -> Release {
         url: format!("https://github.com/pvaibhav/BaseOS/releases/download/v1.4.0/{NAME}"),
         sha256: sha2::Sha256::digest(bytes).into(),
         size: bytes.len() as u64,
+        test: false,
     }
 }
 
@@ -817,6 +823,7 @@ fn a_check_on_the_ds_plus_offers_the_ds_plus_zip() {
             slot: "1.10.0",
             baseos: Some(("rgdsplus", "0.0.1")),
             rejected: None,
+            tests: false,
         },
     );
     let UpdateEvent::Available(offers) = event else {
@@ -848,6 +855,7 @@ fn the_app_comes_from_floppy_and_baseos_from_the_official_list() {
         slot: "2.0.0",
         baseos: Some(("rgsp", "1.3.0")),
         rejected: None,
+        tests: false,
     };
     let UpdateEvent::Available(offers) = check_with(u64::MAX / 2, &mut fetch, running) else {
         panic!("no offers");
