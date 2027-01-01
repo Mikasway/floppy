@@ -328,20 +328,31 @@ fn spine_name(face: &mut CartFace, skin: &Skin, name: &str) {
     for ch in name.chars() {
         let (glyph, cover) = font.rasterize(ch, px);
         for (i, &cover) in cover.iter().enumerate().filter(|(_, cover)| **cover != 0) {
-            let x = 11 + i as i32 / glyph.width as i32 - glyph.height as i32 - glyph.ymin;
+            let x = i as i32 / glyph.width as i32 - glyph.height as i32 - glyph.ymin;
             let y = CASE_H as i32 - 1 - pen.round() as i32 - glyph.xmin
                 - (i % glyph.width) as i32;
-            if (2..HINGE as i32 - 1).contains(&x) && (3..CASE_H as i32 - 4).contains(&y) {
-                ink.push((x as u32, y as u32, cover as f32 / 255.0));
+            if (3..CASE_H as i32 - 4).contains(&y) {
+                ink.push((x, y as u32, cover as f32 / 255.0));
             }
         }
         pen += glyph.advance_width;
     }
-    for &(x, y, cover) in &ink {
-        over(face, x + 1, y + 1, shine, cover);
+    let across = || ink.iter().map(|(x, _, _)| *x);
+    let (Some(left), Some(right)) = (across().min(), across().max()) else {
+        return;
+    };
+    // Centre the ink and its one-pixel highlight between the spine's outer edges.
+    let shift = (HINGE as i32 - (left + right + 1)).div_euclid(2);
+    let pixels = || {
+        ink.iter()
+            .map(|&(x, y, cover)| (x + shift, y, cover))
+            .filter(|(x, _, _)| (2..HINGE as i32 - 1).contains(x))
+    };
+    for (x, y, cover) in pixels() {
+        over(face, x as u32 + 1, y + 1, shine, cover);
     }
-    for (x, y, cover) in ink {
-        over(face, x, y, shadow, cover);
+    for (x, y, cover) in pixels() {
+        over(face, x as u32, y, shadow, cover);
     }
 }
 
