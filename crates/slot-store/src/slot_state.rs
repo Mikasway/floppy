@@ -620,6 +620,8 @@ pub struct SlotState {
     pub language: Language,
     pub language_picked: bool,
     pub wifi_off: bool,
+    /// Bluetooth is on, for headphones.
+    pub headset: bool,
     pub nickname: String,
     pub gb_core: Core,
     pub snes_core: Core,
@@ -961,6 +963,7 @@ impl Default for SlotState {
             language: Language::French,
             language_picked: false,
             wifi_off: false,
+            headset: false,
             nickname: String::new(),
             gb_core: Core::Gambatte,
             snes_core: Core::Snes9x2005,
@@ -1347,6 +1350,9 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
     if s.wifi_off {
         text.push_str("wifi_off=1\n");
     }
+    if s.headset {
+        text.push_str("headset=1\n");
+    }
     if !s.nickname.is_empty() {
         text.push_str(&format!("nickname={}\n", s.nickname));
     }
@@ -1510,6 +1516,7 @@ fn parse(text: &str) -> Option<SlotState> {
     let mut language = None;
     let mut language_picked = false;
     let mut wifi_off = None;
+    let mut headset = None;
     let mut nickname = None;
     let mut gb_core = None;
     let mut snes_core = None;
@@ -1604,6 +1611,7 @@ fn parse(text: &str) -> Option<SlotState> {
             "language" => language = Language::parse(value),
             "language_picked" => language_picked = flag(value).unwrap_or(false),
             "wifi_off" => wifi_off = flag(value),
+            "headset" => headset = flag(value),
             "nickname" => nickname = Some(value.to_string()),
             "gb_core" => gb_core = Core::parse(value).filter(|c| c.runs(Platform::Gb)),
             "snes_core" => snes_core = Core::parse(value).filter(|c| c.runs(Platform::Snes)),
@@ -1727,6 +1735,7 @@ fn parse(text: &str) -> Option<SlotState> {
         language: language.unwrap_or(fallback.language),
         language_picked,
         wifi_off: wifi_off.unwrap_or(fallback.wifi_off),
+        headset: headset.unwrap_or(fallback.headset),
         nickname: nickname.unwrap_or_default(),
         gb_core: gb_core.unwrap_or(Core::Mgba),
         snes_core: snes_core.unwrap_or(fallback.snes_core),

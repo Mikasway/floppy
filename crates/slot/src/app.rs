@@ -162,7 +162,7 @@ const BATTERY_POLL_MS: Millis = 10_000;
 const MENU_REVEAL_MS: Millis = 180;
 
 const CHARGE_POLL_MS: Millis = 1_000;
-const HEADPHONES_POLL_MS: Millis = 500;
+pub(crate) const HEADPHONES_POLL_MS: Millis = 500;
 
 const BATTERY_LOW: u8 = 20;
 
@@ -468,6 +468,11 @@ pub enum Phase {
     About,
     Doze {
         cart: Option<String>,
+    },
+    Headset {
+        pick: crate::headset::Row,
+        /// The line lit on the page of the headphones picked, when it is open.
+        page: Option<usize>,
     },
     Networks {
         pick: crate::networks::NetPick,
@@ -888,6 +893,8 @@ pub struct App {
     disc_wanted: Option<u32>,
     second_pad: crate::second_pad::SecondPad,
     phone: phone_pad_menu::PhoneMenu,
+    /// None on a console with no Bluetooth radio.
+    headset: Option<crate::headset::Headset>,
     /// The codes the playing game's core should run, once the session hands them over.
     cheats_wanted: Option<Vec<String>>,
     /// The cheat list open over the in-game menu.
@@ -1612,6 +1619,7 @@ impl App {
             disc_wanted: None,
             second_pad: Default::default(),
             phone: Default::default(),
+            headset: None,
             cheats_wanted: None,
             cheats: None,
             cheat_faces: Vec::new(),
@@ -3534,6 +3542,7 @@ impl App {
                 QuickValue::Dark
             }),
             QuickRow::WifiPower => Some(QuickValue::flag(!self.state.wifi_off)),
+            QuickRow::Headset => Some(QuickValue::flag(self.state.headset)),
             QuickRow::RommProtocol => Some(match self.romm.protocol {
                 crate::romm::Protocol::Https => QuickValue::Https,
                 crate::romm::Protocol::Http => QuickValue::Http,
@@ -5035,6 +5044,9 @@ impl App {
         }
         if self.state.wifi_off {
             hidden.push(QuickRow::Networks);
+        }
+        if self.headset.is_none() {
+            hidden.push(QuickRow::Headset);
         }
         if !cfg!(feature = "romm") {
             hidden.push(QuickRow::Romm);
@@ -8336,6 +8348,7 @@ impl App {
                 }
             }
             Phase::QuickMenu { row } => self.quick_menu_input(row, action),
+            Phase::Headset { .. } => self.headset_input(action),
             Phase::Networks { .. } => self.networks_input(action),
             Phase::NetworkScan { .. } => self.network_scan_input(action),
             Phase::NetworkPage { .. } => self.network_page_input(action),
@@ -8945,6 +8958,7 @@ impl App {
             QuickRow::Server => self.open_server(),
             QuickRow::WifiPower => self.set_wifi_off(!self.state.wifi_off),
             QuickRow::Networks => self.open_networks(),
+            QuickRow::Headset => self.open_headset(),
             QuickRow::RommProtocol | QuickRow::RommSelfSigned => self.change_setting(row, true),
             QuickRow::Nickname => {
                 let text = self.state.nickname.clone();
@@ -9282,6 +9296,9 @@ impl App {
                 return self.save_romm();
             }
             _ => {}
+        }
+        if row == QuickRow::Headset {
+            return self.open_headset();
         }
         if row == QuickRow::WifiPower {
             return self.set_wifi_off(!self.state.wifi_off);
@@ -9759,6 +9776,7 @@ impl App {
             | QuickRow::Disc
             | QuickRow::PlayerOne
             | QuickRow::PhonePad
+            | QuickRow::Headset
             | QuickRow::Finished
             | QuickRow::Notes
             | QuickRow::Booklet
@@ -10605,6 +10623,7 @@ impl App {
         self.kid_games_tick();
         self.booklet_tick();
         self.phone_tick();
+        self.headset_tick();
         self.guide_tick();
         self.below_tick();
         // It goes with the menu, whatever took it away.
@@ -10719,7 +10738,7 @@ impl App {
         }
         if self.now() >= self.headphones_at {
             self.headphones_at = self.now() + HEADPHONES_POLL_MS;
-            let on = self.power.as_ref().is_some_and(|p| p.headphones());
+            let on = self.wears_headphones();
             if on != self.headphones {
                 self.headphones = on;
                 self.hud.set_headphones(on);
@@ -11463,6 +11482,7 @@ impl App {
             self.phase,
             Phase::QuickMenu { .. }
                 | Phase::About
+                | Phase::Headset { .. }
                 | Phase::Networks { .. }
                 | Phase::NetworkScan { .. }
                 | Phase::NetworkPage { .. }
@@ -11907,7 +11927,10 @@ impl App {
                 self.draw_menu_footer(out);
                 return;
             }
-            Phase::Networks { .. } | Phase::NetworkScan { .. } | Phase::NetworkPage { .. } => {
+            Phase::Headset { .. }
+            | Phase::Networks { .. }
+            | Phase::NetworkScan { .. }
+            | Phase::NetworkPage { .. } => {
                 self.draw_networks(out);
                 return self.hud.draw(self.canvas(), self.now(), out);
             }
@@ -14289,6 +14312,7 @@ impl App {
                 | Phase::QuickMenu { .. }
                 | Phase::About
                 | Phase::SetClock { .. }
+                | Phase::Headset { .. }
                 | Phase::Networks { .. }
                 | Phase::NetworkScan { .. }
                 | Phase::NetworkPage { .. }
@@ -17695,7 +17719,7 @@ impl App {
                     message: None,
                 })
             }
-            _ => None,
+            _ => self.headset_screen(),
         }
     }
 
@@ -17727,7 +17751,7 @@ impl App {
                     PageRow::Forget => Some("Forget"),
                 }
             }
-            _ => None,
+            _ => self.headset_action(),
         }
     }
 
@@ -20964,6 +20988,8 @@ mod guide_below;
 mod guide_open;
 #[path = "kid_games.rs"]
 mod kid_games;
+#[path = "headset_menu.rs"]
+mod headset_menu;
 #[path = "phone_pad_menu.rs"]
 mod phone_pad_menu;
 #[path = "ra_join.rs"]
