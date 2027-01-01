@@ -25,6 +25,11 @@ impl GameButton {
             (Platform::NeoGeo, B) => "A Button",
             (Platform::NeoGeo, TurboA) => "D Button",
             (Platform::NeoGeo, TurboB) => "C Button",
+            // Its core reads A and X where a pad has B and Y.
+            (Platform::Tic80, A) => "B Button",
+            (Platform::Tic80, B) => "A Button",
+            (Platform::Tic80, TurboA) => "Y Button",
+            (Platform::Tic80, TurboB) => "X Button",
             (p, TurboA) if own_x_and_y(p) => "X Button",
             (p, TurboB) if own_x_and_y(p) => "Y Button",
             _ => self.label(),
@@ -33,8 +38,10 @@ impl GameButton {
 
     /// False when nothing on `platform` answers to this button.
     pub fn works_on(self, platform: Platform) -> bool {
-        use GameButton::{Select, TurboA, TurboB, L, R};
+        use GameButton::{Select, Start, TurboA, TurboB, L, R};
         match platform {
+            // A cross and four buttons.
+            Platform::Tic80 => !matches!(self, Select | Start | L | R),
             // Its core reads two buttons and START.
             Platform::Sms | Platform::Gg => !matches!(self, Select | TurboA | TurboB | L | R),
             // Its shoulders are the L2 and R2 triggers, and it has no SELECT.
@@ -79,6 +86,7 @@ mod tests {
         let md = ["C Button", "B Button", "Mode Button", "Start", "X Button", "Z Button", "Y Button", "A Button"];
         assert_eq!(names(Platform::Md), md);
         assert_eq!(names(Platform::Dc), ["A Button", "B Button", "Start", "X Button", "Y Button"]);
+        assert_eq!(names(Platform::Tic80), ["B Button", "A Button", "Y Button", "X Button"]);
         assert_eq!(names(Platform::Sms), ["A Button", "B Button", "Start"]);
         assert_eq!(names(Platform::Gg), names(Platform::Sms));
     }

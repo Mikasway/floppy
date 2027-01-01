@@ -211,7 +211,7 @@ fn open_named(
                 apply_blending_off(&mut opened, core);
                 opened.set_takes_xy(matches!(
                     core,
-                    Core::Pcsx | Core::Nodosumi | Core::Snes9x | Core::Snes9x2005 | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo
+                    Core::Pcsx | Core::Nodosumi | Core::Snes9x | Core::Snes9x2005 | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo | Core::Tic80
                 ));
                 // melonDS: the DS's own X and Y, and both screens kept whole (256x384) for the
                 // DS view, as DSperate hands them over.
@@ -223,7 +223,8 @@ fn open_named(
                 if core == Core::Pcsx {
                     opened.set_port_device(slot_retro::DEVICE_DUALSHOCK);
                 }
-                opened.set_whole_frames(core == Core::GenesisPlusGx);
+                opened.set_keeps_states(core.keeps_states());
+                opened.set_whole_frames(matches!(core, Core::GenesisPlusGx | Core::Tic80));
                 opened.set_answers_av(matches!(
                     core,
                     Core::Pcsx | Core::Nodosumi | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Nestopia | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo
@@ -327,7 +328,7 @@ pub fn colour_option(
     match which {
         #[cfg(feature = "nds")]
         Core::Dsperate | Core::MelonDs => None,
-        Core::Pcsx | Core::Nodosumi | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo | Core::Nestopia => None,
+        Core::Pcsx | Core::Nodosumi | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo | Core::Nestopia | Core::Tic80 => None,
         Core::Mgba => Some((
             "mgba_color_correction",
             if on && platform == Platform::Gb {
@@ -378,7 +379,7 @@ pub fn blending_off(which: Core) -> (&'static str, &'static str) {
         Core::Gpsp => ("gpsp_frame_mixing", "disabled"),
         Core::Gambatte => ("gambatte_mix_frames", "disabled"),
         // Never set: `apply_blending_off` leaves the home console cores as they are.
-        Core::Pcsx | Core::Nodosumi | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo | Core::Nestopia => ("", ""),
+        Core::Pcsx | Core::Nodosumi | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo | Core::Nestopia | Core::Tic80 => ("", ""),
         #[cfg(feature = "nds")]
         Core::Dsperate => ("dsperate_blending", "off"),
         // Never set either: melonDS has no frame blending.
@@ -388,7 +389,7 @@ pub fn blending_off(which: Core) -> (&'static str, &'static str) {
 }
 
 pub fn apply_blending_off(core: &mut LibretroCore, which: Core) {
-    if matches!(which, Core::Pcsx | Core::Nodosumi | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo | Core::Nestopia) {
+    if matches!(which, Core::Pcsx | Core::Nodosumi | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo | Core::Nestopia | Core::Tic80) {
         return;
     }
     #[cfg(feature = "nds")]
@@ -454,6 +455,8 @@ fn init_options(core: Core) -> &'static [(&'static str, &'static str)] {
             ("ppsspp_frameskiptype", "Number of frames"),
             ("ppsspp_button_preference", "Cross"),
         ],
+        // The 240x136 a game draws in, without the plain border around it.
+        Core::Tic80 => &[("tic80_crop_border", "enabled")],
         // Snes9x 2005 names its options snes9x_2005_*: skipping the frames fast forward runs
         // past, at the 256x224 it draws anyway.
         Core::Snes9x2005 => &[("snes9x_2005_frameskip", "auto")],
@@ -503,7 +506,7 @@ pub fn apply_core_options(
 ) {
     let no_frameskip = matches!(
         which,
-        Core::Gambatte | Core::Pcsx | Core::Nodosumi | Core::Ppsspp | Core::Snes9x2005 | Core::Nestopia
+        Core::Gambatte | Core::Pcsx | Core::Nodosumi | Core::Ppsspp | Core::Snes9x2005 | Core::Nestopia | Core::Tic80
     );
     #[cfg(feature = "nds")]
     let no_frameskip = no_frameskip || which == Core::MelonDs;

@@ -50,7 +50,7 @@ fn core_byte(core: Core) -> u8 {
         Core::Geolith => 8,
         Core::Fbneo => 9,
         // No link play: 0 is no core a friend can match.
-        Core::Pcsx | Core::Nodosumi | Core::Ppsspp | Core::GenesisPlusGx => 0,
+        Core::Pcsx | Core::Nodosumi | Core::Ppsspp | Core::GenesisPlusGx | Core::Tic80 => 0,
         #[cfg(feature = "nds")]
         Core::Dsperate | Core::MelonDs => 0,
     }
@@ -84,7 +84,7 @@ fn platform_byte(platform: Platform) -> u8 {
         | Platform::Psp
         | Platform::Md
         | Platform::Sms
-        | Platform::Gg | Platform::Port => 0,
+        | Platform::Gg | Platform::Port | Platform::Tic80 => 0,
         #[cfg(feature = "nds")]
         Platform::Nds => 0,
     }

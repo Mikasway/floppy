@@ -80,6 +80,7 @@ CŒURS (dans System/)
   genesis_plus_gx_libretro.so Mega Drive, Master System, Game Gear
   pcsx_rearmed_libretro.so    PlayStation
   nodosumi_libretro.so        Dreamcast
+  tic80_libretro.so           TIC-80 (v1.4.1, compilé pour H700)
   slot_ds.so                  Nintendo DS (par défaut : DSperate, compilé pour H700)
   melonds_libretro.so         Nintendo DS (au choix, par jeu ; plus lent)
   ppsspp_libretro.so          PSP (de secours : PPSSPP v1.20.4, compilé pour H700)
@@ -95,6 +96,7 @@ JEUX
   Games/DC    .gdi .chd .cdi .cue .m3u   (Dreamcast ; un .gdi ou un .cue garde toutes ses
               pistes à côté ; multi-disques : comme la PS1, avec le .m3u dans Games/DC)
   Games/NDS   .nds                           (Nintendo DS)
+  Games/TIC80 .tic                           (TIC-80, l'ordinateur imaginaire)
   Games/PSP   .iso .cso .pbp .chd
   Images : Labels/<SYSTÈME>/<nom du jeu>.png
     Cartouches (NES, SNES, Mega Drive, Master System, Game Gear) : sur l'étiquette, qu'elle
@@ -287,6 +289,10 @@ COMMANDES EN JEU (CONSOLES DE SALON)
          Sticks analogiques transmis au jeu (manette DualShock).
   Dreamcast : L2/R2 sont les gâchettes ; avance rapide = SELECT + R2. Ni cheats ni retour
          arrière. Chaque jeu a sa carte mémoire (VMU) : Saves/DC/<jeu>.sav.
+  TIC-80 : B/A/Y/X = A/B/X/Y de TIC-80 (les mêmes places). La sauvegarde du jeu (pmem) est dans
+         Saves/TIC80/<jeu>.sav. Pas d'états, de reprise, de cheats ni de retour arrière : ce
+         moteur ne sait pas garder une partie en cours. Un jeu qui demande une souris ou un
+         clavier ne se joue pas ; un jeu écrit en Ruby, en Janet ou en Forth non plus.
   SNES/PSP : X/Y sont les vrais boutons X/Y (Triangle/Carré sur PSP), L1/R1 = L/R.
   NES  : X/Y = Turbo A / Turbo B.
   Mega Drive : Y/B/A = A/B/C ; manette 6 boutons : L1/X/R1 = X/Y/Z, SELECT = Mode.
@@ -303,6 +309,8 @@ CRÉDITS ET LICENCES
   - Listes et découpe des vraies étiquettes, cœurs précompilés : Slot. for the TrimUI Brick
     (github.com/LordNordyx/slot-brick, GPL-3.0) ; photos de la LaunchBox Games Database,
     jaquettes de libretro-thumbnails.
+  - TIC-80 de Vadim Grigoruk (github.com/nesbox/TIC-80, MIT ; bibliothèques et licences dans
+    System/licenses/tic80.txt).
   - Genesis Plus GX (Eke-Eke, Charles MacDonald ; licence non commerciale, voir
     System/licenses/genesis-plus-gx.txt). Sources des cœurs et licences dans
     System/licenses/, avec le patch complet appliqué à slot v1.16.0.

@@ -30,6 +30,7 @@ const CONSOLES: [Platform; 14] = [
     Platform::Dc,
     Platform::Psp,
     Platform::Port,
+    Platform::Tic80,
 ];
 
 /// Every game there is a picture of, by its console and its mould: its size on the shelf.

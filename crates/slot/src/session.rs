@@ -453,6 +453,9 @@ impl Session {
         if let Some(emu) = &self.emu {
             emu.set_preemptive(self.app.preemptive_frames());
             self.app.set_eased(emu.eased());
+            if emu.closed_itself() {
+                self.app.game_closed_itself();
+            }
             self.app.set_stick_code(emu.stick_code());
             self.app.set_drawing_code(emu.drawing_code());
             emu.set_drawing_code(self.app.skip_drawing());

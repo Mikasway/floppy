@@ -20,16 +20,18 @@ pub enum Platform {
     NeoGeo,
     /// Not a console: a free game brought from the PC, run beside slot by `external/port.sh`.
     Port,
+    /// The fantasy computer: its own core, its games in one file each.
+    Tic80,
 }
 
 impl Platform {
-    pub const CONSOLE_VIDEO: [Platform; 9] = [
+    pub const CONSOLE_VIDEO: [Platform; 10] = [
         Self::Nes, Self::Snes, Self::Md, Self::Sms, Self::Gg, Self::Ps1, Self::Psp, Self::NeoGeo,
-        Self::Dc,
+        Self::Dc, Self::Tic80,
     ];
 
     #[cfg(not(feature = "nds"))]
-    pub const ALL: [Platform; 14] = [
+    pub const ALL: [Platform; 15] = [
         Platform::Gba,
         Platform::Gbav,
         Platform::Gbc,
@@ -43,10 +45,11 @@ impl Platform {
         Platform::Dc,
         Platform::Psp,
         Platform::NeoGeo,
+        Platform::Tic80,
         Platform::Port,
     ];
     #[cfg(feature = "nds")]
-    pub const ALL: [Platform; 15] = [
+    pub const ALL: [Platform; 16] = [
         Platform::Nds,
         Platform::Gba,
         Platform::Gbav,
@@ -61,6 +64,7 @@ impl Platform {
         Platform::Dc,
         Platform::Psp,
         Platform::NeoGeo,
+        Platform::Tic80,
         Platform::Port,
     ];
 
@@ -80,6 +84,7 @@ impl Platform {
             Platform::Gg => "Game Gear",
             Platform::NeoGeo => "Neo Geo",
             Platform::Port => "PortMaster",
+            Platform::Tic80 => "TIC-80",
             #[cfg(feature = "nds")]
             Platform::Nds => "Nintendo DS",
         }
@@ -101,6 +106,7 @@ impl Platform {
             Platform::Gg => "GG",
             Platform::NeoGeo => "NEOGEO",
             Platform::Port => "PORTS",
+            Platform::Tic80 => "TIC80",
             #[cfg(feature = "nds")]
             Platform::Nds => "NDS",
         }
@@ -127,6 +133,7 @@ impl Platform {
             Platform::Gg => &["gg"],
             Platform::NeoGeo => &["neo", "zip"],
             Platform::Port => &["port"],
+            Platform::Tic80 => &["tic"],
             #[cfg(feature = "nds")]
             Platform::Nds => &["nds"],
         }
@@ -146,7 +153,8 @@ impl Platform {
             | Platform::Sms
             | Platform::Gg
             | Platform::NeoGeo
-            | Platform::Port => (240, 160),
+            | Platform::Port
+            | Platform::Tic80 => (240, 160),
             #[cfg(feature = "nds")]
             Platform::Nds => (256, 192),
         }
@@ -167,6 +175,7 @@ impl Platform {
                 | Platform::Gg
                 | Platform::NeoGeo
                 | Platform::Port
+                | Platform::Tic80
         )
     }
 

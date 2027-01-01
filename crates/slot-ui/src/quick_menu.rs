@@ -180,6 +180,7 @@ pub enum QuickRow {
     ScreenDc,
     ScreenPsp,
     ScreenNeoGeo,
+    ScreenTic80,
     ConsoleShader,
     ConsoleScale,
     ScreenThisGame,
@@ -265,7 +266,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 239 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 240 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -432,6 +433,7 @@ impl QuickRow {
         QuickRow::ScreenDc,
         QuickRow::ScreenPsp,
         QuickRow::ScreenNeoGeo,
+        QuickRow::ScreenTic80,
         QuickRow::ConsoleShader,
         QuickRow::ConsoleScale,
         QuickRow::ScreenThisGame,
@@ -692,7 +694,7 @@ impl QuickRow {
         QuickRow::ScShaderNext,
     ];
 
-    pub const SCREEN: [QuickRow; 14] = [
+    pub const SCREEN: [QuickRow; 15] = [
         QuickRow::ScreenGeneral,
         QuickRow::ScreenGba,
         QuickRow::ScreenGbc,
@@ -706,6 +708,7 @@ impl QuickRow {
         QuickRow::ScreenDc,
         QuickRow::ScreenPsp,
         QuickRow::ScreenNeoGeo,
+        QuickRow::ScreenTic80,
         QuickRow::ScreenThisGame,
     ];
 
@@ -724,6 +727,7 @@ impl QuickRow {
             QuickRow::ScreenDc => Platform::Dc,
             QuickRow::ScreenPsp => Platform::Psp,
             QuickRow::ScreenNeoGeo => Platform::NeoGeo,
+            QuickRow::ScreenTic80 => Platform::Tic80,
             _ => return None,
         })
     }
@@ -1351,6 +1355,7 @@ impl QuickRow {
             QuickRow::ScreenDc => "Dreamcast",
             QuickRow::ScreenPsp => "PSP",
             QuickRow::ScreenNeoGeo => "Neo Geo",
+            QuickRow::ScreenTic80 => "TIC-80",
             QuickRow::ConsoleShader => "Shader",
             QuickRow::ConsoleScale | QuickRow::LocalScale => "Scale",
             QuickRow::ScreenThisGame | QuickRow::PlayScreenThisGame => "This game's screen",
@@ -1499,6 +1504,7 @@ impl QuickRow {
                 | QuickRow::ScreenDc
                 | QuickRow::ScreenPsp
                 | QuickRow::ScreenNeoGeo
+                | QuickRow::ScreenTic80
         )
     }
 

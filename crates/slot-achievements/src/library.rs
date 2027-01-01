@@ -52,6 +52,7 @@ pub fn console_for(platform: Platform) -> Option<u32> {
         #[cfg(feature = "nds")]
         Platform::Nds => Some(18),
         Platform::Dc => Some(40),
+        Platform::Tic80 => Some(65),
         _ => None,
     }
 }
@@ -407,6 +408,7 @@ mod tests {
         #[cfg(feature = "nds")]
         assert_eq!(console_for(Platform::Nds), Some(18));
         assert_eq!(console_for(Platform::Dc), Some(40));
+        assert_eq!(console_for(Platform::Tic80), Some(65));
         assert_eq!(console_for(Platform::Gbav), None);
     }
 }

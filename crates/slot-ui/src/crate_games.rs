@@ -61,7 +61,7 @@ fn natural_w(platform: Platform) -> f32 {
         Platform::Snes | Platform::NeoGeo => 108.0,
         Platform::Gba | Platform::Gbav => 100.0,
         Platform::Md | Platform::Sms => 96.0,
-        Platform::Nes | Platform::Ps1 | Platform::Dc | Platform::Port | Platform::Psp => 84.0,
+        Platform::Nes | Platform::Ps1 | Platform::Dc | Platform::Port | Platform::Tic80 | Platform::Psp => 84.0,
         Platform::Gb | Platform::Gbc | Platform::Gg => 76.0,
         #[cfg(feature = "nds")]
         Platform::Nds => 68.0,
@@ -154,6 +154,7 @@ mod tests {
             Platform::Dc,
             Platform::Psp,
             Platform::Port,
+            Platform::Tic80,
         ];
         let cart = |platform: &Platform| Cart {
             platform: *platform,

@@ -25,7 +25,7 @@ const SIDE_ALPHA: f32 = 1.0;
 
 pub fn box_size(platform: Platform) -> (u32, u32) {
     match platform {
-        Platform::Gba | Platform::Gbav | Platform::Port => (318, 282),
+        Platform::Gba | Platform::Gbav | Platform::Port | Platform::Tic80 => (318, 282),
         #[cfg(feature = "nds")]
         Platform::Nds => (318, 282),
         Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => (318, 282),

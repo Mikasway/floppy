@@ -82,7 +82,7 @@ impl ConsoleSlot {
             Platform::Psp => Self::Psp,
             #[cfg(feature = "nds")]
             Platform::Nds => Self::Nds,
-            Platform::Port => Self::Pc,
+            Platform::Port | Platform::Tic80 => Self::Pc,
         }
     }
 

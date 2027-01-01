@@ -19,7 +19,7 @@
 # from them and deletes the branch.
 #
 # Needs Bun (web UI), cargo-zigbuild, Python 3, Zig, aarch64-linux-gnu-strip,
-# curl, unzip, zip and sha256sum.
+# git, cmake and ninja (TIC-80's core), curl, unzip, zip and sha256sum.
 set -eu
 
 VERSION="${1:?usage: $0 VERSION [BASE]}"
@@ -93,6 +93,13 @@ cp "$OUT/unpack/dsperate/out/slot_ds.so.meta" "$OUT/unpack/dsperate/out/"dsperat
 	"$ROOT/licenses/dsperate-GPL-3.0.txt" "$TREE/System/licenses/"
 tar -czf "$TREE/System/licenses/dsperate-shim.tar.gz" -C "$ROOT/cores/dsperate" \
 	shim patches patches-clang build.sh build-zig.sh
+# TIC-80's core, built here for the H700, with its source (MIT, and LGPL-2.1 for blip-buf).
+rm -f "$TREE/System/licenses/"tic80-*
+"$ROOT/cores/tic80/build.sh" "$OUT/unpack/tic80"
+cp "$OUT/unpack/tic80/out/tic80_libretro.so" "$TREE/System/"
+cp "$OUT/unpack/tic80/out/tic80_libretro.so.meta" "$OUT/unpack/tic80/out/"tic80-*.tar.gz \
+	"$ROOT/cores/tic80/build.sh" "$ROOT/licenses/tic80.txt" "$TREE/System/licenses/"
+mv "$TREE/System/licenses/build.sh" "$TREE/System/licenses/tic80-build.sh"
 # Floppy's own PPSSPPSDL and its assets, over the base's.
 mkdir -p "$TREE/System/PPSSPP"
 rm -rf "$TREE/System/PPSSPP/assets-1.20.4"
@@ -118,13 +125,13 @@ aarch64-linux-gnu-strip --strip-debug -o "$TREE/System/slot" \
 git diff 8fbc6084ece5bc9b4b18a0fb6ef423df21606f49..HEAD -- . ':(exclude)card/System/*-labels.txt' \
 	> "$TREE/System/licenses/floppy-vs-slot-v1.16.0.patch"
 
-# Every core comes from BASE except geolith, nodosumi and slot_ds (above). Until a release holds
+# Every core comes from BASE except geolith, nodosumi, slot_ds and tic80 (above). Until a release holds
 # them, put nestopia_libretro.so and melonds_libretro.so in BASE's System/ by hand: the libretro
 # buildbot's https://buildbot.libretro.com/nightly/linux/aarch64/latest/nestopia_libretro.so.zip,
 # unzipped, and a melonDS that loads on the console's glibc.
 for need in slot launch_frontend.sh mgba_libretro.so gpsp_libretro.so gambatte_libretro.so \
 	fceumm_libretro.so nestopia_libretro.so snes9x2005_plus_libretro.so snes9x_libretro.so pcsx_rearmed_libretro.so \
-	genesis_plus_gx_libretro.so geolith_libretro.so nodosumi_libretro.so slot_ds.so melonds_libretro.so dc-disc-labels.txt psp-umd-labels.txt md-cart-labels.txt sms-cart-labels.txt \
+	genesis_plus_gx_libretro.so geolith_libretro.so nodosumi_libretro.so tic80_libretro.so slot_ds.so melonds_libretro.so dc-disc-labels.txt psp-umd-labels.txt md-cart-labels.txt sms-cart-labels.txt \
 	gg-cart-labels.txt famicom-cart-labels.txt dev/dropbearmulti dev/ssh.sh \
 	PPSSPP/PPSSPPSDL PPSSPP/assets-1.20.4/ui_images/buttons.svg; do
 	[ -f "$TREE/System/$need" ] || { echo "missing System/$need" >&2; exit 1; }

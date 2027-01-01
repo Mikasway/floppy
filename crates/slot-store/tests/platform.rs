@@ -6,7 +6,7 @@ fn every_platform_has_a_directory() {
     let names: Vec<&str> = Platform::ALL.iter().map(|p| p.dir_name()).collect();
     assert_eq!(
         names,
-        vec!["GBA", "GBAV", "GBC", "GB", "GG", "NES", "SMS", "SNES", "MD", "PS1", "DC", "PSP", "NEOGEO", "PORTS"]
+        vec!["GBA", "GBAV", "GBC", "GB", "GG", "NES", "SMS", "SNES", "MD", "PS1", "DC", "PSP", "NEOGEO", "TIC80", "PORTS"]
     );
 }
 

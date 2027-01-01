@@ -58,7 +58,7 @@ pub fn targets(root: &Path, replace: bool) -> Vec<Cart> {
         .unwrap_or_default()
         .into_iter()
         .filter(|c| replace || c.label.is_none() || super::fronts::wanted(root, c))
-        .filter(|c| c.platform.is_console() && c.platform != Platform::Port)
+        .filter(|c| c.platform.is_console() && !matches!(c.platform, Platform::Port | Platform::Tic80))
         .collect()
 }
 

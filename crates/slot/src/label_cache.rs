@@ -481,7 +481,7 @@ impl Rebuild {
                         if slot_ui::disc_case(cart.platform) {
                             return front_art(&root, cart);
                         }
-                        if cart.platform == Platform::Port {
+                        if slot_ui::in_case(cart.platform) {
                             cd_print(&root, cart);
                         }
                         label_art(&root, cart)

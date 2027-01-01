@@ -477,7 +477,7 @@ impl Blending {
             | Core::Snes9x2005
             | Core::Fceumm
             | Core::Ppsspp
-            | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo | Core::Nestopia => {
+            | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo | Core::Nestopia | Core::Tic80 => {
                 &[Blending::Off]
             }
             #[cfg(feature = "nds")]

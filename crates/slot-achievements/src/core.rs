@@ -185,6 +185,9 @@ impl RetroCore for Tracked {
     fn set_drawing_code(&mut self, on: bool) {
         self.core.set_drawing_code(on);
     }
+    fn closed_itself(&self) -> bool {
+        self.core.closed_itself()
+    }
     fn discs(&self) -> Option<(u32, u32)> {
         self.core.discs()
     }

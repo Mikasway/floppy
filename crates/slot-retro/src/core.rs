@@ -114,6 +114,10 @@ pub trait RetroCore: Send {
         false
     }
     fn set_drawing_code(&mut self, _on: bool) {}
+    /// The game closed by itself, from a menu of its own: nothing more comes from it.
+    fn closed_itself(&self) -> bool {
+        false
+    }
     /// The disc in the drive and how many the game has, when it has more than one.
     fn discs(&self) -> Option<(u32, u32)> {
         None

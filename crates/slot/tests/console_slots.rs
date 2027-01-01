@@ -21,7 +21,7 @@ use slot_store::{write_slot_state, Appearance, Language, Platform, Recent, SlotS
 use slot_ui::{case_shadow, footer_ink, hud_word, ConsoleSlot, SLOT_H};
 use tempfile::TempDir;
 
-const GAMES: [(Platform, &str, ConsoleSlot); 14] = [
+const GAMES: [(Platform, &str, ConsoleSlot); 15] = [
     (Platform::Gba, "GBA/Alpha.gba", ConsoleSlot::Gba),
     (Platform::Gb, "GB/Alpha.gb", ConsoleSlot::Gb),
     (Platform::Gbc, "GBC/Alpha.gbc", ConsoleSlot::Gbc),
@@ -35,6 +35,7 @@ const GAMES: [(Platform, &str, ConsoleSlot); 14] = [
     (Platform::Ps1, "PS1/Alpha (Europe).iso", ConsoleSlot::Ps1),
     (Platform::Dc, "DC/Alpha (Europe).cdi", ConsoleSlot::Dreamcast),
     (Platform::Psp, "PSP/Alpha (Europe).iso", ConsoleSlot::Psp),
+    (Platform::Tic80, "TIC80/Alpha.tic", ConsoleSlot::Pc),
     (Platform::Port, "PORTS/Blobby Volley 2.port", ConsoleSlot::Pc),
 ];
 
