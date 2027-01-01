@@ -142,7 +142,7 @@ impl Ring {
         i.pending = merged;
         i.placed = 0;
         i.pending_at = i.drained;
-        lay_pending(&mut i);
+        lay_pending(&mut i, 0);
         self.queued.store(i.len, Ordering::Relaxed);
     }
 
@@ -169,7 +169,7 @@ impl Ring {
 
     pub fn fill(&self, out: &mut [i16]) {
         let mut i = self.lock();
-        lay_pending(&mut i);
+        lay_pending(&mut i, out.len());
         let cap = i.buf.len();
         let holding = self.priming.load(Ordering::Relaxed) && cap > 0 && i.len < cap / 2;
         self.priming.store(holding, Ordering::Relaxed);
@@ -261,7 +261,10 @@ impl Ring {
     }
 }
 
-fn lay_pending(i: &mut Inner) {
+/// Mixes the clip over what is queued. It fills the ring on its own only when nothing else covers
+/// the `want` samples about to play: otherwise it would take the room of the music, which then
+/// stops until the clip is heard.
+fn lay_pending(i: &mut Inner, want: usize) {
     let cap = i.buf.len();
     if cap == 0 || i.placed >= i.pending.len() {
         return;
@@ -275,8 +278,9 @@ fn lay_pending(i: &mut Inner) {
     if off >= cap {
         return;
     }
-    let n = (i.pending.len() - i.placed).min(cap - off);
     let len = i.len;
+    let end = if len <= want { cap } else { len };
+    let n = (i.pending.len() - i.placed).min(end.saturating_sub(off));
     for k in 0..n {
         let s = i.pending[i.placed + k];
         let at = (i.head + off + k) % cap;
