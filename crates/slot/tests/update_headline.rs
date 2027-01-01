@@ -48,6 +48,7 @@ fn release(kind: Kind) -> Release {
         url: "https://example.invalid/slot.zip".into(),
         sha256: [0; 32],
         size: 8_000,
+        test: false,
     }
 }
 
@@ -103,6 +104,11 @@ fn every_update_title_shows_whole_with_a_margin() {
             release(Kind::Slot),
             release(Kind::BaseOs),
         ]))),
+        shown(Some(UpdateEvent::Available(vec![Release { test: true, ..release(Kind::Slot) }]))),
+        shown(Some(UpdateEvent::Available(vec![Release {
+            running: "99.0.1".into(),
+            ..release(Kind::Slot)
+        }]))),
         shown(Some(UpdateEvent::UpToDate)),
         shown(Some(UpdateEvent::Failed(UpdateFail::Offline))),
     ];
@@ -129,6 +135,7 @@ fn every_update_title_shows_whole_with_a_margin() {
     // copied from App::update_text (app.rs): add a new title there to this list too.
     for t in [
         "Battery is low",
+        "Go back to version 99.10.10?",
         "Invalid Password",
         "Invalid Port",
         "Not connected",

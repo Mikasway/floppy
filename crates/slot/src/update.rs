@@ -42,6 +42,8 @@ pub struct Release {
     pub url: String,
     pub sha256: [u8; 32],
     pub size: u64,
+    /// Published to be tried, not for everyone.
+    pub test: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -106,6 +108,7 @@ pub fn parse_release(json: &str, device: Device) -> Result<Release, UpdateFail> 
         version,
         sha256,
         size,
+        test: false,
     })
 }
 
@@ -137,6 +140,7 @@ pub fn parse_floppy(json: &str, device: Device) -> Result<Release, UpdateFail> {
         url: format!("{FLOPPY_RELEASES}/{tag}/{zip}"),
         sha256: v["sha256"].as_str().and_then(hex32).ok_or(UpdateFail::Bad)?,
         size: v["size"].as_u64().ok_or(UpdateFail::Bad)?,
+        test: false,
     })
 }
 
@@ -157,6 +161,7 @@ pub fn parse_baseos(json: &str, target: &str, running: &str) -> Option<Release> 
         url: format!("{BASEOS_RELEASES}/{tag}/{name}"),
         sha256: file["sha256"].as_str().and_then(hex32)?,
         size: file["size"].as_u64()?,
+        test: false,
     })
 }
 
@@ -175,7 +180,7 @@ fn hex32(s: &str) -> Option<[u8; 32]> {
     Some(out)
 }
 
-fn parts(v: &str) -> Option<Vec<u64>> {
+pub(crate) fn parts(v: &str) -> Option<Vec<u64>> {
     v.split('.').map(|p| p.parse().ok()).collect()
 }
 
@@ -248,7 +253,7 @@ fn write_synced(path: &Path, bytes: &[u8]) -> Result<(), UpdateFail> {
     })
 }
 
-fn card_fail(e: std::io::Error) -> UpdateFail {
+pub(crate) fn card_fail(e: std::io::Error) -> UpdateFail {
     eprintln!("slot: update: {e}");
     match e.raw_os_error() {
         Some(libc::ENOSPC) => UpdateFail::Space,
@@ -294,6 +299,8 @@ fn build_day() -> Option<u64> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UpdateJob {
     Check,
+    /// [`UpdateJob::Check`], the test versions too.
+    CheckTests,
     Install(Release),
 }
 
@@ -367,7 +374,7 @@ impl<R: Read> Read for Stoppable<R> {
 pub const FLOPPY_REPO: &str = "Mikasway/floppy";
 pub const FLOPPY_LATEST: &str =
     "https://github.com/Mikasway/floppy/releases/latest/download/versions.json";
-const FLOPPY_RELEASES: &str = "https://github.com/Mikasway/floppy/releases/download";
+pub(crate) const FLOPPY_RELEASES: &str = "https://github.com/Mikasway/floppy/releases/download";
 
 pub const WIFI_CONF: &str = "Config/wifi.conf";
 pub const LATEST: &str = "https://slot-cfw.fyi/versions.json";
@@ -380,6 +387,8 @@ pub struct Running<'a> {
     pub baseos: Option<(&'a str, &'a str)>,
     /// A version that did not start here and was rolled back.
     pub rejected: Option<&'a str>,
+    /// The test versions are wanted too.
+    pub tests: bool,
 }
 
 pub fn parse_rssi(text: &str) -> Option<i32> {
@@ -442,6 +451,14 @@ pub fn check_with(
             running: running.slot.to_string(),
             ..r
         });
+    let test = match running.tests {
+        true => crate::update_channel::test_offer(fetch, device, slot.as_ref(), &running),
+        false => Ok(None),
+    };
+    let (slot, tests_lost) = match test {
+        Ok(test) => (test.or(slot), None),
+        Err(e) => (slot, Some(e)),
+    };
     // BaseOS, which leaves System/ alone, still comes from the official versions.json.
     let official = fetch(LATEST).and_then(text);
     if let (Err(e), Err(_)) = (&official, &enhanced) {
@@ -455,11 +472,13 @@ pub fn check_with(
     let offers: Vec<Release> = slot
         .into_iter()
         .chain(baseos)
-        .filter(|r| newer(&r.version, &r.running))
+        .filter(|r| newer(&r.version, &r.running) || (r.returns() && !running.tests))
         .collect();
-    match offers.is_empty() {
-        true => UpdateEvent::UpToDate,
-        false => UpdateEvent::Available(offers),
+    match (offers.is_empty(), tests_lost) {
+        (false, _) => UpdateEvent::Available(offers),
+        // "Up to date" would not be known.
+        (true, Some(e)) => UpdateEvent::Failed(e),
+        (true, None) => UpdateEvent::UpToDate,
     }
 }
 
@@ -474,6 +493,9 @@ pub fn install_with(
             false => Err(UpdateFail::Download),
         })
         .and_then(|bytes| verify(&bytes, release).map(|()| bytes))
+        .and_then(|bytes| {
+            crate::update_channel::keep_before_return(root, release).map(|()| bytes)
+        })
         .and_then(|bytes| stage(root, &bytes, release));
     match staged {
         Ok(()) => UpdateEvent::Staged,
@@ -741,7 +763,7 @@ fn run(root: &Path, job: &UpdateJob, ticket: &Ticket, tx: &Sender<UpdateEvent>) 
         return UpdateEvent::Failed(e);
     }
     let event = match job {
-        UpdateJob::Check => {
+        UpdateJob::Check | UpdateJob::CheckTests => {
             let target = crate::baseos::var("BASEOS_TARGET");
             let version = crate::baseos::var("BASEOS_VERSION");
             let rejected = crate::update_trial::rejected(root);
@@ -752,6 +774,7 @@ fn run(root: &Path, job: &UpdateJob, ticket: &Ticket, tx: &Sender<UpdateEvent>) 
                     slot: crate::build_info::Build::current().version,
                     baseos: target.as_deref().zip(version.as_deref()),
                     rejected: rejected.as_deref(),
+                    tests: *job == UpdateJob::CheckTests,
                 },
             )
         }

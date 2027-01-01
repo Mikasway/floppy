@@ -610,6 +610,8 @@ pub struct SlotState {
     /// The tracks of `Music/` played under the shelf, up to `SOUND_MAX`.
     pub shelf_music: u8,
     pub silent_start: bool,
+    /// Check for Updates also looks for the test versions.
+    pub test_versions: bool,
     pub boot_screen: String,
     pub pixel_wallpapers_given: bool,
     /// The Castlevania, Mario and Zelda collection art was copied to the card once.
@@ -951,6 +953,7 @@ impl Default for SlotState {
             button_sounds: 0,
             shelf_music: 0,
             silent_start: false,
+            test_versions: false,
             boot_screen: String::new(),
             pixel_wallpapers_given: false,
             collection_wallpapers_given: false,
@@ -1323,6 +1326,9 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
     if s.silent_start {
         text.push_str("silent_start=1\n");
     }
+    if s.test_versions {
+        text.push_str("test_versions=1\n");
+    }
     if !s.boot_screen.is_empty() {
         text.push_str(&format!("boot_screen={}\n", s.boot_screen));
     }
@@ -1496,6 +1502,7 @@ fn parse(text: &str) -> Option<SlotState> {
     let mut button_sounds = None;
     let mut shelf_music = None;
     let mut silent_start = None;
+    let mut test_versions = None;
     let mut boot_screen = None;
     let mut pixel_wallpapers_given = None;
     let mut collection_wallpapers_given = None;
@@ -1589,6 +1596,7 @@ fn parse(text: &str) -> Option<SlotState> {
             "button_sounds" => button_sounds = level(value, crate::SOUND_MAX),
             "shelf_music" => shelf_music = level(value, crate::SOUND_MAX),
             "silent_start" => silent_start = flag(value),
+            "test_versions" => test_versions = flag(value),
             "boot_screen" => boot_screen = Some(value.to_string()),
             "pixel_wallpapers_given" => pixel_wallpapers_given = flag(value),
             "collection_wallpapers_given" => collection_wallpapers_given = flag(value),
@@ -1711,6 +1719,7 @@ fn parse(text: &str) -> Option<SlotState> {
         button_sounds: button_sounds.unwrap_or(fallback.button_sounds),
         shelf_music: shelf_music.unwrap_or(fallback.shelf_music),
         silent_start: silent_start.unwrap_or(fallback.silent_start),
+        test_versions: test_versions.unwrap_or(fallback.test_versions),
         boot_screen: boot_screen.unwrap_or_default(),
         pixel_wallpapers_given: pixel_wallpapers_given.unwrap_or(false),
         collection_wallpapers_given: collection_wallpapers_given.unwrap_or(false),
