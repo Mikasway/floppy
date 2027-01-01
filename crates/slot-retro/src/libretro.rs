@@ -1449,6 +1449,7 @@ impl RetroCore for LibretroCore {
             let size = match console {
                 18 => 0x40_0000, // melonDS main RAM
                 40 => 0x100_0000, // Nodosumi system RAM
+                41 => 0x200_0000, // PPSSPP, from 0x08000000: a PSP-1000's
                 _ => return empty,
             };
             let ram = self.memory(MEMORY_SYSTEM_RAM)
@@ -3346,7 +3347,7 @@ mod tests {
     }
 
     #[test]
-    fn ds_and_dreamcast_achievement_regions_borrow_only_their_own_ram() {
+    fn ds_dreamcast_and_psp_achievement_regions_borrow_only_their_own_ram() {
         use std::cell::RefCell;
         thread_local! {
             static WORK: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
@@ -3364,7 +3365,7 @@ mod tests {
         core.api.get_memory_size = size;
         assert!(core.achievement_regions(18)[0].1.is_empty());
         core.loaded = true;
-        for (console, size) in [(18, 0x40_0000), (40, 0x100_0000)] {
+        for (console, size) in [(18, 0x40_0000), (40, 0x100_0000), (41, 0x200_0000)] {
             WORK.with(|ram| {
                 let mut ram = ram.borrow_mut();
                 ram.resize(size - 1, 0);

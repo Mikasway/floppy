@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 106bc17..42f3623 100644
+index 106bc17..3d8eb08 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -855,6 +855,10 @@ add_library(Common STATIC
@@ -13,7 +13,7 @@ index 106bc17..42f3623 100644
  	Common/Render/Text/draw_text_android.cpp
  	Common/Render/Text/draw_text_android.h
  	Common/Render/Text/draw_text_sdl.cpp
-@@ -1633,6 +1637,16 @@ list(APPEND NativeAppSource
+@@ -1633,6 +1637,18 @@ list(APPEND NativeAppSource
  	UI/MiscScreens.cpp
  	UI/MiscViews.h
  	UI/MiscViews.cpp
@@ -23,6 +23,8 @@ index 106bc17..42f3623 100644
 +	UI/FloppyHold.h
 +	UI/FloppyMenuView.cpp
 +	UI/FloppyMenuView.h
++	UI/FloppyPopup.cpp
++	UI/FloppyPopup.h
 +	UI/FloppyResume.cpp
 +	UI/FloppyResume.h
 +	UI/FloppyStatus.cpp
@@ -30,7 +32,16 @@ index 106bc17..42f3623 100644
  	UI/PauseScreen.h
  	UI/PauseScreen.cpp
  	UI/SimpleDialogScreen.h
-@@ -2886,6 +2900,7 @@ if(WIN32)
+@@ -2168,6 +2184,8 @@ add_library(${CoreLibName} ${CoreLinkType}
+ 	Core/LuaContext.h
+ 	Core/RetroAchievements.h
+ 	Core/RetroAchievements.cpp
++	Core/FloppyAchievements.h
++	Core/FloppyAchievements.cpp
+ 	Core/TiltEventProcessor.h
+ 	Core/TiltEventProcessor.cpp
+ 	Core/WebServer.cpp
+@@ -2886,6 +2904,7 @@ if(WIN32)
  endif()
  
  set(BigFontAssets
@@ -217,6 +228,214 @@ index 07ed871..f56977b 100755
  
  	PPGeStyle textStyle = FadedStyle(PPGeAlign::BOX_VCENTER, 0.6f);
  	textStyle.hasShadow = false;
+diff --git a/Core/RetroAchievements.cpp b/Core/RetroAchievements.cpp
+index d0f6701..5c68771 100644
+--- a/Core/RetroAchievements.cpp
++++ b/Core/RetroAchievements.cpp
+@@ -33,6 +33,7 @@
+ 
+ #include "Common/Crypto/md5.h"
+ #include "Common/Log.h"
++#include "Common/File/FileUtil.h"
+ #include "Common/File/Path.h"
+ #include "Common/Net/HTTPRequest.h"
+ #include "Common/System/OSD.h"
+@@ -49,6 +50,7 @@
+ #include "Core/MemMap.h"
+ #include "Core/Config.h"
+ #include "Core/Core.h"
++#include "Core/FloppyAchievements.h"
+ #include "Core/System.h"
+ #include "Core/FileSystems/BlockDevices.h"
+ #include "Core/FileSystems/ISOFileSystem.h"
+@@ -206,7 +208,18 @@ bool UnofficialEnabled() {
+ 	return rc_client_get_unofficial_enabled(g_rcClient);
+ }
+ 
++bool Enabled() {
++	return g_Config.bAchievementsEnable || FloppyAchievements::Present();
++}
++
++bool HardcoreAllowsSaving() {
++	return g_Config.bAchievementsSaveStateInHardcoreMode || FloppyAchievements::Hardcore();
++}
++
+ bool HardcoreModeActive() {
++	if (FloppyAchievements::Hardcore()) {
++		return true;
++	}
+ 	if (!g_rcClient) {
+ 		return false;
+ 	}
+@@ -222,7 +235,7 @@ size_t GetRichPresenceMessage(char *buffer, size_t bufSize) {
+ }
+ 
+ bool WarnUserIfHardcoreModeActive(bool isSaveStateAction, std::string_view message) {
+-	if (!HardcoreModeActive() || (isSaveStateAction && g_Config.bAchievementsSaveStateInHardcoreMode)) {
++	if (!HardcoreModeActive() || (isSaveStateAction && HardcoreAllowsSaving())) {
+ 		return false;
+ 	}
+ 
+@@ -288,6 +301,10 @@ static uint32_t read_memory_callback(uint32_t address, uint8_t *buffer, uint32_t
+ static void server_call_callback(const rc_api_request_t *request,
+ 	rc_client_server_callback_t callback, void *callback_data, rc_client_t *client)
+ {
++	if (FloppyAchievements::Present()) {
++		FloppyAchievements::Answer(request, callback, callback_data, client);
++		return;
++	}
+ 	// If post data is provided, we need to make a POST request, otherwise, a GET request will suffice.
+ 	auto ac = GetI18NCategory(I18NCat::ACHIEVEMENTS);
+ 	if (request->post_data) {
+@@ -322,6 +339,10 @@ static void log_message_callback(const char *message, const rc_client_t *client)
+ 
+ // For detailed documentation, see https://github.com/RetroAchievements/rcheevos/wiki/rc_client_set_event_handler.
+ static void event_handler_callback(const rc_client_event_t *event, rc_client_t *client) {
++	if (FloppyAchievements::Present()) {
++		FloppyAchievements::Event(event, client);
++		return;
++	}
+ 	auto ac = GetI18NCategory(I18NCat::ACHIEVEMENTS);
+ 
+ 	switch (event->type) {
+@@ -633,7 +654,7 @@ static void load_integration_callback(int result, const char *error_message, rc_
+ #endif
+ 
+ void Initialize() {
+-	if (!g_Config.bAchievementsEnable) {
++	if (!Enabled()) {
+ 		INFO_LOG(Log::Achievements, "Achievements are disabled, not initializing.");
+ 		if (g_rcClient) {
+ #ifdef RC_CLIENT_SUPPORTS_RAINTEGRATION
+@@ -667,6 +688,11 @@ void Initialize() {
+ 
+ 	rc_client_set_event_handler(g_rcClient, event_handler_callback);
+ 
++	if (FloppyAchievements::Present()) {
++		FloppyAchievements::Begin(g_rcClient);
++		return;
++	}
++
+ 	// Set initial settings properly. Hardcore mode is checked by RAIntegration.
+ 	rc_client_set_hardcore_enabled(g_rcClient, g_Config.bAchievementsHardcoreMode ? 1 : 0);
+ 	rc_client_set_encore_mode_enabled(g_rcClient, g_Config.bAchievementsEncoreMode ? 1 : 0);
+@@ -764,6 +790,9 @@ bool LoginAsync(const char *username, const char *password) {
+ }
+ 
+ void Logout() {
++	// Floppy: nobody is logged in, and the player's own token is not touched.
++	if (FloppyAchievements::Present())
++		return;
+ 	rc_client_logout(g_rcClient);
+ 	// remove secret from config
+ 	NativeClearSecret(RA_TOKEN_SECRET_NAME);
+@@ -774,7 +803,7 @@ void Logout() {
+ }
+ 
+ void UpdateSettings() {
+-	if (g_rcClient && !g_Config.bAchievementsEnable) {
++	if (g_rcClient && !Enabled()) {
+ 		// we're done here
+ 		Shutdown();
+ 		return;
+@@ -820,7 +849,7 @@ void Idle() {
+ 
+ 	// If failed to log in, occasionally try again while the user is at the menu.
+ 	// Do not try if if in-game, that could get confusing.
+-	if (g_Config.bAchievementsEnable && GetUIState() == UISTATE_MENU && now > g_lastLoginAttemptTime + LOGIN_ATTEMPT_INTERVAL_S) {
++	if (!FloppyAchievements::Present() && g_Config.bAchievementsEnable && GetUIState() == UISTATE_MENU && now > g_lastLoginAttemptTime + LOGIN_ATTEMPT_INTERVAL_S) {
+ 		g_lastLoginAttemptTime = now;
+ 		if (g_rcClient && IsLoggedIn()) {
+ 			return;  // All good.
+@@ -843,7 +872,7 @@ void DoState(PointerWrap &p) {
+ 	if (!sw) {
+ 		// Save state is missing the section.
+ 		// Reset the runtime.
+-		if (HasAchievementsOrLeaderboards()) {
++		if (HasAchievementsOrLeaderboards() && !FloppyAchievements::Present()) {
+ 			auto ac = GetI18NCategory(I18NCat::ACHIEVEMENTS);
+ 			g_OSD.Show(OSDType::MESSAGE_WARNING, ac->T("Save state loaded without achievement data"), "", g_RAImageID, 5.0f, "");
+ 		}
+@@ -902,7 +931,7 @@ void DoState(PointerWrap &p) {
+ 		}
+ 		delete[] buffer;
+ 	} else {
+-		if (IsActive()) {
++		if (IsActive() && !FloppyAchievements::Present()) {
+ 			auto ac = GetI18NCategory(I18NCat::ACHIEVEMENTS);
+ 			g_OSD.Show(OSDType::MESSAGE_WARNING, ac->T("Save state loaded without achievement data"), "", g_RAImageID, 5.0f);
+ 		}
+@@ -918,6 +947,13 @@ bool HasAchievementsOrLeaderboards() {
+ }
+ 
+ void DownloadImageIfMissing(std::string_view url) {
++	// Floppy: a file on the card. Nothing else is looked for, and a badge not there is not asked again.
++	if (FloppyAchievements::Present()) {
++		std::string data;
++		if (!url.empty() && g_iconCache.MarkPending(url) && File::ReadBinaryFileToString(Path(url), &data) && !data.empty())
++			g_iconCache.InsertIcon(url, IconFormat::PNG, std::move(data));
++		return;
++	}
+ 	if (g_iconCache.MarkPending(url)) {
+ 		INFO_LOG(Log::Achievements, "Downloading image: %.*s", STR_VIEW(url));
+ 		g_DownloadManager.StartDownload(url, Path(), http::RequestFlags::Default, nullptr, "", [](http::Request &download) {
+@@ -1030,6 +1066,17 @@ void identify_and_load_callback(int result, const char *error_message, rc_client
+ }
+ 
+ void SetGame(const Path &path, IdentifiedFileType fileType, FileLoader *fileLoader) {
++	if (FloppyAchievements::Present()) {
++		if (!g_rcClient || !IsLoggedIn())
++			return;
++		// slot hashed this very file. A game starts without a word.
++		g_gamePath = path;
++		s_game_hash = FloppyAchievements::Hash();
++		rc_client_begin_load_game(g_rcClient, s_game_hash.c_str(), [](int result, const char *error_message, rc_client_t *, void *) {
++			NOTICE_LOG(Log::Achievements, "Floppy's achievements: %d (%s)", result, error_message ? error_message : "followed");
++		}, nullptr);
++		return;
++	}
+ 	bool homebrew = false;
+ 	switch (fileType) {
+ 	case IdentifiedFileType::PSP_ISO:
+@@ -1138,7 +1185,8 @@ void change_media_callback(int result, const char *error_message, rc_client_t *c
+ }
+ 
+ void ChangeUMD(const Path &path, FileLoader *fileLoader) {
+-	if (!IsActive()) {
++	// Floppy: a game on several discs keeps its achievements.
++	if (!IsActive() || FloppyAchievements::Present()) {
+ 		// Nothing to do.
+ 		return;
+ 	}
+diff --git a/Core/RetroAchievements.h b/Core/RetroAchievements.h
+index 158c5a3..5f274ac 100644
+--- a/Core/RetroAchievements.h
++++ b/Core/RetroAchievements.h
+@@ -81,6 +81,11 @@ bool Shutdown();
+ 
+ void DownloadImageIfMissing(std::string_view url);
+ 
++// Floppy: PPSSPP's own setting, or a game slot handed over with its achievements.
++bool Enabled();
++// Floppy's hardcore lets states be saved, not loaded.
++bool HardcoreAllowsSaving();
++
+ /// Called once a frame at vsync time on the CPU thread, during gameplay.
+ void FrameUpdate();
+ 
+diff --git a/Core/SaveState.cpp b/Core/SaveState.cpp
+index a830054..755fb31 100644
+--- a/Core/SaveState.cpp
++++ b/Core/SaveState.cpp
+@@ -202,7 +202,7 @@ int g_screenshotFailures;
+ 			return;
+ 		}
+ 		if (Achievements::HardcoreModeActive()) {
+-			if (g_Config.bAchievementsSaveStateInHardcoreMode && ((op.type == SaveState::OperationType::Save))) {
++			if (Achievements::HardcoreAllowsSaving() && ((op.type == SaveState::OperationType::Save))) {
+ 				// We allow saving in hardcore mode if this setting is on.
+ 			} else {
+ 				// Operation not allowed
 diff --git a/UI/Background.cpp b/UI/Background.cpp
 index 73be05b..826f193 100644
 --- a/UI/Background.cpp
@@ -231,10 +450,18 @@ index 73be05b..826f193 100644
  		case BackgroundAnimation::RECENT_GAMES:
  			g_Animation.reset(new RecentGamesAnimation());
 diff --git a/UI/EmuScreen.cpp b/UI/EmuScreen.cpp
-index b294842..3bc7f7d 100644
+index b294842..8f82563 100644
 --- a/UI/EmuScreen.cpp
 +++ b/UI/EmuScreen.cpp
-@@ -80,6 +80,7 @@ using namespace std::placeholders;
+@@ -69,6 +69,7 @@ using namespace std::placeholders;
+ #include "Core/HLE/sceDisplay.h"
+ #include "Core/HLE/sceNetAdhoc.h"
+ #include "Core/Debugger/SymbolMap.h"
++#include "Core/FloppyAchievements.h"
+ #include "Core/RetroAchievements.h"
+ #include "Core/SaveState.h"
+ #include "Core/Screenshot.h"
+@@ -80,6 +81,7 @@ using namespace std::placeholders;
  #include "UI/BackgroundAudio.h"
  #include "UI/GamepadEmu.h"
  #include "UI/PauseScreen.h"
@@ -242,7 +469,16 @@ index b294842..3bc7f7d 100644
  #include "UI/MainScreen.h"
  #include "UI/Background.h"
  #include "UI/EmuScreen.h"
-@@ -392,6 +393,11 @@ void EmuScreen::bootComplete() {
+@@ -363,7 +365,7 @@ void EmuScreen::bootComplete() {
+ 	}, (void *)this);
+ 
+ 	// Initialize retroachievements, now that we're on the right thread.
+-	if (g_Config.bAchievementsEnable) {
++	if (Achievements::Enabled()) {
+ 		std::string errorString;
+ 		Achievements::SetGame(PSP_CoreParameter().fileToStart, PSP_CoreParameter().fileType, PSP_LoadedFile());
+ 	}
+@@ -392,6 +394,11 @@ void EmuScreen::bootComplete() {
  	if (!Achievements::HardcoreModeActive() && !bootIsReset_) {
  		// Don't auto-load savestates in hardcore mode.
  		AutoLoadSaveState();
@@ -254,7 +490,16 @@ index b294842..3bc7f7d 100644
  	}
  
  #ifndef MOBILE_DEVICE
-@@ -1484,7 +1490,7 @@ void EmuScreen::update() {
+@@ -474,7 +481,7 @@ EmuScreen::~EmuScreen() {
+ 	PSP_Shutdown(true);
+ 
+ 	// If achievements are disabled in the global config, let's shut it down here.
+-	if (!g_Config.bAchievementsEnable) {
++	if (!Achievements::Enabled()) {
+ 		Achievements::Shutdown();
+ 	}
+ 
+@@ -1484,7 +1491,7 @@ void EmuScreen::update() {
  		return;
  	}
  
@@ -263,7 +508,7 @@ index b294842..3bc7f7d 100644
  		pauseTrigger_ = false;
  		screenManager()->push(new GamePauseScreen(gamePath_, bootPending_));
  	}
-@@ -1789,7 +1795,7 @@ ScreenRenderFlags EmuScreen::RunEmulation(bool skipBufferEffects) {
+@@ -1789,7 +1796,7 @@ ScreenRenderFlags EmuScreen::RunEmulation(bool skipBufferEffects) {
  			if (info.type != MIPSExceptionType::NONE) {
  				// Clear to blue background screen
  				bool dangerousSettings = !Reporting::IsSupported();
@@ -272,7 +517,16 @@ index b294842..3bc7f7d 100644
  			} else {
  				// If we're stepping, it's convenient not to clear the screen entirely, so we copy display to output.
  				// This won't work in non-buffered, but that's fine.
-@@ -2033,6 +2039,33 @@ void EmuScreen::AutoLoadSaveState() {
+@@ -1946,7 +1953,7 @@ bool EmuScreen::hasVisibleUI() {
+ 	// Regular but uncommon UI.
+ 	if (saveStatePreview_->GetVisibility() != UI::V_GONE || loadingSpinner_->GetVisibility() == UI::V_VISIBLE)
+ 		return true;
+-	if (!g_OSD.IsEmpty() || g_Config.bShowTouchControls || g_Config.iShowStatusFlags != 0)
++	if (!g_OSD.IsEmpty() || FloppyAchievements::Saying() || g_Config.bShowTouchControls || g_Config.iShowStatusFlags != 0)
+ 		return true;
+ 	DisplayLayoutConfig &config = g_Config.GetDisplayLayoutConfig(GetDeviceOrientation());
+ 	if (config.bEnableCardboardVR || g_Config.bEnableNetworkChat)
+@@ -2033,6 +2040,33 @@ void EmuScreen::AutoLoadSaveState() {
  		return;
  	}
  
@@ -306,7 +560,7 @@ index b294842..3bc7f7d 100644
  	int autoSlot = -1;
  
  	std::string gamePrefix = SaveState::GetGamePrefix(g_paramSFO);
-@@ -2077,5 +2110,5 @@ bool MustRunBehind() {
+@@ -2077,5 +2111,5 @@ bool MustRunBehind() {
  
  bool ShouldRunBehind() {
  	// Enforce run-behind if ad-hoc connected
@@ -334,10 +588,18 @@ index 4a26924..a600785 100644
  
  	// VR actions
 diff --git a/UI/OnScreenDisplay.cpp b/UI/OnScreenDisplay.cpp
-index 1cc1923..db9043c 100644
+index 1cc1923..57f9706 100644
 --- a/UI/OnScreenDisplay.cpp
 +++ b/UI/OnScreenDisplay.cpp
-@@ -55,8 +55,8 @@ static void RenderOSDEntry(UIContext &dc, const OnScreenDisplay::Entry &entry, B
+@@ -1,6 +1,7 @@
+ #include <algorithm>
+ #include <sstream>
+ 
++#include "UI/FloppyPopup.h"
+ #include "UI/OnScreenDisplay.h"
+ 
+ #include "Common/Data/Color/RGBAUtil.h"
+@@ -55,8 +56,8 @@ static void RenderOSDEntry(UIContext &dc, const OnScreenDisplay::Entry &entry, B
  static void RenderOSDProgressBar(UIContext &dc, const OnScreenDisplay::Entry &entry, Bounds bounds, int align, float alpha) {
  	dc.DrawRectDropShadow(bounds, 12.0f, 0.7f * alpha);
  
@@ -348,7 +610,7 @@ index 1cc1923..db9043c 100644
  
  	if (entry.maxValue > entry.minValue) {
  		// Normal progress bar
-@@ -97,7 +97,7 @@ static void MeasureLeaderboardTracker(UIContext &dc, const std::string &text, fl
+@@ -97,7 +98,7 @@ static void MeasureLeaderboardTracker(UIContext &dc, const std::string &text, fl
  
  static void RenderLeaderboardTracker(UIContext &dc, const Bounds &bounds, const std::string &text, float alpha) {
  	// TODO: Awful color.
@@ -357,8 +619,17 @@ index 1cc1923..db9043c 100644
  	UI::Drawable background = UI::Drawable(backgroundColor);
  	dc.DrawRectDropShadow(bounds, 12.0f, 0.7f * alpha);
  	dc.FillRect(background, bounds);
+@@ -406,6 +407,8 @@ void OSDOverlayScreen::CreateViews() {
+ }
+ 
+ void OSDOverlayScreen::DrawForeground(UIContext &ui) {
++	if (!g_TakeScreenshot)
++		DrawFloppyPopup(ui);
+ 	DebugOverlay debugOverlay = (DebugOverlay)g_Config.iDebugOverlay;
+ 
+ 	// Special case control for now, since it uses the control mapper that's owned by EmuScreen.
 diff --git a/UI/PauseScreen.cpp b/UI/PauseScreen.cpp
-index 12b9d00..dfdc6d5 100644
+index 12b9d00..5658740 100644
 --- a/UI/PauseScreen.cpp
 +++ b/UI/PauseScreen.cpp
 @@ -31,6 +31,7 @@
@@ -539,7 +810,7 @@ index 12b9d00..dfdc6d5 100644
 +bool GamePauseScreen::CanUseFloppyState(bool save) const {
 +	if (bootPending_ || !PSP_IsInited() || coreState == CORE_RUNTIME_ERROR || saveStatePrefix_.empty() || !g_paramSFO.IsValid() || !NetworkAllowSaveState())
 +		return false;
-+	return !Achievements::HardcoreModeActive() || (save && g_Config.bAchievementsSaveStateInHardcoreMode);
++	return !Achievements::HardcoreModeActive() || (save && Achievements::HardcoreAllowsSaving());
 +}
 +
 +void GamePauseScreen::RunFloppyState(int slot, bool save) {
@@ -596,6 +867,15 @@ index 12b9d00..dfdc6d5 100644
  	bool portrait = GetDeviceOrientation() == DeviceOrientation::Portrait;
  
  	Margins scrollMargins(0, 10, 0, 0);
+@@ -567,7 +656,7 @@ void GamePauseScreen::CreateViews() {
+ 		}
+ 	}
+ 
+-	bool achievementsAllowSavestates = !Achievements::HardcoreModeActive() || g_Config.bAchievementsSaveStateInHardcoreMode;
++	bool achievementsAllowSavestates = !Achievements::HardcoreModeActive() || Achievements::HardcoreAllowsSaving();
+ 	bool showSavestateControls = achievementsAllowSavestates;
+ 	if (IsNetworkConnected() && !g_Config.bAllowSavestateWhileConnected) {
+ 		showSavestateControls = false;
 @@ -711,19 +800,7 @@ void GamePauseScreen::CreateViews() {
  
  	if (middleColumn) {
@@ -709,10 +989,19 @@ index 3e6d519..d27467f 100644
  
  	int iconState = achievement->state;
 diff --git a/assets/lang/fr_FR.ini b/assets/lang/fr_FR.ini
-index 00aa139..a76af8d 100644
+index 00aa139..a54e62c 100644
 --- a/assets/lang/fr_FR.ini
 +++ b/assets/lang/fr_FR.ini
-@@ -1062,6 +1062,21 @@ You're in Offline Mode, go to lobby or online hall = Vous êtes en mode hors lig
+@@ -23,6 +23,8 @@
+ # Happy translating.
+ 
+ [Achievements]
++Floppy Achievement = Succès !
++Floppy All Unlocked = Les %1 succès sont débloqués
+ %1 achievements, %2 points = %1 succès, %2 points
+ %1 loaded. = %1 chargé.
+ %1: Attempt started = %1: La tentative a commencé
+@@ -1062,6 +1064,21 @@ You're in Offline Mode, go to lobby or online hall = Vous êtes en mode hors lig
  [Pause]
  Cheats = Codes de triche
  Continue = Continuer
