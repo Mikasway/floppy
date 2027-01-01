@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use crate::battery::Gauge;
 use fontdue::{Font, FontSettings, Metrics};
@@ -16,6 +16,9 @@ use crate::plate::{
 use crate::polaroids::{draw_album_chrome, plate, AlbumChrome};
 use crate::power_menu::{MENU_INK, MENU_PAD};
 use crate::quick_menu::{button_face, button_pair, quick_text_face, up_down_pair};
+
+#[path = "guide_places.rs"]
+mod places;
 
 const MONO_TTF: &[u8] = include_bytes!("../assets/DejaVuSansMono.ttf");
 
@@ -130,10 +133,14 @@ fn wrap_rows(lines: &[String], cols: usize) -> Vec<Row> {
 }
 
 pub struct Guide {
-    lines: Vec<String>,
+    lines: Arc<Vec<String>>,
     wrap: bool,
     wrapped: Vec<Row>,
     widest: usize,
+    /// The lines its chapters start at.
+    chapters: Arc<Vec<u32>>,
+    /// The line marked.
+    mark: Option<u32>,
     line: usize,
     col: usize,
     zoom: u8,
@@ -155,8 +162,23 @@ impl Guide {
             col: 0,
             zoom,
             wrap: widest > shown,
+            mark: None,
         });
+        let chapters = Arc::new(slot_store::guide_chapters(&lines));
+        Guide::laid(Arc::new(lines), chapters, widest, spot, canvas)
+    }
+
+    /// The text laid out at `spot`, its lines and chapters already known.
+    fn laid(
+        lines: Arc<Vec<String>>,
+        chapters: Arc<Vec<u32>>,
+        widest: usize,
+        spot: GuideSpot,
+        canvas: Canvas,
+    ) -> Self {
         let mut g = Guide {
+            chapters,
+            mark: spot.mark.filter(|line| (*line as usize) < lines.len()),
             lines,
             wrap: spot.wrap,
             wrapped: Vec::new(),
@@ -184,6 +206,7 @@ impl Guide {
             col,
             zoom: self.zoom,
             wrap: self.wrap,
+            mark: self.mark,
         }
     }
 
@@ -316,6 +339,15 @@ impl Guide {
         true
     }
 
+    /// The same place at the next size, laid out by whoever calls what comes back: a long guide
+    /// takes more than a frame. None at the last size.
+    pub fn resized(&self, by: i8, canvas: Canvas) -> Option<impl FnOnce() -> Guide + Send + 'static> {
+        let zoom = self.zoom.checked_add_signed(by).filter(|z| usize::from(*z) < GUIDE_ZOOMS.len())?;
+        let (lines, chapters, widest) = (self.lines.clone(), self.chapters.clone(), self.widest);
+        let spot = GuideSpot { zoom, ..self.spot() };
+        Some(move || Guide::laid(lines, chapters, widest, spot, canvas))
+    }
+
     pub fn set_hint_faces(&mut self, faces: Vec<(TexId, u32)>) {
         self.hint_faces = faces;
     }
@@ -323,6 +355,11 @@ impl Guide {
     pub fn set_help_face(&mut self, face: (TexId, u32, u32), title: TexId) {
         self.help_face = Some(face);
         self.help_title = Some(title);
+    }
+
+    /// Whether its page is drawn as it is now.
+    pub fn page_drawn(&self, canvas: Canvas) -> bool {
+        self.page.is_some_and(|(_, view)| view == self.view(canvas))
     }
 
     pub fn set_page_face(&mut self, tex: TexId, view: GuideView) {
@@ -407,7 +444,8 @@ impl Guide {
         );
     }
 
-    fn draw_page(&self, canvas: Canvas, out: &mut Vec<Draw>) {
+    /// The page alone, without its keys.
+    pub(crate) fn draw_page(&self, canvas: Canvas, out: &mut Vec<Draw>) {
         let (x, y, _, _) = page_box(canvas);
         if let Some((tex, view)) = self.page {
             out.push(Draw::Tex {
@@ -420,6 +458,7 @@ impl Guide {
             });
         }
         self.draw_bar(canvas, out);
+        self.draw_mark(canvas, out);
     }
 
     fn draw_help(&self, canvas: Canvas, out: &mut Vec<Draw>) {
@@ -500,9 +539,11 @@ pub fn guide_help_face() -> UndoFace {
     help_rows_face(vec![
         (up_down_pair(), "Scroll"),
         (button_pair(ButtonLegend::L1, ButtonLegend::R1), "Page"),
+        (button_pair(ButtonLegend::L2, ButtonLegend::R2), "Chapter"),
         (button_pair(ButtonLegend::Left, ButtonLegend::Right), "Pan"),
         (button_pair(ButtonLegend::A, ButtonLegend::B), "Zoom"),
         (button_face(ButtonLegend::X), "Wrap"),
+        (button_pair(ButtonLegend::Select, ButtonLegend::Start), "Mark Page, Go Back to It"),
     ])
 }
 

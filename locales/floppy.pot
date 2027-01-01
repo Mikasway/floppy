@@ -618,6 +618,24 @@ msgstr ""
 msgid "Grid"
 msgstr ""
 
+msgid "Chapter"
+msgstr ""
+
+msgid "Mark Page, Go Back to It"
+msgstr ""
+
+msgid "Mark Page"
+msgstr ""
+
+msgid "Marked Page"
+msgstr ""
+
+msgid "Page"
+msgstr ""
+
+msgid "Pictures"
+msgstr ""
+
 msgid "Guide Help"
 msgstr ""
 

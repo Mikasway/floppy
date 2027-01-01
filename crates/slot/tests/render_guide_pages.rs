@@ -121,14 +121,17 @@ fn check(lang: Lang, light: bool, panel: (u32, u32), over_game: bool) -> Vec<u8>
             let tex = up(&mut r, face).0;
             a.set_guide_page_face(tex, view);
         }
-        let mut out = Vec::new();
-        for screen in [Screen::Top, Screen::Bottom] {
-            if out.is_empty() {
-                a.draw_screen(screen, &mut out);
+        // Of two screens, both: from the shelf the guide is on the bottom one.
+        let mut px = Vec::new();
+        for (screen, tag) in [(Screen::Top, ""), (Screen::Bottom, "-below")] {
+            let mut out = Vec::new();
+            a.draw_screen(screen, &mut out);
+            if !out.is_empty() {
+                let one = shoot(&mut r, &out, size);
+                save_png(&one, size, &format!("{name}{tag}-{what}"));
+                px.extend(one);
             }
         }
-        let px = shoot(&mut r, &out, size);
-        save_png(&px, size, &format!("{name}-{what}"));
         px
     };
 
@@ -172,10 +175,13 @@ fn check(lang: Lang, light: bool, panel: (u32, u32), over_game: bool) -> Vec<u8>
 #[test]
 fn the_guide_keeps_to_the_screen_over_a_game_and_from_the_shelf() {
     std::env::remove_var("SLOT_LANG");
-    let panels: &[(u32, u32)] = match cfg!(feature = "nds") {
-        true => &[(1024, 768)],
-        false => &[(640, 480), (720, 480)],
-    };
+    // On two screens the guide of a running game is on the other one: see render_guide_below.
+    if cfg!(feature = "nds") {
+        for lang in [Lang::Fr, Lang::En] {
+            check(lang, false, (1024, 768), false);
+        }
+    }
+    let panels: &[(u32, u32)] = &[(640, 480), (720, 480)];
     for &panel in panels {
         for lang in [Lang::Fr, Lang::En] {
             // The page has no theme: the light one is looked at on the narrow screen.

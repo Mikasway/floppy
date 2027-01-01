@@ -247,7 +247,8 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32), over_game: bool) {
 fn every_look(over_game: bool) {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     std::env::remove_var("SLOT_LANG");
-    let panels: &[(u32, u32)] = match cfg!(feature = "nds") {
+    // On two screens the pictures of a running game are on the other one: see render_guide_below.
+    let panels: &[(u32, u32)] = match cfg!(feature = "nds") && !over_game {
         true => &[(1024, 768)],
         false => &[(640, 480), (720, 480)],
     };
