@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Neo Geo games in `.zip` now show their real title instead of the name of their file: BLAZSTAR is Blazing Star, kof98 is The King of Fighters '98. The title is the one you see on the shelf, in lists, in the search, in collections and on the web page, and the games are put in order by it. The search still finds them by the name of their file. Nothing moves on the card: saves, states, labels, favorites and settings stay with the file, which keeps its name. A game Floppy does not know, and a `.neo`, show the name of their file as before. The titles come from MAME's Neo Geo list, in the public domain. Not tried on the console yet.
 - PSP games: in hardcore, the message that refuses a state now fits on the screen ("Not available in hardcore"). In French, the question Eject asks now says "depuis" before the time, not "pour". Tried on an RG34XX SP.
 - Pocket Mortys on the PortMaster shelf, if you have its port: its `PocketMortysTE` folder goes in `Games/PORTS`, with `gptokeyb` in it, and beside it a `Pocket Mortys.port` file holding the line `PocketMortysTE`. None of its files come with Floppy. Wi-Fi is off as long as it runs, so it can neither update itself nor play online, and is back on the shelf. SELECT and START together quit. It keeps its saves in its own `data` folder, which Floppy's backups do not copy. Started and quit on an RG34XX SP; not tried from the shelf itself yet.
 - Floppy no longer crashes as it closes after a TIC-80 game.

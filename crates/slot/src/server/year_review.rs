@@ -15,6 +15,7 @@ pub(super) fn serve(root: &Path, req: &Request) -> Reply {
     let report = match AnnualReview::read(root) {
         Ok(annual) if !annual.enabled => json!({ "enabled": false }),
         Ok(annual) => review(
+            root,
             &PlayLog::read(root, &[]),
             &annual,
             &read_slot_state(root).finished,
@@ -24,7 +25,8 @@ pub(super) fn serve(root: &Path, req: &Request) -> Reply {
     Reply::json(report).with_header("Cache-Control", "no-store")
 }
 
-fn review(log: &PlayLog, annual: &AnnualReview, finished: &[Recent]) -> Value {
+fn review(root: &Path, log: &PlayLog, annual: &AnnualReview, finished: &[Recent]) -> Value {
+    let name = |game: &Recent| slot_store::name_on_card(root, game.platform, &game.stem).to_string();
     let games: Vec<_> = log
         .games()
         .iter()
@@ -33,7 +35,7 @@ fn review(log: &PlayLog, annual: &AnnualReview, finished: &[Recent]) -> Value {
             let at = play_date(date);
             (at != 0).then(|| {
                 json!({
-                    "platform": entry.game.platform.name(), "title": entry.game.stem, "at": at,
+                    "platform": entry.game.platform.name(), "title": name(&entry.game), "at": at,
                 })
             })
         })
@@ -49,7 +51,7 @@ fn review(log: &PlayLog, annual: &AnnualReview, finished: &[Recent]) -> Value {
         .collect();
     let completions: Vec<_> = annual.finished.iter().filter(|entry| finished.contains(&entry.game))
         .map(|entry| json!({
-            "year": entry.year, "platform": entry.game.platform.name(), "title": entry.game.stem,
+            "year": entry.year, "platform": entry.game.platform.name(), "title": name(&entry.game),
         })).collect();
     let unknown_time: Vec<_> = Platform::ALL
         .into_iter()
@@ -73,7 +75,7 @@ fn review(log: &PlayLog, annual: &AnnualReview, finished: &[Recent]) -> Value {
     let unknown_finished: Vec<_> = finished
         .iter()
         .filter(|game| !annual.finished.iter().any(|entry| &entry.game == *game))
-        .map(|game| json!({ "platform": game.platform.name(), "title": game.stem }))
+        .map(|game| json!({ "platform": game.platform.name(), "title": name(game) }))
         .collect();
     json!({
         "enabled": true,
@@ -100,6 +102,7 @@ mod tests {
         let text = "600 1735689600 GBA/First\n15 1 GBA/Epoch\n1 18446744073709551615 NES/Overflow\nNES/Legacy\nbroken line\n";
         fs::write(&path, text).unwrap();
         let report = review(
+            card.path(),
             &PlayLog::read(card.path(), &[]),
             &AnnualReview::default(),
             &[],
@@ -119,6 +122,7 @@ mod tests {
         let card = tempfile::tempdir().unwrap();
         fs::create_dir_all(card.path().join("Config/played.txt")).unwrap();
         let report = review(
+            card.path(),
             &PlayLog::read(card.path(), &[]),
             &AnnualReview::default(),
             &[],
@@ -154,7 +158,7 @@ mod tests {
         .unwrap();
         AnnualReview::write_finish(card.path(), new.clone(), Some(2025)).unwrap();
         let annual = AnnualReview::read(card.path()).unwrap();
-        let report = review(&PlayLog::read(card.path(), &[]), &annual, &[old, new]);
+        let report = review(card.path(), &PlayLog::read(card.path(), &[]), &annual, &[old, new]);
         assert_eq!(
             report["annualTime"],
             json!([

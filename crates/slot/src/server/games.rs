@@ -200,8 +200,8 @@ fn row(root: &Path, index: &Index, cart: &Cart, id: usize) -> Value {
     let mut row = json!({
         "id": id,
         "rom": rom,
-        "displayName": cart.stem,
-        "sortKey": cart.stem.to_lowercase(),
+        "displayName": cart.name(),
+        "sortKey": cart.name().to_lowercase(),
         "path": format!("{tag}/{rom}"),
         "folder": "",
         "hasArt": cart.label.is_some(),

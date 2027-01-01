@@ -157,7 +157,7 @@ fn scan_of(root: &Path, platforms: &[Platform]) -> Result<Vec<Cart>, StoreError>
 /// The shelf's order, and the tags that tell games of one title apart.
 pub fn settle(carts: &mut [Cart]) {
     carts.sort_by(|a, b| {
-        (a.platform as u8, sort_key(&a.stem)).cmp(&(b.platform as u8, sort_key(&b.stem)))
+        (a.platform as u8, sort_key(a.name())).cmp(&(b.platform as u8, sort_key(b.name())))
     });
     tell_twins_apart(carts);
 }
@@ -166,12 +166,12 @@ fn tell_twins_apart(carts: &mut [Cart]) {
     let mut twins: HashMap<(Platform, String), Vec<usize>> = HashMap::new();
     for (i, c) in carts.iter().enumerate() {
         twins
-            .entry((c.platform, clean_label(&c.stem).to_lowercase()))
+            .entry((c.platform, clean_label(c.name()).to_lowercase()))
             .or_default()
             .push(i);
     }
     for group in twins.values().filter(|g| g.len() > 1) {
-        let all: Vec<Vec<String>> = group.iter().map(|&i| label_tags(&carts[i].stem)).collect();
+        let all: Vec<Vec<String>> = group.iter().map(|&i| label_tags(carts[i].name())).collect();
         for (&i, tags) in group.iter().zip(&all) {
             carts[i].tags = tags
                 .iter()

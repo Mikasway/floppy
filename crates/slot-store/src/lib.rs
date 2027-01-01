@@ -47,6 +47,7 @@ mod m3u;
 mod moment;
 pub mod music;
 mod neo_geo;
+mod neo_geo_names;
 mod notes;
 #[cfg(feature = "nds")]
 mod nds_header;
@@ -95,6 +96,7 @@ pub use neo_geo::{
     fbneo_cheat_ini, fbneo_neogeo_mode, geolith_region, geolith_system, neo_geo_bioses,
     neo_geo_choice, set_neo_geo_choice, usable_bios, NeoGeoBios, NeoGeoBioses, NeoGeoRegion,
 };
+pub use neo_geo_names::name_on_card;
 pub use card_photo::{card_photo, is_card_photo, CARD_PHOTO_SUFFIX};
 pub use cart_form::{form_of, with_form, CartForm, CART_FORM_FILE};
 pub use cart_shell::{Outline, ShellChoice, ShellFinish, CART_SHELL_FILE, LABELS_SHELL_FILE};

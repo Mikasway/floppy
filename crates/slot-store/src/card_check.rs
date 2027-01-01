@@ -51,7 +51,7 @@ pub struct Problem {
     /// The file and where it goes, as a launch would say it.
     pub blocker: Blocker,
     pub platform: Platform,
-    /// The games that lack it, by their names without extension: the first of them only when
+    /// The games that lack it, by the names the shelf shows: the first of them only when
     /// they are very many.
     pub games: Vec<String>,
     /// How many they are, all counted.
@@ -284,6 +284,12 @@ struct Game {
     stem: String,
 }
 
+impl Game {
+    fn name(&self) -> &str {
+        crate::neo_geo_names::shown_name(self.platform, &self.stem, &self.rom)
+    }
+}
+
 /// The games of one console as [`crate::scan`] shows them: not the discs an .m3u stands for, nor
 /// a .zip beside its own unpacked game, nor a console the player hid. Nothing outside the card is
 /// listed. True: cut short.
@@ -354,7 +360,7 @@ fn games_of(
             && unpacked.contains(&game.stem.to_ascii_lowercase());
         !listed && !packed_twin && !hidden.game_hidden(platform, &game.stem)
     });
-    here.sort_by_cached_key(|game| crate::sort_key(&game.stem));
+    here.sort_by_cached_key(|game| crate::sort_key(game.name()));
     games.append(&mut here);
     Ok(capped)
 }
@@ -404,7 +410,7 @@ impl Problems<'_> {
                 fault,
                 blocker,
                 platform: game.platform,
-                games: vec![game.stem.clone()],
+                games: vec![game.name().to_string()],
                 count: 1,
                 starts,
             });
@@ -416,7 +422,7 @@ impl Problems<'_> {
             *last = n;
             known.count += 1;
             if known.games.len() < self.limits.names && self.names < self.limits.all_names {
-                known.games.push(game.stem.clone());
+                known.games.push(game.name().to_string());
                 self.names += 1;
             } else {
                 self.capped = true;

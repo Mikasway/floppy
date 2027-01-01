@@ -8,6 +8,7 @@ import { platformName, platformRoute } from '@/api/platforms'
 import { cartAspect } from '@/lib/coverMode'
 import { useCartImage } from '@/composables/useCartImage'
 import { confirm } from '@/lib/confirm'
+import { fileStem } from '@/lib/names'
 import { renamedGame } from '@/lib/renamedGame'
 import { uploadErrorText } from '@/lib/uploadError'
 import ErrorNote from '@/components/ui/ErrorNote.vue'
@@ -353,7 +354,7 @@ onMounted(() => {
 
       <RenameDialog
         v-if="showRename && game"
-        :current-name="game.displayName"
+        :current-name="fileStem(game.rom)"
         @close="showRename = false"
         @rename="onRenameGame"
       />
