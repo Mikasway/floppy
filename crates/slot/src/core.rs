@@ -110,8 +110,9 @@ fn open_ds(root: &Path, paths: &[PathBuf]) -> Opened {
     let bios = root::bios_dir(root);
     for path in paths.iter().filter(|p| p.exists()) {
         match slot_retro::DsperateCore::open(path, &bios) {
-            Ok(core) => {
+            Ok(mut core) => {
                 eprintln!("slot: core {}", path.display());
+                core.set_language(slot_store::game_language().ds());
                 return Opened {
                     core: Box::new(core),
                     named: true,
@@ -507,6 +508,15 @@ pub fn apply_core_options(
     let no_frameskip = no_frameskip || which == Core::MelonDs;
     if !no_frameskip {
         core.set_option(&format!("{}_frameskip", which.as_str()), "auto");
+    }
+    if which == Core::Ppsspp {
+        core.set_option("ppsspp_language", slot_store::game_language().name());
+    }
+    // A real firmware of the player's keeps the language it was set to, as with DSperate.
+    #[cfg(feature = "nds")]
+    if which == Core::MelonDs {
+        core.set_option("melonds_language", slot_store::game_language().name());
+        core.set_option("melonds_use_fw_settings", "enabled");
     }
     if which == Core::Mgba {
         core.set_option("mgba_sgb_borders", "OFF");

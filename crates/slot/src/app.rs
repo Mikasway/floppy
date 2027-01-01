@@ -865,6 +865,7 @@ pub struct App {
     pub(crate) root: Option<PathBuf>,
     state: SlotState,
     left_stick: bool,
+    right_stick: bool,
     controls: Controls,
     game_controls: crate::game_controls::GameControls,
     local_controls_console: bool,
@@ -1579,6 +1580,7 @@ impl App {
             root: None,
             state: SlotState::default(),
             left_stick: false,
+            right_stick: false,
             controls: Controls::default(),
             game_controls: Default::default(),
             local_controls_console: false,
@@ -1832,6 +1834,7 @@ impl App {
         app.start_quiet();
         slot_store::set_default_snes_core(app.state.snes_core);
         slot_store::set_neo_geo_choice(app.state.neogeo_bios, app.state.neogeo_region);
+        slot_store::set_game_language(app.state.game_language, app.state.language);
         let turbo_off = slot_store::legacy_turbo_off(root);
         app.install_wallpapers(root);
         let sync = crate::sync::conf::SyncConf::load(root);
@@ -3095,6 +3098,7 @@ impl App {
         hidden.push(QuickRow::SnesCore);
         hidden.push(QuickRow::NeoGeoBios);
         hidden.push(QuickRow::NeoGeoRegion);
+        hidden.push(QuickRow::GameLanguage);
         if !Self::preempts(self.core) {
             hidden.push(QuickRow::Preemptive);
         }
@@ -3478,6 +3482,14 @@ impl App {
                 slot_store::NeoGeoRegion::Usa => QuickValue::Usa,
                 slot_store::NeoGeoRegion::Japan => QuickValue::Japan,
             }),
+            QuickRow::GameLanguage => Some(match self.state.game_language {
+                slot_store::GameLanguage::Floppy => QuickValue::LikeFloppy,
+                slot_store::GameLanguage::French => QuickValue::French,
+                slot_store::GameLanguage::English => QuickValue::English,
+                slot_store::GameLanguage::German => QuickValue::German,
+                slot_store::GameLanguage::Spanish => QuickValue::Spanish,
+                slot_store::GameLanguage::Italian => QuickValue::Italian,
+            }),
             QuickRow::Language => Some(match self.state.language {
                 Language::French => QuickValue::French,
                 Language::English => QuickValue::English,
@@ -3628,6 +3640,7 @@ impl App {
             | QuickRow::LocalScale
             | QuickRow::LocalSwitch
             | QuickRow::LocalTouch
+            | QuickRow::LocalStick
             | QuickRow::LocalRumble
             | QuickRow::RestoreLocalControls
             | QuickRow::LocalUp
@@ -6612,6 +6625,10 @@ impl App {
         self.left_stick = present;
     }
 
+    pub fn set_right_stick(&mut self, present: bool) {
+        self.right_stick = present;
+    }
+
     pub fn left_stick_dpad(&self) -> bool {
         // It is the stylus while a DS game answers.
         self.left_stick && self.state.left_stick_dpad && !self.ds_answers()
@@ -9040,6 +9057,7 @@ impl App {
             | QuickRow::SnesCore
             | QuickRow::NeoGeoBios
             | QuickRow::NeoGeoRegion
+            | QuickRow::GameLanguage
             | QuickRow::Preemptive
             | QuickRow::KidMode
             | QuickRow::KidShelf
@@ -9096,6 +9114,7 @@ impl App {
             | QuickRow::LocalScale
             | QuickRow::LocalSwitch
             | QuickRow::LocalTouch
+            | QuickRow::LocalStick
             | QuickRow::LocalRumble
             | QuickRow::RestoreLocalControls
             | QuickRow::LocalUp
@@ -9156,6 +9175,9 @@ impl App {
         }
         if row == QuickRow::LocalScale {
             return self.flip_ds_fill();
+        }
+        if row == QuickRow::LocalStick {
+            return self.flip_ds_stick();
         }
         if matches!(row, QuickRow::LocalScope | QuickRow::LocalRumble) && self.open_local_controls(row) {
             return;
@@ -9497,6 +9519,10 @@ impl App {
                 s.neogeo_region = s.neogeo_region.step(right);
                 slot_store::set_neo_geo_choice(s.neogeo_bios, s.neogeo_region);
             }
+            QuickRow::GameLanguage => {
+                s.game_language = s.game_language.step(right);
+                slot_store::set_game_language(s.game_language, s.language);
+            }
             QuickRow::WallpaperTint => s.wallpaper_tint = s.wallpaper_tint.step(right),
             QuickRow::ScreenGeneral
             | QuickRow::Brightness
@@ -9605,6 +9631,7 @@ impl App {
             | QuickRow::LocalScale
             | QuickRow::LocalSwitch
             | QuickRow::LocalTouch
+            | QuickRow::LocalStick
             | QuickRow::LocalRumble
             | QuickRow::RestoreLocalControls
             | QuickRow::LocalUp
@@ -9723,6 +9750,7 @@ impl App {
     /// them anew; in a game the new words come with the next start.
     fn switch_language(&mut self) {
         slot_ui::i18n::set_lang(ui_lang(self.state.language));
+        slot_store::set_game_language(self.state.game_language, self.state.language);
         self.relaunch_for_faces();
     }
 

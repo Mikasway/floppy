@@ -1566,6 +1566,12 @@ msgstr ""
 msgid "Neo Geo Region"
 msgstr ""
 
+msgid "Game Language"
+msgstr ""
+
+msgid "Same as Floppy"
+msgstr ""
+
 msgid "Preemptive Frames"
 msgstr ""
 
@@ -2569,6 +2575,9 @@ msgid "Switch Screens"
 msgstr ""
 
 msgid "Touch (Stylus)"
+msgstr ""
+
+msgid "Move with Stick"
 msgstr ""
 
 msgid "Touch"

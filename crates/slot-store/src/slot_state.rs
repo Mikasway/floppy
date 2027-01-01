@@ -623,6 +623,7 @@ pub struct SlotState {
     pub snes_core: Core,
     pub neogeo_bios: crate::NeoGeoBios,
     pub neogeo_region: crate::NeoGeoRegion,
+    pub game_language: crate::GameLanguage,
     /// Preemptive Frames on cartridge games: 0 off, 1 or 2 frames.
     pub preemptive_frames: u8,
     pub left_stick_dpad: bool,
@@ -962,6 +963,7 @@ impl Default for SlotState {
             snes_core: Core::Snes9x2005,
             neogeo_bios: crate::NeoGeoBios::Auto,
             neogeo_region: crate::NeoGeoRegion::Usa,
+            game_language: crate::GameLanguage::Floppy,
             preemptive_frames: 0,
             left_stick_dpad: true,
             lid_off_min: None,
@@ -1346,6 +1348,7 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
     text.push_str(&format!("snes_core={}\n", s.snes_core.as_str()));
     text.push_str(&format!("neogeo_bios={}\n", s.neogeo_bios.as_str()));
     text.push_str(&format!("neogeo_region={}\n", s.neogeo_region.as_str()));
+    text.push_str(&format!("game_language={}\n", s.game_language.key()));
     text.push_str(&format!("preemptive_frames={}\n", s.preemptive_frames));
     text.push_str(&format!("left_stick_dpad={}\n", s.left_stick_dpad as u8));
     text.push_str(&format!("resume_insert={}\n", s.resume_insert as u8));
@@ -1505,6 +1508,7 @@ fn parse(text: &str) -> Option<SlotState> {
     let mut snes_core = None;
     let mut neogeo_bios = None;
     let mut neogeo_region = None;
+    let mut game_language = None;
     let mut preemptive_frames = None;
     let mut left_stick_dpad = None;
     let mut lid_off_min = None;
@@ -1597,6 +1601,7 @@ fn parse(text: &str) -> Option<SlotState> {
             "snes_core" => snes_core = Core::parse(value).filter(|c| c.runs(Platform::Snes)),
             "neogeo_bios" => neogeo_bios = crate::NeoGeoBios::parse(value),
             "neogeo_region" => neogeo_region = crate::NeoGeoRegion::parse(value),
+            "game_language" => game_language = crate::GameLanguage::parse(value),
             "preemptive_frames" => preemptive_frames = value.trim().parse::<u8>().ok().filter(|n| *n <= 2),
             "left_stick_dpad" => left_stick_dpad = flag(value),
             "lid_off_min" => lid_off_min = value.parse().ok().filter(|m| LID_OFF_MIN.contains(m)),
@@ -1718,6 +1723,7 @@ fn parse(text: &str) -> Option<SlotState> {
         snes_core: snes_core.unwrap_or(fallback.snes_core),
         neogeo_bios: neogeo_bios.unwrap_or(fallback.neogeo_bios),
         neogeo_region: neogeo_region.unwrap_or(fallback.neogeo_region),
+        game_language: game_language.unwrap_or(fallback.game_language),
         preemptive_frames: preemptive_frames.unwrap_or(fallback.preemptive_frames),
         left_stick_dpad: left_stick_dpad.unwrap_or(fallback.left_stick_dpad),
         lid_off_min,

@@ -6,6 +6,8 @@
 use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 
+use slot_store::GameLanguage;
+
 /// In memory, so gone when the console is switched off.
 #[cfg(target_os = "linux")]
 pub const SYSTEM: &str = "/tmp/slot-dreamcast";
@@ -73,36 +75,64 @@ pub fn playable(rom: &Path, system: &Path) -> io::Result<PathBuf> {
     Ok(to)
 }
 
-/// The console's region and language for the game named `stem`, from its tags. The core lets any
-/// disc start whatever the region: this is what the game finds the console set to.
-pub fn region_options(stem: &str) -> [(&'static str, &'static str); 2] {
+/// The console's region and language for the game named `stem`. The language is its tags', then
+/// `picked`, the player's, for a disc that is of no one country. The region is always American: the
+/// core lets any disc start on it, while on a European one Toy Commander (Europe) froze it in its
+/// opening film (Nodosumi 1.4.0, NTSC and PAL alike).
+pub fn region_options(stem: &str, picked: GameLanguage) -> [(&'static str, &'static str); 2] {
     let tags = slot_store::label_tags(stem).join(",").to_lowercase();
     let has = |names: &[&str]| tags.split(',').any(|tag| names.contains(&tag.trim()));
-    let region = match () {
-        _ if has(&["usa", "us", "u", "world", "ntsc-u"]) => "usa",
-        _ if has(&["japan", "jp", "j", "ntsc-j"]) => "japan",
-        _ if has(&[
-            "europe", "eu", "e", "pal", "france", "germany", "spain", "italy", "uk", "australia",
-        ]) =>
-        {
-            "europe"
-        }
-        _ => "usa",
-    };
     let language = match () {
-        _ if region == "japan" => "japanese",
+        _ if has(&["japan", "jp", "j", "ntsc-j"]) && !has(&["usa", "us", "u", "world", "ntsc-u"]) => {
+            "japanese"
+        }
         _ if has(&["france"]) => "french",
         _ if has(&["germany"]) => "german",
         _ if has(&["spain"]) => "spanish",
         _ if has(&["italy"]) => "italian",
-        _ => "english",
+        // An English disc, unless its tags list the language: "(USA) (En,Fr,Es)".
+        _ if has(&["usa", "us", "u", "ntsc-u", "uk", "australia"]) && !has(&[picked.key()]) => "english",
+        _ => match picked {
+            GameLanguage::French => "french",
+            GameLanguage::German => "german",
+            GameLanguage::Spanish => "spanish",
+            GameLanguage::Italian => "italian",
+            GameLanguage::English | GameLanguage::Floppy => "english",
+        },
     };
-    [("nodosumi_region", region), ("nodosumi_language", language)]
+    [("nodosumi_region", "usa"), ("nodosumi_language", language)]
+}
+
+/// Writes `options` where the core looks as it opens. It makes its console right then, before it
+/// asks for any option: those only count from a reset on.
+pub fn configure(system: &Path, options: &[(&str, &str)]) -> io::Result<()> {
+    std::fs::create_dir_all(system.join("dc"))?;
+    let lines: String = options
+        .iter()
+        .map(|(key, value)| format!("{}: {value}\n", key.trim_start_matches("nodosumi_")))
+        .collect();
+    let config = system.join("dc/config");
+    let temp = config.with_extension("tmp");
+    std::fs::write(&temp, lines)
+        .and_then(|()| std::fs::rename(&temp, &config))
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(&config);
+            let _ = std::fs::remove_file(&temp);
+        })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_write_removes_the_previous_games_config() {
+        let dir = tempfile::tempdir().unwrap();
+        configure(dir.path(), &[("language", "english")]).unwrap();
+        std::fs::create_dir(dir.path().join("dc/config.tmp")).unwrap();
+        assert!(configure(dir.path(), &[]).is_err());
+        assert!(!dir.path().join("dc/config").exists());
+    }
 
     #[test]
     fn the_core_gets_the_cards_bios_and_nothing_is_written_on_the_card() {
@@ -125,16 +155,38 @@ mod tests {
     }
 
     #[test]
-    fn a_game_plays_on_a_console_of_its_region() {
-        let of = |stem| region_options(stem).map(|(_, value)| value);
-        assert_eq!(of("Test (USA)"), ["usa", "english"]);
-        assert_eq!(of("Test (Japan) (Disc 1)"), ["japan", "japanese"]);
-        assert_eq!(of("Test (France)"), ["europe", "french"]);
-        assert_eq!(of("Test (Europe) (En,Fr,De)"), ["europe", "english"]);
-        assert_eq!(of("Test (PAL)"), ["europe", "english"]);
-        assert_eq!(of("Test (J)"), ["japan", "japanese"]);
-        assert_eq!(of("Test (Ukraine)"), ["usa", "english"], "a word is not read inside another");
-        assert_eq!(of("Test"), ["usa", "english"]);
+    fn the_core_finds_its_language_before_it_starts() {
+        let dir = tempfile::tempdir().unwrap();
+        configure(dir.path(), &region_options("Test (Europe) (En,Fr)", GameLanguage::French)).unwrap();
+        let config = || std::fs::read_to_string(dir.path().join("dc/config")).unwrap();
+        assert_eq!(config(), "region: usa\nlanguage: french\n");
+        configure(dir.path(), &region_options("Test (Japan)", GameLanguage::French)).unwrap();
+        assert_eq!(config(), "region: usa\nlanguage: japanese\n", "nothing left of the last game");
+    }
+
+    #[test]
+    fn a_game_finds_the_language_of_its_country_then_the_players() {
+        let of = |stem, picked| {
+            let [(_, region), (_, language)] = region_options(stem, picked);
+            assert_eq!(region, "usa", "{stem}");
+            language
+        };
+        let english = |stem| of(stem, GameLanguage::English);
+        assert_eq!(english("Test (USA)"), "english");
+        assert_eq!(english("Test (Japan) (Disc 1)"), "japanese");
+        assert_eq!(english("Test (J)"), "japanese");
+        assert_eq!(english("Test (Japan, USA)"), "english");
+        assert_eq!(english("Test (France)"), "french");
+        assert_eq!(english("Test (Europe) (En,Fr,De)"), "english");
+        assert_eq!(english("Test (Ukraine)"), "english", "a word is not read inside another");
+        let french = |stem| of(stem, GameLanguage::French);
+        assert_eq!(french("Test"), "french");
+        assert_eq!(french("Test (Europe) (En,Fr,De)"), "french");
+        assert_eq!(french("Test (Germany)"), "german", "a disc of one country");
+        assert_eq!(french("Test (Japan)"), "japanese");
+        assert_eq!(french("Test (UK)"), "english");
+        assert_eq!(french("Test (USA)"), "english");
+        assert_eq!(french("Test (USA) (En,Fr,Es)"), "french");
     }
 
     #[test]

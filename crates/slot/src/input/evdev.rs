@@ -143,6 +143,10 @@ impl Keymap {
         self == Keymap::DsOs || has_left_stick(target)
     }
 
+    pub fn has_right_stick(self, target: &str) -> bool {
+        self.has_stick(target) && target != "rg40xxv"
+    }
+
     pub fn stick_axes(self) -> [u16; 2] {
         match self {
             Keymap::BaseOs => [ABS_LSX, ABS_LSY],

@@ -195,6 +195,7 @@ pub enum QuickRow {
     Achievements,
     NeoGeoBios,
     NeoGeoRegion,
+    GameLanguage,
     Preemptive,
     Ra,
     RaAccount,
@@ -244,6 +245,7 @@ pub enum QuickRow {
     LocalScale,
     LocalSwitch,
     LocalTouch,
+    LocalStick,
     LocalRumble,
     RestoreLocalControls,
     LocalUp,
@@ -262,7 +264,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 236 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 238 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -444,6 +446,7 @@ impl QuickRow {
         QuickRow::Achievements,
         QuickRow::NeoGeoBios,
         QuickRow::NeoGeoRegion,
+        QuickRow::GameLanguage,
         QuickRow::Preemptive,
         QuickRow::Ra,
         QuickRow::RaAccount,
@@ -486,6 +489,7 @@ impl QuickRow {
         QuickRow::LocalScale,
         QuickRow::LocalSwitch,
         QuickRow::LocalTouch,
+        QuickRow::LocalStick,
         QuickRow::LocalRumble,
         QuickRow::RestoreLocalControls,
         QuickRow::LocalUp,
@@ -762,7 +766,7 @@ impl QuickRow {
         QuickRow::GbStretch,
     ];
 
-    pub const GAME: [QuickRow; 11] = [
+    pub const GAME: [QuickRow; 12] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Rewind,
@@ -770,6 +774,7 @@ impl QuickRow {
         QuickRow::SnesCore,
         QuickRow::NeoGeoBios,
         QuickRow::NeoGeoRegion,
+        QuickRow::GameLanguage,
         QuickRow::Rumble,
         QuickRow::LeftStick,
         QuickRow::ResumeInsert,
@@ -852,8 +857,8 @@ impl QuickRow {
 
     const LOCAL_BUTTONS: [QuickRow; 12] = [QuickRow::LocalUp, QuickRow::LocalDown, QuickRow::LocalLeft, QuickRow::LocalRight, QuickRow::LocalA, QuickRow::LocalB, QuickRow::LocalSelect, QuickRow::LocalStart, QuickRow::LocalL, QuickRow::LocalR, QuickRow::LocalTurboA, QuickRow::LocalTurboB];
 
-    const LOCAL_CONTROLS: [QuickRow; 19] = [QuickRow::LocalScope,
-        QuickRow::LocalLayout, QuickRow::LocalScale, QuickRow::LocalSwitch, QuickRow::LocalTouch,
+    const LOCAL_CONTROLS: [QuickRow; 20] = [QuickRow::LocalScope,
+        QuickRow::LocalLayout, QuickRow::LocalScale, QuickRow::LocalSwitch, QuickRow::LocalTouch, QuickRow::LocalStick,
         QuickRow::LocalUp, QuickRow::LocalDown, QuickRow::LocalLeft, QuickRow::LocalRight, QuickRow::LocalA, QuickRow::LocalB, QuickRow::LocalSelect, QuickRow::LocalStart, QuickRow::LocalL, QuickRow::LocalR, QuickRow::LocalTurboA, QuickRow::LocalTurboB, QuickRow::LocalRumble, QuickRow::RestoreLocalControls];
 
     pub fn local_game_button(self) -> Option<GameButton> {
@@ -928,6 +933,7 @@ impl QuickRow {
             | QuickRow::SnesCore
             | QuickRow::NeoGeoBios
             | QuickRow::NeoGeoRegion
+            | QuickRow::GameLanguage
             | QuickRow::Preemptive
             | QuickRow::Rumble
             | QuickRow::LeftStick
@@ -1169,6 +1175,7 @@ impl QuickRow {
             QuickRow::LocalLayout => "Layout",
             QuickRow::LocalSwitch => "Switch Screens",
             QuickRow::LocalTouch => "Touch (Stylus)",
+            QuickRow::LocalStick => "Move with Stick",
             QuickRow::LocalRumble => "Rumble",
             QuickRow::RestoreLocalControls => "Restore controls",
             QuickRow::FastForward => "Fast Forward",
@@ -1250,6 +1257,7 @@ impl QuickRow {
             QuickRow::SnesCore => "SNES Core",
             QuickRow::NeoGeoBios => "Neo Geo BIOS",
             QuickRow::NeoGeoRegion => "Neo Geo Region",
+            QuickRow::GameLanguage => "Game Language",
             QuickRow::Preemptive => "Preemptive Frames",
             QuickRow::Ra => "RetroAchievements",
             QuickRow::RaAccount => "Account",
@@ -1640,6 +1648,10 @@ pub enum QuickValue {
     ProfileEvening,
     French,
     English,
+    German,
+    Spanish,
+    Italian,
+    LikeFloppy,
     Snes9x2005,
     Snes9x,
     Auto,
@@ -1675,7 +1687,7 @@ pub enum QuickValue {
 }
 
 impl QuickValue {
-    pub const ALL: [QuickValue; 108] = [
+    pub const ALL: [QuickValue; 112] = [
         QuickValue::Speed1_5,
         QuickValue::Speed2,
         QuickValue::Speed3,
@@ -1752,6 +1764,10 @@ impl QuickValue {
         QuickValue::ProfileEvening,
         QuickValue::French,
         QuickValue::English,
+        QuickValue::German,
+        QuickValue::Spanish,
+        QuickValue::Italian,
+        QuickValue::LikeFloppy,
         QuickValue::Snes9x2005,
         QuickValue::Snes9x,
         QuickValue::Auto,
@@ -1851,6 +1867,10 @@ impl QuickValue {
             QuickValue::ProfileEvening => "Evening",
             QuickValue::French => "Français",
             QuickValue::English => "English",
+            QuickValue::German => "Deutsch",
+            QuickValue::Spanish => "Español",
+            QuickValue::Italian => "Italiano",
+            QuickValue::LikeFloppy => "Same as Floppy",
             QuickValue::Snes9x2005 => "Snes9x 2005",
             QuickValue::Snes9x => "Snes9x",
             QuickValue::Auto => "Auto",

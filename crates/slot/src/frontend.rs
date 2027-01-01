@@ -1673,10 +1673,12 @@ impl Frontend {
 
     pub fn set_sticks(&mut self, sticks: [i16; 4]) {
         if self.session.app().has_stylus() {
-            let touch = self.session.app_mut().steer_stylus([sticks[0], sticks[1]]);
+            let (touch, sticks) = self.session.app_mut().share_ds_sticks(sticks);
+            let on = self.session.app().stick_moves();
             if let Some(emu) = self.session.emu() {
                 emu.set_touch(touch);
-                emu.set_sticks([0; 4]);
+                emu.set_stick_code(on);
+                emu.set_sticks(sticks);
             }
             return;
         }

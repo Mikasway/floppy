@@ -1,4 +1,4 @@
-//! A DS game on a console with one panel: which screen shows, and the stylus. The rows that set
+//! A DS game on a console with one panel: which screen shows, the stylus and the sticks. The rows that set
 //! it are with the game's own controls ([`game_controls_menu`]).
 
 use super::*;
@@ -14,6 +14,8 @@ pub(super) struct DsPlay {
     touching: bool,
     stylus: Stylus,
     dt: f32,
+    /// `RetroCore::stick_code` of the game.
+    code: u8,
 }
 
 impl App {
@@ -79,7 +81,40 @@ impl App {
         self.ds_play.touching = on;
     }
 
-    /// Moves the stylus by the left stick: the point the game is touched at.
+    pub fn set_stick_code(&mut self, code: u8) {
+        self.ds_play.code = code;
+    }
+
+    /// The core has a code that moves the character of this game by the stick. It writes in the
+    /// game's memory, as a cheat does. One stick alone stays the stylus.
+    pub fn has_stick_code(&self) -> bool {
+        self.has_stylus()
+            && self.right_stick
+            && self.ds_play.code != 0
+            && self.permits(crate::hardcore::Aid::Cheats)
+    }
+
+    pub fn stick_moves(&self) -> bool {
+        self.has_stick_code() && self.ds_options(false).stick
+    }
+
+    /// Who gets the sticks: the point touched, and what is left to the game. With the code on, the
+    /// right one is the stylus. A game that aims with it has it too, but while the stylus is down:
+    /// its menus want a point chosen before it touches.
+    pub fn share_ds_sticks(&mut self, [lx, ly, rx, ry]: [i16; 4]) -> (Option<(u8, u8)>, [i16; 4]) {
+        if !self.stick_moves() {
+            return (self.steer_stylus([lx, ly]), [0; 4]);
+        }
+        let touch = self.steer_stylus([rx, ry]);
+        let game = match self.ds_answers() {
+            false => [0; 4],
+            true if self.ds_play.code == 2 && touch.is_none() => [lx, ly, rx, ry],
+            true => [lx, ly, 0, 0],
+        };
+        (touch, game)
+    }
+
+    /// Moves the stylus by a stick: the point the game is touched at.
     pub fn steer_stylus(&mut self, tilt: [i16; 2]) -> Option<(u8, u8)> {
         if !self.has_stylus() || !self.ds_answers() || self.touched_screen().is_none() {
             self.ds_play.stylus.lift();

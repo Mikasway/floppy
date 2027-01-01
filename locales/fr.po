@@ -1566,6 +1566,12 @@ msgstr "BIOS Neo Geo"
 msgid "Neo Geo Region"
 msgstr "Région Neo Geo"
 
+msgid "Game Language"
+msgstr "Langue des jeux"
+
+msgid "Same as Floppy"
+msgstr "Comme Floppy"
+
 msgid "Preemptive Frames"
 msgstr "Images préemptives"
 
@@ -2571,6 +2577,9 @@ msgstr "Changer d'écran"
 
 msgid "Touch (Stylus)"
 msgstr "Toucher (stylet)"
+
+msgid "Move with Stick"
+msgstr "Déplacer au stick"
 
 msgid "Touch"
 msgstr "Toucher"

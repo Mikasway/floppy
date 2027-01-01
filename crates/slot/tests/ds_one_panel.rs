@@ -52,7 +52,11 @@ fn playing(root: &Path, stick: bool) -> Play {
     let deadline = Instant::now() + Duration::from_secs(20);
     while !matches!(p.s.app().phase(), Phase::Playing { .. }) {
         assert!(Instant::now() < deadline, "{:?}", p.s.app().phase());
-        p.step(&[]);
+        // Hardcore resumes nothing: the game is put in by hand.
+        match p.s.app().phase() {
+            Phase::Shelf => p.tap(Btn::A),
+            _ => p.step(&[]),
+        }
         std::thread::sleep(Duration::from_millis(1));
     }
     assert_eq!(p.s.app().playing_platform(), Platform::Nds);
@@ -312,6 +316,61 @@ fn the_sheet_names_the_two_buttons_as_they_are_set() {
 }
 
 #[test]
+fn a_game_with_a_code_is_moved_by_the_left_stick_and_touched_by_the_right_one() {
+    const TILTED: [i16; 4] = [9000, -8000, i16::MAX, 0];
+    let d = card(SlotState::default());
+    let mut p = playing(d.path(), true);
+    let a = p.app();
+    // `Session::update` says again what the core said: no step from here on.
+    a.set_right_stick(true);
+    assert!(!a.stick_moves(), "no code");
+    assert!(a.in_game_hidden().contains(&QuickRow::LocalStick));
+    assert_eq!(a.share_ds_sticks([0, 0, i16::MAX, 0]), (None, [0; 4]));
+    a.set_stick_code(1);
+    a.set_right_stick(false);
+    assert!(!a.stick_moves(), "one stick stays the stylus");
+    a.set_right_stick(true);
+    assert_eq!(a.share_ds_sticks(TILTED), (None, [9000, -8000, 0, 0]));
+    p.down(Btn::R2);
+    p.app().set_stick_code(1);
+    let (touch, game) = p.app().share_ds_sticks(TILTED);
+    assert!(touch.unwrap().0 > 128);
+    assert_eq!((touch.unwrap().1, game), (96, [9000, -8000, 0, 0]));
+    // A game that aims with the right stick has it but while the stylus is down.
+    p.app().set_stick_code(2);
+    let (before, game) = p.app().share_ds_sticks(TILTED);
+    assert_eq!(game, [9000, -8000, 0, 0]);
+    p.up(Btn::R2);
+    p.app().set_stick_code(2);
+    assert_eq!(p.app().share_ds_sticks(TILTED), (None, TILTED));
+    p.down(Btn::R2);
+    p.app().set_stick_code(2);
+    let (after, _) = p.app().share_ds_sticks([0; 4]);
+    assert!(after.unwrap().0 > before.unwrap().0, "the point is chosen before it touches");
+    p.up(Btn::R2);
+    p.app().set_stick_code(2);
+    let a = p.app();
+    controls(a, QuickRow::LocalStick);
+    assert_eq!(a.share_ds_sticks(TILTED), (None, [0; 4]), "the menu has the sticks");
+    assert_eq!(a.quick_value(QuickRow::LocalStick), Some(QuickValue::On));
+    press(a, Btn::Right);
+    assert_eq!(a.quick_value(QuickRow::LocalStick), Some(QuickValue::Off));
+    assert!(!a.stick_moves());
+    assert!(std::fs::read_to_string(d.path().join(FILE)).unwrap().contains("\"ds_stick\": \"off\""));
+}
+
+#[test]
+fn hardcore_leaves_the_code_off() {
+    let d = card(SlotState { ra_hardcore: true, ..SlotState::default() });
+    let mut p = playing(d.path(), true);
+    let a = p.app();
+    a.set_right_stick(true);
+    a.set_stick_code(1);
+    assert!(!a.stick_moves());
+    assert!(a.in_game_hidden().contains(&QuickRow::LocalStick));
+}
+
+#[test]
 fn a_child_switches_and_touches_but_sets_nothing() {
     let d = card(SlotState { kid_mode: KidMode::Shelves, ..SlotState::default() });
     let mut p = playing(d.path(), true);
@@ -333,7 +392,7 @@ fn two_panels_keep_l2_r2_and_the_stick_as_they_were() {
     assert!(a.left_stick_dpad());
     assert_eq!(a.steer_stylus(RIGHT), None);
     let hidden = a.in_game_hidden();
-    for row in [QuickRow::LocalLayout, QuickRow::LocalScale, QuickRow::LocalSwitch, QuickRow::LocalTouch] {
+    for row in [QuickRow::LocalLayout, QuickRow::LocalScale, QuickRow::LocalSwitch, QuickRow::LocalTouch, QuickRow::LocalStick] {
         assert!(hidden.contains(&row));
     }
     assert!(!a.buttons_here().iter().any(|l| matches!(l.does, Does::SwitchScreens | Does::TouchScreen)));

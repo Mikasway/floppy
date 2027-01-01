@@ -22,6 +22,9 @@ impl App {
                 true => QuickValue::FullScreen,
                 false => QuickValue::Fit,
             }),
+            QuickRow::LocalStick => {
+                Some(QuickValue::flag(self.ds_options(self.local_controls_console).stick))
+            }
             _ => None,
         }
     }
@@ -58,6 +61,11 @@ impl App {
         self.edit_local_controls(|options| options.set_fill(fill));
     }
 
+    pub(super) fn flip_ds_stick(&mut self) {
+        let stick = !self.ds_options(self.local_controls_console).stick;
+        self.edit_local_controls(|options| options.set_stick(stick));
+    }
+
     /// The rows that do nothing for the game in the slot.
     pub(super) fn hide_local_controls(&self, hidden: &mut Vec<QuickRow>) {
         if !self.one_panel_ds() {
@@ -68,6 +76,9 @@ impl App {
         }
         if !self.has_stylus() {
             hidden.push(QuickRow::LocalTouch);
+        }
+        if !self.has_stick_code() {
+            hidden.push(QuickRow::LocalStick);
         }
         let platform = self.playing_platform();
         hidden.extend(QuickRow::LocalScope.page().iter().filter(|row| {
@@ -166,6 +177,7 @@ impl App {
                 QuickRow::LocalScope
                     | QuickRow::LocalLayout
                     | QuickRow::LocalScale
+                    | QuickRow::LocalStick
                     | QuickRow::LocalRumble
                     | QuickRow::RestoreLocalControls
             )
@@ -183,6 +195,7 @@ impl App {
             QuickRow::LocalScope => self.local_controls_console = !self.local_controls_console,
             QuickRow::LocalLayout => self.step_ds_layout(true),
             QuickRow::LocalScale => self.flip_ds_fill(),
+            QuickRow::LocalStick => self.flip_ds_stick(),
             QuickRow::LocalRumble => {
                 let on = self.control_options(self.local_controls_console).1;
                 self.edit_local_controls(|options| options.set_rumble(!on));

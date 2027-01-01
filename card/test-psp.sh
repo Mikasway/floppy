@@ -243,6 +243,20 @@ language en_US
 rm -f "$state"
 language fr_FR
 untouched
+# The games' own language, a number of the PSP's, and back to Floppy's.
+games() { # EXPECTED LANGUAGE_OF_THE_GAMES
+	printf 'language=fr\ngame_language=%s\n' "$2" > "$state"
+	language fr_FR
+	[ "$(sed -n '/\[SystemParam\]/,$s/^GameLanguage = //p' "$ini" | tr -d '\r')" = "$1" ] \
+		|| fail "the games do not get $1 for $2: $(cat "$ini")"
+	grep -q '^Language = theirs' "$ini" || fail "another section's Language was lost: $(cat "$ini")"
+}
+games 1 en
+games 2 fr
+games 3 es
+games 4 de
+games 5 it
+games -1 floppy
 # Settings that name no language, that are empty, or that are not there at all.
 cp "$TMP/others.ini" "$ini"
 printf 'language=en\n' > "$state"
@@ -252,6 +266,18 @@ untouched
 language en_US
 rm -f "$ini"
 language en_US
+# A section name in a value or comment is just text.
+printf '\357\273\277[Other]\r\n; [General]\r\nLanguage = mine\r\n[General] extra\r\nx = [General]\r\n[General]\r\nLanguage = fr_FR\r\n' > "$ini"
+sed 's/fr_FR/en_US/' "$ini" > "$TMP/want.ini"
+AGS_SYNC=true sh "$CARD/System/external/psp-language.sh" "$state" "$ini" || fail "language update failed"
+cmp -s "$ini" "$TMP/want.ini" || fail "a mention of General counted as a section"
+# A writable directory does not give permission to replace a read-only file.
+printf '[General]\nLanguage = fr_FR\n' > "$ini"
+chmod 444 "$ini"
+AGS_SYNC=true sh "$CARD/System/external/psp-language.sh" "$state" "$ini" > "$TMP/out.log" 2>&1 \
+	&& fail "read-only settings replaced"
+grep -q 'read-only' "$TMP/out.log" && grep -qx 'Language = fr_FR' "$ini" || fail "read-only settings lost or no warning"
+chmod 644 "$ini"
 # A copy cut short (a full card) never replaces the player's settings.
 printf '[General]\nLanguage = fr_FR\nmine\n' > "$ini"
 mkdir "$TMP/bin"

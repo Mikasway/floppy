@@ -104,6 +104,12 @@ pub trait RetroCore: Send {
     fn set_touch(&mut self, _at: Option<(u8, u8)>) {}
     fn set_lid(&mut self, _shut: bool) {}
     fn set_sticks(&mut self, _sticks: [i16; 4]) {}
+    /// What a code this core has for the game gives to the sticks, once it is on: 0 with none,
+    /// 1 the character to the left one, 2 the aim to the right one too.
+    fn stick_code(&self) -> u8 {
+        0
+    }
+    fn set_stick_code(&mut self, _on: bool) {}
     /// The disc in the drive and how many the game has, when it has more than one.
     fn discs(&self) -> Option<(u32, u32)> {
         None
