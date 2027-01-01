@@ -25,6 +25,7 @@ pub enum Core {
     Nodosumi,
     #[cfg(feature = "nds")]
     MelonDs,
+    Tic80,
 }
 
 static SNES_DEFAULT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
@@ -44,7 +45,7 @@ pub fn default_snes_core() -> Core {
 
 impl Core {
     #[cfg(not(feature = "nds"))]
-    pub const ALL: [Core; 13] = [
+    pub const ALL: [Core; 14] = [
         Core::Mgba,
         Core::Gpsp,
         Core::Gambatte,
@@ -58,9 +59,10 @@ impl Core {
         Core::Fbneo,
         Core::Nestopia,
         Core::Nodosumi,
+        Core::Tic80,
     ];
     #[cfg(feature = "nds")]
-    pub const ALL: [Core; 15] = [
+    pub const ALL: [Core; 16] = [
         Core::Mgba,
         Core::Gpsp,
         Core::Gambatte,
@@ -76,6 +78,7 @@ impl Core {
         Core::Nestopia,
         Core::Nodosumi,
         Core::MelonDs,
+        Core::Tic80,
     ];
 
     pub fn as_str(&self) -> &'static str {
@@ -93,11 +96,19 @@ impl Core {
             Core::Fbneo => "fbneo",
             Core::Nestopia => "nestopia",
             Core::Nodosumi => "nodosumi",
+            Core::Tic80 => "tic80",
             #[cfg(feature = "nds")]
             Core::Dsperate => "dsperate",
             #[cfg(feature = "nds")]
             Core::MelonDs => "melonds",
         }
+    }
+
+    /// False for a core whose states hold no game in progress. TIC-80's are only its persistent
+    /// memory, the save itself: loading one would put an old save back and leave the game where
+    /// it is.
+    pub fn keeps_states(self) -> bool {
+        self != Core::Tic80
     }
 
     pub fn index(self) -> usize {
@@ -119,6 +130,7 @@ impl Core {
             Core::Fbneo => "FinalBurn Neo",
             Core::Nestopia => "Nestopia",
             Core::Nodosumi => "Nodosumi",
+            Core::Tic80 => "TIC-80",
             #[cfg(feature = "nds")]
             Core::Dsperate => "DSperate",
             #[cfg(feature = "nds")]
@@ -141,6 +153,7 @@ impl Core {
             "fbneo" => Some(Core::Fbneo),
             "nestopia" => Some(Core::Nestopia),
             "nodosumi" => Some(Core::Nodosumi),
+            "tic80" => Some(Core::Tic80),
             #[cfg(feature = "nds")]
             "dsperate" => Some(Core::Dsperate),
             #[cfg(feature = "nds")]
@@ -158,6 +171,7 @@ impl Core {
             Core::Gambatte => matches!(platform, Platform::Gb | Platform::Gbc),
             Core::Pcsx => platform == Platform::Ps1,
             Core::Nodosumi => platform == Platform::Dc,
+            Core::Tic80 => platform == Platform::Tic80,
             Core::Snes9x | Core::Snes9x2005 => platform == Platform::Snes,
             Core::Fceumm | Core::Nestopia => platform == Platform::Nes,
             Core::Ppsspp => platform == Platform::Psp,
@@ -174,6 +188,7 @@ impl Core {
             Platform::Gb | Platform::Gbc => [Core::Mgba, Core::Gambatte],
             Platform::Ps1 => [Core::Pcsx, Core::Pcsx],
             Platform::Dc => [Core::Nodosumi, Core::Nodosumi],
+            Platform::Tic80 => [Core::Tic80, Core::Tic80],
             Platform::Snes => [Core::Snes9x2005, Core::Snes9x],
             Platform::Nes => [Core::Nestopia, Core::Fceumm],
             Platform::Psp => [Core::Ppsspp, Core::Ppsspp],
@@ -206,6 +221,7 @@ pub fn core_for_platform(root: &Path, stem: &str, platform: Platform, gb_core: C
             Platform::Gb | Platform::Gbc if gb_core.runs(platform) => gb_core,
             Platform::Ps1 => Core::Pcsx,
             Platform::Dc => Core::Nodosumi,
+            Platform::Tic80 => Core::Tic80,
             Platform::Snes => snes_core_for(root, stem),
             Platform::Nes => nes_core_for(root, stem),
             Platform::Psp => Core::Ppsspp,

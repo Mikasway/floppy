@@ -122,6 +122,7 @@ struct Shared {
     drawing_code_on: AtomicBool,
     /// The disc in the drive (low half) and how many there are (high half); 0 for one disc.
     discs: AtomicU64,
+    closed_itself: AtomicBool,
     speed: AtomicU8,
     observed: AtomicU8,
     state: AtomicU8,
@@ -246,6 +247,7 @@ impl EmuHandle {
             drawing_code: AtomicBool::new(false),
             drawing_code_on: AtomicBool::new(false),
             discs: AtomicU64::new(0),
+            closed_itself: AtomicBool::new(false),
             speed: AtomicU8::new(Speed::Paused as u8),
             observed: AtomicU8::new(Speed::Paused as u8),
             state: AtomicU8::new(CoreState::Loading as u8),
@@ -483,6 +485,11 @@ impl EmuHandle {
 
     pub fn set_stick_code(&self, on: bool) {
         self.shared.stick_code_on.store(on, Ordering::Relaxed);
+    }
+
+    /// The game closed by itself (`RetroCore::closed_itself`).
+    pub fn closed_itself(&self) -> bool {
+        self.shared.closed_itself.load(Ordering::Relaxed)
     }
 
     /// The disc in the drive and how many the game has, for a game on more than one.
@@ -1149,6 +1156,7 @@ impl Worker {
                 }
                 flush_outbound(&mut transport, &link);
                 self.publish(core.video_xrgb8888());
+                self.shared.closed_itself.store(core.closed_itself(), Ordering::Relaxed);
                 self.frame_done(served);
 
                 since_snapshot += 1;

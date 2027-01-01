@@ -25,7 +25,7 @@ pub fn size(platform: Platform) -> (u32, u32) {
         Platform::Nds => (DS_W, DS_H),
         Platform::Ps1 | Platform::Dc => (GB_W, GB_W),
         // 4:3, as the front of its CD case.
-        Platform::Port => (GB_W, 768),
+        Platform::Port | Platform::Tic80 => (GB_W, 768),
         Platform::Snes => (W, H),
         Platform::Nes => (GB_W, GB_H),
         Platform::Psp => (W, H),

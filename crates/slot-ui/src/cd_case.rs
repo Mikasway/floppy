@@ -58,6 +58,8 @@ const PC: Skin = Skin {
     spine_name: None,
     matte_spine: false,
 };
+/// A game for a computer that never was: the PC's case, under its own name.
+const TIC80: Skin = Skin { format: "TIC-80", ..PC };
 const PS1: Skin = Skin {
     frame: [196, 204, 214],
     edge: [70, 76, 86],
@@ -83,13 +85,14 @@ fn skin(platform: Platform) -> &'static Skin {
     match platform {
         Platform::Ps1 => &PS1,
         Platform::Dc => &DC,
+        Platform::Tic80 => &TIC80,
         _ => &PC,
     }
 }
 
 /// Whether the console's games come in the CD case.
 pub fn in_case(platform: Platform) -> bool {
-    platform == Platform::Port || disc_case(platform)
+    matches!(platform, Platform::Port | Platform::Tic80) || disc_case(platform)
 }
 
 /// Whether they do and have a picture for the case and another for the disc: a PC game has one
@@ -914,7 +917,7 @@ mod tests {
 
     #[test]
     fn the_spine_is_the_same_shut_and_open() {
-        for platform in [Platform::Port, Platform::Ps1, Platform::Dc] {
+        for platform in [Platform::Port, Platform::Tic80, Platform::Ps1, Platform::Dc] {
             let shut = case_shut(platform, None, "Game");
             let open = tray(skin(platform), &shut);
             for y in 0..CASE_H as usize {

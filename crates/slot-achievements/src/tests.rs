@@ -1200,7 +1200,7 @@ fn home_console_hashes_skip_dump_headers_like_rcheevos() {
             "{ext}"
         );
     }
-    for console in [1, 3, 4, 5, 6, 7, 11, 12, 15, 18, 27, 40, 41] {
+    for console in [1, 3, 4, 5, 6, 7, 11, 12, 15, 18, 27, 40, 41, 65] {
         assert!(supported_console(console), "{console}");
     }
     assert!(!supported_console(2) && !supported_console(78));

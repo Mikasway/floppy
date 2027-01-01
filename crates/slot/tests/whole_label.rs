@@ -157,8 +157,8 @@ fn the_four_edges_are_on_the_cart_of_every_system() {
 #[test]
 fn as_it_came_a_strip_is_cut() {
     for_each_game(|dir, cart| {
-        // The case of a port shows any picture whole.
-        if cart.platform != Platform::Port {
+        // The case of a port or a TIC-80 game shows any picture whole.
+        if !matches!(cart.platform, Platform::Port | Platform::Tic80) {
             let face = drawn(dir, cart, &framed(100, 450));
             assert!(!is_whole(&face, (100, 450)), "{}", cart.stem);
         }
