@@ -12,6 +12,7 @@
 # included. Every script language of TIC-80 is in but three: Ruby and Janet, whose builds need Ruby
 # and make on this computer, and Forth, which TIC-80 leaves out because it can reach any memory.
 set -eu
+RECIPE=$(cd "$(dirname "$0")" && pwd)
 WORK=${1:?usage: $0 WORKDIR [TARGET]}
 TARGET=${2:-aarch64-linux-gnu.2.31}
 TAG=v1.4.1
@@ -40,6 +41,12 @@ aarch64-*) SYSTEM=Linux CPU="-mcpu=cortex_a53" EXT=so ;;
 *windows*) SYSTEM=Windows CPU="" EXT=dll LIBS="$LIBS dlfcn dirent naett" ;;
 *) SYSTEM=Linux CPU="" EXT=so ;;
 esac
+LINK="-s"
+# check-so.sh says why.
+if [ "$EXT" = so ]; then
+	LINK="$LINK -Wl,-z,nodelete"
+	command -v readelf > /dev/null || { echo "readelf not found" >&2; exit 1; }
+fi
 
 mkdir -p "$WORK/out"
 cd "$WORK"
@@ -101,9 +108,10 @@ cmake -S "$SRC" -B "$BUILD" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$HERE/toolchain.cma
 	-DCMAKE_BUILD_TYPE=Release -DBUILD_LIBRETRO=ON -DBUILD_SOKOL=OFF -DBUILD_SDL=OFF \
 	-DBUILD_TOOLS=OFF -DBUILD_EDITORS=OFF -DBUILD_SURF=OFF \
 	-DBUILD_WITH_ALL=ON -DBUILD_WITH_RUBY=OFF -DBUILD_WITH_JANET=OFF \
-	-DCMAKE_SHARED_LINKER_FLAGS=-s
+	-DCMAKE_SHARED_LINKER_FLAGS="$LINK"
 ninja -C "$BUILD" -j "${JOBS:-4}" tic80_libretro
 find "$BUILD" -name "tic80_libretro.$EXT" -exec cp {} "out/tic80_libretro.$EXT" \;
+[ "$EXT" != so ] || sh "$RECIPE/check-so.sh" "out/tic80_libretro.so"
 {
 	echo "commit=$COMMIT"
 	echo "source=https://github.com/nesbox/TIC-80/tree/$COMMIT"
