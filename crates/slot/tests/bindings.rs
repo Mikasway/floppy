@@ -677,6 +677,11 @@ fn a_shelf_key_is_only_checked_against_shelf_keys() {
     tap(&mut s, &mut now, Btn::A);
     step(&mut s, &mut now, &[RawEvent::Down(Btn::B)]);
     step(&mut s, &mut now, &[RawEvent::Up(Btn::B)]);
+    assert!(!s.app().capturing());
+    assert_eq!(
+        read_carousel(d.path()).get(CarouselAction::NextShelf),
+        Binding::plain(Device::B)
+    );
     assert_eq!(s.app().toast(), None, "the console B counted as a clash");
     assert_eq!(s.app().quick_menu(), Some(QuickRow::ShelfNext));
     tap(&mut s, &mut now, Btn::A);

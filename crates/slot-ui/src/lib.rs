@@ -250,7 +250,7 @@ pub use power_menu::{
 };
 pub use list_parts::LabelCuts;
 pub use quick_menu::{
-    clock_legend_faces, core_button_legends, delete_legends, draw_menu_ground,
+    capture_cancel_legend, clock_legend_faces, core_button_legends, delete_legends, draw_menu_ground,
     fetch_choice_legends, fetch_legends, fetch_skip_legend, leave_word, link_button_legends,
     picking_legend_faces, print_stop_legend, prompt_legends, quick_description_face,
     quick_label_face, quick_legend_faces, quick_name_face, quick_placeholder_face,
