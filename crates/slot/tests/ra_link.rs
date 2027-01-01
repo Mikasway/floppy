@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use common::slow_net::{through, Net};
 use slot::app::{App, GameMenu, KeyboardFor, LinkRow};
 use slot::link_net::Cancel;
 use slot::link_packet::MAX_REFUSED;
@@ -444,12 +445,27 @@ fn command_after_pong(s: &mut TcpStream) -> u32 {
     }
 }
 
-/// The seats, a pause, a check, the settings, the chat: a host may go on with these all day.
+/// The seats, a pause, a check, the settings, the chat: a host may go on with these all day, each
+/// in the size RetroArch gives it. Those a packet game should not see are let through at any size.
 #[test]
 fn what_a_host_says_to_its_players_never_ends_the_game() {
     let (at, _host) = Host::default().open(|mut s, _| {
-        for command in [0x26, 0x27, 0x40, 0x43, 0x44, 0x45, 0x46, 0x1000, 0x1101, 0x2000, 0x2001] {
-            let one = [words(&[command, 8]), vec![9; 8]].concat();
+        for (command, len) in [
+            (0x26, 60),
+            (0x27, 4),
+            (0x1000, 33),
+            (0x1000, 127),
+            (0x1101, 0),
+            (0x2000, 4),
+            (0x2001, 8),
+            (0x40, 8),
+            (0x43, 32),
+            (0x44, 0),
+            (0x45, 4),
+            (0x46, 4),
+            (0x46, 9),
+        ] {
+            let one = [words(&[command, len]), vec![9; len as usize]].concat();
             s.write_all(&one.repeat(MAX_REFUSED as usize * 2)).unwrap();
         }
         s.write_all(&packet(0, b"still here")).unwrap();
@@ -461,11 +477,79 @@ fn what_a_host_says_to_its_players_never_ends_the_game() {
 }
 
 #[test]
+fn a_known_command_of_another_size_counts_as_unknown() {
+    for (command, len) in [
+        (0x26, 59),
+        (0x27, 5),
+        (0x1000, 32),
+        (0x1000, 128),
+        (0x1101, 1),
+        (0x2000, 8),
+        (0x2001, 4),
+    ] {
+        let (at, _host) = Host::default().open(move |mut s, _| {
+            let one = [words(&[command, len]), vec![9; len as usize]].concat();
+            s.write_all(&one.repeat(MAX_REFUSED as usize)).unwrap();
+            s
+        });
+        let link = joined(at);
+        until("the end of the link", || link.is_closed());
+        assert!(link.gave_up() && !link.peer_ended(), "{command:x} of {len}");
+    }
+}
+
+/// The end of the handshake keeps to what the game itself does.
+#[test]
+fn the_wait_for_a_seat_has_the_bounds_of_the_game() {
+    let unknown = words(&[0x7777, 0]);
+    for chatter in [
+        packet(0, &[0; MAX_PACKET + 1]),
+        [words(&[0x7777, 65 * 1024]), vec![0; 65 * 1024]].concat(),
+        unknown.repeat(MAX_REFUSED as usize),
+    ] {
+        let host = Host {
+            chatter,
+            ..Host::default()
+        };
+        let (at, _host) = host.open(|s, _| s);
+        assert_eq!(join(at, &me(), &Cancel::new()).err(), Some(RaFail::Refused));
+    }
+    let host = Host {
+        chatter: [packet(0, &[0; MAX_PACKET]), unknown.repeat(MAX_REFUSED as usize - 1)].concat(),
+        ..Host::default()
+    };
+    let (at, _host) = host.open(|s, _| s);
+    assert!(join(at, &me(), &Cancel::new()).is_ok());
+}
+
+/// A piece at a time does not earn a command more time.
+#[test]
+fn a_command_that_never_ends_closes_the_link() {
+    let (at, _host) = Host::default().open(|mut s, _| {
+        s.write_all(&words(&[NETPACKET, 100, 0])).unwrap();
+        while s.write_all(&[0]).is_ok() {
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    });
+    let mut link = joined(at);
+    let began = Instant::now();
+    while !link.is_closed() {
+        assert!(began.elapsed() < Duration::from_secs(25), "still waiting for the end of it");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(
+        began.elapsed() > Duration::from_secs(15),
+        "a slow network was not given its time"
+    );
+    assert_eq!(link.try_recv(), None);
+}
+
+#[test]
 fn what_comes_in_is_read_at_a_bounded_pace() {
     let (at, _host) = Host::default().open(|mut s, _| {
         // Two megabytes of chat, then a packet.
-        let chat = [words(&[0x1000, 1000]), vec![b'a'; 1000]].concat();
-        s.write_all(&chat.repeat(2100)).unwrap();
+        let chat = [words(&[0x1000, 127]), vec![b'a'; 127]].concat();
+        s.write_all(&chat.repeat(15_600)).unwrap();
         s.write_all(&packet(0, b"after")).unwrap();
         s
     });
@@ -473,47 +557,6 @@ fn what_comes_in_is_read_at_a_bounded_pace() {
     let began = Instant::now();
     assert_eq!(next(&mut link), b"after");
     assert!(began.elapsed() >= Duration::from_secs(3), "{:?}", began.elapsed());
-}
-
-/// `at` reached through a slow network: `trip` there and back, and once a second nothing moves for
-/// `hold`, then all of it at once.
-fn slowly(at: SocketAddrV4, trip: Duration, hold: Duration) -> SocketAddrV4 {
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-    let SocketAddr::V4(here) = listener.local_addr().unwrap() else {
-        unreachable!()
-    };
-    std::thread::spawn(move || {
-        let (near, _) = listener.accept().unwrap();
-        let far = TcpStream::connect(at).unwrap();
-        let began = Instant::now();
-        for (mut from, mut to) in [(near.try_clone().unwrap(), far.try_clone().unwrap()), (far, near)] {
-            to.set_nodelay(true).unwrap();
-            let (tx, rx) = std::sync::mpsc::channel::<(Instant, Vec<u8>)>();
-            std::thread::spawn(move || {
-                let mut b = [0; 4096];
-                while let Ok(n @ 1..) = from.read(&mut b) {
-                    let mut due = Instant::now() + trip / 2;
-                    let into = Duration::from_nanos((due - began).subsec_nanos() as u64);
-                    if into < hold {
-                        due += hold - into;
-                    }
-                    if tx.send((due, b[..n].to_vec())).is_err() {
-                        return;
-                    }
-                }
-            });
-            std::thread::spawn(move || {
-                for (due, bytes) in rx {
-                    std::thread::sleep(due.saturating_duration_since(Instant::now()));
-                    if to.write_all(&bytes).is_err() {
-                        return;
-                    }
-                }
-                let _ = to.shutdown(std::net::Shutdown::Both);
-            });
-        }
-    });
-    here
 }
 
 /// Seen from the computer over one made-up game.
@@ -561,7 +604,13 @@ fn play_at_a_distance(trip: Duration, hold: Duration, frames: u32) -> Played {
         }
         hearing.join().unwrap()
     });
-    let mut link = slot::link_guard::Guarded::new(Box::new(joined(slowly(at, trip, hold))));
+    let net = Net {
+        trip,
+        hold,
+        ..Net::default()
+    };
+    let (at, _line) = through(at, net);
+    let mut link = slot::link_guard::Guarded::new(Box::new(joined(at)));
     // Asked at once: the room's own answer is on its way.
     link.send(0, &radio(1, 7, vec![0; 4]));
     let (mut heard, mut heap) = (0, 0);
