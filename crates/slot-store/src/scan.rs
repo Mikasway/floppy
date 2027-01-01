@@ -79,6 +79,7 @@ pub fn scan_platform(root: &Path, platform: Platform) -> Result<Vec<Cart>, Store
 
 fn scan_of(root: &Path, platforms: &[Platform]) -> Result<Vec<Cart>, StoreError> {
     let shells = crate::cart_shell::load(root);
+    let forms = crate::cart_form::Forms::load(root);
     let mut carts = Vec::new();
     for platform in platforms.iter().copied() {
         let dir = root.join("Games").join(platform.dir_name());
@@ -127,7 +128,10 @@ fn scan_of(root: &Path, platforms: &[Platform]) -> Result<Vec<Cart>, StoreError>
                 stem: stem.to_string(),
                 title: String::new(),
                 code: String::new(),
-                shell: shells.get(&crate::cart_shell::key(stem)).copied(),
+                shell: crate::with_form(
+                    shells.get(&crate::cart_shell::key(stem)).copied(),
+                    forms.get(platform, stem).flatten(),
+                ),
                 tags: Vec::new(),
                 label,
                 rom,

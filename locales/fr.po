@@ -1104,6 +1104,51 @@ msgstr "Filtre : Simpletex"
 msgid "Shape"
 msgstr "Forme"
 
+msgid "American"
+msgstr "Américaine"
+
+msgid "Another One"
+msgstr "Une autre"
+
+msgid "Box Art"
+msgstr "Jaquette"
+
+msgid "British"
+msgstr "Britannique"
+
+msgid "Current One"
+msgstr "Actuelle"
+
+msgid "Earlier One"
+msgstr "Précédente"
+
+msgid "European"
+msgstr "Européenne"
+
+msgid "French"
+msgstr "Française"
+
+msgid "German"
+msgstr "Allemande"
+
+msgid "Italian"
+msgstr "Italienne"
+
+msgid "No Box Art"
+msgstr "Aucune"
+
+msgid "Spanish"
+msgstr "Espagnole"
+
+msgid "Europe and America"
+msgstr "Europe et Amérique"
+
+msgid "Europe and Japan"
+msgstr "Europe et Japon"
+
+msgid "Japanese"
+msgstr "Japonaise"
+
 msgid "Sharp"
 msgstr "Net"
 
@@ -2795,6 +2840,19 @@ msgstr "Cassette..."
 #. template
 msgid "Vol. {n}"
 msgstr "Vol. {n}"
+
+msgid "Stay on the TV?"
+msgstr "Rester sur la télé ?"
+
+#. template
+msgid "Back to the console in {n} s"
+msgstr "Retour à la console dans {n} s"
+
+msgid "Stay"
+msgstr "Rester"
+
+msgid "Console"
+msgstr "Console"
 
 msgid "Bluetooth Headset"
 msgstr "Casque Bluetooth"

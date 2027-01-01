@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use slot_store::gb::Class;
-use slot_store::{Cart, Platform, ShellFinish};
+use slot_store::{Cart, Outline, Platform, ShellFinish};
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Finish {
@@ -86,7 +86,7 @@ pub fn shell_for(cart: &Cart) -> Shell {
         Platform::Nds => gba_shell_for(""),
         Platform::Ps1 | Platform::Dc | Platform::Psp | Platform::Port | Platform::Tic80 => gba_shell_for(""),
         Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
-            match crate::home::home_pick_labelled(cart.platform, &cart.stem, cart.label.as_deref()) {
+            match crate::home::home_pick_of(cart) {
                 Some((_, colour, true)) => shell(colour, Finish::Glitter),
                 Some((_, colour, false)) => shell(colour, Finish::Solid),
                 None => DEFAULT_SHELL,
@@ -121,7 +121,8 @@ fn gba_code(cart: &Cart) -> String {
 }
 
 fn chosen_shell(cart: &Cart) -> Option<Shell> {
-    let choice = cart.shell?;
+    // A form alone gives no colour: the cartridge has its own.
+    let choice = cart.shell.filter(|s| !matches!(s.outline, Outline::Form { painted: false, .. }))?;
     let finish = match choice.finish {
         ShellFinish::Solid | ShellFinish::Gloss => Finish::Solid,
         ShellFinish::Clear => Finish::Translucent,

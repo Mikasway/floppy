@@ -25,7 +25,7 @@ use crate::prefetch::Prefetch;
 use crate::print_scene::Cue;
 use crate::save_backup::daily::DayCopy;
 use crate::save_shelter::Place;
-use crate::second_pad::Pads;
+use crate::second_pad::{presses, Pads, GUIDE};
 
 pub struct Session {
     root: PathBuf,
@@ -43,6 +43,8 @@ pub struct Session {
     pad: Pad,
     /// A gamepad plugged into the console, and what it holds down.
     second: Option<ButtonMask>,
+    /// What of it went in as the console's own buttons: see [`Self::steer`].
+    steered: u16,
     /// The buttons of a phone, read once a frame.
     phone: Option<ButtonMask>,
     sent: u16,
@@ -86,6 +88,7 @@ impl Session {
             captured: Vec::new(),
             pad: Pad::default(),
             second: None,
+            steered: 0,
             phone: None,
             sent: 0,
             rewinding: false,
@@ -273,6 +276,8 @@ impl Session {
     }
 
     pub fn feed(&mut self, events: impl IntoIterator<Item = RawEvent>, now: Millis) {
+        let steered = self.steer();
+        let events = events.into_iter().chain(steered);
         let mut actions = Vec::new();
         let latched = self.gestures.ff_latched();
         self.gestures.set_context(self.app.input_context());
@@ -332,10 +337,23 @@ impl Session {
         }
     }
 
+    /// On a TV the gamepad is the console's own buttons, menus and shelf included: the console may
+    /// be out of reach. Not while it plays the first port by itself, or the console's buttons
+    /// would play it too; its middle button still opens the menu.
+    fn steer(&mut self) -> Vec<RawEvent> {
+        let pad = self.second.filter(|_| self.app.on_tv()).unwrap_or_default().0;
+        let now = match self.app.second_pad_plays() && self.playing() {
+            true => pad & GUIDE,
+            false => pad,
+        };
+        presses(std::mem::replace(&mut self.steered, now), now)
+    }
+
     /// The buttons of a second player's pad on this console, `None` when it is unplugged. It only
-    /// plays: slot's shortcuts and menus stay on the console's own buttons.
+    /// plays: slot's shortcuts and menus stay on the console's own buttons, but on a TV.
     pub fn set_second_pad(&mut self, pad: Option<ButtonMask>) {
         self.second = pad;
+        self.app.set_tv_pad(pad.is_some() && self.app.on_tv());
         self.app.set_second_pad(pad.or(self.phone).is_some());
     }
 

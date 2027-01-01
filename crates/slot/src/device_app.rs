@@ -7,8 +7,11 @@ use slot::input::DeviceInput;
 use slot::pacer::Pacer;
 use slot::panel_turn::{panel_turn, PanelTurn};
 use slot::screen::Screen;
+use slot::tv_mode::TvMode;
+use slot::tv_question::TvQuestion;
 use slot::update_trial::Trial;
 use slot_gfx::{Compositor, DsPass, DsScreen, FbdevSurface, KmsSurface, Surface};
+use slot_input::InputSource;
 use slot_power::{trace_first_frame, DevicePlatform};
 
 const CARD: &str = "/mnt/sdcard";
@@ -24,6 +27,8 @@ pub fn run() {
     let _ = std::thread::Builder::new()
         .name("slot-fonts".into())
         .spawn(slot_ui::warm_fonts);
+    // A TV already there: the sound opens on it.
+    let mut tv = TvMode::open();
     let audio = std::thread::Builder::new()
         .name("slot-audio-open".into())
         .spawn(slot::audio::opened_sink);
@@ -87,6 +92,9 @@ pub fn run() {
     slot::boot_time::mark("audio");
     let mut frontend = Frontend::boot_with(Box::new(platform), sink);
     frontend.set_device(slot::baseos::var("BASEOS_TARGET"));
+    if tv.as_ref().is_some_and(TvMode::on) {
+        frontend.set_tv(true);
+    }
     slot::boot_time::mark("frontend");
     let target = slot::baseos::var("BASEOS_TARGET").unwrap_or_default();
     let keymap = slot::input::evdev::Keymap::of_system();
@@ -142,6 +150,7 @@ pub fn run() {
     let (mut repeats, mut shown_at) = (0u32, None::<Instant>);
     let mut stages = Stages::default();
     let mut bottom_blank = false;
+    let mut question = None;
     let mut guide_drawn = None;
     #[cfg(target_os = "linux")]
     slot::watchdog::start();
@@ -154,6 +163,36 @@ pub fn run() {
             frontend.frames_published(),
             matches!(frontend.app().phase(), slot::app::Phase::Playing { .. }),
         );
+        if let Some(tv) = tv.as_mut() {
+            if tv.poll(Instant::now(), frontend.app().may_go_to_tv()) {
+                frontend.set_tv(tv.on());
+                pacer = Pacer::new();
+            }
+            if tv.asking() && drawn && !slot::crash::stopping() {
+                let pad = input.pad().unwrap_or_default().0;
+                let asked = question.get_or_insert_with(|| TvQuestion::new(Instant::now(), pad));
+                let mut events = input.poll(frontend.now());
+                let answer = asked.hear(&mut events, pad, Instant::now());
+                input.give_back(events);
+                let faces = asked.faces(&mut compositor, Instant::now());
+                frontend.render_tv_question(&mut compositor, window, faces);
+                let answer = match surface.swap() {
+                    Ok(()) => answer,
+                    Err(e) => {
+                        eprintln!("slot: tv: {e}");
+                        Some(false)
+                    }
+                };
+                if let Some(stays) = answer {
+                    tv.answer(stays);
+                    frontend.set_tv(tv.on());
+                    pacer = Pacer::new();
+                }
+                std::thread::sleep(MIN_FRAME);
+                continue;
+            }
+            question = None;
+        }
         let began = Instant::now();
         input.steer_with_stick(frontend.app().left_stick_dpad());
         frontend.set_second_pad(input.pad());
@@ -176,6 +215,7 @@ pub fn run() {
         }
         if frontend.relaunching() {
             frontend.relaunch();
+            leave_tv(&mut tv);
             return;
         }
         if frontend.repairing() {
@@ -188,6 +228,7 @@ pub fn run() {
         if slot::crash::stopping() {
             eprintln!("slot: told to stop, saving first");
             frontend.stop();
+            leave_tv(&mut tv);
             return;
         }
         let late = frontend.step_emulator(pacer.period(), STEP_TIMEOUT);
@@ -209,6 +250,10 @@ pub fn run() {
         if let Err(e) = surface.swap() {
             eprintln!("slot: {e}");
             frontend.stop();
+            // No second try on a TV that cannot be drawn on.
+            if let Some(tv) = tv.as_mut().filter(|tv| tv.on()) {
+                tv.answer(false);
+            }
             return;
         }
         let swap_took = swap.elapsed();
@@ -285,6 +330,12 @@ pub fn run() {
         if let Some(left) = MIN_FRAME.checked_sub(began.elapsed()) {
             std::thread::sleep(left);
         }
+    }
+}
+
+fn leave_tv(tv: &mut Option<TvMode>) {
+    if let Some(tv) = tv {
+        tv.leave();
     }
 }
 

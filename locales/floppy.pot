@@ -1104,6 +1104,51 @@ msgstr ""
 msgid "Shape"
 msgstr ""
 
+msgid "American"
+msgstr ""
+
+msgid "Another One"
+msgstr ""
+
+msgid "Box Art"
+msgstr ""
+
+msgid "British"
+msgstr ""
+
+msgid "Current One"
+msgstr ""
+
+msgid "Earlier One"
+msgstr ""
+
+msgid "European"
+msgstr ""
+
+msgid "French"
+msgstr ""
+
+msgid "German"
+msgstr ""
+
+msgid "Italian"
+msgstr ""
+
+msgid "No Box Art"
+msgstr ""
+
+msgid "Spanish"
+msgstr ""
+
+msgid "Europe and America"
+msgstr ""
+
+msgid "Europe and Japan"
+msgstr ""
+
+msgid "Japanese"
+msgstr ""
+
 msgid "Sharp"
 msgstr ""
 
@@ -2793,6 +2838,19 @@ msgstr ""
 
 #. template
 msgid "Vol. {n}"
+msgstr ""
+
+msgid "Stay on the TV?"
+msgstr ""
+
+#. template
+msgid "Back to the console in {n} s"
+msgstr ""
+
+msgid "Stay"
+msgstr ""
+
+msgid "Console"
 msgstr ""
 
 msgid "Bluetooth Headset"

@@ -1,8 +1,8 @@
 //! Which console's slot the bar shows.
 
 use slot_gfx::TexId;
-use slot_store::Platform;
-use slot_ui::{home_pick, ConsoleSlot};
+use slot_store::{Cart, Platform};
+use slot_ui::{home_mould_of, ConsoleSlot};
 
 use crate::app::App;
 
@@ -15,11 +15,11 @@ impl App {
             return self.console_slot;
         };
         let mould = match cart.platform {
-            // Its picture tells the Famicom; until it lands, its name.
+            // Its picture tells the Famicom; until it lands, its name or the form chosen.
             Platform::Nes => self
                 .shelf()
                 .mould_of(&cart.stem)
-                .or_else(|| home_pick(cart.platform, &cart.stem).map(|(mould, ..)| mould)),
+                .or_else(|| home_mould_of(&Cart { label: None, ..cart.clone() })),
             _ => None,
         };
         ConsoleSlot::of(cart.platform, mould)

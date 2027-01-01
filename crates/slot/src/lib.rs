@@ -11,6 +11,8 @@ pub mod alarm_face;
 pub mod app;
 mod hardcore;
 mod idle_tv;
+pub mod tv_mode;
+pub mod tv_question;
 #[cfg(target_os = "linux")]
 pub mod watchdog;
 pub mod art;
@@ -167,6 +169,7 @@ pub mod collection_list;
 pub mod status_list;
 pub mod studio;
 pub mod studio_faces;
+pub mod studio_fronts;
 pub mod studio_view;
 pub mod thumb;
 pub mod unwrap_scene;

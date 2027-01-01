@@ -27,6 +27,9 @@ Emulation
 Underlying OS
 :   [BaseOS](https://github.com/pvaibhav/BaseOS) by [Prashant Vaibhav](https://github.com/pvaibhav)
 
+Picture on a TV
+:   The switch of the display driver, from [unslot](https://github.com/cloudwithax/unslot) and [slotPlus](https://github.com/nelynes/slotPlus), under GPL-3.0, after [NextUI](https://github.com/pvaibhav/NextUI) for the H700
+
 </div>
 
 ## Screen

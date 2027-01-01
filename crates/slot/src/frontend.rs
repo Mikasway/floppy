@@ -208,7 +208,7 @@ struct StudioSync {
     chips_for: Option<[u8; 3]>,
     gen: u64,
     last: Option<crate::studio_faces::PreviewJob>,
-    face_slots: [Option<TexId>; 4],
+    face_slots: [Option<TexId>; 5],
     bare: Option<TexId>,
     under: [Option<TexId>; 2],
     chips: Option<TexId>,
@@ -227,7 +227,7 @@ impl StudioSync {
             last: None,
             hand: [None; 6],
             marker_ink: None,
-            face_slots: [None; 4],
+            face_slots: [None; 5],
             bare: None,
             under: [None; 2],
             chips: None,
@@ -309,6 +309,7 @@ fn sync_studio(app: &mut App, compositor: &mut Compositor, st: &mut StudioSync) 
                     LabelKind::Real => 1,
                     LabelKind::Logo => 2,
                     LabelKind::Hand => 3,
+                    LabelKind::Case => 4,
                 };
                 let (w, h) = (faces.bare.w, faces.bare.h);
                 let mut texes = Vec::new();
@@ -1706,6 +1707,30 @@ impl Frontend {
         self.session.set_second_pad(pad);
     }
 
+    /// The picture is on a TV, or back on the console. Nobody played while it moved.
+    pub fn set_tv(&mut self, on: bool) {
+        self.session.app_mut().set_tv(on);
+        self.last = Instant::now();
+    }
+
+    /// The question asked on the TV, in place of everything else: the game waits behind it.
+    pub fn render_tv_question(
+        &mut self,
+        compositor: &mut Compositor,
+        window: (u32, u32),
+        faces: &[(TexId, u32, u32)],
+    ) {
+        compositor.fit(window);
+        compositor.set_shake(0.0);
+        compositor.set_screen_power(1.0);
+        compositor.begin_frame();
+        self.draws.clear();
+        self.session.app().draw_tv_question(faces, &mut self.draws);
+        compositor.draw_list(&self.draws);
+        compositor.end_frame(window);
+        self.last = Instant::now();
+    }
+
     pub fn set_ds_touch(&mut self, at: Option<(u8, u8)>) {
         self.session.app_mut().touch_below(at);
         // On one panel the stylus touches (`set_sticks`).
@@ -1744,7 +1769,7 @@ impl Frontend {
         self.session.update(dt);
     }
 
-    fn now(&self) -> Millis {
+    pub fn now(&self) -> Millis {
         self.start.elapsed().as_millis() as Millis
     }
 
