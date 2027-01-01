@@ -866,7 +866,7 @@ fn console_covers(
     landed: &mut usize,
     missed: &mut Vec<String>,
 ) -> bool {
-    let mut lists: Vec<(Platform, Option<Vec<String>>)> = Vec::new();
+    let mut lists = std::collections::HashMap::new();
     let mut photos: Vec<(&'static str, cart_photos::PhotoIndex)> = Vec::new();
     'carts: for cart in consoles {
         if cancelled() {
@@ -879,20 +879,13 @@ fn console_covers(
             });
             continue;
         }
-        let mut front = false;
-        if fronts::wanted(root, cart) {
-            if !lists.iter().any(|(p, _)| *p == cart.platform) {
-                lists.push((cart.platform, covers::names(root, cart.platform, &fetch).ok()));
+        let front = match fronts::fetch(root, cart, &mut lists, &fetch) {
+            Ok(landed) => landed,
+            Err(e) => {
+                let _ = tx.send(ArtEvent::Failed(e));
+                return false;
             }
-            let names = lists.iter().find(|(p, _)| *p == cart.platform).and_then(|(_, n)| n.as_deref());
-            front = match fronts::fetch(root, cart, names.unwrap_or_default(), &fetch) {
-                Ok(landed) => landed,
-                Err(e) => {
-                    let _ = tx.send(ArtEvent::Failed(e));
-                    return false;
-                }
-            };
-        }
+        };
         // The run ends there, but the front that landed is told.
         let lost = |e: UpdateFail| {
             if front {
@@ -979,14 +972,9 @@ fn console_covers(
             });
             continue;
         }
-        if !lists.iter().any(|(p, _)| *p == cart.platform) {
-            let names = covers::names(root, cart.platform, &fetch).ok();
-            lists.push((cart.platform, names));
-        }
         let names = lists
-            .iter()
-            .find(|(p, _)| *p == cart.platform)
-            .and_then(|(_, n)| n.as_deref());
+            .entry(cart.platform)
+            .or_insert_with(|| covers::names(root, cart.platform, &fetch).ok());
         let got = match names {
             Some(names) => covers::fetch_one(root, cart, names, replace, &fetch),
             None => covers::Got::Missed,
@@ -1063,6 +1051,38 @@ mod console_covers_tests {
             vec![ArtEvent::Missed {
                 stem: BLOCKED.into()
             }]
+        );
+    }
+
+    #[test]
+    fn a_batch_gets_the_sets_front_before_asking_libretro() {
+        let _alone = floppy_set::alone_with_the_set();
+        let d = tempfile::tempdir().unwrap();
+        let game = disc("Alundra");
+        let fetch = |url: &str| match url.strip_prefix(floppy_set::FLOPPY_ART) {
+            Some("PS1.json") => Ok(br#"{"Alundra":{"box":"files/ab/front.webp"}}"#.to_vec()),
+            Some("files/ab/front.webp") => Ok(crate::cart_workers_tests::png_of((60, 60))),
+            _ => panic!("unexpected request: {url}"),
+        };
+        let (tx, rx) = channel();
+        let (mut landed, mut missed) = (0, Vec::new());
+        let one = std::slice::from_ref(&game);
+        assert!(console_covers(
+            d.path(),
+            one,
+            false,
+            &|| false,
+            &fetch,
+            &tx,
+            &mut landed,
+            &mut missed
+        ));
+        assert_eq!(
+            rx.try_recv(),
+            Ok(ArtEvent::BoxLanded {
+                stem: game.stem,
+                platform: Platform::Ps1
+            })
         );
     }
 
