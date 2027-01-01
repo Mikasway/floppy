@@ -1,0 +1,1168 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 1507780..c4b5455 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -174,7 +174,9 @@ if(PLATFORM_DARWIN)
+   set(SDL_FRAMEWORK_CARBON 1)
+ endif()
+ 
+-add_subdirectory(deps/sdl2 EXCLUDE_FROM_ALL)
++if(NOT BUILD_LIBRETRO)
++  add_subdirectory(deps/sdl2 EXCLUDE_FROM_ALL)
++endif()
+ list(APPEND RELIB_INCLUDES deps/sdl2/include)
+ 
+ if(MINGW)
+@@ -535,6 +537,7 @@ set(RETEST_SOURCES
+   ${RELIB_SOURCES}
+   src/host/null_host.c
+   test/test_dead_code_elimination.c
++  test/test_gdrom_dma.c
+   test/test_interval_tree.c
+   test/test_list.c
+   test/test_load_store_elimination.c
+diff --git a/deps/chdr/src/chd.c b/deps/chdr/src/chd.c
+index 679b1c5..0ec8323 100644
+--- a/deps/chdr/src/chd.c
++++ b/deps/chdr/src/chd.c
+@@ -2091,7 +2091,8 @@ static chd_error hunk_read_into_memory(chd_file *chd, UINT32 hunknum, UINT8 *des
+ 			case COMPRESSION_TYPE_2:
+ 			case COMPRESSION_TYPE_3:
+ 				core_fseek(chd->file, blockoffs, SEEK_SET);
+-				core_fread(chd->file, chd->compressed, blocklen);
++				if (core_fread(chd->file, chd->compressed, blocklen) != blocklen)
++					return CHDERR_READ_ERROR;
+ 				switch (chd->codecintf[rawmap[0]]->compression)
+ 				{
+ 					case CHD_CODEC_CD_LZMA:
+diff --git a/src/guest/bios/syscalls.c b/src/guest/bios/syscalls.c
+index 526a0cb..5f92c3a 100644
+--- a/src/guest/bios/syscalls.c
++++ b/src/guest/bios/syscalls.c
+@@ -203,6 +203,11 @@ static void bios_gdrom_mainloop(struct bios *bios) {
+ 
+       for (int i = fad; i < fad + num_sectors; i++) {
+         int n = gdrom_read_sectors(gd, i, 1, fmt, mask, tmp, sizeof(tmp));
++        if (!n) {
++          bios->status = GDC_STATUS_ERROR;
++          bios->result[0] = GDC_ERROR_SYSTEM;
++          break;
++        }
+         sh4_memcpy_to_guest(dc->mem, dst + read, tmp, n);
+         read += n;
+         rem -= n;
+diff --git a/src/guest/gdrom/cdi.c b/src/guest/gdrom/cdi.c
+index 59e3d13..bf39054 100644
+--- a/src/guest/gdrom/cdi.c
++++ b/src/guest/gdrom/cdi.c
+@@ -28,8 +28,8 @@ struct cdi {
+   int num_tracks;
+ };
+ 
+-static void cdi_read_sector(struct disc *disc, struct track *track, int fad,
+-                            void *dst) {
++static int cdi_read_sector(struct disc *disc, struct track *track, int fad,
++                           void *dst) {
+   struct cdi *cdi = (struct cdi *)disc;
+ 
+   /* seek the to the starting fad */
+@@ -42,7 +42,12 @@ static void cdi_read_sector(struct disc *disc, struct track *track, int fad,
+   CHECK_EQ(res, 0);
+ 
+   res = (int)fread(dst, 1, track->data_size, cdi->fp);
+-  CHECK_EQ(res, track->data_size);
++  if (res != track->data_size) {
++    LOG_WARNING("cdi_read_sector failed fad=%d", fad);
++    return 0;
++  }
++
++  return 1;
+ }
+ 
+ static void cdi_get_toc(struct disc *disc, int area, struct track **first_track,
+diff --git a/src/guest/gdrom/chd.c b/src/guest/gdrom/chd.c
+index 9190c0c..858949b 100644
+--- a/src/guest/gdrom/chd.c
++++ b/src/guest/gdrom/chd.c
+@@ -36,6 +36,8 @@ struct chd {
+   int quit;
+   /* hunk last read, the worker decodes it and the ones after it */
+   int want;
++  /* hunk that couldn't be read, until the reader is told */
++  int failed;
+   struct chd_hunk cache[CHD_CACHE_HUNKS];
+   unsigned stamp;
+   uint8_t *workmem;
+@@ -52,7 +54,7 @@ static struct chd_hunk *chd_lookup(struct chd *chd, int num) {
+ 
+ static int chd_next_hunk(struct chd *chd) {
+   const chd_header *head = chd_get_header(chd->chd);
+-  if (chd->want < 0) {
++  if (chd->want < 0 || chd->failed >= 0) {
+     return -1;
+   }
+   for (int i = 0; i < CHD_READAHEAD; i++) {
+@@ -87,13 +89,19 @@ static void *chd_thread(void *data) {
+     FT_B(chd_decode, num);
+     FZ_B(z_chd_decode);
+     int err = chd_read(chd->chd, num, chd->workmem);
+-    CHECK_EQ(err, CHDERR_NONE, "chd_read failed hunk=%d", num);
+     FZ_E(z_chd_decode);
+     FT_E(chd_decode, num);
+     ftrace_flush();
+ 
+     mutex_lock(chd->mutex);
+ 
++    if (err != CHDERR_NONE) {
++      LOG_WARNING("chd_read failed hunk=%d err=%d", num, err);
++      chd->failed = num;
++      cond_signal(chd->done);
++      continue;
++    }
++
+     /* replace the least recently used hunk */
+     struct chd_hunk *hunk = &chd->cache[0];
+     for (int i = 1; i < CHD_CACHE_HUNKS; i++) {
+@@ -115,8 +123,46 @@ static void *chd_thread(void *data) {
+   return NULL;
+ }
+ 
+-static void chd_read_sector(struct disc *disc, struct track *track, int fad,
+-                            void *dst) {
++/* have the worker decode from num on, trying again what it failed to read */
++static void chd_want(struct chd *chd, int num) {
++  if (chd->want != num) {
++    chd->want = num;
++    chd->failed = -1;
++    cond_signal(chd->wake);
++  }
++}
++
++/* whether the sectors can be read without waiting on the worker. if not, it's
++   put to work on them */
++static int chd_ready(struct disc *disc, struct track *track, int fad,
++                     int num_sectors) {
++  struct chd *chd = (struct chd *)disc;
++  const chd_header *head = chd_get_header(chd->chd);
++
++  int cad = fad - track->file_offset;
++  int first = (cad * head->unitbytes) / head->hunkbytes;
++  int last = ((cad + num_sectors - 1) * head->unitbytes) / head->hunkbytes;
++  last = MIN(last, (int)head->totalhunks - 1);
++
++  mutex_lock(chd->mutex);
++
++  int num = first;
++  while (num <= last && chd_lookup(chd, num)) {
++    num++;
++  }
++
++  int ready = num > last || chd->failed == num;
++  if (!ready) {
++    chd_want(chd, num);
++  }
++
++  mutex_unlock(chd->mutex);
++
++  return ready;
++}
++
++static int chd_read_sector(struct disc *disc, struct track *track, int fad,
++                           void *dst) {
+   struct chd *chd = (struct chd *)disc;
+   const chd_header *head = chd_get_header(chd->chd);
+ 
+@@ -129,28 +175,34 @@ static void chd_read_sector(struct disc *disc, struct track *track, int fad,
+   FZ_B(z_chd_read);
+   mutex_lock(chd->mutex);
+ 
+-  if (chd->want != hunknum) {
+-    chd->want = hunknum;
+-    cond_signal(chd->wake);
+-  }
++  chd_want(chd, hunknum);
+ 
+   struct chd_hunk *hunk = chd_lookup(chd, hunknum);
+   if (!hunk) {
+     FT_I(chd_miss, hunknum);
+     FT_B(chd_wait, hunknum);
+     FZ_B(z_chd_wait);
+-    while (!(hunk = chd_lookup(chd, hunknum))) {
++    while (!(hunk = chd_lookup(chd, hunknum)) && chd->failed != hunknum) {
+       cond_wait(chd->done, chd->mutex);
+     }
+     FZ_E(z_chd_wait);
+     FT_E(chd_wait, hunknum);
+   }
++  if (!hunk) {
++    /* the game is told once, its next try reads the hunk again */
++    chd->failed = -1;
++    chd->want = -1;
++    mutex_unlock(chd->mutex);
++    FZ_E(z_chd_read);
++    return 0;
++  }
+   hunk->stamp = ++chd->stamp;
+ 
+   memcpy(dst, hunk->data + hunkofs + track->header_size, 2048);
+ 
+   mutex_unlock(chd->mutex);
+   FZ_E(z_chd_read);
++  return 1;
+ }
+ 
+ static void chd_get_toc(struct disc *disc, int area, struct track **first_track,
+@@ -231,6 +283,7 @@ static int chd_parse(struct disc *disc, const char *filename, int verbose) {
+   }
+   chd->workmem = malloc(head->hunkbytes);
+   chd->want = -1;
++  chd->failed = -1;
+ 
+   /* parse tracks */
+   char tmp[512];
+@@ -367,6 +420,7 @@ struct disc *chd_create(const char *filename, int verbose) {
+   chd->get_track = &chd_get_track;
+   chd->get_toc = &chd_get_toc;
+   chd->read_sector = &chd_read_sector;
++  chd->ready = &chd_ready;
+ 
+   struct disc *disc = (struct disc *)chd;
+ 
+diff --git a/src/guest/gdrom/disc.c b/src/guest/gdrom/disc.c
+index 03e00cb..089eeca 100644
+--- a/src/guest/gdrom/disc.c
++++ b/src/guest/gdrom/disc.c
+@@ -28,14 +28,17 @@ struct disc_meta {
+   char prodnme[DISC_PRODNME_SIZE];
+ };
+ 
+-static void disc_get_meta(struct disc *disc, struct disc_meta *meta) {
++static int disc_get_meta(struct disc *disc, struct disc_meta *meta) {
+   struct session *session = disc_get_session(disc, 1);
+ 
+   uint8_t tmp[DISC_MAX_SECTOR_SIZE];
+-  disc_read_sectors(disc, session->leadin_fad, 1, GD_SECTOR_ANY, GD_MASK_DATA,
+-                    tmp, sizeof(tmp));
++  if (!disc_read_sectors(disc, session->leadin_fad, 1, GD_SECTOR_ANY,
++                         GD_MASK_DATA, tmp, sizeof(tmp))) {
++    return 0;
++  }
+ 
+   memcpy(meta, tmp, sizeof(*meta));
++  return 1;
+ }
+ 
+ static void disc_patch_sector(struct disc *disc, int fad, uint8_t *data) {
+@@ -128,7 +131,9 @@ int disc_read_bytes(struct disc *disc, int fad, int len, uint8_t *dst,
+   while (rem) {
+     int n = disc_read_sectors(disc, fad, 1, GD_SECTOR_ANY, GD_MASK_DATA, tmp,
+                               sizeof(tmp));
+-    CHECK(n);
++    if (!n) {
++      return 0;
++    }
+ 
+     /* don't overrun */
+     n = MIN(n, rem);
+@@ -142,6 +147,12 @@ int disc_read_bytes(struct disc *disc, int fad, int len, uint8_t *dst,
+   return len;
+ }
+ 
++int disc_ready(struct disc *disc, int fad, int num_sectors) {
++  struct track *track = disc_lookup_track(disc, fad);
++  return !disc->ready || !track ||
++         disc->ready(disc, track, fad, num_sectors);
++}
++
+ int disc_read_sectors(struct disc *disc, int fad, int num_sectors,
+                       int sector_fmt, int sector_mask, uint8_t *dst,
+                       int dst_size) {
+@@ -155,7 +166,9 @@ int disc_read_sectors(struct disc *disc, int fad, int num_sectors,
+ 
+   for (int i = fad; i < endfad; i++) {
+     CHECK_LE(read + track->data_size, dst_size);
+-    disc->read_sector(disc, track, i, dst + read);
++    if (!disc->read_sector(disc, track, i, dst + read)) {
++      return 0;
++    }
+ 
+     disc_patch_sector(disc, i, dst + read);
+ 
+@@ -306,7 +319,10 @@ struct disc *disc_create(const char *filename, int verbose) {
+ 
+   /* extract meta information from the IP.BIN */
+   struct disc_meta meta;
+-  disc_get_meta(disc, &meta);
++  if (!disc_get_meta(disc, &meta)) {
++    disc_destroy(disc);
++    return NULL;
++  }
+ 
+   strncpy_trim_space(disc->prodnme, meta.prodnme, sizeof(meta.prodnme));
+   strncpy_trim_space(disc->prodnum, meta.prodnum, sizeof(meta.prodnum));
+diff --git a/src/guest/gdrom/disc.h b/src/guest/gdrom/disc.h
+index 0d880b6..0c128be 100644
+--- a/src/guest/gdrom/disc.h
++++ b/src/guest/gdrom/disc.h
+@@ -82,7 +82,10 @@ struct disc {
+ 
+   void (*get_toc)(struct disc *, int, struct track **, struct track **, int *,
+                   int *);
+-  void (*read_sector)(struct disc *, struct track *, int, void *);
++  /* returns 0 if the sector can't be read */
++  int (*read_sector)(struct disc *, struct track *, int, void *);
++  /* optional, returns 0 and starts on the sectors if reading them would wait */
++  int (*ready)(struct disc *, struct track *, int, int);
+ };
+ 
+ struct disc *disc_create(const char *filename, int verbose);
+@@ -98,6 +101,7 @@ void disc_get_toc(struct disc *disc, int area, struct track **first_track,
+                   struct track **last_track, int *leadin_fad, int *leadout_fad);
+ 
+ int disc_find_file(struct disc *disc, const char *filename, int *fad, int *len);
++int disc_ready(struct disc *disc, int fad, int num_sectors);
+ int disc_read_sectors(struct disc *disc, int fad, int num_sectors,
+                       int sector_fmt, int sector_mask, uint8_t *dst,
+                       int dst_size);
+diff --git a/src/guest/gdrom/gdi.c b/src/guest/gdrom/gdi.c
+index c58d931..f4fb6a6 100644
+--- a/src/guest/gdrom/gdi.c
++++ b/src/guest/gdrom/gdi.c
+@@ -11,8 +11,8 @@ struct gdi {
+   int num_tracks;
+ };
+ 
+-static void gdi_read_sector(struct disc *disc, struct track *track, int fad,
+-                            void *dst) {
++static int gdi_read_sector(struct disc *disc, struct track *track, int fad,
++                           void *dst) {
+   struct gdi *gdi = (struct gdi *)disc;
+ 
+   int n = (int)(track - gdi->tracks);
+@@ -21,7 +21,10 @@ static void gdi_read_sector(struct disc *disc, struct track *track, int fad,
+   /* lazily open the file backing the track */
+   if (!fp) {
+     fp = fopen(track->filename, "rb");
+-    CHECK_NOTNULL(fp, "gdi_read_sector failed to open %s", track->filename);
++    if (!fp) {
++      LOG_WARNING("gdi_read_sector failed to open %s", track->filename);
++      return 0;
++    }
+     gdi->files[n] = fp;
+   }
+ 
+@@ -35,10 +38,12 @@ static void gdi_read_sector(struct disc *disc, struct track *track, int fad,
+   CHECK_EQ(res, 0);
+ 
+   res = (int)fread(dst, 1, track->data_size, fp);
+-  CHECK_EQ(res, track->data_size);
++  if (res != track->data_size) {
++    LOG_WARNING("gdi_read_sector failed fad=%d", fad);
++    return 0;
++  }
+ 
+-  res = fseek(fp, track->error_size, SEEK_CUR);
+-  CHECK_EQ(res, 0);
++  return 1;
+ }
+ 
+ static void gdi_get_toc(struct disc *disc, int area, struct track **first_track,
+diff --git a/src/guest/gdrom/gdrom.c b/src/guest/gdrom/gdrom.c
+index ad7e93a..eb29e6a 100644
+--- a/src/guest/gdrom/gdrom.c
++++ b/src/guest/gdrom/gdrom.c
+@@ -118,6 +118,30 @@ static void gdrom_spi_end(struct gdrom *gd) {
+   gd->state = STATE_READ_ATA_CMD;
+ }
+ 
++/* forget the sectors left to send, and the dma waiting on them */
++static void gdrom_drop_read(struct gdrom *gd) {
++  gd->cdr_num_sectors = 0;
++  gd->pio_head = 0;
++  gd->pio_size = 0;
++  gd->dma_head = 0;
++  gd->dma_size = 0;
++  holly_gdrom_dma_abort(gd->dc->holly);
++}
++
++/* end the command on an error, which the game sees in the status register then
++   asks about through GD_SPI_REQ_ERR */
++static void gdrom_spi_error(struct gdrom *gd, int sense_key) {
++  gdrom_drop_read(gd);
++  gd->error.sense_key = sense_key;
++  gd->status.CHECK = 1;
++  gdrom_spi_end(gd);
++}
++
++static int gdrom_dma_sectors(struct gdrom *gd) {
++  return MIN(gd->cdr_num_sectors,
++             (int)sizeof(gd->dma_buffer) / DISC_MAX_SECTOR_SIZE);
++}
++
+ static void gdrom_spi_cdread_inner(struct gdrom *gd);
+ 
+ static void gdrom_spi_cdread(struct gdrom *gd) {
+@@ -131,13 +155,15 @@ static void gdrom_spi_cdread_inner(struct gdrom *gd) {
+   struct holly *hl = gd->dc->holly;
+ 
+   if (gd->cdr_dma) {
+-    int max_dma_sectors = sizeof(gd->dma_buffer) / DISC_MAX_SECTOR_SIZE;
+-
+     /* fill DMA buffer with as many sectors as possible */
+-    int num_sectors = MIN(gd->cdr_num_sectors, max_dma_sectors);
++    int num_sectors = gdrom_dma_sectors(gd);
+     int res = gdrom_read_sectors(gd, gd->cdr_first_sector, num_sectors,
+                                  gd->cdr_secfmt, gd->cdr_secmask,
+                                  gd->dma_buffer, sizeof(gd->dma_buffer));
++    if (!res) {
++      gdrom_spi_error(gd, GD_SENSE_MEDIUM_ERROR);
++      return;
++    }
+     gd->dma_size = res;
+     gd->dma_head = 0;
+ 
+@@ -155,6 +181,10 @@ static void gdrom_spi_cdread_inner(struct gdrom *gd) {
+     int res = gdrom_read_sectors(gd, gd->cdr_first_sector, num_sectors,
+                                  gd->cdr_secfmt, gd->cdr_secmask,
+                                  gd->pio_buffer, sizeof(gd->pio_buffer));
++    if (!res) {
++      gdrom_spi_error(gd, GD_SENSE_MEDIUM_ERROR);
++      return;
++    }
+     gd->pio_size = res;
+     gd->pio_head = 0;
+ 
+@@ -256,6 +286,11 @@ static void gdrom_spi_cmd(struct gdrom *gd, int arg) {
+   gd->status.DRQ = 0;
+   gd->status.BSY = 1;
+ 
++  /* the error is that of the command before, until it's asked about */
++  if (cmd != GD_SPI_REQ_ERR) {
++    gd->error.full = 0;
++  }
++
+   switch (cmd) {
+     /*
+      * packet command flow for pio data to host
+@@ -334,16 +369,19 @@ static void gdrom_spi_cmd(struct gdrom *gd, int arg) {
+          -----------------------------------------------------
+          9    |  additional sense code qualifier */
+       uint8_t out[10];
+-      data[0] = 0xf0;
++      out[0] = 0xf0;
+       data[1] = 0;
+       data[2] = err.sense & 0xf;
+       data[3] = 0;
+-      data[4] = (err.info & 0x000000ff);
+-      data[5] = (err.info & 0x0000ff00) >> 8;
+-      data[6] = (err.info & 0x00ff0000) >> 16;
+-      data[7] = (err.info & 0xff000000) >> 24;
+-      data[8] = err.asc & 0xff;
+-      data[9] = err.ascq & 0xff;
++      out[1] = 0;
++      out[2] = err.sense & 0xf;
++      out[3] = 0;
++      out[4] = (err.info & 0x000000ff);
++      out[5] = (err.info & 0x0000ff00) >> 8;
++      out[6] = (err.info & 0x00ff0000) >> 16;
++      out[7] = (err.info & 0xff000000) >> 24;
++      out[8] = err.asc & 0xff;
++      out[9] = err.ascq & 0xff;
+ 
+       gdrom_spi_write(gd, out, len);
+     } break;
+@@ -464,7 +502,15 @@ static void gdrom_spi_cmd(struct gdrom *gd, int arg) {
+       gd->cdr_first_sector = gdrom_get_fad(data[2], data[3], data[4], msf);
+       gd->cdr_num_sectors = (data[8] << 16) | (data[9] << 8) | data[10];
+ 
+-      gdrom_spi_cdread(gd);
++      if (gd->cdr_dma) {
++        /* the dma reads the sectors as it goes, have the disc start on them */
++        gd->dma_head = 0;
++        gd->dma_size = 0;
++        gdrom_dma_ready(gd);
++        gd->state = STATE_WRITE_DMA_DATA;
++      } else {
++        gdrom_spi_cdread(gd);
++      }
+     } break;
+ 
+     case GD_SPI_CD_READ2: {
+@@ -558,12 +604,20 @@ static void gdrom_ata_cmd(struct gdrom *gd, int cmd) {
+ 
+   LOG_GDROM("gdrom_ata_cmd 0x%x", cmd);
+ 
++  /* a dma read still going when a command comes in is over */
++  if (gd->state == STATE_WRITE_DMA_DATA) {
++    gdrom_drop_read(gd);
++  }
++
+   gd->status.DRDY = 0;
+   gd->status.BSY = 1;
+ 
+   /* error bits represent the status of the most recent command, clear before
+-    processing a new one */
+-  gd->error.full = 0;
++    processing a new one. for a packet, that's once it's known, as it may be
++    asking about them */
++  if (cmd != GD_ATA_PACKET_CMD) {
++    gd->error.full = 0;
++  }
+   gd->status.CHECK = 0;
+ 
+   switch (cmd) {
+@@ -768,8 +822,6 @@ void gdrom_get_error(struct gdrom *gd, struct gd_error_info *err) {
+   /* TODO implement the sense key / code information */
+   err->one = 0xf;
+   err->sense = gd->error.sense_key;
+-
+-  CHECK_EQ(sizeof(*err), 10);
+ }
+ 
+ void gdrom_get_status(struct gdrom *gd, struct gd_status_info *stat) {
+@@ -803,13 +855,24 @@ void gdrom_dma_end(struct gdrom *gd) {
+   LOG_GDROM("gd_dma_end");
+ }
+ 
++/* whether gdrom_dma_read has something to give, or to end, without waiting on
++   the disc */
++int gdrom_dma_ready(struct gdrom *gd) {
++  if (gd->dma_head < gd->dma_size || !gd->cdr_num_sectors || !gd->disc) {
++    return 1;
++  }
++  return disc_ready(gd->disc, gd->cdr_first_sector, gdrom_dma_sectors(gd));
++}
++
+ int gdrom_dma_read(struct gdrom *gd, uint8_t *data, int n) {
+   /* read more if the current dma buffer has been completely exhausted */
+   if (gd->dma_head >= gd->dma_size) {
+-    if (gd->cdr_num_sectors) {
++    if (!gd->cdr_num_sectors) {
++      if (gd->state == STATE_WRITE_DMA_DATA) {
++        gdrom_spi_end(gd);
++      }
++    } else if (n) {
+       gdrom_spi_cdread(gd);
+-    } else {
+-      gdrom_spi_end(gd);
+     }
+   }
+ 
+@@ -826,8 +889,6 @@ int gdrom_dma_read(struct gdrom *gd, uint8_t *data, int n) {
+ }
+ 
+ void gdrom_dma_begin(struct gdrom *gd) {
+-  CHECK(gd->dma_size);
+-
+   LOG_GDROM("gd_dma_begin");
+ }
+ 
+@@ -864,13 +925,21 @@ static void gdrom_spun_up(void *data) {
+   gdrom_set_disc(gd, gd->disc);
+ }
+ 
+-/* the old disc stays in until another goes in, so the drive always has one to
+-   report on, as the game only sees the status say the tray is open */
+-void gdrom_open_tray(struct gdrom *gd) {
++static void gdrom_cancel_spin(struct gdrom *gd) {
+   if (gd->spin_timer) {
+     sched_cancel_timer(gd->dc->sched, gd->spin_timer);
+     gd->spin_timer = NULL;
+   }
++}
++
++/* the old disc stays in until another goes in, so the drive always has one to
++   report on, as the game only sees the status say the tray is open */
++void gdrom_open_tray(struct gdrom *gd) {
++  gdrom_cancel_spin(gd);
++  /* what's left to read must not come from the next disc */
++  if (gd->state == STATE_WRITE_DMA_DATA) {
++    gdrom_spi_error(gd, GD_SENSE_NOT_READY);
++  }
+   gd->sectnum.status = GD_STATUS_OPEN;
+ }
+ 
+@@ -949,7 +1018,7 @@ static void gdrom_load_state(struct device *dev, struct state *s) {
+      the disc ready, as the spin up timer isn't saved */
+   if (gd->sectnum.status == GD_STATUS_OPEN ||
+       gd->sectnum.status == GD_STATUS_BUSY) {
+-    gdrom_open_tray(gd);
++    gdrom_cancel_spin(gd);
+     gdrom_set_disc(gd, gd->disc);
+   }
+ }
+diff --git a/src/guest/gdrom/gdrom.h b/src/guest/gdrom/gdrom.h
+index 55208c6..a64384d 100644
+--- a/src/guest/gdrom/gdrom.h
++++ b/src/guest/gdrom/gdrom.h
+@@ -18,6 +18,7 @@ void gdrom_open_tray(struct gdrom *gd);
+ void gdrom_close_tray(struct gdrom *gd, struct disc *disc);
+ 
+ void gdrom_dma_begin(struct gdrom *gd);
++int gdrom_dma_ready(struct gdrom *gd);
+ int gdrom_dma_read(struct gdrom *gd, uint8_t *data, int n);
+ void gdrom_dma_end(struct gdrom *gd);
+ 
+diff --git a/src/guest/gdrom/gdrom_types.h b/src/guest/gdrom/gdrom_types.h
+index c617ba0..f30a1f9 100644
+--- a/src/guest/gdrom/gdrom_types.h
++++ b/src/guest/gdrom/gdrom_types.h
+@@ -103,6 +103,11 @@ enum {
+   GD_SEEK_PAUSE = 0x4,
+ };
+ 
++enum {
++  GD_SENSE_NOT_READY = 0x2,
++  GD_SENSE_MEDIUM_ERROR = 0x3,
++};
++
+ /* internal registers accessed through holly */
+ union gd_error {
+   uint32_t full;
+diff --git a/src/guest/holly/holly.c b/src/guest/holly/holly.c
+index 42af7dd..44be22e 100644
+--- a/src/guest/holly/holly.c
++++ b/src/guest/holly/holly.c
+@@ -37,30 +37,35 @@ static void holly_ch2_dma(struct holly *hl) {
+ /*
+  * gdrom dma
+  */
+-static void holly_gdrom_dma(struct holly *hl) {
+-  if (!*hl->SB_GDEN) {
+-    *hl->SB_GDST = 0;
+-    return;
+-  }
++/* sectors are copied a few at a time, leaving the sh4 and the sound running as
++   the disc is read and decoded. this is up to 9.6 MB/s, a real drive does 1.8 */
++#define GDROM_DMA_STEP_NS INT64_C(1000000)
++#define GDROM_DMA_STEP_SECTORS 4
+ 
++static void holly_gdrom_dma_step(void *data) {
++  struct holly *hl = data;
+   struct gdrom *gd = hl->dc->gdrom;
+   struct sh4 *sh4 = hl->dc->sh4;
++  uint8_t sector_data[DISC_MAX_SECTOR_SIZE];
+ 
+-  /* only gdrom -> sh4 supported for now */
+-  CHECK_EQ(*hl->SB_GDDIR, 1);
++  hl->gdrom_timer = NULL;
+ 
+-  int transfer_size = *hl->SB_GDLEN;
+-  int remaining = transfer_size;
+-  uint32_t addr = *hl->SB_GDSTAR;
+-  uint8_t sector_data[DISC_MAX_SECTOR_SIZE];
++  for (int i = 0;; i++) {
++    int n = MIN((int)(*hl->SB_GDLEN - *hl->SB_GDLEND), (int)sizeof(sector_data));
+ 
+-  gdrom_dma_begin(gd);
++    if (n && (i == GDROM_DMA_STEP_SECTORS || !gdrom_dma_ready(gd))) {
++      hl->gdrom_timer = sched_start_timer(
++          hl->dc->sched, &holly_gdrom_dma_step, hl, GDROM_DMA_STEP_NS);
++      return;
++    }
+ 
+-  while (1) {
+-    /* read a single sector at a time from the gdrom */
+-    int n = MIN(remaining, (int)sizeof(sector_data));
+     n = gdrom_dma_read(gd, sector_data, n);
+ 
++    /* the disc couldn't be read */
++    if (!*hl->SB_GDST) {
++      return;
++    }
++
+     if (!n) {
+       break;
+     }
+@@ -69,22 +74,47 @@ static void holly_gdrom_dma(struct holly *hl) {
+     dtr.channel = 0;
+     dtr.dir = SH4_DMA_TO_ADDR;
+     dtr.data = sector_data;
+-    dtr.addr = addr;
++    dtr.addr = *hl->SB_GDSTARD;
+     dtr.size = n;
+     sh4_dmac_ddt(sh4, &dtr);
+ 
+-    remaining -= n;
+-    addr += n;
++    *hl->SB_GDSTARD += n;
++    *hl->SB_GDLEND += n;
+   }
+ 
+   gdrom_dma_end(gd);
+ 
+-  *hl->SB_GDSTARD = addr;
+-  *hl->SB_GDLEND = transfer_size;
++  *hl->SB_GDLEND = *hl->SB_GDLEN;
+   *hl->SB_GDST = 0;
+   holly_raise_interrupt(hl, HOLLY_INT_G1DEINT);
+ }
+ 
++static void holly_gdrom_dma(struct holly *hl) {
++  if (!*hl->SB_GDEN) {
++    *hl->SB_GDST = 0;
++    return;
++  }
++
++  /* only gdrom -> sh4 supported for now */
++  CHECK_EQ(*hl->SB_GDDIR, 1);
++
++  *hl->SB_GDSTARD = *hl->SB_GDSTAR;
++  *hl->SB_GDLEND = 0;
++
++  gdrom_dma_begin(hl->dc->gdrom);
++
++  hl->gdrom_timer = sched_start_timer(hl->dc->sched, &holly_gdrom_dma_step, hl,
++                                      GDROM_DMA_STEP_NS);
++}
++
++void holly_gdrom_dma_abort(struct holly *hl) {
++  if (hl->gdrom_timer) {
++    sched_cancel_timer(hl->dc->sched, hl->gdrom_timer);
++    hl->gdrom_timer = NULL;
++  }
++  *hl->SB_GDST = 0;
++}
++
+ /*
+  * maple dma
+  */
+@@ -426,6 +456,16 @@ static void holly_load_state(struct device *dev, struct state *s) {
+           sched_start_timer(hl->dc->sched, g2_timers[ch], hl, end);
+     }
+   }
++
++  /* same for a gdrom dma, its progress is in the registers */
++  if (hl->gdrom_timer) {
++    sched_cancel_timer(hl->dc->sched, hl->gdrom_timer);
++    hl->gdrom_timer = NULL;
++  }
++  if (*hl->SB_GDST) {
++    hl->gdrom_timer = sched_start_timer(hl->dc->sched, &holly_gdrom_dma_step,
++                                        hl, GDROM_DMA_STEP_NS);
++  }
+ }
+ 
+ struct holly *holly_create(struct dreamcast *dc) {
+@@ -591,11 +631,21 @@ REG_W32(holly_cb, SB_GDST) {
+   /* can't write 0 */
+   *hl->SB_GDST |= value;
+ 
+-  if (*hl->SB_GDST) {
++  if (*hl->SB_GDST && !hl->gdrom_timer) {
+     holly_gdrom_dma(hl);
+   }
+ }
+ 
++REG_W32(holly_cb, SB_GDEN) {
++  struct holly *hl = dc->holly;
++
++  *hl->SB_GDEN = value;
++
++  if (!value) {
++    holly_gdrom_dma_abort(hl);
++  }
++}
++
+ REG_W32(holly_cb, SB_ADST) {
+   struct holly *hl = dc->holly;
+ 
+diff --git a/src/guest/holly/holly.h b/src/guest/holly/holly.h
+index cd7cec0..f922cc9 100644
+--- a/src/guest/holly/holly.h
++++ b/src/guest/holly/holly.h
+@@ -28,6 +28,7 @@ struct holly {
+ 
+   struct holly_g2_dma dma[HOLLY_G2_NUM_CHAN];
+   struct timer *dma_timer[HOLLY_G2_NUM_CHAN];
++  struct timer *gdrom_timer;
+ 
+   /* debug */
+   int log_regs;
+@@ -40,6 +41,8 @@ void holly_destroy(struct holly *hl);
+ 
+ void holly_debug_menu(struct holly *hl);
+ 
++void holly_gdrom_dma_abort(struct holly *hl);
++
+ uint32_t holly_reg_read(struct holly *hl, uint32_t addr, uint32_t mask);
+ void holly_reg_write(struct holly *hl, uint32_t addr, uint32_t data,
+                      uint32_t mask);
+diff --git a/test/test_gdrom_dma.c b/test/test_gdrom_dma.c
+new file mode 100644
+index 0000000..c795b55
+--- /dev/null
++++ b/test/test_gdrom_dma.c
+@@ -0,0 +1,372 @@
++/* reads a made up chd through the drive's registers, as a game does, and checks
++   every byte against what the disc was made of */
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include "core/thread.h"
++#include "guest/dreamcast.h"
++#include "guest/gdrom/gdrom.h"
++#include "guest/holly/holly.h"
++#include "guest/memory.h"
++#include "guest/sh4/sh4.h"
++#include "retest.h"
++
++#undef sleep
++#include <unistd.h>
++
++#define FRAME 2448
++#define HUNK (FRAME * 8)
++#define DATA_FAD 0xb05e
++#define LOW_FRAMES (DATA_FAD - GDROM_PREGAP)
++#define HIGH_FRAMES 1600
++#define HIGH_HUNKS (HIGH_FRAMES / 8)
++#define NUM_HUNKS ((LOW_FRAMES + HIGH_FRAMES) / 8)
++#define LOW_HUNKS (LOW_FRAMES / 8)
++#define RAM 0x0c100000
++
++static void be(uint8_t *p, uint64_t v, int n) {
++  while (n--) {
++    p[n] = (uint8_t)v;
++    v >>= 8;
++  }
++}
++
++static uint8_t disc_byte(int seed, int fad, int i) {
++  uint32_t x = (uint32_t)(fad * 2048 + i) * 2654435761u + seed * 977;
++  return (uint8_t)(x >> 24) ^ (uint8_t)(x >> 11);
++}
++
++static void high_hunk(int seed, int hunk, uint8_t *data) {
++  memset(data, 0, HUNK);
++  for (int s = 0; s < 8; s++) {
++    for (int i = 0; i < 2048; i++) {
++      data[s * FRAME + 16 + i] = disc_byte(seed, DATA_FAD + hunk * 8 + s, i);
++    }
++  }
++}
++
++/* uncompressed v4 chd whose low density area is one hunk over and over */
++static void make_chd(const char *path, int seed) {
++  static uint8_t hunk[HUNK];
++  const char *tracks[] = {
++      "TRACK:1 TYPE:MODE1_RAW SUBTYPE:NONE FRAMES:4 PREGAP:0 PGTYPE:MODE1 "
++      "PGSUB:NONE POSTGAP:0",
++      "TRACK:2 TYPE:AUDIO SUBTYPE:NONE FRAMES:44996 PREGAP:0 PGTYPE:MODE1 "
++      "PGSUB:NONE POSTGAP:0",
++      "TRACK:3 TYPE:MODE1_RAW SUBTYPE:NONE FRAMES:1600 PREGAP:0 PGTYPE:MODE1 "
++      "PGSUB:NONE POSTGAP:0",
++  };
++  int meta = 108 + NUM_HUNKS * 16 + 16;
++  int data = meta + 3 * 256;
++
++  FILE *fp = fopen(path, "wb");
++  CHECK_NOTNULL(fp);
++
++  uint8_t head[108] = "MComprHD";
++  be(head + 8, sizeof(head), 4);
++  be(head + 12, 4, 4);
++  be(head + 24, NUM_HUNKS, 4);
++  be(head + 28, (uint64_t)NUM_HUNKS * HUNK, 8);
++  be(head + 36, meta, 8);
++  be(head + 44, HUNK, 4);
++  fwrite(head, 1, sizeof(head), fp);
++
++  for (int i = 0; i < NUM_HUNKS; i++) {
++    uint8_t entry[16] = {0};
++    int at = i < LOW_HUNKS ? 0 : 1 + i - LOW_HUNKS;
++    be(entry, data + (uint64_t)at * HUNK, 8);
++    be(entry + 12, HUNK, 2);
++    entry[15] = 0x12; /* uncompressed, no crc */
++    fwrite(entry, 1, sizeof(entry), fp);
++  }
++  fwrite("EndOfListCookie", 1, 16, fp);
++
++  for (int i = 0; i < 3; i++) {
++    uint8_t m[256] = {0};
++    be(m, 0x43485432, 4); /* CHT2 */
++    be(m + 4, strlen(tracks[i]) + 1, 4);
++    be(m + 8, i < 2 ? meta + (i + 1) * 256 : 0, 8);
++    strcpy((char *)m + 16, tracks[i]);
++    fwrite(m, 1, sizeof(m), fp);
++  }
++
++  memset(hunk, 0, sizeof(hunk));
++  fwrite(hunk, 1, sizeof(hunk), fp);
++  for (int i = 0; i < HIGH_HUNKS; i++) {
++    high_hunk(seed, i, hunk);
++    fwrite(hunk, 1, sizeof(hunk), fp);
++  }
++  fclose(fp);
++}
++
++static void reg(struct dreamcast *dc, int r, uint32_t value) {
++  holly_reg_write(dc->holly, r << 2, value, 0xffffffff);
++}
++
++static void packet(struct dreamcast *dc, const uint8_t *cmd, int dma) {
++  reg(dc, GD_ERROR_FEATURES, dma);
++  reg(dc, GD_STATUS_COMMAND, GD_ATA_PACKET_CMD);
++  for (int i = 0; i < GD_SPI_CMD_SIZE; i += 2) {
++    reg(dc, GD_DATA, cmd[i] | (cmd[i + 1] << 8));
++  }
++}
++
++static void cd_read(struct dreamcast *dc, int fad, int n, int dma) {
++  uint8_t cmd[12] = {GD_SPI_CD_READ, 0x20, fad >> 16, fad >> 8, fad, 0, 0, 0,
++                     n >> 16,        n >> 8, n};
++  packet(dc, cmd, dma);
++}
++
++static void dma_start(struct dreamcast *dc, uint32_t dst, int len) {
++  struct holly *hl = dc->holly;
++  *hl->SB_ISTNRM = 0;
++  *hl->SB_GDSTAR = dst;
++  *hl->SB_GDLEN = len;
++  *hl->SB_GDDIR = 1;
++  reg(dc, SB_GDEN, 1);
++  reg(dc, SB_GDST, 1);
++}
++
++/* ms of game time until the dma is over */
++static int dma_wait(struct dreamcast *dc) {
++  int ms = 0;
++  while (*dc->holly->SB_GDST) {
++    dc_tick(dc, 1000000);
++    usleep(100);
++    CHECK_LT(++ms, 100000);
++  }
++  return ms;
++}
++
++static int dma_done(struct dreamcast *dc) {
++  return (*dc->holly->SB_ISTNRM & (HOLLY_INT_G1DEINT & 0xffffffff)) != 0;
++}
++
++static int check_failed(struct dreamcast *dc) {
++  return holly_reg_read(dc->holly, GD_STATUS_COMMAND << 2, 0xffffffff) & 1;
++}
++
++static uint8_t *ram(struct dreamcast *dc) {
++  return mem_ram(dc->mem, RAM & 0x00ffffff);
++}
++
++static void check_ram(struct dreamcast *dc, int seed, int fad, int n) {
++  for (int i = 0; i < n * 2048; i++) {
++    CHECK_EQ(ram(dc)[i], disc_byte(seed, fad + i / 2048, i % 2048),
++             "byte %d of fad %d", i, fad);
++  }
++}
++
++static struct dreamcast *boot(const char *path) {
++  struct dreamcast *dc = dc_create();
++  struct disc *disc = disc_create(path, 0);
++  CHECK_NOTNULL(disc);
++  gdrom_set_disc(dc->gdrom, disc);
++  dc_resume(dc);
++  /* only the drive is looked at, there's no program to run */
++  dc->sh4->runif.running = 0;
++  ((struct device *)dc->arm7)->runif.running = 0;
++  return dc;
++}
++
++TEST(gdrom_dma) {
++  const char *path = "gdrom_dma.chd";
++  const int fad = DATA_FAD + 100;
++  make_chd(path, 1);
++
++  /* straight from the disc */
++  struct disc *disc = disc_create(path, 0);
++  CHECK_NOTNULL(disc);
++  uint8_t *direct = malloc(1000 * 2048);
++  CHECK_EQ(disc_read_sectors(disc, fad, 1000, GD_SECTOR_ANY, GD_MASK_DATA,
++                             direct, 1000 * 2048),
++           1000 * 2048);
++  disc_destroy(disc);
++
++  /* through the drive, in one dma, with time going on for the game */
++  struct dreamcast *dc = boot(path);
++  cd_read(dc, fad, 1000, 1);
++  dma_start(dc, RAM, 1000 * 2048);
++  CHECK_EQ(*dc->holly->SB_GDST, 1);
++  int ms = dma_wait(dc);
++  LOG_INFO("2 MB in %d ms", ms);
++  CHECK_GT(ms, 200);
++  CHECK(dma_done(dc));
++  CHECK_EQ(check_failed(dc), 0);
++  CHECK_EQ(*dc->holly->SB_GDLEND, 1000 * 2048);
++  CHECK_EQ(memcmp(ram(dc), direct, 1000 * 2048), 0);
++  check_ram(dc, 1, fad, 1000);
++
++  /* one read over several dmas, the last asking for more than there is */
++  memset(ram(dc), 0, 1000 * 2048);
++  cd_read(dc, fad + 7, 200, 1);
++  for (int at = 0; at < 200 * 2048; at += 30 * 2048 + 32) {
++    dma_start(dc, RAM + at, 30 * 2048 + 32);
++    dma_wait(dc);
++    CHECK(dma_done(dc));
++  }
++  check_ram(dc, 1, fad + 7, 200);
++
++  /* by pio */
++  cd_read(dc, fad + 300, 40, 0);
++  for (int i = 0; i < 40 * 2048; i += 2) {
++    uint32_t v = holly_reg_read(dc->holly, GD_DATA << 2, 0xffffffff);
++    CHECK_EQ(v & 0xff, disc_byte(1, fad + 300 + i / 2048, i % 2048));
++  }
++
++  free(direct);
++  dc_destroy(dc);
++  remove(path);
++}
++
++TEST(gdrom_dma_state) {
++  const char *path = "gdrom_state.chd";
++  const int fad = DATA_FAD + 200;
++  make_chd(path, 1);
++  struct dreamcast *dc = boot(path);
++
++  size_t size = dc_state_size(dc);
++  void *idle = malloc(size);
++  void *mid = malloc(size);
++  CHECK(dc_save_state(dc, idle, size));
++
++  for (int at = 1; at < 60; at += 7) {
++    cd_read(dc, fad, 300, 1);
++    dma_start(dc, RAM, 300 * 2048);
++    for (int i = 0; i < at; i++) {
++      dc_tick(dc, 1000000);
++      usleep(100);
++    }
++    CHECK_EQ(*dc->holly->SB_GDST, 1);
++    CHECK(dc_save_state(dc, mid, size));
++    dma_wait(dc);
++    check_ram(dc, 1, fad, 300);
++
++    /* rewound into the read, with another one going */
++    memset(ram(dc), 0, 300 * 2048);
++    cd_read(dc, fad + 600, 300, 1);
++    dma_start(dc, RAM, 300 * 2048);
++    dc_tick(dc, 5000000);
++    CHECK(dc_load_state(dc, mid, size));
++    dma_wait(dc);
++    CHECK(dma_done(dc));
++    check_ram(dc, 1, fad, 300);
++
++    /* rewound to before the read, nothing may come of it */
++    cd_read(dc, fad, 300, 1);
++    dma_start(dc, RAM, 300 * 2048);
++    dc_tick(dc, 5000000);
++    CHECK(dc_load_state(dc, idle, size));
++    memset(ram(dc), 0xaa, 300 * 2048);
++    dc_tick(dc, 50000000);
++    CHECK_EQ(*dc->holly->SB_GDST, 0);
++    CHECK(!dma_done(dc));
++    for (int i = 0; i < 300 * 2048; i++) {
++      CHECK_EQ(ram(dc)[i], 0xaa);
++    }
++  }
++
++  free(idle);
++  free(mid);
++  dc_destroy(dc);
++  remove(path);
++}
++
++TEST(gdrom_dma_disc_change) {
++  const int fad = DATA_FAD + 200;
++  make_chd("gdrom_a.chd", 1);
++  make_chd("gdrom_b.chd", 2);
++  struct dreamcast *dc = boot("gdrom_a.chd");
++
++  for (int seed = 2; seed > 0; seed--) {
++    cd_read(dc, fad, 600, 1);
++    dma_start(dc, RAM, 600 * 2048);
++    dc_tick(dc, 10000000);
++    usleep(1000);
++
++    /* the read ends on an error, and the old disc's thread goes with it */
++    gdrom_open_tray(dc->gdrom);
++    CHECK_EQ(*dc->holly->SB_GDST, 0);
++    CHECK_EQ(check_failed(dc), 1);
++    CHECK(!dma_done(dc));
++    struct disc *disc =
++        disc_create(seed == 2 ? "gdrom_b.chd" : "gdrom_a.chd", 0);
++    CHECK_NOTNULL(disc);
++    gdrom_close_tray(dc->gdrom, disc);
++    dc_tick(dc, 1100000000);
++
++    cd_read(dc, fad, 300, 1);
++    dma_start(dc, RAM, 300 * 2048);
++    dma_wait(dc);
++    CHECK(dma_done(dc));
++    check_ram(dc, seed, fad, 300);
++  }
++
++  /* ejected with a read going */
++  cd_read(dc, fad, 600, 1);
++  dma_start(dc, RAM, 600 * 2048);
++  dc_tick(dc, 3000000);
++  dc_destroy(dc);
++  remove("gdrom_a.chd");
++  remove("gdrom_b.chd");
++}
++
++TEST(gdrom_dma_read_error) {
++  const char *path = "gdrom_error.chd";
++  const int good = 20;
++  const int fad = DATA_FAD + 8;
++  make_chd(path, 1);
++  struct dreamcast *dc = boot(path);
++
++  /* what's past the first hunks goes, once the disc is in */
++  FILE *fp = fopen(path, "rb+");
++  fseek(fp, 0, SEEK_END);
++  long size = ftell(fp);
++  CHECK_EQ(ftruncate(fileno(fp), size - (HIGH_HUNKS - good) * HUNK), 0);
++  fclose(fp);
++
++  for (int dma = 1; dma >= 0; dma--) {
++    cd_read(dc, fad, 300, dma);
++    if (dma) {
++      dma_start(dc, RAM, 300 * 2048);
++      dma_wait(dc);
++      CHECK(!dma_done(dc));
++      CHECK_GT(*dc->holly->SB_GDLEND, 0);
++    } else {
++      for (int i = 0; i < 300 * 2048 && !check_failed(dc); i += 2) {
++        holly_reg_read(dc->holly, GD_DATA << 2, 0xffffffff);
++      }
++    }
++    CHECK_EQ(check_failed(dc), 1);
++
++    /* and the game can ask why */
++    uint8_t why[12] = {GD_SPI_REQ_ERR, 0, 0, 0, 10};
++    uint8_t got[10];
++    packet(dc, why, 0);
++    for (int i = 0; i < 10; i += 2) {
++      uint32_t v = holly_reg_read(dc->holly, GD_DATA << 2, 0xffffffff);
++      got[i] = v;
++      got[i + 1] = v >> 8;
++    }
++    CHECK_EQ(got[0], 0xf0);
++    CHECK_EQ(got[2], GD_SENSE_MEDIUM_ERROR);
++    CHECK_EQ(check_failed(dc), 0);
++  }
++
++  /* a later try reads it again */
++  fp = fopen(path, "ab");
++  static uint8_t hunk[HUNK];
++  for (int i = good; i < HIGH_HUNKS; i++) {
++    high_hunk(1, i, hunk);
++    fwrite(hunk, 1, sizeof(hunk), fp);
++  }
++  fclose(fp);
++  cd_read(dc, fad, 300, 1);
++  dma_start(dc, RAM, 300 * 2048);
++  dma_wait(dc);
++  CHECK(dma_done(dc));
++  check_ram(dc, 1, fad, 300);
++
++  dc_destroy(dc);
++  remove(path);
++}

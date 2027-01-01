@@ -19,7 +19,7 @@
 # from them and deletes the branch.
 #
 # Needs Bun (web UI), cargo-zigbuild, Python 3, Zig, aarch64-linux-gnu-strip,
-# git, cmake and ninja (TIC-80's core), curl, unzip, zip and sha256sum.
+# git, cmake, ninja and patch (TIC-80's and the Dreamcast's cores), curl, unzip, zip and sha256sum.
 set -eu
 
 VERSION="${1:?usage: $0 VERSION [BASE]}"
@@ -79,11 +79,14 @@ cp -R "$ROOT/card/System/." "$TREE/System/"
 cp "$ROOT/licenses/"*.txt "$TREE/System/licenses/"
 python3 "$ROOT/tools/build-geolith.py" --work "$OUT/unpack/geolith" \
 	--output "$TREE/System/geolith_libretro.so"
-# The Dreamcast's core, as its authors built it for the H700 (GPL-3.0, licenses/nodosumi-GPL-3.0.txt).
-NODOSUMI="https://github.com/cloudwithax/nodosumi/releases/download/v1.4.0/nodosumi-1.4.0-h700.zip"
-curl -fsSL -o "$OUT/unpack/nodosumi.zip" "$NODOSUMI"
-echo "b6bfdeaffaa1ff276f1e2bbd7e557dfc70910567dea4ee8828f8afd05afd7bf2  $OUT/unpack/nodosumi.zip" | sha256sum -c -
-unzip -qo "$OUT/unpack/nodosumi.zip" nodosumi_libretro.so -d "$TREE/System"
+# The Dreamcast's core, Nodosumi, built here for the H700 with Floppy's patches, with its source
+# (GPL-3.0).
+rm -f "$TREE/System/licenses/"nodosumi-*.tar.gz
+"$ROOT/cores/nodosumi/build.sh" "$OUT/unpack/nodosumi"
+cp "$OUT/unpack/nodosumi/out/nodosumi_libretro.so" "$TREE/System/"
+cp "$OUT/unpack/nodosumi/out/nodosumi_libretro.so.meta" "$OUT/unpack/nodosumi/out/"nodosumi-*.tar.gz \
+	"$TREE/System/licenses/"
+tar -czf "$TREE/System/licenses/nodosumi-patches.tar.gz" -C "$ROOT/cores/nodosumi" patches build.sh
 # The Nintendo DS's core, DSperate, built here for the H700, with its source (GPL-3.0). melonDS,
 # the DS's other core, comes from BASE.
 rm -f "$TREE/System/licenses/"dsperate-*
