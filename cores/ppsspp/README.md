@@ -96,8 +96,11 @@ from that file: no network, no account name, no token. An unlock is added to `ps
 the account's unlocks on the card. slot takes that journal in when it starts again, and sends it as
 it does for every console. Without that file PPSSPP's own RetroAchievements settings and
 account work as before; with it they are neither read nor changed. `FLOPPY_HARDCORE=1`, Floppy's
-hardcore setting, bars loading states, rewind, cheats and slow motion in any PSP game. An Eject
-state left to resume from is then deleted, not loaded, as in PPSSPP's own hardcore mode.
+hardcore setting, bars loading states, rewind, cheats and slow motion in any PSP game. PPSSPP
+would also delete an Eject state left to resume from: `psp.sh` tells it resume is off, so the state is
+neither loaded nor deleted. Once the game has saved past it, in hardcore or not, `psp.sh` moves it to
+`Backups/saves/<day>/Saves/PSP/PPSSPP_STATE/`, and never lets PPSSPP at one it could not move. To load
+one again, copy it from there to `Saves/PSP/PPSSPP_STATE/<game>_0.ppst`, the first slot, if that is free.
 
 `test-achievements.sh WORKDIR/ppsspp-src` runs that code under PPSSPP's rc_client on this computer, in
 half a minute.

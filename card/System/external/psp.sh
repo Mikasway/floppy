@@ -176,24 +176,71 @@ if [ -f "$ini" ]; then
 	fi
 fi
 
+look() {
+	sed -n "s/^$1=//p" "$SD/Config/slot.state" 2> /dev/null | tail -n 1 | tr -d '\r'
+}
+# outrun STATE: its game has saved since. PPSSPP judges the same way, and deletes it then.
+outrun() {
+	id="${1##*/}"
+	id="${id%%_*}"
+	[ -n "$id" ] || return 0
+	for f in "$STICK/SAVEDATA/$id"*/*; do
+		[ -f "$f" ] && [ "$f" -nt "$1" ] && return 0
+	done
+	return 1
+}
+
+# set_aside: every state outrun goes, whole, where slot keeps what gives way to a save, under the
+# names slot gives there. Only renamed, which takes no room: refused, it stays where it is.
+# ponytail: none of them is ever cleared, one per game played on without it.
+set_aside() {
+	refused=0
+	for s in "$STICK/PPSSPP_STATE/"*.floppy-resume.ppst; do
+		[ -f "$s" ] && outrun "$s" || continue
+		now="$(date -u '+%F %s')"
+		at="$SD/Backups/saves/${now% *}/Saves/PSP/PPSSPP_STATE"
+		to="$at/${s##*/}"
+		n="${now#* }"
+		while [ -e "$to" ]; do
+			to="$at/${s##*/}.$n"
+			n=$((n + 1))
+		done
+		if mkdir -p "$at" && mv "$s" "$to"; then
+			echo "resume: older than its save, set aside: $to"
+		else
+			echo "resume: could not be set aside, left in place: $s"
+			refused=1
+		fi
+	done
+	return "$refused"
+}
+
 # Floppy's menu is PPSSPP's pause menu. Resuming where Eject left the game is opted into per card,
 # and follows Floppy's own "resume on insert" setting too. With resume on, Eject writes Floppy's
 # own state for the game (<game>.floppy-resume.ppst, apart from the player's slots) and the next
 # launch loads it once. With resume off, those states go: one left from before must never be
 # resumed after the game was played on from its own saves.
+# In hardcore nothing is resumed nor written to resume from, as on the other consoles: PPSSPP, which
+# would delete the state, is told resume is off, and the state is set aside once the game has saved
+# past it. Out of hardcore too, PPSSPP is not let at one that should be aside and is not.
+FLOPPY_HARDCORE="$(look ra_hardcore)"
 FLOPPY_PSP_RESUME_STATE=0
 if [ -f "$SD/Config/psp-resume-state" ] \
 	&& grep -qx 'resume_insert=1' "$SD/Config/slot.state" 2> /dev/null; then
 	FLOPPY_PSP_RESUME_STATE=1
 fi
+if [ "$FLOPPY_HARDCORE" = 1 ]; then
+	FLOPPY_PSP_RESUME_STATE=0
+	set_aside
+elif [ "$FLOPPY_PSP_RESUME_STATE" = 1 ]; then
+	set_aside || FLOPPY_PSP_RESUME_STATE=0
+else
+	rm -f "$STICK/PPSSPP_STATE/"*.floppy-resume.ppst
+fi
 export FLOPPY_PSP_RESUME_STATE
-[ "$FLOPPY_PSP_RESUME_STATE" = 1 ] || rm -f "$STICK/PPSSPP_STATE/"*.floppy-resume.ppst
 
 # What the menu takes from Floppy: its bar, its battery, its clock (on the player's city), and the
 # game slot left a picture of, seated in the menu's slot.
-look() {
-	sed -n "s/^$1=//p" "$SD/Config/slot.state" 2> /dev/null | tail -n 1 | tr -d '\r'
-}
 FLOPPY_APPEARANCE="$(look appearance)"
 FLOPPY_BATTERY="$(look battery_display)"
 FLOPPY_CLOCK_24H="$(look clock_24h)"
@@ -202,7 +249,6 @@ FLOPPY_GAME_PICTURE="${SLOT_RUN:-/run}/slot-game.png"
 export FLOPPY_APPEARANCE FLOPPY_BATTERY FLOPPY_CLOCK_24H FLOPPY_GAME_PICTURE
 # Floppy's hardcore mode, and the game's RetroAchievements slot left: nothing of the account is in
 # that file, and PPSSPP asks nobody else. What is earned goes to the card, for slot to send.
-FLOPPY_HARDCORE="$(look ra_hardcore)"
 FLOPPY_ACHIEVEMENTS="${SLOT_RUN:-/run}/slot-achievements"
 [ -f "$FLOPPY_ACHIEVEMENTS" ] || FLOPPY_ACHIEVEMENTS=""
 export FLOPPY_HARDCORE FLOPPY_ACHIEVEMENTS
@@ -358,8 +404,11 @@ for gl in $tries system; do
 done
 # This game's, never the next one's.
 [ -z "$FLOPPY_ACHIEVEMENTS" ] || rm -f "$FLOPPY_ACHIEVEMENTS"
-# The state Eject has just written, on the card before anyone turns the console off. Not waited for.
-[ "$FLOPPY_PSP_RESUME_STATE" != 1 ] || $SYNC > /dev/null 2>&1 &
+# What this hardcore game has saved past.
+[ "$FLOPPY_HARDCORE" != 1 ] || set_aside
+# The state Eject has just written, or the one set aside, on the card before anyone turns the
+# console off. Not waited for.
+[ "$FLOPPY_PSP_RESUME_STATE" != 1 ] && [ "$FLOPPY_HARDCORE" != 1 ] || $SYNC > /dev/null 2>&1 &
 restore_game_filter || echo "filter: could not restore previous settings"
 if [ "$code" -ne 0 ] && [ "$took" -lt 8 ]; then
 	echo "PPSSPP could not start: slot plays PSP games on its own core until System/PPSSPP/broken is deleted"
