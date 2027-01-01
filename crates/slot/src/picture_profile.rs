@@ -36,7 +36,7 @@ impl Profile {
             Platform::Port => &[Profile::Off],
             #[cfg(feature = "nds")]
             Platform::Nds => &[Profile::Off],
-            Platform::Gba | Platform::Gb | Platform::Gbc | Platform::Gg | Platform::Psp => {
+            Platform::Gba | Platform::Gb | Platform::Gbc | Platform::Gg | Platform::Psp | Platform::Tic80 => {
                 &[Profile::Off, Profile::Handheld, Profile::Vivid, Profile::Evening]
             }
             _ => &[Profile::Off, Profile::LivingRoom, Profile::Vivid, Profile::Evening],

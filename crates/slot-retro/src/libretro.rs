@@ -39,6 +39,7 @@ struct Host {
     save_dir: CString,
     rumble: Rumble,
     asked_for_rumble: bool,
+    closed_itself: bool,
     aspect: f32,
     fit_tick: u32,
     skipping: bool,
@@ -290,6 +291,8 @@ unsafe extern "C" fn environment(cmd: c_uint, data: *mut c_void) -> bool {
             })
             .is_some()
         }
+        // The game has an end of its own, or cannot go on.
+        SHUTDOWN => with_host(|h| h.closed_itself = true).is_some(),
         GET_LOG_INTERFACE => {
             if data.is_null() {
                 return false;
@@ -816,6 +819,7 @@ pub struct LibretroCore {
     loaded: bool,
     state_size: Option<(usize, usize)>,
     takes_xy: bool,
+    keeps_states: bool,
     port_device: c_uint,
     second_pad: bool,
     /// What it holds down, for the frames run without a link.
@@ -1010,6 +1014,7 @@ impl LibretroCore {
             save_dir: cdir(save_dir)?,
             rumble: Rumble::default(),
             asked_for_rumble: false,
+            closed_itself: false,
             aspect: 4.0 / 3.0,
             fit_tick: 0,
             skipping: false,
@@ -1055,6 +1060,7 @@ impl LibretroCore {
             loaded: false,
             state_size: None,
             takes_xy: false,
+            keeps_states: true,
             port_device: DEVICE_JOYPAD,
             second_pad: false,
             second: ButtonMask::default(),
@@ -1088,6 +1094,7 @@ impl LibretroCore {
         }
         // The descriptors point into the game's memory: never read them past its unload.
         self.host.memory.clear();
+        self.host.closed_itself = false;
         self.loaded = false;
         crate::core::hires_clear();
     }
@@ -1146,6 +1153,12 @@ impl LibretroCore {
     /// Plugs a pad into port 2 as the game loads, for a game two consoles play together.
     pub fn plug_second_pad(&mut self) {
         self.second_pad = true;
+    }
+
+    /// For a core that says it has states and puts no game in progress in them: it gives none and
+    /// takes none.
+    pub fn set_keeps_states(&mut self, on: bool) {
+        self.keeps_states = on;
     }
 
     pub fn set_takes_xy(&mut self, on: bool) {
@@ -1763,6 +1776,9 @@ impl RetroCore for LibretroCore {
     }
 
     fn serialize(&mut self) -> Result<Vec<u8>, CoreError> {
+        if !self.keeps_states {
+            return Err(CoreError::State("this core keeps no state".into()));
+        }
         let chip = unsafe { (self.api.get_memory_size)(MEMORY_SAVE_RAM) };
         if let Some(buf) = self
             .state_size
@@ -1787,6 +1803,9 @@ impl RetroCore for LibretroCore {
     fn unserialize(&mut self, data: &[u8]) -> Result<(), CoreError> {
         if data.is_empty() {
             return Err(CoreError::State("empty state".into()));
+        }
+        if !self.keeps_states {
+            return Err(CoreError::State("this core keeps no state".into()));
         }
         if !self.bind_render_target() {
             return Err(CoreError::State("no graphics context".into()));
@@ -1842,6 +1861,10 @@ impl RetroCore for LibretroCore {
         self.av
     }
 
+    fn closed_itself(&self) -> bool {
+        self.host.closed_itself
+    }
+
     fn rumble(&self) -> Rumble {
         self.host.rumble.clone()
     }
@@ -1888,6 +1911,7 @@ mod tests {
             save_dir: CString::new(".").unwrap(),
             rumble: Rumble::default(),
             asked_for_rumble: false,
+            closed_itself: false,
             aspect: 4.0 / 3.0,
             fit_tick: 0,
             skipping: false,
@@ -3337,6 +3361,7 @@ mod tests {
             loaded: false,
             state_size: None,
             takes_xy: false,
+            keeps_states: true,
             port_device: DEVICE_JOYPAD,
             second_pad: false,
             second: ButtonMask::default(),

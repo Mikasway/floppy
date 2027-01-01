@@ -321,6 +321,7 @@ fn the_core_list_has_the_handheld_cores_and_the_console_cores() {
             Core::Fbneo,
             Core::Nestopia,
             Core::Nodosumi,
+            Core::Tic80,
         ]
     );
 }

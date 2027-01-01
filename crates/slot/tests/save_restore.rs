@@ -387,6 +387,7 @@ fn every_console_with_one_file_a_game_has_the_same_list() {
         ("GG", "gg"),
         ("PS1", "chd"),
         ("DC", "cdi"),
+        ("TIC80", "tic"),
         ("NDS", "nds"),
     ];
     let mut seen = Vec::new();

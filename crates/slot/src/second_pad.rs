@@ -19,6 +19,7 @@ pub fn takes(core: Core, platform: Platform) -> bool {
                 | Core::Geolith
                 | Core::Fbneo
                 | Core::Pcsx
+                | Core::Tic80
         )
 }
 

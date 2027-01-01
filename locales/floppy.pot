@@ -2789,3 +2789,42 @@ msgstr ""
 
 msgid "Console"
 msgstr ""
+
+msgid "Bluetooth Headset"
+msgstr ""
+
+msgid "Bluetooth"
+msgstr ""
+
+msgid "Starting"
+msgstr ""
+
+msgid "Searching"
+msgstr ""
+
+msgid "Search for a Headset"
+msgstr ""
+
+msgid "Turn on Bluetooth to use a headset"
+msgstr ""
+
+msgid "Put your headset in pairing mode"
+msgstr ""
+
+msgid "No headset found"
+msgstr ""
+
+msgid "The headset did not connect"
+msgstr ""
+
+msgid "Bluetooth did not start"
+msgstr ""
+
+msgid "Loading State"
+msgstr ""
+
+msgid "Saving State"
+msgstr ""
+
+msgid "Link stopped: unreadable data"
+msgstr ""

@@ -52,6 +52,7 @@ pub fn console_for(platform: Platform) -> Option<u32> {
         #[cfg(feature = "nds")]
         Platform::Nds => Some(18),
         Platform::Dc => Some(40),
+        Platform::Tic80 => Some(65),
         Platform::Psp => Some(41),
         _ => None,
     }
@@ -412,9 +413,14 @@ mod tests {
         assert_eq!(console_for(Platform::NeoGeo), Some(27));
         assert_eq!(console_for(Platform::Ps1), Some(12));
         assert_eq!(console_for(Platform::Psp), Some(41));
+        // A game of a console refused there would panic as it starts.
+        for console in Platform::ALL.into_iter().filter_map(console_for) {
+            assert!(crate::supported_console(console), "{console}");
+        }
         #[cfg(feature = "nds")]
         assert_eq!(console_for(Platform::Nds), Some(18));
         assert_eq!(console_for(Platform::Dc), Some(40));
+        assert_eq!(console_for(Platform::Tic80), Some(65));
         assert_eq!(console_for(Platform::Gbav), None);
     }
 }

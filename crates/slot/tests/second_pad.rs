@@ -253,6 +253,7 @@ fn only_home_consoles_with_a_second_port_take_a_pad() {
         (Core::GenesisPlusGx, Platform::Sms),
         (Core::Geolith, Platform::NeoGeo),
         (Core::Pcsx, Platform::Ps1),
+        (Core::Tic80, Platform::Tic80),
     ] {
         assert!(takes(core, platform), "{platform:?}");
     }

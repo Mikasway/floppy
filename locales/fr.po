@@ -2790,3 +2790,42 @@ msgstr "Rester"
 
 msgid "Console"
 msgstr "Console"
+
+msgid "Bluetooth Headset"
+msgstr "Casque Bluetooth"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "Starting"
+msgstr "Démarrage"
+
+msgid "Searching"
+msgstr "Recherche"
+
+msgid "Search for a Headset"
+msgstr "Chercher un casque"
+
+msgid "Turn on Bluetooth to use a headset"
+msgstr "Activez le Bluetooth pour un casque"
+
+msgid "Put your headset in pairing mode"
+msgstr "Mettez le casque en mode appairage"
+
+msgid "No headset found"
+msgstr "Aucun casque trouvé"
+
+msgid "The headset did not connect"
+msgstr "Le casque ne s’est pas connecté"
+
+msgid "Bluetooth did not start"
+msgstr "Le Bluetooth n’a pas démarré"
+
+msgid "Loading State"
+msgstr "Chargement en cours"
+
+msgid "Saving State"
+msgstr "Sauvegarde en cours"
+
+msgid "Link stopped: unreadable data"
+msgstr "Lien arrêté : données illisibles"

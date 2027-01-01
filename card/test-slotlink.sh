@@ -566,6 +566,23 @@ run absent bt down && rc=0 || rc=$?
 grep -q 'hci0 down' "$TMP/hciconfig.log" || fail "bt down did not lower hci0"
 grep -q 'block bluetooth' "$TMP/rfkill.log" || fail "bt down did not block bluetooth"
 
+# The invites and the headphones share the radio: the first to leave does not take it from the other.
+for first in ble headset; do
+	last=headset
+	[ "$first" = ble ] || last=ble
+	reset yes
+	run absent bt up "$first" || fail "bt up $first failed"
+	run absent bt up "$last" || fail "bt up $last failed"
+	rm -f "$TMP/rfkill.log" "$TMP/hciconfig.log"
+	run absent bt down "$first" || fail "bt down $first failed"
+	! grep -q ' *block bluetooth' "$TMP/rfkill.log" 2> /dev/null || fail "$first took the radio from $last"
+	! grep -q 'hci0 down' "$TMP/hciconfig.log" 2> /dev/null || fail "$first lowered hci0 under $last"
+	run absent bt down "$last" || fail "bt down $last failed"
+	grep -q '^block bluetooth' "$TMP/rfkill.log" || fail "nobody lowered the radio after $last"
+done
+run absent bt up other 2> /dev/null && rc=0 || rc=$?
+[ "$rc" = 2 ] || fail "bt up for another exited $rc, want 2"
+
 reset yes
 run absent link sideways 2>/dev/null && rc=0 || rc=$?
 [ "$rc" = 2 ] || fail "bad verb exited $rc, want 2"

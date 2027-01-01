@@ -90,8 +90,8 @@ fn the_first_page_is_the_same_five_rows_on_every_console_and_never_scrolls() {
     let files = [QuickRow::Guide, QuickRow::Cheats];
     let empty = [&[QuickRow::Load, QuickRow::States][..], &files].concat();
     let stopping = [QuickRow::Load, QuickRow::States, QuickRow::Guide, QuickRow::Notes, QuickRow::Cheats];
-    // A port runs in slot's place: it has no menu of slot's.
-    for platform in Platform::ALL.into_iter().filter(|p| *p != Platform::Port) {
+    // A port runs in slot's place: it has no menu of slot's. TIC-80 has no states (tic80.rs).
+    for platform in Platform::ALL.into_iter().filter(|p| !matches!(p, Platform::Port | Platform::Tic80)) {
         let d = tmp_root_with_carts(&[]);
         // A sheet with nothing in it does not start.
         let ext = if platform == Platform::Ps1 { "iso" } else { platform.extensions()[0] };

@@ -381,7 +381,10 @@ wifi_off() {
 	return 0
 }
 
+# Two may want the Bluetooth radio, the invites between consoles (ble) and the headphones (headset):
+# each leaves its mark, and it goes down with the last one.
 bt_up() {
+	: > "$RUN/slotbt.$1"
 	within 3 $RFKILL unblock bluetooth || true
 	if ! still "$(cat "$BT_PID" 2>/dev/null)" rtk_h5; then
 		$RTK_HCIATTACH -n -s 115200 ttyS1 rtk_h5 >/dev/null 2>&1 &
@@ -394,6 +397,12 @@ bt_up() {
 }
 
 bt_down() {
+	/bin/rm -f "$RUN/slotbt.$1"
+	if [ -e "$RUN/slotbt.ble" ] || [ -e "$RUN/slotbt.headset" ]; then
+		# bluetoothd lowers it as it stops.
+		within 3 $HCICONFIG hci0 up || true
+		return 0
+	fi
 	within 3 $HCICONFIG hci0 down || true
 	if [ -f "$BT_PID" ]; then
 		it=$(cat "$BT_PID" 2>/dev/null)
@@ -410,13 +419,17 @@ case "${1:-} ${2:-}" in
 "wifi off") wifi_off ;;
 "link host") link_host ;;
 "link join") link_join "${3:-}" "${4:-}" ;;
-"bt up") bt_up ;;
-"bt down") bt_down ;;
+"bt up" | "bt down")
+	case "${3:-ble}" in
+	ble | headset) "bt_$2" "${3:-ble}" ;;
+	*) exit 2 ;;
+	esac
+	;;
 "link down") link_down ;;
 "link warm") link_warm ;;
 "link cool") exit 0 ;;
 *)
-	echo "usage: slotlink.sh link [host|join FREQ BSSID|down|warm|cool] | bt [up|down] | wifi [start CONF|stop|off]" >&2
+	echo "usage: slotlink.sh link [host|join FREQ BSSID|down|warm|cool] | bt [up|down] [ble|headset] | wifi [start CONF|stop|off]" >&2
 	exit 2
 	;;
 esac

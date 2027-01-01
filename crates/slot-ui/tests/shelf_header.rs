@@ -69,8 +69,8 @@ fn every_shelf_has_a_drawing_of_its_own() {
     for (emblem, _) in shelves() {
         let f = shelf_header_face("Kirby", Some(emblem), 720.0);
         assert!(f.w > bare("Kirby").w + 20, "{emblem:?}: no drawing");
-        // The videos are played on the same console.
-        if emblem != Emblem::Console(Platform::Gbav) {
+        // The videos are played on the same console, and TIC-80 borrows the PC's drawing.
+        if !matches!(emblem, Emblem::Console(Platform::Gbav | Platform::Tic80)) {
             assert!(!seen.contains(&f.rgba), "{emblem:?} looks like another");
             seen.push(f.rgba);
         }

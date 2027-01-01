@@ -91,10 +91,11 @@ struct CheatList {
     focused_since: Millis,
 }
 
-/// PPSSPP plays the PSP's games outside slot, and the Dreamcast's and the DS's cores keep no cheats.
+/// PPSSPP plays the PSP's games outside slot, and the Dreamcast's, the DS's and
+/// TIC-80's cores keep no cheats.
 fn cheats_run_on(platform: Platform) -> bool {
     match platform {
-        Platform::Psp | Platform::Dc => false,
+        Platform::Psp | Platform::Dc | Platform::Tic80 => false,
         #[cfg(feature = "nds")]
         Platform::Nds => false,
         _ => true,
@@ -161,7 +162,7 @@ const BATTERY_POLL_MS: Millis = 10_000;
 const MENU_REVEAL_MS: Millis = 180;
 
 const CHARGE_POLL_MS: Millis = 1_000;
-const HEADPHONES_POLL_MS: Millis = 500;
+pub(crate) const HEADPHONES_POLL_MS: Millis = 500;
 
 const BATTERY_LOW: u8 = 20;
 
@@ -467,6 +468,11 @@ pub enum Phase {
     About,
     Doze {
         cart: Option<String>,
+    },
+    Headset {
+        pick: crate::headset::Row,
+        /// The line lit on the page of the headphones picked, when it is open.
+        page: Option<usize>,
     },
     Networks {
         pick: crate::networks::NetPick,
@@ -888,6 +894,8 @@ pub struct App {
     second_pad: crate::second_pad::SecondPad,
     tv: bool,
     phone: phone_pad_menu::PhoneMenu,
+    /// None on a console with no Bluetooth radio.
+    headset: Option<crate::headset::Headset>,
     /// The codes the playing game's core should run, once the session hands them over.
     cheats_wanted: Option<Vec<String>>,
     /// The cheat list open over the in-game menu.
@@ -1607,6 +1615,7 @@ impl App {
             second_pad: Default::default(),
             tv: false,
             phone: Default::default(),
+            headset: None,
             cheats_wanted: None,
             cheats: None,
             cheat_faces: Vec::new(),
@@ -3149,7 +3158,9 @@ impl App {
                     hidden.push(row);
                 }
             }
-            if matches!(self.playing_platform(), Platform::Ps1 | Platform::Dc | Platform::Psp) {
+            if matches!(self.playing_platform(), Platform::Ps1 | Platform::Dc | Platform::Psp)
+                || !self.core.keeps_states()
+            {
                 hidden.push(QuickRow::Rewind);
             }
         }
@@ -3204,7 +3215,8 @@ impl App {
 
     fn can(&self) -> crate::in_game_rows::Can {
         crate::in_game_rows::Can {
-            save: self.snapshot.as_ref().is_some_and(|s| s.resume_trusted()),
+            save: self.core.keeps_states()
+                && self.snapshot.as_ref().is_some_and(|s| s.resume_trusted()),
             load: self.has_saves,
             states: self.has_states,
             guide: self.has_guide,
@@ -3526,6 +3538,7 @@ impl App {
                 QuickValue::Dark
             }),
             QuickRow::WifiPower => Some(QuickValue::flag(!self.state.wifi_off)),
+            QuickRow::Headset => Some(QuickValue::flag(self.state.headset)),
             QuickRow::RommProtocol => Some(match self.romm.protocol {
                 crate::romm::Protocol::Https => QuickValue::Https,
                 crate::romm::Protocol::Http => QuickValue::Http,
@@ -3629,6 +3642,7 @@ impl App {
             | QuickRow::ScreenDc
             | QuickRow::ScreenPsp
             | QuickRow::ScreenNeoGeo
+            | QuickRow::ScreenTic80
             | QuickRow::ScreenThisGame
             | QuickRow::PlayScreenThisGame
             | QuickRow::RestoreGameScreen
@@ -4391,7 +4405,7 @@ impl App {
 
     fn bezel_pick(&mut self, platform: Platform) -> &mut BezelPick {
         match platform {
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => {
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port | Platform::Tic80 => {
                 &mut self.state.bezel_gba
             }
             #[cfg(feature = "nds")]
@@ -4407,7 +4421,7 @@ impl App {
             return BezelPick::None;
         }
         let pick = match platform {
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => &self.state.bezel_gba,
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port | Platform::Tic80 => &self.state.bezel_gba,
             #[cfg(feature = "nds")]
             Platform::Nds => &self.state.bezel_gba,
             Platform::Gb => &self.state.bezel_gb,
@@ -4476,7 +4490,7 @@ impl App {
 
     fn overlay_pick(&mut self, platform: Platform) -> &mut Option<String> {
         match platform {
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => {
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port | Platform::Tic80 => {
                 &mut self.state.overlay_gba
             }
             #[cfg(feature = "nds")]
@@ -4491,7 +4505,7 @@ impl App {
             return None;
         }
         let pick = match platform {
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => &self.state.overlay_gba,
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port | Platform::Tic80 => &self.state.overlay_gba,
             #[cfg(feature = "nds")]
             Platform::Nds => &self.state.overlay_nds,
             Platform::Gb => &self.state.overlay_gb,
@@ -5027,6 +5041,9 @@ impl App {
         if self.state.wifi_off {
             hidden.push(QuickRow::Networks);
         }
+        if self.headset.is_none() {
+            hidden.push(QuickRow::Headset);
+        }
         if !cfg!(feature = "romm") {
             hidden.push(QuickRow::Romm);
         }
@@ -5559,7 +5576,7 @@ impl App {
 
     fn scale_of(&self, platform: Platform) -> Scale {
         match platform {
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => self.state.scale_gba,
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port | Platform::Tic80 => self.state.scale_gba,
             #[cfg(feature = "nds")]
             Platform::Nds => self.state.scale_gba,
             Platform::Gb => self.state.scale_gb,
@@ -5571,7 +5588,7 @@ impl App {
         match platform {
             Platform::Gb => self.state.stretch_gb,
             Platform::Gbc => self.state.stretch_gbc,
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => Stretch::Classic,
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port | Platform::Tic80 => Stretch::Classic,
             #[cfg(feature = "nds")]
             Platform::Nds => Stretch::Classic,
         }
@@ -5712,7 +5729,7 @@ impl App {
             (at + n - 1) % n
         }];
         match platform {
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => {
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port | Platform::Tic80 => {
                 self.state.scale_gba = to
             }
             #[cfg(feature = "nds")]
@@ -6371,6 +6388,7 @@ impl App {
             && self.rewind_on()
             && self.eased & crate::keeping_up::REWIND == 0
             && !matches!(self.playing_platform(), Platform::Ps1 | Platform::Dc | Platform::Psp)
+            && self.core.keeps_states()
             && !self.link_active()
     }
 
@@ -6392,7 +6410,9 @@ impl App {
 
     pub fn records_rewind(&self) -> bool {
         // A PlayStation state is megabytes: a ring of them every few frames is too much to keep.
-        if matches!(self.playing_platform(), Platform::Ps1 | Platform::Dc | Platform::Psp) {
+        if matches!(self.playing_platform(), Platform::Ps1 | Platform::Dc | Platform::Psp)
+            || !self.core.keeps_states()
+        {
             return false;
         }
         #[cfg(feature = "nds")]
@@ -6688,7 +6708,7 @@ impl App {
             Platform::Gb => self.state.shader_gb,
             Platform::Gbc => self.state.shader_gbc,
             platform @ (Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp
-            | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port) => self.state.console_picture(platform).0,
+            | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port | Platform::Tic80) => self.state.console_picture(platform).0,
         }
     }
 
@@ -6793,7 +6813,7 @@ impl App {
             Platform::Nds => false,
             Platform::Gb => self.state.colour_correction_gb,
             Platform::Gbc => self.state.colour_correction_gbc,
-            Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => false,
+            Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port | Platform::Tic80 => false,
         }
     }
 
@@ -6804,7 +6824,7 @@ impl App {
             Platform::Nds => Blending::Off,
             Platform::Gb => self.state.blending_gb,
             Platform::Gbc => self.state.blending_gbc,
-            Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => Blending::Off,
+            Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port | Platform::Tic80 => Blending::Off,
         }
     }
 
@@ -8359,6 +8379,7 @@ impl App {
                 }
             }
             Phase::QuickMenu { row } => self.quick_menu_input(row, action),
+            Phase::Headset { .. } => self.headset_input(action),
             Phase::Networks { .. } => self.networks_input(action),
             Phase::NetworkScan { .. } => self.network_scan_input(action),
             Phase::NetworkPage { .. } => self.network_page_input(action),
@@ -8929,7 +8950,7 @@ impl App {
                 }
             }
             QuickRow::ScreenNes | QuickRow::ScreenSnes | QuickRow::ScreenMd
-            | QuickRow::ScreenSms | QuickRow::ScreenGg | QuickRow::ScreenPs1 | QuickRow::ScreenDc | QuickRow::ScreenPsp | QuickRow::ScreenNeoGeo => {
+            | QuickRow::ScreenSms | QuickRow::ScreenGg | QuickRow::ScreenPs1 | QuickRow::ScreenDc | QuickRow::ScreenPsp | QuickRow::ScreenNeoGeo | QuickRow::ScreenTic80 => {
                 self.screen_console = row;
                 let page = QuickRow::ConsoleProfile.shown(&self.hidden_rows());
                 self.phase = Phase::QuickMenu { row: page[0] };
@@ -8968,6 +8989,7 @@ impl App {
             QuickRow::Server => self.open_server(),
             QuickRow::WifiPower => self.set_wifi_off(!self.state.wifi_off),
             QuickRow::Networks => self.open_networks(),
+            QuickRow::Headset => self.open_headset(),
             QuickRow::RommProtocol | QuickRow::RommSelfSigned => self.change_setting(row, true),
             QuickRow::Nickname => {
                 let text = self.state.nickname.clone();
@@ -9305,6 +9327,9 @@ impl App {
                 return self.save_romm();
             }
             _ => {}
+        }
+        if row == QuickRow::Headset {
+            return self.open_headset();
         }
         if row == QuickRow::WifiPower {
             return self.set_wifi_off(!self.state.wifi_off);
@@ -9685,6 +9710,7 @@ impl App {
             | QuickRow::ScreenDc
             | QuickRow::ScreenPsp
             | QuickRow::ScreenNeoGeo
+            | QuickRow::ScreenTic80
             | QuickRow::ConsoleShader
             | QuickRow::ConsoleScale
             | QuickRow::CollPrev
@@ -9781,6 +9807,7 @@ impl App {
             | QuickRow::Disc
             | QuickRow::PlayerOne
             | QuickRow::PhonePad
+            | QuickRow::Headset
             | QuickRow::Finished
             | QuickRow::Notes
             | QuickRow::Booklet
@@ -9856,7 +9883,7 @@ impl App {
             Platform::Nds => (&mut self.state.shader_gba, gba_shaders),
             Platform::Gb => (&mut self.state.shader_gb, &Shader::GB[..]),
             Platform::Gbc => (&mut self.state.shader_gbc, &Shader::GB[..]),
-            Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => {
+            Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port | Platform::Tic80 => {
                 let shader = self.state.console_picture(platform).0.step(&Shader::CONSOLE, right);
                 self.state.set_console_shader(platform, shader);
                 self.persist();
@@ -9933,7 +9960,7 @@ impl App {
                 Platform::Nds => QuickRow::GbaColourCorrection,
                 Platform::Gb => QuickRow::GbColourCorrection,
                 Platform::Gbc => QuickRow::GbcColourCorrection,
-                Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => QuickRow::GbaColourCorrection,
+                Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port | Platform::Tic80 => QuickRow::GbaColourCorrection,
             };
             self.change_setting(row, true);
             let said = match self.colour_correction() {
@@ -10627,6 +10654,7 @@ impl App {
         self.kid_games_tick();
         self.booklet_tick();
         self.phone_tick();
+        self.headset_tick();
         self.guide_tick();
         // It goes with the menu, whatever took it away.
         if self.in_game_menu.is_none() && !matches!(self.phase, Phase::QuickMenu { .. }) {
@@ -10740,7 +10768,7 @@ impl App {
         }
         if self.now() >= self.headphones_at {
             self.headphones_at = self.now() + HEADPHONES_POLL_MS;
-            let on = self.power.as_ref().is_some_and(|p| p.headphones());
+            let on = self.wears_headphones();
             if on != self.headphones {
                 self.headphones = on;
                 self.hud.set_headphones(on);
@@ -11483,6 +11511,7 @@ impl App {
             self.phase,
             Phase::QuickMenu { .. }
                 | Phase::About
+                | Phase::Headset { .. }
                 | Phase::Networks { .. }
                 | Phase::NetworkScan { .. }
                 | Phase::NetworkPage { .. }
@@ -11927,7 +11956,10 @@ impl App {
                 self.draw_menu_footer(out);
                 return;
             }
-            Phase::Networks { .. } | Phase::NetworkScan { .. } | Phase::NetworkPage { .. } => {
+            Phase::Headset { .. }
+            | Phase::Networks { .. }
+            | Phase::NetworkScan { .. }
+            | Phase::NetworkPage { .. } => {
                 self.draw_networks(out);
                 return self.hud.draw(self.canvas(), self.now(), out);
             }
@@ -13714,6 +13746,14 @@ impl App {
         self.name_pending = false;
     }
 
+    /// The game playing quit from its own menu: back to the shelf, as Eject does.
+    pub fn game_closed_itself(&mut self) {
+        if matches!(self.phase, Phase::Playing { .. }) {
+            eprintln!("slot: the game closed by itself");
+            self.eject();
+        }
+    }
+
     fn eject(&mut self) {
         self.outside_at = None;
         if !matches!(self.phase, Phase::Playing { .. }) {
@@ -14300,6 +14340,7 @@ impl App {
                 | Phase::QuickMenu { .. }
                 | Phase::About
                 | Phase::SetClock { .. }
+                | Phase::Headset { .. }
                 | Phase::Networks { .. }
                 | Phase::NetworkScan { .. }
                 | Phase::NetworkPage { .. }
@@ -16156,7 +16197,7 @@ impl App {
                 ],
             ),
             Platform::Ps1 | Platform::Dc => (1.0, [0, 0, slot_ui::DISC_W, slot_ui::DISC_H]),
-            Platform::Port => (1.0, slot_ui::CASE_WELL.into()),
+            Platform::Port | Platform::Tic80 => (1.0, slot_ui::CASE_WELL.into()),
             Platform::Psp => (
                 1.0,
                 [
@@ -17706,7 +17747,7 @@ impl App {
                     message: None,
                 })
             }
-            _ => None,
+            _ => self.headset_screen(),
         }
     }
 
@@ -17738,7 +17779,7 @@ impl App {
                     PageRow::Forget => Some("Forget"),
                 }
             }
-            _ => None,
+            _ => self.headset_action(),
         }
     }
 
@@ -20823,7 +20864,7 @@ struct OverlayScan {
 
 pub fn overlay_slot(platform: Platform) -> usize {
     match platform {
-        Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => 0,
+        Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port | Platform::Tic80 => 0,
         Platform::Gb => 1,
         Platform::Gbc => 2,
         #[cfg(feature = "nds")]
@@ -20833,7 +20874,7 @@ pub fn overlay_slot(platform: Platform) -> usize {
 
 fn bezel_slot(platform: Platform) -> usize {
     match platform {
-        Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => 0,
+        Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Dc | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port | Platform::Tic80 => 0,
         #[cfg(feature = "nds")]
         Platform::Nds => 0,
         Platform::Gb => 1,
@@ -20947,6 +20988,8 @@ fn ui_lang(language: Language) -> slot_ui::i18n::Lang {
 mod guide_open;
 #[path = "kid_games.rs"]
 mod kid_games;
+#[path = "headset_menu.rs"]
+mod headset_menu;
 #[path = "phone_pad_menu.rs"]
 mod phone_pad_menu;
 #[path = "ra_join.rs"]

@@ -163,6 +163,7 @@ fn every_console_keeps_the_save_from_before_the_first_game_of_the_day() {
         ("Games/PS1/Game.chd", "Saves/PS1/Game.sav"),
         ("Games/PSP/Game.pbp", "Saves/PSP/SAVEDATA/ULES00001DATA/A.BIN"),
         ("Games/NEOGEO/mslug.neo", "Saves/NEOGEO/mslug.nv"),
+        ("Games/TIC80/Game.tic", "Saves/TIC80/Game.sav"),
         ("Games/PORTS/Blobby.port", PORT),
         #[cfg(feature = "nds")]
         ("Games/NDS/Game.nds", "Saves/NDS/Game.sav"),

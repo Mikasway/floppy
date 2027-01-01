@@ -184,5 +184,6 @@ pub mod dreamcast;
 pub mod gpu_picture;
 #[cfg(target_os = "linux")]
 pub mod hardware_screen;
+pub mod headset;
 pub mod wallpaper;
 pub mod wifi;
