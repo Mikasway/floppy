@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod slow_net;
+
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};

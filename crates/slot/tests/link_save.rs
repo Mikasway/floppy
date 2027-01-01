@@ -175,10 +175,11 @@ fn a_save_made_during_a_link_is_on_the_card_within_five_seconds() {
 #[test]
 fn a_save_made_just_before_a_link_ends_is_on_the_card_as_it_ends() {
     type Ending = (&'static str, fn(&mut App));
-    let endings: [Ending; 4] = [
+    let endings: [Ending; 5] = [
         ("the link went quiet", drops),
         ("the friend unplugged", |a| a.peer_ended()),
         ("the BIOS did not match", |a| a.bios_mismatch()),
+        ("the packets could not be used", |a| a.link_garbled()),
         ("Unlink", |a| {
             a.apply(Action::GameMenu);
             a.apply(Action::GbaDown(Btn::A));
@@ -256,6 +257,18 @@ fn a_friend_who_unplugs_leaves_the_save_safe_and_says_so() {
     a.begin_link(0);
     a.peer_ended();
     assert_eq!(a.toast(), Some(Toast::PeerEndedSafe));
+}
+
+#[test]
+fn a_link_given_up_on_leaves_the_save_as_it_was() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let (mut a, _) = playing(d.path(), 7);
+    a.begin_link(0);
+    let before = copies(d.path());
+    a.link_garbled();
+    assert!(!a.link_active());
+    assert_eq!(on_card(d.path()), Some(vec![7; 32]));
+    assert_eq!(copies(d.path()), before);
 }
 
 #[test]

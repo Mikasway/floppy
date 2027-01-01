@@ -101,6 +101,7 @@ pub struct Frontend {
     cheats: crate::cheat_faces::CheatSync,
     notes: crate::notes_faces::NotesSync,
     booklet: crate::booklet::BookletSync,
+    guide_pad: crate::guide_pad_faces::PadSync,
     sheet: crate::buttons_sheet::SheetSync,
     button_names: crate::button_name_faces::ButtonNames,
     tick_list: crate::tick_list_faces::TickListSync,
@@ -712,6 +713,7 @@ impl Frontend {
             cheats: Default::default(),
             notes: Default::default(),
             booklet: Default::default(),
+            guide_pad: Default::default(),
             sheet: Default::default(),
             tick_list: Default::default(),
             button_names: Default::default(),
@@ -1265,6 +1267,11 @@ impl Frontend {
         self.session.app().bottom_source()
     }
 
+    /// See [`crate::app::App::below_stamp`].
+    pub fn below_stamp(&self) -> Option<u64> {
+        self.session.app().below_stamp()
+    }
+
     pub fn set_two_panels(&mut self, on: bool) {
         self.session.app_mut().set_two_panels(on);
     }
@@ -1516,6 +1523,7 @@ impl Frontend {
             &mut self.switcher,
         );
         sync_guide(self.session.app_mut(), compositor, &mut self.guide_page);
+        self.guide_pad.sync(self.session.app_mut(), compositor);
         true
     }
 
@@ -1722,7 +1730,8 @@ impl Frontend {
         self.last = Instant::now();
     }
 
-    pub fn set_ds_touch(&self, at: Option<(u8, u8)>) {
+    pub fn set_ds_touch(&mut self, at: Option<(u8, u8)>) {
+        self.session.app_mut().touch_below(at);
         // On one panel the stylus touches (`set_sticks`).
         if !self.session.app().has_stylus() {
             crate::ds_view::set_touch(&self.session, at);
@@ -1802,6 +1811,7 @@ impl Frontend {
     pub fn stop(&mut self) {
         self.session.app_mut().end_server();
         self.session.app_mut().flush_resume();
+        self.session.app_mut().rest_below();
         self.session.close_core_save();
         self.session.app_mut().settle_saves();
         self.session.app_mut().clear_loading_mark();
@@ -2046,23 +2056,18 @@ fn sync_switcher(app: &mut App, compositor: &mut Compositor, texes: Faces, state
 #[derive(Default)]
 struct GuidePage {
     tex: Option<TexId>,
-    shown: Option<slot_ui::GuideView>,
     glyphs: slot_ui::GuideGlyphs,
 }
 
 fn sync_guide(app: &mut App, compositor: &mut Compositor, state: &mut GuidePage) {
     let canvas = app.canvas();
-    let Some(guide) = app.guide() else {
-        state.shown = None;
+    let Some(guide) = app.guide().filter(|g| !g.page_drawn(canvas)) else {
         return;
     };
     let view = guide.view(canvas);
-    if state.shown != Some(view) {
-        let face = guide.render(canvas, &mut state.glyphs);
-        let tex = upload(compositor, &mut state.tex, face);
-        state.shown = Some(view);
-        app.set_guide_page_face(tex, view);
-    }
+    let face = guide.render(canvas, &mut state.glyphs);
+    let tex = upload(compositor, &mut state.tex, face);
+    app.set_guide_page_face(tex, view);
 }
 
 fn close_gallery(app: &mut App, state: &mut Switcher) {

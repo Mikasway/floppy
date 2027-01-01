@@ -31,6 +31,8 @@ pub struct GuideSpot {
     pub col: u32,
     pub zoom: u8,
     pub wrap: bool,
+    /// The line of the page the player marked.
+    pub mark: Option<u32>,
 }
 
 pub fn find_guide(root: &Path, platform: Platform, stem: &str) -> Option<PathBuf> {
@@ -110,6 +112,7 @@ pub fn read_guide_spot(root: &Path, guide: &Path) -> Option<GuideSpot> {
         col,
         zoom: u8::try_from(zoom).ok()?,
         wrap: matches!(parts.next(), Some(Ok(1))),
+        mark: parts.next().and_then(Result::ok),
     })
 }
 
@@ -117,8 +120,9 @@ pub fn write_guide_spot(root: &Path, guide: &Path, spot: GuideSpot) -> std::io::
     let Some(key) = spot_key(guide) else {
         return Ok(());
     };
+    let mark = spot.mark.map(|line| format!(" {line}")).unwrap_or_default();
     let value = format!(
-        "{} {} {} {}",
+        "{} {} {} {}{mark}",
         spot.line,
         spot.col,
         spot.zoom,
