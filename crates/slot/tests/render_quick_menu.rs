@@ -892,6 +892,7 @@ fn slot_release() -> slot::update::Release {
         url: String::new(),
         sha256: [0; 32],
         size: 1000,
+        test: false,
     }
 }
 
@@ -903,6 +904,7 @@ fn baseos_release() -> slot::update::Release {
         url: String::new(),
         sha256: [0; 32],
         size: 1000,
+        test: false,
     }
 }
 

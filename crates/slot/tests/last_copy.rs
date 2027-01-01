@@ -314,6 +314,7 @@ impl Rig {
                     url: "https://example.invalid/new.zip".into(),
                     sha256: [0; 32],
                     size: 1,
+                    test: false,
                 };
                 self.event(UpdateEvent::Available(vec![release]));
             }
