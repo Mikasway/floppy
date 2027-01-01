@@ -45,6 +45,7 @@ struct Skin {
     tray: [u8; 3],
     format: &'static str,
     spine_name: Option<&'static str>,
+    matte_spine: bool,
 }
 
 const PC: Skin = Skin {
@@ -55,6 +56,7 @@ const PC: Skin = Skin {
     tray: [58, 62, 70],
     format: "PC CD-ROM",
     spine_name: None,
+    matte_spine: false,
 };
 const PS1: Skin = Skin {
     frame: [196, 204, 214],
@@ -64,6 +66,7 @@ const PS1: Skin = Skin {
     tray: [18, 18, 20],
     format: "PLAYSTATION",
     spine_name: Some("PlayStation"),
+    matte_spine: true,
 };
 const DC: Skin = Skin {
     frame: [206, 216, 228],
@@ -73,6 +76,7 @@ const DC: Skin = Skin {
     tray: [28, 92, 176],
     format: "DREAMCAST",
     spine_name: Some("Dreamcast"),
+    matte_spine: false,
 };
 
 fn skin(platform: Platform) -> &'static Skin {
@@ -348,8 +352,9 @@ fn spine_name(face: &mut CartFace, skin: &Skin, name: &str) {
             .map(|&(x, y, cover)| (x + shift, y, cover))
             .filter(|(x, _, _)| (2..HINGE as i32 - 1).contains(x))
     };
+    let down = u32::from(!skin.matte_spine);
     for (x, y, cover) in pixels() {
-        over(face, x as u32 + 1, y + 1, shine, cover);
+        over(face, x as u32 + 1, y + down, shine, cover);
     }
     for (x, y, cover) in pixels() {
         over(face, x as u32, y, shadow, cover);
@@ -385,7 +390,9 @@ fn case_shut(platform: Platform, art: Option<Vec<u8>>, title: &str) -> CartFace 
         let down = y as f32 / CASE_H as f32;
         let wide = (60.0 - 60.0 * y as f32 / 150.0)..=(104.0 - 84.0 * down);
         let thin = (122.0 - 86.0 * down)..=(134.0 - 86.0 * down);
-        for x in 0..CASE_W {
+        // The PlayStation's black hinge is matte; only its clear lid catches these gleams.
+        let first = if skin.matte_spine { HINGE } else { 0 };
+        for x in first..CASE_W {
             let at = x as f32;
             match (wide.contains(&at), thin.contains(&at)) {
                 (true, _) => over(&mut face, x, y, [255; 3], 34.0 / 255.0),
