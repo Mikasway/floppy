@@ -177,6 +177,7 @@ fn put(root: &Path, file: &str, bytes: &[u8]) {
 fn card(rom: &str, platform: Platform) -> tempfile::TempDir {
     let d = tempfile::tempdir().unwrap();
     put(d.path(), rom, &[1; 0x8000]);
+    put(d.path(), "BIOS/neogeo.zip", &[1; 0x200]);
     std::fs::create_dir_all(d.path().join("Config")).unwrap();
     let state = SlotState {
         clock_set: true,
@@ -271,8 +272,14 @@ fn only_home_consoles_with_a_second_port_take_a_pad() {
 #[test]
 fn a_pad_plugged_in_during_a_game_plays_the_second_port_then_the_first() {
     let _alone = common::core_lock();
-    let d = card("Games/NES/Slug.nes", Platform::Nes);
-    let core = format!("System/{}", slot::core::dylib_name(Core::Fceumm));
+    plays_both_ports("Games/NES/Slug.nes", Platform::Nes, Core::Fceumm);
+    // Its core is behind the one that keeps its saves off the card.
+    plays_both_ports("Games/NEOGEO/Slug.neo", Platform::NeoGeo, Core::Geolith);
+}
+
+fn plays_both_ports(rom: &str, platform: Platform, core: Core) {
+    let d = card(rom, platform);
+    let core = format!("System/{}", slot::core::dylib_name(core));
     put(d.path(), &core, &std::fs::read(common::duo_core("pad")).unwrap());
     let mut s = Session::boot_with(d.path().to_owned(), Box::new(StubSink::new()));
     let mut now = 0;

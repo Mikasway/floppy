@@ -15,8 +15,6 @@ pub enum Writer {
     Psp,
     /// The game itself, that `port.sh` runs.
     Port,
-    /// Neo Geo cartridges. Only as it closes, played or not.
-    Geolith,
     /// A Famicom disk: what changed on it, as it closes. slot writes its cartridges' saves.
     Nestopia,
     /// While the game runs, some seconds after it saved.
@@ -32,10 +30,6 @@ impl Writer {
         match cart.platform {
             Platform::Psp => Some(Writer::Psp),
             Platform::Port => Some(Writer::Port),
-            Platform::NeoGeo => match core() {
-                Core::Geolith => Some(Writer::Geolith),
-                _ => None,
-            },
             Platform::Nes if is("fds") => (core() == Core::Nestopia).then_some(Writer::Nestopia),
             #[cfg(feature = "nds")]
             Platform::Nds => (core() == Core::MelonDs).then_some(Writer::MelonDs),
@@ -55,7 +49,6 @@ impl Writer {
             // No save goes there.
             Writer::Psp => saves.join("PSP/SYSTEM"),
             Writer::Port | Writer::Nestopia => saves,
-            Writer::Geolith => saves.join(Platform::NeoGeo.dir_name()),
             #[cfg(feature = "nds")]
             Writer::MelonDs => saves.join(Platform::Nds.dir_name()),
         }
@@ -64,7 +57,6 @@ impl Writer {
     fn ends(self) -> &'static [&'static str] {
         match self {
             Writer::Psp | Writer::Port => &[],
-            Writer::Geolith => &["nv", "srm", "mcr", "brm"],
             Writer::Nestopia => &["sav"],
             #[cfg(feature = "nds")]
             Writer::MelonDs => &["sav"],

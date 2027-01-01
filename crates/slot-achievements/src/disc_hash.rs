@@ -60,6 +60,18 @@ const MAX_FILE: u32 = 64 * 1024 * 1024;
 /// A root directory of 2 MiB: a real one has a sector or two.
 const MAX_DIRECTORY: u32 = 1024;
 
+/// `rc_hash_psp`: the MD5 of the game's description, then of its executable.
+pub(crate) fn psp(path: &Path) -> Result<String, String> {
+    let mut disc = Disc::open(path)?;
+    let mut md5 = md5::Context::new();
+    for name in [b"PSP_GAME\\PARAM.SFO".as_slice(), b"PSP_GAME\\SYSDIR\\EBOOT.BIN"] {
+        let (sector, size) = find(&mut disc, name)?.filter(|(_, size)| *size > 0)
+            .ok_or("Not a PSP game disc")?;
+        digest_file(&mut disc, sector, size.min(MAX_FILE), &mut md5)?;
+    }
+    Ok(format!("{:x}", md5.compute()))
+}
+
 /// The MD5 of the boot executable's name, then of its content.
 pub(crate) fn playstation(path: &Path) -> Result<String, String> {
     let mut disc = Disc::open(path)?;

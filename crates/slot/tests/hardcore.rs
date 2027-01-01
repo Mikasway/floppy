@@ -174,7 +174,7 @@ fn check_hardcore_resume(changed: bool, eject: bool) {
     let mut app = App::boot(root);
     app.apply(Action::Insert);
     assert!(app.starting_clean());
-    app.saw_save(Some(&old_save));
+    app.saw_save(None, Some(&old_save));
     app.set_snapshot(Box::new(common::StubSnapshot {
         state: vec![9; 128],
         sav: Some(new_save.clone()),

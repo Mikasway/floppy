@@ -58,13 +58,12 @@ fn ink(f: &CartFace) -> (f32, f32) {
 
 const LONG: &str = "Final Fantasy VII - Crisis Core (Europe) (Collector's Edition)";
 
-/// A Neo Geo save the core cut as it closed.
+/// A Famicom disk's save the core cut as it closed.
 fn after_cut(a: &mut App, root: &Path) {
-    let save = root.join("Saves/NEOGEO/Metal Slug 3.nv");
+    let save = root.join("Saves/Metal Slug 3.sav");
     std::fs::create_dir_all(save.parent().unwrap()).unwrap();
-    std::fs::write(&save, [1; 64]).unwrap();
-    a.outside_saves_mut().begin(root, Some(Writer::Geolith), "Metal Slug 3");
-    std::fs::write(&save, [1; 16]).unwrap();
+    a.outside_saves_mut().begin(root, Some(Writer::Nestopia), "Metal Slug 3");
+    std::fs::write(&save, b"UPS1 and no more").unwrap();
     a.core_closed();
 }
 

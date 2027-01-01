@@ -1,0 +1,5 @@
+floppy-achievements 1
+c14070a5334f7439bfaf69d5d8654187
+CARD/psp-unlocks.txt
+8
+{"Success":true,"GameId":1,"Title":"Test game","ConsoleId":41,"ImageIconUrl":"CARD/badges/slotgame_000042.png","Sets":[{"AchievementSetId":1,"GameId":1,"Title":"Test game","Type":"core","ImageIconUrl":"CARD/badges/slotgame_000042.png","Achievements":[{"ID":7,"Title":"Test unlocked","Description":"A real runtime trigger","Flags":3,"Points":5,"MemAddr":"0xH000000=1","Author":"","BadgeName":"12345","Created":0,"Modified":0,"BadgeURL":"CARD/badges/12345.png","BadgeLockedURL":"CARD/badges/12345.png"},{"ID":8,"Title":"Deux\nlignes \"é\"","Description":"A real runtime trigger","Flags":3,"Points":5,"MemAddr":"0xH000001=1","Author":"","BadgeName":"12345","Created":0,"Modified":0,"BadgeURL":"CARD/badges/12345.png","BadgeLockedURL":"CARD/badges/12345.png"}],"Leaderboards":[]}]}

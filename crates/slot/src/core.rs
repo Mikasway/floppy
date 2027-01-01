@@ -165,11 +165,7 @@ fn open_named(
     paths: &[PathBuf],
 ) -> Option<Box<dyn RetroCore>> {
     let bios = root::bios_dir(root);
-    let saves = if core == Core::Geolith {
-        root::saves_dir(root).join(Platform::NeoGeo.dir_name())
-    } else {
-        root::saves_dir(root)
-    };
+    let saves = root::saves_dir(root);
     // melonDS writes its own `<save dir>/<game>.sav` (its retro_init copies the save directory
     // into a buffer its retro_load_game builds the `.sav` path from): Saves/NDS, where Floppy
     // keeps every NDS .sav.
@@ -179,10 +175,10 @@ fn open_named(
         _ => saves,
     };
     // A guest's core writes its own files away from both the card and the host's staged save.
-    let saves = match (crate::two_players::guest(core, link), core) {
-        (true, _) => crate::two_players::guest_saves(),
-        (false, Core::Fbneo) => crate::romset_save::dir(),
-        (false, _) => saves,
+    let saves = match crate::two_players::guest(core, link) {
+        true => crate::two_players::guest_saves(),
+        false if !crate::core_file::CoreFile::of(core).is_empty() => crate::core_save::dir(),
+        false => saves,
     };
     let neo_options = neo_geo_options(core, &bios);
     let options = match neo_options.is_empty() {
