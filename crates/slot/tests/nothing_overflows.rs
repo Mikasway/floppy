@@ -1026,6 +1026,7 @@ fn offer() -> UpdateEvent {
         url: "https://example.invalid/slot.zip".into(),
         sha256: [0; 32],
         size: 1,
+        test: false,
     }])
 }
 

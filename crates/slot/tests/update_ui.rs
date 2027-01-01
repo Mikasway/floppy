@@ -74,6 +74,7 @@ fn release() -> Release {
         url: "https://example.invalid/slot.zip".into(),
         sha256: [0; 32],
         size: 1,
+        test: false,
     }
 }
 
@@ -161,7 +162,7 @@ fn y_checks_and_a_newer_release_offers_install() {
     jobs.send(&mut a, UpdateEvent::Available(vec![release()]));
     assert_eq!(
         text(&a),
-        Some(("An update is available".into(), String::new()))
+        Some(("An update is available".into(), "Floppy 99.0.0, 1 MB".into()))
     );
     press(&mut a, Btn::A);
     assert_eq!(
@@ -621,6 +622,7 @@ fn baseos() -> Release {
         url: "https://example.invalid/baseos-rgsp-1.4.0.bosupd".into(),
         sha256: [0; 32],
         size: 8_000,
+        test: false,
     }
 }
 
@@ -882,7 +884,7 @@ fn on_the_shelf_with_wifi_slot_looks_for_a_newer_release_by_itself_and_offers_it
     jobs.send(&mut a, UpdateEvent::Available(vec![release()]));
     assert_eq!(
         text(&a),
-        Some(("An update is available".into(), String::new()))
+        Some(("An update is available".into(), "Floppy 99.0.0, 1 MB".into()))
     );
     press(&mut a, Btn::B);
     assert!(!a.update_shown(), "B leaves the offer");

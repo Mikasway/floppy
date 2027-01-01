@@ -366,6 +366,7 @@ fn an_update_offered_during_the_press_calls_it_off() {
         url: "https://example.invalid/slot.zip".into(),
         sha256: [0; 32],
         size: 1,
+        test: false,
     }]));
     run(&mut a, 1000);
     assert!(a.update_shown(), "the offer never opened");
