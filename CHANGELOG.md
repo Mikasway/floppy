@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- PSP games: in hardcore, the message that refuses a state now fits on the screen ("Not available in hardcore"). In French, the question Eject asks now says "depuis" before the time, not "pour". Tried on an RG34XX SP.
 - Pocket Mortys on the PortMaster shelf, if you have its port: its `PocketMortysTE` folder goes in `Games/PORTS`, with `gptokeyb` in it, and beside it a `Pocket Mortys.port` file holding the line `PocketMortysTE`. None of its files come with Floppy. Wi-Fi is off as long as it runs, so it can neither update itself nor play online, and is back on the shelf. SELECT and START together quit. It keeps its saves in its own `data` folder, which Floppy's backups do not copy. Started and quit on an RG34XX SP; not tried from the shelf itself yet.
 - Floppy no longer crashes as it closes after a TIC-80 game.
 - Box art of PlayStation and Dreamcast games: SELECT on one of them now has two rows, Box Art and Disc. On Box Art the case is shown shut, and Left and Right try the fronts it can have: the one it wears, those it wore before, then, over Wi-Fi, Floppy's own and libretro's, other regions included. X goes back to the one it wears. The front that leaves is always kept in `Backups/labels`, and a game never has two. Without Wi-Fi only what is on the card is offered. Not tried on the console yet.
