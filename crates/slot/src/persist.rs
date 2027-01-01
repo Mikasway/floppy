@@ -3,6 +3,7 @@ use std::path::Path;
 
 use slot_store::{atomic_write, Core, Platform, StateRing};
 
+use crate::core_file::CoreFile;
 use crate::{rzip, save_backup};
 
 pub trait Snapshot {
@@ -83,15 +84,22 @@ pub fn write_sav(
     if sav.is_empty() {
         return Ok(SavWrite::Same);
     }
-    write_over(root, &sav_name(platform, stem), read_sav(root, platform, stem), sav)
+    let old = read_sav(root, platform, stem);
+    write_over(root, &sav_name(platform, stem), old, sav, save_backup::loses)
 }
 
-/// [`write_sav`] for what FinalBurn Neo keeps of a Neo Geo romset.
-pub fn write_romset(root: &Path, stem: &str, sav: &[u8]) -> std::io::Result<SavWrite> {
+/// [`write_sav`] for a file a core keeps by itself.
+pub fn write_core_file(
+    root: &Path,
+    file: CoreFile,
+    stem: &str,
+    sav: &[u8],
+) -> std::io::Result<SavWrite> {
     if sav.is_empty() {
         return Ok(SavWrite::Same);
     }
-    write_over(root, &romset_name(stem), read_romset(root, stem), sav)
+    let loses = |old: &[u8], new: &[u8]| file.loses(old, new);
+    write_over(root, &file.name(stem), read_core_file(root, file, stem), sav, loses)
 }
 
 /// Puts `sav` in `name`, from the root of the card, where `old` is what reading it gave.
@@ -100,13 +108,14 @@ fn write_over(
     name: &str,
     old: std::io::Result<Option<Vec<u8>>>,
     sav: &[u8],
+    loses: impl Fn(&[u8], &[u8]) -> bool,
 ) -> std::io::Result<SavWrite> {
     if matches!(&old, Ok(Some(old)) if old == sav) {
         return Ok(SavWrite::Same);
     }
     let mut moved = None;
     match &old {
-        Ok(Some(old)) if save_backup::loses(old, sav) => {
+        Ok(Some(old)) if loses(old, sav) => {
             save_backup::keep(root, save_backup::BACKUPS, name)?;
         }
         // Whatever the card still gives of it is kept, but it never stops the good one.
@@ -154,8 +163,12 @@ pub fn read_sav(root: &Path, platform: Platform, stem: &str) -> std::io::Result<
     Ok(None)
 }
 
-pub fn read_romset(root: &Path, stem: &str) -> std::io::Result<Option<Vec<u8>>> {
-    match read_save_file(&root.join(romset_name(stem))) {
+pub fn read_core_file(
+    root: &Path,
+    file: CoreFile,
+    stem: &str,
+) -> std::io::Result<Option<Vec<u8>>> {
+    match read_save_file(&root.join(file.name(stem))) {
         Ok(bytes) => Ok(Some(bytes).filter(|bytes| !bytes.is_empty())),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e),
@@ -190,11 +203,6 @@ pub fn read_resume(
     stem: &str,
 ) -> std::io::Result<Option<Vec<u8>>> {
     StateRing::new(root, platform, core, stem).read_resume()
-}
-
-/// What FinalBurn Neo keeps of a Neo Geo romset, from the root of the card.
-pub fn romset_name(stem: &str) -> String {
-    format!("Saves/fbneo/{stem}.fs")
 }
 
 /// A game's save, from the root of the card.

@@ -69,7 +69,10 @@ pub unsafe extern "C" fn retro_unload_game() {
     // RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY
     m.env.unwrap()(31, &mut dir as *mut _ as *mut c_void);
     let dir = CStr::from_ptr(dir).to_str().unwrap();
-    std::fs::write(format!("{dir}/Slug.nv"), m.save).unwrap();
+    // As long as Geolith's.
+    let mut nv = m.save.to_vec();
+    nv.resize(0x10000, 0);
+    std::fs::write(format!("{dir}/Slug.nv"), nv).unwrap();
 }
 
 #[no_mangle]

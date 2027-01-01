@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use common::{app_booting_at, tmp_root_with_carts, CLOCK_IS_SET};
 use slot::app::App;
 use slot::card_log::CardWrites;
+use slot::core_file::CoreFile;
 use slot::held_saves::{Job, Resume};
 use slot::romm::{RommEvent, RommJob, RommJobs};
 use slot_input::{Action, Millis};
@@ -110,16 +111,21 @@ fn no_save_is_sent_while_the_card_refuses_one() {
 /// one before it.
 #[test]
 fn no_save_is_sent_before_the_one_of_a_closed_core_is_on_the_card() {
-    let (d, mut a, script) = paired();
-    a.romset_left("kof98".into(), vec![7; 32]);
-    advance(&mut a, 1);
-    assert_eq!(script.passes(), 0, "still to be written");
-    advance(&mut a, 1);
-    assert_eq!(script.passes(), 0, "being written");
-    a.finish_writes();
-    assert_eq!(std::fs::read(d.path().join("Saves/fbneo/kof98.fs")).unwrap(), [7; 32]);
-    advance(&mut a, 1);
-    assert_eq!(script.passes(), 1);
+    for (file, name) in [
+        (CoreFile::Romset, "Saves/fbneo/Game.fs"),
+        (CoreFile::MemoryCard, "Saves/NEOGEO/Game.mcr"),
+    ] {
+        let (d, mut a, script) = paired();
+        a.core_save_left(file, "Game".into(), vec![7; 32]);
+        advance(&mut a, 1);
+        assert_eq!(script.passes(), 0, "still to be written");
+        advance(&mut a, 1);
+        assert_eq!(script.passes(), 0, "being written");
+        a.finish_writes();
+        assert_eq!(std::fs::read(d.path().join(name)).unwrap(), [7; 32]);
+        advance(&mut a, 1);
+        assert_eq!(script.passes(), 1);
+    }
 }
 
 #[test]

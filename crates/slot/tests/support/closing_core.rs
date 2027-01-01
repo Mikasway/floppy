@@ -1,5 +1,5 @@
-//! A libretro core that does nothing but write its save as it closes, as Geolith does: half of
-//! it, as on a card that filled up. Built by `own_saves.rs`.
+//! A libretro core that does nothing but write its save as it closes, as Nestopia does for a
+//! disk: half of it, as on a card that filled up. Built by `own_saves.rs`.
 #![allow(clippy::missing_safety_doc)]
 
 use std::ffi::{c_char, c_void, CStr};
@@ -21,7 +21,7 @@ pub unsafe extern "C" fn retro_unload_game() {
     // RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY
     env(31, &mut dir as *mut _ as *mut c_void);
     let dir = CStr::from_ptr(dir).to_str().unwrap();
-    std::fs::write(format!("{dir}/Slug.nv"), [7; 16]).unwrap();
+    std::fs::write(format!("{dir}/Zelda.sav"), b"UPS1 and no more").unwrap();
 }
 
 #[no_mangle]
