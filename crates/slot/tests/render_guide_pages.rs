@@ -172,10 +172,13 @@ fn check(lang: Lang, light: bool, panel: (u32, u32), over_game: bool) -> Vec<u8>
 #[test]
 fn the_guide_keeps_to_the_screen_over_a_game_and_from_the_shelf() {
     std::env::remove_var("SLOT_LANG");
-    let panels: &[(u32, u32)] = match cfg!(feature = "nds") {
-        true => &[(1024, 768)],
-        false => &[(640, 480), (720, 480)],
-    };
+    // On two screens the guide of a running game is on the other one: see render_guide_below.
+    if cfg!(feature = "nds") {
+        for lang in [Lang::Fr, Lang::En] {
+            check(lang, false, (1024, 768), false);
+        }
+    }
+    let panels: &[(u32, u32)] = &[(640, 480), (720, 480)];
     for &panel in panels {
         for lang in [Lang::Fr, Lang::En] {
             // The page has no theme: the light one is looked at on the narrow screen.
