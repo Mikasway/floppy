@@ -15,7 +15,7 @@ use slot::held_saves::{HeldSaves, Job, Resume};
 use slot::persist::{self, Snapshot};
 use slot::save_shelter::Place;
 use slot::session::Session;
-use slot_input::Action;
+use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Core, Platform, SlotState, StateRing};
 
 const NAME: &str = "Saves/fbneo/kof98.fs";
@@ -220,6 +220,22 @@ fn a_first_save_makes_its_folder() {
     let mut s = c.playing();
     out(&mut s);
     assert_eq!(c.on_card().unwrap()[0], 1);
+}
+
+/// Opening a game for two loads it again: the core closes, and what it saves then is the newest.
+#[test]
+fn a_game_loaded_again_to_host_goes_on_from_what_the_core_wrote_as_it_closed() {
+    let c = Console::new();
+    let _link = common::link_port_lock();
+    c.put(NAME, &save(5));
+    let mut s = c.playing();
+    let launches = s.launches();
+    s.app_mut().apply(Action::GameMenu);
+    s.app_mut().apply(Action::GbaDown(Btn::A));
+    until(&mut s, "loaded again", |s| s.launches() > launches && s.has_core());
+    assert_eq!(c.on_card().unwrap(), save(6), "lost as the game was loaded again");
+    until(&mut s, "given back", |_| c.work().join("fbneo/kof98.fs").exists());
+    assert_eq!(std::fs::read(c.work().join("fbneo/kof98.fs")).unwrap(), save(6));
 }
 
 /// The console goes off without a word. The core alone had its save on the card from a reset on,
