@@ -397,7 +397,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 1 janvier 2027**
 
-✅ **45 faits**, dans la prochaine version · 🔨 **18 en cours** · 📝 **11 à venir**
+✅ **47 faits**, dans la prochaine version · 🔨 **21 en cours** · 📝 **6 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 6 · 🔨 1</summary>
@@ -453,7 +453,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - ✅ **De l’aide quand tu es bloqué.** Un guide gardé sur la carte d’abord. Rien n’est envoyé sans ton accord.
 - 🔨 **Jouer une traduction sans toucher au jeu.** La version traduite ou modifiée se pose à côté de l’original, avec ses propres sauvegardes.<br>*Déjà là :* les consoles à cartouche, la DS et la Neo Geo (`.neo`), avec les formats `.bps`, `.ups` et `.ips` ; la version traduite a ses propres succès. *Reste :* un essai avec de vraies traductions DS et Neo Geo.
 - 🔨 **Des réglages prêts pour chaque jeu.** Les jeux exigeants démarrent avec les bons réglages. Ton choix passe toujours avant.<br>*Déjà là :* des réglages de départ pour la PSP. *Reste :* des réglages par jeu, avec la mention « Réglé pour ce jeu ».
-- 🔨 **Des succès sur les jeux en disque.** La PlayStation d’abord, puis la PSP, la DS et la Dreamcast.<br>*Déjà là :* les jeux PlayStation, PSP, DS et Dreamcast. *Reste :* un essai en jeu avec un vrai compte.
+- 🔨 **Des succès sur les jeux en disque.** La PlayStation d’abord, puis la PSP, la DS et la Dreamcast.<br>*Déjà là :* les jeux PlayStation, PSP, DS et Dreamcast ; un succès PSP gagné en jeu sur la console. *Reste :* l’envoi au site avec un vrai compte.
 
 </details>
 
@@ -474,23 +474,23 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 
 - ✅ **Savoir ce que ta console peut lire.** Les formats acceptés et les fichiers à ajouter, console par console.
 - ✅ **Jouer à la Nintendo DS sur un seul écran.** Les deux écrans tiennent sur celui de la console, et L2 les échange. Sans écran tactile, un stick déplace une flèche et R2 touche. Sur une console à deux sticks, certains jeux prévus pour le stylet, comme Zelda Phantom Hourglass, se jouent au stick. Les jeux qui ont plusieurs langues suivent celle de Floppy.
-- 🔨 **Jeux PC et jeux indépendants.** Des jeux portés sur la console, avec retour à l’étagère quand tu les quittes.<br>*Déjà là :* l’étagère PortMaster et un premier jeu. *Reste :* d’autres jeux, les jeux d’aventure et les petites consoles imaginaires.
-- 🔨 **Ajouter la Dreamcast sur H700.** Intégrer le cœur libretro Nodosumi, lancer les jeux depuis l’étagère et valider sur RG34XX SP les commandes, les sauvegardes et les performances.<br>*Déjà là :* le moteur Nodosumi, l’étagère, les jeux dans leur boîtier, et une carte mémoire gardée pour chaque jeu. *Reste :* vérifier sur RG34XX SP de vrais jeux, les commandes, les sauvegardes et la fluidité.
+- 🔨 **Jeux PC et jeux indépendants.** Des jeux portés sur la console, avec retour à l’étagère quand tu les quittes.<br>*Déjà là :* l’étagère PortMaster et un premier jeu, et une étagère pour les jeux TIC-80, essayée sur la console. *Reste :* les jeux d’aventure et d’autres petites consoles imaginaires.
+- 🔨 **Ajouter la Dreamcast sur H700.** Intégrer le cœur libretro Nodosumi, lancer les jeux depuis l’étagère et valider sur RG34XX SP les commandes, les sauvegardes et les performances.<br>*Déjà là :* le moteur Nodosumi, l’étagère, les jeux dans leur boîtier, une carte mémoire gardée pour chaque jeu, et trois jeux essayés en jeu à 59 images par seconde, sauvegardes comprises. *Reste :* réduire les petits trous de son pendant les chargements.
 - 📝 **Mesurer les consoles 3D.** Essayer les consoles 3D de la fin des années 90, et ne garder que les jeux qui tournent bien.
 - 📝 **Une borne d’arcade.** Les jeux d’arcade se rangent sur une petite borne.
 
 </details>
 
 <details open>
-<summary><b>Image, son et confort</b> · ✅ 4 · 🔨 4 · 📝 1</summary>
+<summary><b>Image, son et confort</b> · ✅ 6 · 🔨 2 · 📝 1</summary>
 
 - ✅ **Des profils d’image.** Grille d’écran, couleurs, lumière du soir et cadre, pour une console ou pour un seul jeu.
 - ✅ **Vieux téléviseur et pixels transparents.** Deux nouveaux rendus d’image, à choisir en pause, avec trois forces.
+- ✅ **Tes thèmes et tes cadres.** Déposer tes couleurs et tes cadres depuis la page web.
+- ✅ **Choisir l’ambiance.** Couleurs, bruits de cartouche et musique d’étagère, chacun avec son volume.
 - ✅ **Un aperçu avant de jouer.** Une courte vidéo ou quelques images dans la fiche du jeu.
 - ✅ **Écouter ta musique.** Un lecteur de musique en cassettes pixel : les morceaux de ta carte, même capot fermé.
 - 🔨 **Plus facile à lire.** Gros caractères, contraste renforcé et animations réduites.<br>*Déjà là :* texte agrandi, contraste renforcé et animations réduites, sur tous les écrans repérés. *Reste :* essayer sur un écran carré.
-- 🔨 **Tes thèmes et tes cadres.** Déposer tes couleurs et tes cadres depuis la page web.<br>*Déjà là :* un thème et un cadre par console, envoyés depuis la page avec un aperçu. *Reste :* un envoi depuis la page vers une vraie console.
-- 🔨 **Choisir l’ambiance.** Couleurs, bruits de cartouche et musique d’étagère, chacun avec son volume.<br>*Déjà là :* quatre ambiances de couleurs, le volume des bruits, le démarrage silencieux et la musique d’étagère, éteinte au départ. *Reste :* écouter la musique sur la console.
 - 🔨 **Un écran de veille « télé ».** Au repos, l’étagère devient une petite télé muette, sans vider la batterie.<br>*Déjà là :* la petite télé, éteinte par défaut dans les réglages. *Reste :* mesurer la batterie sur console.
 - 📝 **Floppy dans d’autres langues.** En plus du français et de l’anglais, selon les demandes.
 
@@ -510,20 +510,20 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>La console et ses accessoires</b> · ✅ 3 · 🔨 3 · 📝 6</summary>
+<summary><b>La console et ses accessoires</b> · ✅ 3 · 🔨 8 · 📝 1</summary>
 
 - ✅ **Un rapport pour demander de l’aide.** Il se télécharge depuis la page web, sans mot de passe ni nom de compte.
 - ✅ **Une veille qui se rattrape.** Si la veille se bloque, l’écran, le son et le Wi-Fi reviennent tout seuls.
 - ✅ **Un mode enfant plus précis.** Le parent coche les jeux autorisés un par un, et les réglages sont protégés.
 - 🔨 **Un premier démarrage plus simple.** Langue, heure, Wi-Fi et ajout de jeux, étape par étape.<br>*Déjà là :* le Wi-Fi et l’ajout de jeux sont proposés après l’heure. *Reste :* l’essai complet sur console.
-- 🔨 **Boutons et vibrations par jeu.** Choisir les boutons et les vibrations pour un jeu ou pour toute une console.<br>*Déjà là :* les boutons et les vibrations par jeu ou par console, avec retour en un appui. *Reste :* un essai manette en main.
+- 🔨 **Démarrage et batterie.** Mesurer les deux, puis allumer plus vite et tenir plus longtemps.<br>*Déjà là :* le démarrage est mesuré : 3,6 secondes du noyau à l’étagère. *Reste :* mesurer la batterie, console débranchée, puis améliorer.
+- 🔨 **Un casque Bluetooth.** Le connecter, le retrouver, et revenir au haut-parleur quand il s’éteint.<br>*Déjà là :* trouver un casque, l’appairer, le retrouver et revenir au haut-parleur. *Reste :* l’essayer avec un vrai casque.
+- 🔨 **Boutons et vibrations par jeu.** Choisir les boutons et les vibrations pour un jeu ou pour toute une console.<br>*Déjà là :* les boutons et les vibrations par jeu ou par console, avec retour en un appui. *Reste :* sentir les vibrations, console en main.
+- 🔨 **Jouer sur la télé.** Vérifier l’image, le son et les manettes, modèle par modèle.<br>*Déjà là :* l’image, le son et la manette sur la télé, pour la RG34XX SP. *Reste :* l’essayer sur une vraie télé, puis sur les autres modèles.
+- 🔨 **Le mode télé à la prise.** Au branchement, le texte grossit et le son passe sur la télé. Au débranchement, tout revient.<br>*Déjà là :* le passage sur la télé au branchement, et le retour tout seul. *Reste :* l’essayer sur une vraie télé.
+- 🔨 **Guide et carte sur le second écran.** Sur une console à deux écrans : le guide, la carte du jeu et un marque-page.<br>*Déjà là :* le guide, les cartes, les chapitres et un marque-page sur l’écran du bas. *Reste :* l’essayer sur une console à deux écrans.
 - 🔨 **Essayer les versions de test.** Pour les curieux, avec un retour possible à la version stable.<br>*Déjà là :* un réglage propose les versions d’essai, et l’éteindre ramène à la version stable, tes réglages copiés avant. *Reste :* publier une première version d’essai.
 - 📝 **Veille et reprise sûres.** Fermer le capot, rouvrir et reprendre, vérifié modèle par modèle.
-- 📝 **Démarrage et batterie.** Mesurer les deux, puis allumer plus vite et tenir plus longtemps.
-- 📝 **Un casque Bluetooth.** Le connecter, le retrouver, et revenir au haut-parleur quand il s’éteint.
-- 📝 **Jouer sur la télé.** Vérifier l’image, le son et les manettes, modèle par modèle.
-- 📝 **Le mode télé à la prise.** Au branchement, le texte grossit et le son passe sur la télé. Au débranchement, tout revient.
-- 📝 **Guide et carte sur le second écran.** Sur une console à deux écrans : le guide, la carte du jeu et un marque-page.
 
 </details>
 <!-- roadmap:end -->
