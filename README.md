@@ -390,7 +390,7 @@ Everything planned for Floppy, idea by idea, and how far along each one is. What
 it will come with the next one. There are no dates here, and the list can change along the way.
 
 <!-- roadmap:start -->
-**Updated: 31 December 2026**
+**Updated: 1 January 2027**
 
 ✅ **44 done**, in the next version · 🔨 **17 in progress** · 📝 **12 to come**
 
@@ -403,7 +403,7 @@ it will come with the next one. There are no dates here, and the list can change
 - ✅ **Updates with a way back.** If a new version does not start, the previous one comes back by itself.
 - ✅ **The moving bag.** Saves, favorites, finished games, history, play time and settings in one file, packed and unpacked from the web page.
 - ✅ **Bring over an old card.** Get favorites, history and saves from another card, without writing anything to it.
-- 🔨 **Know which save failed.** If the card refuses a save, the alarm says which game it is and why.<br>*Already there:* the alarm says which game and why, names every refused save one after the other and tells you when the card is out; a PSP game or a PC game warns before it starts if the card is full or locked, and says on the way back if a save is missing; Neo Geo games, Famicom disks and DS games also tell you when a save was left empty or cut short; an old copy no longer passes for the latest; a quick state the card refuses is kept in memory and tried again; Floppy does not shut down on the only copy of a save or of a save state. *Still to do:* preventing the loss when an emulator writes its saves itself.
+- 🔨 **Know which save failed.** If the card refuses a save, the alarm says which game it is and why.<br>*Already there:* the alarm says which game and why, names every refused save one after the other and tells you when the card is out; a PSP game or a PC game warns before it starts if the card is full or locked, and says on the way back if a save is missing; the save of a Neo Geo game in `.zip` is kept if the card is full, then written once there is room again; Neo Geo games in `.neo`, Famicom disks and DS games also tell you when a save was left empty or cut short; an old copy no longer passes for the latest; a quick state the card refuses is kept in memory and tried again; Floppy does not shut down on the only copy of a save or of a save state. *Still to do:* the same protection for the other games whose emulator writes the save itself, starting with Famicom disks.
 
 </details>
 

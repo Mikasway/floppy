@@ -395,7 +395,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 3.0.4 : ça arrivera avec la prochaine. Il n’y a pas de dates ici, et la liste peut changer en route.
 
 <!-- roadmap:start -->
-**Mise à jour : 31 décembre 2026**
+**Mise à jour : 1 janvier 2027**
 
 ✅ **44 faits**, dans la prochaine version · 🔨 **17 en cours** · 📝 **12 à venir**
 
@@ -408,7 +408,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - ✅ **Des mises à jour avec retour arrière.** Si une nouvelle version ne démarre pas, la précédente revient toute seule.
 - ✅ **Le sac de déménagement.** Sauvegardes, favoris, jeux terminés, historique, temps de jeu et réglages dans un seul fichier, à sortir et à rentrer par la page web.
 - ✅ **Reprendre une ancienne carte.** Récupérer favoris, historique et sauvegardes d’une autre carte, sans rien y écrire.
-- 🔨 **Savoir quelle sauvegarde a échoué.** Si la carte refuse une sauvegarde, l’alarme dit de quel jeu il s’agit et pourquoi.<br>*Déjà là :* l’alarme dit quel jeu et pourquoi, nomme chaque sauvegarde refusée l’une après l’autre et te dit quand la carte est retirée ; un jeu PSP ou un jeu PC prévient avant de partir si la carte est pleine ou bloquée, et dit au retour si une sauvegarde manque ; les jeux Neo Geo, les disquettes Famicom et les jeux DS disent aussi une sauvegarde laissée vide ou coupée ; une copie ancienne ne passe plus pour la dernière ; un état rapide que la carte refuse est gardé en mémoire et réessayé ; Floppy ne s’éteint pas sur la seule copie d’une sauvegarde ou d’un état rapide. *Reste :* empêcher la perte quand un émulateur écrit lui-même ses sauvegardes.
+- 🔨 **Savoir quelle sauvegarde a échoué.** Si la carte refuse une sauvegarde, l’alarme dit de quel jeu il s’agit et pourquoi.<br>*Déjà là :* l’alarme dit quel jeu et pourquoi, nomme chaque sauvegarde refusée l’une après l’autre et te dit quand la carte est retirée ; un jeu PSP ou un jeu PC prévient avant de partir si la carte est pleine ou bloquée, et dit au retour si une sauvegarde manque ; la sauvegarde d’un jeu Neo Geo en `.zip` est gardée si la carte est pleine, puis écrite dès que la place revient ; les jeux Neo Geo en `.neo`, les disquettes Famicom et les jeux DS disent aussi une sauvegarde laissée vide ou coupée ; une copie ancienne ne passe plus pour la dernière ; un état rapide que la carte refuse est gardé en mémoire et réessayé ; Floppy ne s’éteint pas sur la seule copie d’une sauvegarde ou d’un état rapide. *Reste :* la même protection pour les autres jeux dont l’émulateur écrit lui-même la sauvegarde, à commencer par les disquettes Famicom.
 
 </details>
 
