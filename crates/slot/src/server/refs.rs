@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use slot_store::cart_form::{line_key, CART_FORM_FILE};
 use slot_store::cart_shell::{key, CART_SHELL_FILE, LABELS_SHELL_FILE};
 use slot_store::{
     atomic_write, follow_collections, follow_game, ini, read_slot_state, write_slot_state, Arrivals, GameStatuses,
@@ -26,6 +27,7 @@ pub fn carry(
     status(root, platform, stem, Some(new_stem));
     follow_collections(root, platform, stem, Some(new_stem));
     shells(root, stem, Some(new_stem));
+    form(root, platform, stem, Some(new_stem));
     let game = |stem| Game { platform, stem };
     game_settings::carry(root, game(stem), game(new_stem));
     if let Some(g) = guide {
@@ -40,6 +42,7 @@ pub fn drop_all(root: &Path, platform: Platform, stem: &str, guide: Option<&str>
     status(root, platform, stem, None);
     follow_collections(root, platform, stem, None);
     shells(root, stem, None);
+    form(root, platform, stem, None);
     game_settings::drop_all(root, Game { platform, stem });
     if let Some(g) = guide {
         guide_spot(root, platform, g, None);
@@ -66,6 +69,12 @@ fn shells(root: &Path, stem: &str, to: Option<&str>) {
     for file in [CART_SHELL_FILE, LABELS_SHELL_FILE] {
         rekey(root, file, &|k| key(k) == want, new.as_deref(), &|k| worn_by(root, &key(k)));
     }
+}
+
+fn form(root: &Path, platform: Platform, stem: &str, to: Option<&str>) {
+    let old = line_key(platform, stem);
+    let new = to.map(|to| line_key(platform, to));
+    rekey(root, CART_FORM_FILE, &|k| key(k) == old, new.as_deref(), &|_| 0);
 }
 
 /// How many games of the card wear the shell kept under `name`, which knows no console.

@@ -252,10 +252,17 @@ pub fn front(
     let Some(index) = system(cart.platform).and_then(|s| index(root, s, fetch)) else {
         return Ok(None);
     };
-    let Some(path) = index.get(&cart.stem).and_then(|e| e.front.as_deref()) else {
+    let Some(entry) = index.get(&cart.stem) else {
         return Ok(None);
     };
-    Ok(picture(fetch, path)?.and_then(|bytes| cut_png(&bytes)))
+    let Some(path) = &entry.front else {
+        return Ok(None);
+    };
+    let front = picture(fetch, path)?.and_then(|bytes| cut_png(&bytes));
+    if let Some(png) = &front {
+        source::note(root, png, Source::Floppy, entry.region.as_deref());
+    }
+    Ok(front)
 }
 
 /// The cart's label made from the set: its real scan, else one made from its logo. None when the

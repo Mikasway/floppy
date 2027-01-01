@@ -1,4 +1,4 @@
-use slot_store::{Outline, Platform, ShellChoice, ShellFinish};
+use slot_store::{form_of, CartForm, Outline, Platform, ShellChoice, ShellFinish};
 use slot_ui::palette::{chip_grid, Chip};
 use slot_ui::{shell_presets, GB_CART_H, GB_CART_W};
 
@@ -168,6 +168,15 @@ pub fn layout(canvas_w: f32, platform: Platform) -> Layout {
     }
 }
 
+/// Where the shut case of a disc console stands, upright, its disc's centre for its own.
+pub fn case_rect(canvas_w: f32, platform: Platform) -> [f32; 4] {
+    let l = layout(canvas_w, platform);
+    let w = if canvas_w < 700.0 { 276.0 } else { 316.0 };
+    let h = (w * slot_ui::CASE_H as f32 / slot_ui::CASE_W as f32).round();
+    let (x, y) = (l.cart_x + l.cart_w / 2.0, l.cart_y + l.cart_h / 2.0);
+    [(x - w / 2.0).round(), (y - h / 2.0).round(), w, h]
+}
+
 fn text(text: impl Into<String>, style: Style, align: Align, x: f32, y: f32, alpha: f32) -> Item {
     Item::Text {
         text: text.into(),
@@ -216,11 +225,16 @@ pub fn kind_name(kind: LabelKind) -> &'static str {
         LabelKind::Real => "Real Label",
         LabelKind::Logo => "Logo Only",
         LabelKind::Hand => "Handwritten",
+        LabelKind::Case => "Box Art",
     }
 }
 
-fn row_name(row: Row) -> &'static str {
+fn row_name(s: &Studio, row: Row) -> &'static str {
     match row {
+        Row::Cover => "Box Art",
+        Row::Label if slot_ui::disc_case(s.cart.platform) => "Disc",
+        // Its one picture is on the box as on the disc.
+        Row::Label if s.cart.platform == Platform::Tic80 => "Box Art",
         Row::Label => "Label Printer",
         Row::LabelColor => "Label Color",
         Row::Color => "Shell Color",
@@ -246,12 +260,28 @@ fn row_choice(s: &Studio, row: Row) -> Option<(&'static str, usize)> {
             ShellFinish::Glitter => ("Glitter", 2),
             ShellFinish::Gloss => ("Gloss", 3),
         }),
+        Row::Shape if !s.forms().is_empty() => {
+            let at = s.forms().iter().position(|f| Some(*f) == form_of(s.shell));
+            Some(at.map_or(("Automatic", 0), |i| (form_name(s.forms()[i]), i + 1)))
+        }
         Row::Shape => Some(match shell.outline {
-            Outline::Auto => ("Automatic", 0),
+            Outline::Auto | Outline::Form { .. } => ("Automatic", 0),
             Outline::Notched => ("Notched", 1),
             Outline::Rounded => ("Rounded", 2),
         }),
+        Row::Cover => Some(s.fronts.choice()),
         Row::Label | Row::LabelColor | Row::Color => None,
+    }
+}
+
+fn form_name(form: CartForm) -> &'static str {
+    match form {
+        CartForm::Nes => "NES",
+        CartForm::Famicom => "Famicom",
+        CartForm::SnesUs => "American",
+        CartForm::Snes => "Europe and Japan",
+        CartForm::MegaDrive | CartForm::MasterSystem => "Europe and America",
+        CartForm::MegaDriveJp | CartForm::MasterSystemJp => "Japanese",
     }
 }
 
@@ -290,7 +320,7 @@ fn list(s: &Studio, row: usize, left: f32, right: f32, out: &mut Vec<Item>) {
             false => (Style::Heading, Style::Detail),
         };
         out.push(Item::Text {
-            text: row_name(*r).into(),
+            text: row_name(s, *r).into(),
             style: name,
             align: Align::Center,
             x: mid,
@@ -307,7 +337,11 @@ fn list(s: &Studio, row: usize, left: f32, right: f32, out: &mut Vec<Item>) {
                 y + 46.0,
                 value_alpha,
             ));
-            let dots = if *r == Row::Finish { 4 } else { 3 };
+            let dots = match r {
+                Row::Finish => 4,
+                Row::Cover => s.fronts.dots(),
+                _ => 3,
+            };
             for dot in 0..dots {
                 let color = match (chosen && dot == at).then(|| slot_ui::gold_ink([0xff; 3])) {
                     Some([r, g, b]) => [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, 1.0],
@@ -563,12 +597,16 @@ pub fn view(s: &Studio, canvas_w: f32) -> View {
     let l = layout(canvas_w, s.cart.platform);
     let right = canvas_w - l.margin;
     let mid = l.cart_x + l.cart_w / 2.0;
+    let left = match slot_ui::disc_case(s.cart.platform) {
+        true => case_rect(canvas_w, s.cart.platform)[0] + case_rect(canvas_w, s.cart.platform)[2],
+        false => l.edge,
+    };
     let mut items = vec![Item::Cart];
     match s.screen {
         Screen::List { row } => list(
             s,
             row,
-            l.edge + LIST_INSET,
+            left + LIST_INSET,
             canvas_w - LIST_INSET,
             &mut items,
         ),

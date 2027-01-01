@@ -188,7 +188,7 @@ fn remove_cached_label(src: &Path) {
     };
     let dir = root.join(DIR).join(platform.dir_name());
     let mut failed = None;
-    for name in [".lz4", ".fit.lz4", ".rgba", ".fit.rgba"] {
+    for name in [".lz4", ".fit.lz4", ".whole.lz4", ".rgba", ".fit.rgba"] {
         let mut file = stem.to_os_string();
         file.push(name);
         failed = failed.or(remove_cache_file(&dir.join(&file)));
@@ -416,6 +416,9 @@ pub fn cache_path(root: &Path, cart: &Cart) -> PathBuf {
     // A fitted console label is cached apart from one filled before labels were fitted.
     let fit = if slot_ui::label_art_fits(cart) {
         ".fit"
+    } else if slot_store::form_of(cart.shell).is_some() {
+        // Whole on the form the player chose, where the same well may cut it otherwise.
+        ".whole"
     } else {
         ""
     };

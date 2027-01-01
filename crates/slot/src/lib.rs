@@ -169,6 +169,7 @@ pub mod collection_list;
 pub mod status_list;
 pub mod studio;
 pub mod studio_faces;
+pub mod studio_fronts;
 pub mod studio_view;
 pub mod thumb;
 pub mod unwrap_scene;
