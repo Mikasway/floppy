@@ -106,6 +106,22 @@ fn no_save_is_sent_while_the_card_refuses_one() {
     assert_eq!(script.passes(), 0);
 }
 
+/// What a core saved as it closed is still to be written, then being written: the card has the
+/// one before it.
+#[test]
+fn no_save_is_sent_before_the_one_of_a_closed_core_is_on_the_card() {
+    let (d, mut a, script) = paired();
+    a.romset_left("kof98".into(), vec![7; 32]);
+    advance(&mut a, 1);
+    assert_eq!(script.passes(), 0, "still to be written");
+    advance(&mut a, 1);
+    assert_eq!(script.passes(), 0, "being written");
+    a.finish_writes();
+    assert_eq!(std::fs::read(d.path().join("Saves/fbneo/kof98.fs")).unwrap(), [7; 32]);
+    advance(&mut a, 1);
+    assert_eq!(script.passes(), 1);
+}
+
 #[test]
 fn status_says_where_the_saves_go() {
     let (_d, mut a, script) = paired();

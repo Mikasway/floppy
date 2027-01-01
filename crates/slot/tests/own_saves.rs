@@ -26,14 +26,6 @@ struct Own {
     whole: fn(u8) -> Vec<u8>,
 }
 
-/// As FinalBurn Neo writes it: the length of what follows, then that.
-fn romset(n: u8) -> Vec<u8> {
-    let mut out = b"FB1 FS1 ".to_vec();
-    out.extend(100u32.to_le_bytes());
-    out.extend([n; 100]);
-    out
-}
-
 /// As Nestopia writes it: a UPS patch that sums itself up. A later one may be shorter.
 fn disk(n: u8) -> Vec<u8> {
     let mut out = b"UPS1".to_vec();
@@ -48,7 +40,6 @@ fn plain(n: u8) -> Vec<u8> {
 
 const OWN: &[Own] = &[
     Own { stem: "Slug", save: "Saves/NEOGEO/Slug.nv", whole: plain },
-    Own { stem: "kof98", save: "Saves/fbneo/kof98.fs", whole: romset },
     Own { stem: "Zelda", save: "Saves/Zelda.sav", whole: disk },
     #[cfg(feature = "nds")]
     Own { stem: "Mario", save: "Saves/NDS/Mario.sav", whole: plain },
@@ -221,7 +212,7 @@ fn a_game_whose_save_slot_writes_goes_in_on_a_full_card() {
     write_selected_core(card.root.path(), Platform::Nes, "Zelda", Core::Fceumm).unwrap();
     #[cfg(feature = "nds")]
     write_selected_core(card.root.path(), Platform::Nds, "Mario", Core::Dsperate).unwrap();
-    for stem in ["Metroid", "Zelda", #[cfg(feature = "nds")] "Mario"] {
+    for stem in ["Metroid", "kof98", "Zelda", #[cfg(feature = "nds")] "Mario"] {
         let mut a = card.boot(0);
         at(&mut a, stem);
         assert_eq!(asked(&mut a), None, "{stem}");
@@ -244,8 +235,8 @@ fn a_save_left_empty_or_cut_is_said() {
                         put(card.root.path(), own.save, &(own.whole)(2)[..left]);
                     });
                 });
-                // Nothing tells how long the first save of these two should be.
-                let unknown = !had && left > 0 && !matches!(own.stem, "kof98" | "Zelda");
+                // Nothing tells how long the first save of the others should be.
+                let unknown = !had && left > 0 && own.stem != "Zelda";
                 let want = if unknown { None } else { is(own.stem, cause) };
                 assert_eq!(said(&a), want, "{} had {had}, left {left}", own.stem);
             }
@@ -283,19 +274,9 @@ fn a_save_damaged_before_is_not_said_again() {
         let a = card.played(own.stem, None, || {});
         assert_eq!(said(&a), None, "{}", own.stem);
     }
-    for (stem, save, bytes) in [("kof98", "Saves/fbneo/kof98.fs", romset(1)), ("Zelda", "Saves/Zelda.sav", disk(1))] {
-        put(card.root.path(), save, &bytes[..bytes.len() / 2]);
-        let a = card.played(stem, None, || {});
-        assert_eq!(said(&a), None, "{stem}");
-    }
-}
-
-/// A file of another shape than the one known is the core's own business.
-#[test]
-fn a_romset_save_of_another_shape_is_not_called_cut() {
-    let card = Card::new();
-    let a = card.played("kof98", None, || put(card.root.path(), "Saves/fbneo/kof98.fs", b"something else"));
-    assert_eq!(said(&a), None);
+    let bytes = disk(1);
+    put(card.root.path(), "Saves/Zelda.sav", &bytes[..bytes.len() / 2]);
+    assert_eq!(said(&card.played("Zelda", None, || {})), None);
 }
 
 #[test]

@@ -178,10 +178,11 @@ fn open_named(
         Core::MelonDs => root::saves_dir(root).join(Platform::Nds.dir_name()),
         _ => saves,
     };
-    // The joiner runs the host's game: a core that writes saves by itself writes the host's.
-    let saves = match crate::two_players::guest(core, link) {
-        true => crate::two_players::guest_saves(),
-        false => saves,
+    // A guest's core writes its own files away from both the card and the host's staged save.
+    let saves = match (crate::two_players::guest(core, link), core) {
+        (true, _) => crate::two_players::guest_saves(),
+        (false, Core::Fbneo) => crate::romset_save::dir(),
+        (false, _) => saves,
     };
     let neo_options = neo_geo_options(core, &bios);
     let options = match neo_options.is_empty() {

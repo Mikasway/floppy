@@ -11,12 +11,14 @@ use slot_store::{atomic_write, Core, Platform};
 
 use super::{
     key_of, kind_words, name_hash, parse_print, print, print_word, Kept, Kind, Missing, OnDisk,
-    Opened, Print, Shelter, EXT, NO_NAME, UNREADABLE,
+    Opened, Print, Shelter, EXT_ROMSET, NO_NAME, UNREADABLE,
 };
 use crate::card_here::{same, Marks, Same, Serial, When};
 use crate::sync::proto;
 
 pub(super) const EXT_LOST: &str = "lost";
+/// For a romset's save, that a slot from before it cannot name.
+const EXT_LOST_ROMSET: &str = "lost-romset";
 const MAGIC: &str = "slot-lost 1 ";
 /// Why, for a save: the card refused it.
 const SAVE: &str = "card error";
@@ -27,7 +29,7 @@ const MOMENT: &str = "last moment lost";
 pub(super) struct Word {
     /// The card it is for.
     of: Marks,
-    /// [`Kind::Sav`] or [`Kind::Resume`].
+    /// [`Kind::Sav`], [`Kind::Romset`] or [`Kind::Resume`].
     kind: Kind,
     platform: Platform,
     stem: String,
@@ -65,11 +67,15 @@ impl Word {
     }
 
     fn name(&self) -> String {
-        format!("{}.{EXT_LOST}", self.stem_for(&key_of(&self.of)))
+        let ext = match self.kind {
+            Kind::Romset => EXT_LOST_ROMSET,
+            _ => EXT_LOST,
+        };
+        format!("{}.{ext}", self.stem_for(&key_of(&self.of)))
     }
 
     fn is_what(&self, file: &OnDisk) -> bool {
-        file.what == format!("{}.{EXT}", self.stem_for(""))
+        file.what == format!("{}.{}", self.stem_for(""), self.kind.ext())
     }
 
     fn is_of(&self, kept: &Kept) -> bool {
@@ -82,8 +88,8 @@ impl Word {
 
     fn missing(&self) -> Missing {
         Missing {
-            file: Some(format!("{}.sav", self.stem)),
-            cause: if self.kind == Kind::Sav { SAVE } else { MOMENT },
+            file: Some(self.kind.file(&self.stem)),
+            cause: if self.kind.is_state() { MOMENT } else { SAVE },
         }
     }
 
@@ -123,6 +129,7 @@ impl Word {
         };
         let kind = match (field("kind")?, field("core")?) {
             ("sav", _) => Kind::Sav,
+            (EXT_ROMSET, _) => Kind::Romset,
             ("resume", core) => Kind::Resume(Core::parse(core)?),
             _ => return None,
         };
@@ -151,6 +158,7 @@ impl Word {
 fn kind_of(kind: Kind) -> Option<Kind> {
     match kind {
         Kind::Sav | Kind::Aside => Some(Kind::Sav),
+        Kind::Romset | Kind::AsideRomset => Some(Kind::Romset),
         Kind::Resume(_) => Some(kind),
         Kind::AsideState(_) | Kind::Unseen(_) => None,
     }
@@ -179,7 +187,7 @@ impl Shelter {
     ) -> Vec<(String, Word)> {
         let mut words = Vec::new();
         for path in paths {
-            if path.extension().is_none_or(|e| e != EXT_LOST) {
+            if path.extension().is_none_or(|e| e != EXT_LOST && e != EXT_LOST_ROMSET) {
                 continue;
             }
             let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -230,7 +238,7 @@ impl Shelter {
             // The save counts for more than the exact place in it.
             let save = heard
                 .iter()
-                .find(|(_, w)| w.kind == Kind::Sav && w.same_game(word.platform, &word.stem));
+                .find(|(_, w)| !w.kind.is_state() && w.same_game(word.platform, &word.stem));
             let missing = save.map_or(word, |(_, save)| save).missing();
             out.miss(missing.file.clone(), missing.cause);
             self.words.said.push((missing, name.clone()));
@@ -241,7 +249,10 @@ impl Shelter {
     /// The card has the save it had as it refused the lost one, or what it was given back since
     /// in place of it.
     fn may_be_told(&self, word: &Word) -> bool {
-        let sav = crate::persist::read_sav(&self.root, word.platform, &word.stem);
+        let sav = match word.kind {
+            Kind::Romset => crate::persist::read_romset(&self.root, &word.stem),
+            _ => crate::persist::read_sav(&self.root, word.platform, &word.stem),
+        };
         let sav = sav.ok().map(|there| there.map(|there| print(&there)));
         let given_back = || word.beside.is_some() && self.on_card(word).ok() == Some(word.beside);
         (sav.is_some() && sav == word.was) || given_back()
@@ -251,6 +262,7 @@ impl Shelter {
         let (root, platform, stem) = (&self.root, word.platform, &word.stem);
         let there = match word.kind {
             Kind::Resume(core) => crate::persist::read_resume(root, platform, core, stem),
+            Kind::Romset => crate::persist::read_romset(root, stem),
             _ => crate::persist::read_sav(root, platform, stem),
         };
         Ok(there?.map(|there| print(&there)))
@@ -262,7 +274,7 @@ impl Shelter {
         let mut names = cards
             .into_iter()
             .flatten()
-            .map(|card| format!("{}.{EXT}", word.stem_for(&key_of(card))));
+            .map(|card| format!("{}.{}", word.stem_for(&key_of(card)), word.kind.ext()));
         if names.any(|name| self.unread.contains(&name)) {
             return true;
         }
@@ -388,7 +400,7 @@ mod tests {
 
     #[test]
     fn a_word_reads_back_and_a_damaged_one_does_not() {
-        for kind in [Kind::Sav, Kind::Resume(Core::Mgba)] {
+        for kind in [Kind::Sav, Kind::Romset, Kind::Resume(Core::Mgba)] {
             for (name, serial, was, beside) in [
                 (Some("ab"), None, None, None),
                 (Some("ab"), Some("cd"), Some(None), Some([4; 32])),

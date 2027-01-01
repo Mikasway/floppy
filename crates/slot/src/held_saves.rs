@@ -53,15 +53,39 @@ pub struct Written {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum File {
     Sav,
+    /// The save of a Neo Geo romset, in the shape FinalBurn Neo gives it.
+    Romset,
     /// The resume state of one core.
     Resume(Core),
 }
 
 impl File {
+    /// The save of a game on `core`.
+    fn save_of(core: Core) -> File {
+        match core {
+            Core::Fbneo => File::Romset,
+            _ => File::Sav,
+        }
+    }
+
+    fn is_save(self) -> bool {
+        matches!(self, File::Sav | File::Romset)
+    }
+
+    /// The save this file goes by. A resume state of a romset never went by its save: one an
+    /// older slot kept, or that goes back to one, must not look outdated.
+    fn save(self) -> File {
+        match self {
+            File::Romset => File::Romset,
+            _ => File::Sav,
+        }
+    }
+
     /// As the alarm names it.
     fn label(self, stem: &str) -> String {
         let ext = match self {
             File::Sav => "sav",
+            File::Romset => "fs",
             File::Resume(_) => "state",
         };
         format!("{}.{ext}", clean_label(stem))
@@ -71,6 +95,7 @@ impl File {
     fn name(self, platform: Platform, stem: &str) -> String {
         match self {
             File::Sav => persist::sav_name(platform, stem),
+            File::Romset => persist::romset_name(stem),
             File::Resume(core) => format!(
                 "States/{}/{}/{stem}/resume.state",
                 platform.dir_name(),
@@ -138,12 +163,19 @@ impl Held {
         self.gone() || !crate::root::saves_dir(&self.root).is_dir()
     }
 
+    fn read_save(&self) -> std::io::Result<Option<Vec<u8>>> {
+        match self.file.save() {
+            File::Romset => persist::read_romset(&self.root, &self.stem),
+            _ => persist::read_sav(&self.root, self.platform, &self.stem),
+        }
+    }
+
     /// The card's save, `None` when nothing can be said of it.
     fn on_card(&self) -> Option<Option<Print>> {
         if self.gone() {
             return None;
         }
-        let there = persist::read_sav(&self.root, self.platform, &self.stem).ok()?;
+        let there = self.read_save().ok()?;
         if there.is_none() && self.pulled_out() {
             return None;
         }
@@ -242,11 +274,12 @@ impl Held {
 
     fn kept(&self, ahead: &[(Platform, String, Core)]) -> Kept {
         let mine = |(p, s, _): &&(Platform, String, Core)| {
-            self.file == File::Sav && *p == self.platform && *s == self.stem
+            self.file.is_save() && *p == self.platform && *s == self.stem
         };
         Kept {
             kind: match self.file {
                 File::Sav => Kind::Sav,
+                File::Romset => Kind::Romset,
                 File::Resume(core) => Kind::Resume(core),
             },
             platform: self.platform,
@@ -272,7 +305,7 @@ impl Held {
             None => self.restored && now.is_some(),
         };
         // Its own, landed just before a cut.
-        other && !(self.file == File::Sav && now == Some(print(&self.bytes)))
+        other && !(self.file.is_save() && now == Some(print(&self.bytes)))
     }
 }
 
@@ -293,7 +326,7 @@ struct Inner {
     /// card's.
     displaced: Vec<(Platform, String, Vec<u8>)>,
     /// The save each game last had on the card, for when it can no longer be read.
-    seen: Vec<(Platform, String, Option<Print>)>,
+    seen: Vec<(Platform, String, File, Option<Print>)>,
     /// Saves of an earlier run that do not come back.
     missing: Vec<Missing>,
     /// Those that were said, for the shelter to let go too.
@@ -302,9 +335,11 @@ struct Inner {
 }
 
 impl Inner {
-    fn seen(&self, platform: Platform, stem: &str) -> Option<Option<Print>> {
-        let its = |(p, s, _): &&(Platform, String, Option<Print>)| *p == platform && s == stem;
-        self.seen.iter().find(its).map(|(_, _, sav)| *sav)
+    fn seen(&self, platform: Platform, stem: &str, file: File) -> Option<Option<Print>> {
+        let its = |(p, s, f, _): &&(Platform, String, File, Option<Print>)| {
+            *p == platform && s == stem && *f == file
+        };
+        self.seen.iter().find(its).map(|(_, _, _, sav)| *sav)
     }
 }
 
@@ -335,6 +370,7 @@ impl Unread {
         }
         let read = match self.file {
             File::Sav => persist::read_sav(&self.root, self.platform, &self.stem),
+            File::Romset => persist::read_romset(&self.root, &self.stem),
             File::Resume(core) => persist::read_resume(&self.root, self.platform, core, &self.stem),
         };
         match read {
@@ -424,6 +460,7 @@ impl HeldSaves {
                     File::Resume(core)
                 }
                 Kind::Sav | Kind::Aside => File::Sav,
+                Kind::Romset | Kind::AsideRomset => File::Romset,
             },
             bytes: kept.bytes,
             verb: "sheltered",
@@ -438,7 +475,7 @@ impl HeldSaves {
             "slot: {}: taken back from an earlier run",
             held.file.name(held.platform, &held.stem)
         );
-        if matches!(kept.kind, Kind::Aside | Kind::AsideState(_)) {
+        if matches!(kept.kind, Kind::Aside | Kind::AsideRomset | Kind::AsideState(_)) {
             self.lock().to_copy.push(held);
             return Vec::new();
         }
@@ -448,7 +485,7 @@ impl HeldSaves {
         let ahead: Vec<_> = ahead.map(|core| (platform, stem.clone(), core)).collect();
         // What the next save goes on from, should the card still not be read by then.
         if let Some(was) = held.was {
-            self.set_seen(platform, &stem, was);
+            self.set_seen(platform, &stem, held.file.save(), was);
         }
         match kept.kind {
             Kind::Unseen(core) => self.mark_unseen(platform, core, &stem),
@@ -496,6 +533,17 @@ impl HeldSaves {
         card: &CardWrites,
     ) {
         self.was_read(root, platform, stem, File::Sav, read, card);
+    }
+
+    /// [`Self::read_sav`] for a Neo Geo romset.
+    pub fn read_romset(
+        &self,
+        root: &Path,
+        stem: &str,
+        read: Result<(), &std::io::Error>,
+        card: &CardWrites,
+    ) {
+        self.was_read(root, Platform::NeoGeo, stem, File::Romset, read, card);
     }
 
     /// [`Self::read_sav`] for the resume state of one core.
@@ -593,7 +641,12 @@ impl HeldSaves {
 
     /// The save the game was started from, `None` when the card has none.
     pub fn saw(&self, platform: Platform, stem: &str, sav: Option<&[u8]>) {
-        self.set_seen(platform, stem, sav.map(print));
+        self.set_seen(platform, stem, File::Sav, sav.map(print));
+    }
+
+    /// [`Self::saw`] for a Neo Geo romset.
+    pub fn saw_romset(&self, stem: &str, sav: Option<&[u8]>) {
+        self.set_seen(Platform::NeoGeo, stem, File::Romset, sav.map(print));
     }
 
     /// Has the shelter hold what is held here, no more and no less.
@@ -610,6 +663,7 @@ impl HeldSaves {
             held.chain(inner.to_copy.iter().map(|h| Kept {
                 kind: match h.file {
                     File::Sav => Kind::Aside,
+                    File::Romset => Kind::AsideRomset,
                     File::Resume(core) => Kind::AsideState(core),
                 },
                 ahead: Vec::new(),
@@ -619,7 +673,7 @@ impl HeldSaves {
                 kind: Kind::Unseen(it.2),
                 platform: it.0,
                 stem: it.1.clone(),
-                was: inner.seen(it.0, &it.1),
+                was: inner.seen(it.0, &it.1, File::Sav),
                 ahead: Vec::from_iter(inner.ahead.contains(it).then_some(it.2)),
                 over: None,
                 bytes: Arc::default(),
@@ -638,6 +692,16 @@ impl HeldSaves {
 
     /// Writes the save, then the resume state, each whatever became of the other.
     pub fn write(&self, job: Job, card: &CardWrites) -> Written {
+        self.write_when(job, false, card)
+    }
+
+    /// Writes only the save, that a core made as it closed: the resume state written just before
+    /// has it already.
+    pub fn write_closed(&self, job: Job, card: &CardWrites) -> Written {
+        self.write_when(job, true, card)
+    }
+
+    fn write_when(&self, job: Job, closed: bool, card: &CardWrites) -> Written {
         let mut out = Written {
             ok: true,
             changed: false,
@@ -658,13 +722,14 @@ impl HeldSaves {
             safe: true,
             under: save_backup::BACKUPS,
         };
+        let save = File::save_of(job.core);
         if let Some(sav) = job.sav {
             let _one = save_backup::exclusive();
             // The game went on from the card's: the held one is not this one's past.
-            let before = self.find(job.platform, &job.stem, File::Sav);
+            let before = self.find(job.platform, &job.stem, save);
             let before = before.filter(|h| !h.outdated() || self.give_way(h, card));
             let known = before.as_ref().is_some_and(|h| *h.bytes == sav);
-            let new = held(File::Sav, sav);
+            let new = held(save, sav);
             let kept = match &before {
                 Some(h) => h.keep_unknown(),
                 None => Ok(()),
@@ -682,6 +747,10 @@ impl HeldSaves {
             };
             out.ok = landed.is_some();
             out.changed = !known && landed != Some(SavWrite::Same);
+        }
+        if closed {
+            self.shelter();
+            return out;
         }
         if out.changed {
             self.set_ahead(job.platform, job.core, &job.stem, true);
@@ -736,7 +805,7 @@ impl HeldSaves {
                     Ok(()) => self.put(new, card).is_some(),
                     Err(e) => {
                         // It goes with the save there now, as after a refused write.
-                        let seen = || self.seen(job.platform, &job.stem);
+                        let seen = || self.seen(job.platform, &job.stem, File::Sav);
                         new.was = new.on_card().or_else(seen);
                         self.hold(new, e, card);
                         false
@@ -787,7 +856,7 @@ impl HeldSaves {
             .iter()
             .map(|h| (h.platform, h.stem.clone(), h.file))
             .collect();
-        waiting.sort_by_key(|(_, _, file)| *file != File::Sav);
+        waiting.sort_by_key(|(_, _, file)| !file.is_save());
         for (platform, stem, file) in waiting {
             let _one = save_backup::exclusive();
             // Read again each time: a save that just landed changes what its resume waits for.
@@ -798,7 +867,7 @@ impl HeldSaves {
                 self.give_way(&held, card);
                 continue;
             }
-            if file == File::Sav {
+            if file.is_save() {
                 if let Err(e) = held.keep_unknown() {
                     self.hold(held, &e, card);
                     continue;
@@ -837,6 +906,13 @@ impl HeldSaves {
     /// The save to start the game from rather than the card's.
     pub fn sav(&self, platform: Platform, stem: &str, card: &CardWrites) -> Option<Vec<u8>> {
         let sav = self.newest(platform, stem, File::Sav, card);
+        self.shelter();
+        sav
+    }
+
+    /// [`Self::sav`] for a Neo Geo romset.
+    pub fn romset(&self, stem: &str, card: &CardWrites) -> Option<Vec<u8>> {
+        let sav = self.newest(Platform::NeoGeo, stem, File::Romset, card);
         self.shelter();
         sav
     }
@@ -926,10 +1002,10 @@ impl HeldSaves {
     pub fn all_failing(&self) -> Vec<Named> {
         let inner = self.lock();
         let held = &inner.held;
-        let saves = held.iter().rev().filter(|h| h.file == File::Sav);
+        let saves = held.iter().rev().filter(|h| h.file.is_save());
         let all: Vec<_> = saves
             .chain(inner.to_copy.iter().rev())
-            .chain(held.iter().rev().filter(|h| h.file != File::Sav))
+            .chain(held.iter().rev().filter(|h| !h.file.is_save()))
             .collect();
         let exposed = all.iter().filter(|h| !h.safe);
         let mut named: Vec<Named> = exposed
@@ -937,7 +1013,7 @@ impl HeldSaves {
             .collect();
         if named.is_empty() {
             let unread = |sav: bool| {
-                let its = inner.unread.iter().rev().filter(move |u| (u.file == File::Sav) == sav);
+                let its = inner.unread.iter().rev().filter(move |u| u.file.is_save() == sav);
                 its.map(|u| (u.file.label(&u.stem), u.cause))
             };
             let held = all.iter().map(|h| (h.file.label(&h.stem), h.cause));
@@ -1009,26 +1085,29 @@ impl HeldSaves {
                 "the save it replaces is not copied yet",
             )),
             File::Sav => persist::write_sav(root, platform, stem, &held.bytes),
+            File::Romset => persist::write_romset(root, stem, &held.bytes),
             File::Resume(core) => persist::write_resume(root, platform, core, stem, &held.bytes)
                 .map(|()| SavWrite::Same),
         });
         match written {
             Ok(w) => {
-                let landed = held.file == File::Sav && !held.bytes.is_empty();
+                let landed = held.file.is_save() && !held.bytes.is_empty();
                 let now = landed.then(|| print(&held.bytes));
                 {
                     let all = &mut self.lock().held;
                     all.retain(|h| !h.is(platform, stem, held.file));
-                    let its = |h: &&mut Held| h.platform == platform && h.stem == *stem;
+                    let its = |h: &&mut Held| {
+                        h.platform == platform && h.stem == *stem && h.file.save() == held.file
+                    };
                     for h in all.iter_mut().filter(its).filter(|_| landed) {
                         h.was = Some(now);
                     }
                 }
                 if landed {
-                    self.set_seen(platform, stem, now);
+                    self.set_seen(platform, stem, held.file, now);
                 }
                 card.ok(&held.file.name(platform, stem));
-                if held.file != File::Sav || landed {
+                if !held.file.is_save() || landed {
                     self.reads(platform, stem, held.file, card);
                 }
                 Some(w)
@@ -1036,10 +1115,10 @@ impl HeldSaves {
             Err(e) => {
                 held.was = match held.on_card() {
                     Some(now) => {
-                        self.set_seen(platform, stem, now);
+                        self.set_seen(platform, stem, held.file.save(), now);
                         Some(now)
                     }
-                    None => self.seen(platform, stem).or(held.was),
+                    None => self.seen(platform, stem, held.file.save()).or(held.was),
                 };
                 if let File::Resume(core) = held.file {
                     held.over = held.state_on_card(core).or(held.over);
@@ -1089,6 +1168,7 @@ impl HeldSaves {
         let its = |core: &Core| match held.file {
             File::Resume(its) => *core == its,
             File::Sav => core.runs(held.platform),
+            File::Romset => *core == Core::Fbneo,
         };
         for core in Core::ALL.into_iter().filter(its) {
             self.mark_unseen(held.platform, core, &held.stem);
@@ -1105,7 +1185,7 @@ impl HeldSaves {
             // Not the save's own name: the game's next save landing must not clear the alarm.
             let what = format!("{}/{name}", held.under);
             // A save's stay there for good, as before; states are too big for that.
-            let for_good = held.under == save_backup::BACKUPS && held.file == File::Sav;
+            let for_good = held.under == save_backup::BACKUPS && held.file.is_save();
             let stored = held.card_in().and_then(|()| match held.under {
                 save_backup::BACKUPS if for_good => {
                     save_backup::store(&held.root, &name, &held.bytes)
@@ -1122,9 +1202,10 @@ impl HeldSaves {
                     let left = &mut inner.to_copy;
                     left.retain(|h| !Arc::ptr_eq(&h.bytes, &held.bytes));
                     // The game was left with it: what it starts from now is another.
-                    if held.restored && held.file == File::Sav {
+                    if held.restored && held.file.is_save() {
+                        let end = if held.file == File::Romset { "fs" } else { "sav" };
                         inner.missing.push(Missing {
-                            file: Some(format!("{}.sav", held.stem)),
+                            file: Some(format!("{}.{end}", held.stem)),
                             cause: IN_BACKUPS,
                         });
                     }
@@ -1182,11 +1263,11 @@ impl HeldSaves {
             return Ok(());
         }
         // One that does not read is seen to as it is written over.
-        let there = persist::read_sav(&new.root, new.platform, &new.stem);
+        let there = new.read_save();
         let Ok(Some(there)) = there else {
             return Ok(());
         };
-        let known = self.seen(new.platform, &new.stem) == Some(Some(print(&there)))
+        let known = self.seen(new.platform, &new.stem, new.file) == Some(Some(print(&there)))
             || there == *new.bytes
             || before.is_some_and(|h| there == *h.bytes);
         // That write makes its own copy of one it would lose.
@@ -1291,14 +1372,14 @@ impl HeldSaves {
         self.lock().unseen.retain(|it| !is(it));
     }
 
-    fn set_seen(&self, platform: Platform, stem: &str, sav: Option<Print>) {
+    fn set_seen(&self, platform: Platform, stem: &str, file: File, sav: Option<Print>) {
         let seen = &mut self.lock().seen;
-        seen.retain(|(p, s, _)| !(*p == platform && s == stem));
-        seen.push((platform, stem.to_owned(), sav));
+        seen.retain(|(p, s, f, _)| !(*p == platform && s == stem && *f == file));
+        seen.push((platform, stem.to_owned(), file, sav));
     }
 
-    fn seen(&self, platform: Platform, stem: &str) -> Option<Option<Print>> {
-        self.lock().seen(platform, stem)
+    fn seen(&self, platform: Platform, stem: &str, file: File) -> Option<Option<Print>> {
+        self.lock().seen(platform, stem, file)
     }
 
     fn find(&self, platform: Platform, stem: &str, file: File) -> Option<Held> {

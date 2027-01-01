@@ -1081,6 +1081,8 @@ pub struct App {
     read_again_at: Millis,
     reading: Option<std::thread::JoinHandle<()>>,
     eject_write: Option<std::thread::JoinHandle<bool>>,
+    /// What a core saved as it closed: written once the eject is, that has an older one.
+    romset_left: Option<Job>,
     two_panels: bool,
     bottom_lit: Option<bool>,
     box_art: Option<BoxArtFaces>,
@@ -1776,6 +1778,7 @@ impl App {
             read_again_at: 0,
             reading: None,
             eject_write: None,
+            romset_left: None,
             two_panels: false,
             bottom_lit: None,
             box_art: None,
@@ -6947,8 +6950,12 @@ impl App {
     pub fn sav_read(&self, read: std::io::Result<Option<Vec<u8>>>) -> Option<Option<Vec<u8>>> {
         if let (Some(root), Some(cart)) = (&self.root, self.seated_cart()) {
             let what = read.as_ref().map(|_| ());
-            self.held_saves
-                .read_sav(root, cart.platform, &cart.stem, what, &self.card_writes);
+            match self.core {
+                Core::Fbneo => self.held_saves.read_romset(root, &cart.stem, what, &self.card_writes),
+                _ => self
+                    .held_saves
+                    .read_sav(root, cart.platform, &cart.stem, what, &self.card_writes),
+            }
         } else if let Err(e) = &read {
             eprintln!("slot: save read: {e}");
             self.card_writes.failed("save", e);
@@ -10614,6 +10621,7 @@ impl App {
         }
         self.settle_loading_mark();
         self.take_pending_save(false);
+        self.write_romset_left();
         if self.session_start.settle(false) {
             self.has_states = !self.album_entries().is_empty();
         }
@@ -17037,7 +17045,10 @@ impl App {
             self.romm_jobs.ask(RommJob::Claim);
         }
         // A save still to be written is newer than the one the card would give.
-        let written = self.eject_write.is_none() && self.held_saves.is_empty();
+        let written = self.eject_write.is_none()
+            && self.romset_left.is_none()
+            && self.pending_save.is_none()
+            && self.held_saves.is_empty();
         if now >= self.romm_saves_at && written {
             self.romm_saves_at = now + ROMM_SAVES_MS;
             self.romm_jobs.ask(RommJob::Saves);
@@ -18861,6 +18872,46 @@ impl App {
         self.state_writer.flush();
         self.shot_writer.flush();
         self.take_pending_save(true);
+        if let Some(job) = self.romset_left.take() {
+            self.held_saves.write_closed(job, &self.card_writes);
+        }
+    }
+
+    /// The core of the romset `stem` is closed, and saved this as it did.
+    pub fn romset_left(&mut self, stem: String, sav: Vec<u8>) {
+        self.romset_left = self.root.clone().map(|root| Job {
+            root,
+            platform: Platform::NeoGeo,
+            core: Core::Fbneo,
+            stem,
+            sav: Some(sav),
+            resume: Resume::Keep,
+            verb: "core closed",
+        });
+    }
+
+    fn write_romset_left(&mut self) {
+        if self.eject_write.is_some() || self.pending_save.is_some() {
+            return;
+        }
+        let Some(job) = self.romset_left.take() else {
+            return;
+        };
+        let (held, card) = (self.held_saves.clone(), self.card_writes.clone());
+        self.save_on_a_thread(move || {
+            held.write_closed(job, &card);
+            SaveTurn::Other
+        });
+    }
+
+    /// The game just saved: written at the next update rather than within the minute. False when
+    /// no game can be saved now, to be asked again.
+    pub fn save_soon(&mut self) -> bool {
+        if self.seated().is_none() {
+            return false;
+        }
+        self.autosave_at = self.now();
+        true
     }
 
     /// [`Self::finish_writes`], then a last try at what the card refused: slot is about to stop.
@@ -19084,13 +19135,21 @@ impl App {
     /// The save the card gave for the game being opened.
     pub fn saw_save(&self, sav: Option<&[u8]>) {
         if let Some(cart) = self.seated_cart() {
-            self.held_saves.saw(cart.platform, &cart.stem, sav);
+            match self.core {
+                Core::Fbneo => self.held_saves.saw_romset(&cart.stem, sav),
+                _ => self.held_saves.saw(cart.platform, &cart.stem, sav),
+            }
         }
     }
 
     /// The save the card would not take for this game, if any: newer than the one on it.
     pub fn held_sav(&self, platform: Platform, stem: &str) -> Option<Vec<u8>> {
         self.held_saves.sav(platform, stem, &self.card_writes)
+    }
+
+    /// [`Self::held_sav`] for a Neo Geo romset.
+    pub fn held_romset(&self, stem: &str) -> Option<Vec<u8>> {
+        self.held_saves.romset(stem, &self.card_writes)
     }
 
     pub fn held_resume(&self, platform: Platform, core: Core, stem: &str) -> Option<Vec<u8>> {
@@ -19119,8 +19178,11 @@ impl App {
     pub fn failing_save(&self) -> Option<(String, &'static str)> {
         if let Some(missing) = self.missing_save() {
             let file = missing.file?;
-            let stem = file.strip_suffix(".sav").unwrap_or(&file);
-            return Some((format!("{}.sav", slot_store::clean_label(stem)), missing.cause));
+            let (stem, end) = match file.strip_suffix(".fs") {
+                Some(stem) => (stem, "fs"),
+                None => (file.strip_suffix(".sav").unwrap_or(&file), "sav"),
+            };
+            return Some((format!("{}.{end}", slot_store::clean_label(stem)), missing.cause));
         }
         if let Some(unsaved) = self.unsaved_outside() {
             return Some(unsaved.clone());

@@ -683,16 +683,28 @@ enum Wait {
     Late,
 }
 
+impl EmuHandle {
+    /// Has the core close, what it saves then included. False when it has not in good time: the
+    /// handle is only to be dropped after this, whatever the answer.
+    pub fn close(&mut self) -> bool {
+        self.shared.stop.store(true, Ordering::Relaxed);
+        let Some(join) = &self.join else {
+            return true;
+        };
+        let deadline = Instant::now() + STOP_WAIT;
+        while !join.is_finished() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        join.is_finished()
+    }
+}
+
 impl Drop for EmuHandle {
     fn drop(&mut self) {
         eprintln!("slot: emu: stopping at {:.1} ms", crate::boot_time::ms());
-        self.shared.stop.store(true, Ordering::Relaxed);
+        let closed = self.close();
         if let Some(join) = self.join.take() {
-            let deadline = Instant::now() + STOP_WAIT;
-            while !join.is_finished() && Instant::now() < deadline {
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            if !join.is_finished() {
+            if !closed {
                 eprintln!(
                     "slot: emu: the core has not stopped after {} s",
                     STOP_WAIT.as_secs()
