@@ -2891,3 +2891,27 @@ msgstr ""
 
 msgid "Link stopped: unreadable data"
 msgstr ""
+
+msgid "Remote Friend"
+msgstr ""
+
+msgid "The farther, the slower the link"
+msgstr ""
+
+msgid "retroarch-guest.txt: one short line"
+msgstr ""
+
+msgid "retroarch-guest.txt: not an address"
+msgstr ""
+
+msgid "retroarch-guest.txt: wrong port"
+msgstr ""
+
+msgid "retroarch-guest.txt: IPv4 only"
+msgstr ""
+
+msgid "retroarch-guest.txt: not private"
+msgstr ""
+
+msgid "retroarch-guest.txt: reserved"
+msgstr ""

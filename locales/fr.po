@@ -2892,3 +2892,27 @@ msgstr "Sauvegarde en cours"
 
 msgid "Link stopped: unreadable data"
 msgstr "Lien arrêté : données illisibles"
+
+msgid "Remote Friend"
+msgstr "Ami à distance"
+
+msgid "The farther, the slower the link"
+msgstr "Plus c'est loin, plus le lien est lent"
+
+msgid "retroarch-guest.txt: one short line"
+msgstr "retroarch-guest.txt : une seule ligne courte"
+
+msgid "retroarch-guest.txt: not an address"
+msgstr "retroarch-guest.txt : adresse mal écrite"
+
+msgid "retroarch-guest.txt: wrong port"
+msgstr "retroarch-guest.txt : mauvais port"
+
+msgid "retroarch-guest.txt: IPv4 only"
+msgstr "retroarch-guest.txt : IPv4 seulement"
+
+msgid "retroarch-guest.txt: not private"
+msgstr "retroarch-guest.txt : adresse non privée"
+
+msgid "retroarch-guest.txt: reserved"
+msgstr "retroarch-guest.txt : adresse réservée"

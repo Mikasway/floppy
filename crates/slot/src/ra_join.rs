@@ -11,6 +11,7 @@ use slot_retro::LinkChannel;
 use slot_store::Core;
 
 use super::{App, GameMenu, KeyboardFor, LinkRow, LinkStarting};
+use crate::friend_address::{self, Refused};
 use crate::link_net::{Cancel, HOST_BOUND, WIFI_BOUND};
 use crate::link_start::{LinkFail, LinkStarter, LinkStep};
 use crate::ra_link::{self, Player, RaFail, RaLink};
@@ -21,6 +22,14 @@ const KEPT: &str = "Config/retroarch.txt";
 const TITLE: &str = "Computer Address";
 const EXAMPLE: &str = "Like 192.168.1.20";
 const NOT_FOUND: &str = "No RetroArch found nearby";
+
+/// Under the friend's choice. What `tests/link_at_a_distance.rs` measures, and no more.
+const FAR: &str = "The farther, the slower the link";
+
+/// What the link screen says about the friend's address, one picture each.
+pub fn friend_lines() -> impl Iterator<Item = &'static str> {
+    std::iter::once(FAR).chain(Refused::ALL.map(Refused::line))
+}
 
 /// The address typed, the one kept, who plays: the link, or why not.
 pub type RaReach = dyn Fn(Option<SocketAddrV4>, Option<SocketAddrV4>, &Player, &Cancel) -> Result<RaLink, RaFail>
@@ -75,14 +84,43 @@ impl App {
         self.core == Core::Gpsp && !self.kid_locked()
     }
 
+    pub(super) fn offers(&self, role: LinkRow) -> bool {
+        match role {
+            LinkRow::Host | LinkRow::Join => true,
+            LinkRow::RetroArch | LinkRow::RetroArchHost => self.offers_retroarch(),
+            LinkRow::Friend => self.offers_retroarch() && matches!(self.friend, Some(Ok(_))),
+        }
+    }
+
     pub(super) fn next_role(&self, role: LinkRow, forward: bool) -> LinkRow {
-        let rows = &LinkRow::ALL[..if self.offers_retroarch() {
-            LinkRow::ALL.len()
-        } else {
-            2
-        }];
-        let step = if forward { 1 } else { rows.len() - 1 };
-        rows[(role.index() + step) % rows.len()]
+        let n = LinkRow::ALL.len();
+        let step = if forward { 1 } else { n - 1 };
+        (1..n)
+            .map(|i| LinkRow::ALL[(role.index() + i * step) % n])
+            .find(|r| self.offers(*r))
+            .unwrap_or(role)
+    }
+
+    pub(super) fn read_friend(&mut self) {
+        self.friend = self.root.as_deref().filter(|_| self.offers_retroarch()).and_then(friend_address::read);
+        if let Some(Err(why)) = self.friend {
+            eprintln!("slot: link: {} not used: {why:?}", friend_address::FILE);
+        }
+    }
+
+    /// One picture for each of [`friend_lines`].
+    pub fn set_friend_faces(&mut self, faces: Vec<(slot_ui::TexId, u32, u32)>) {
+        self.friend_faces = faces;
+    }
+
+    /// Under the friend's choice how far it goes. Under RetroArch's, why there is no friend's.
+    pub(super) fn friend_face(&self, role: LinkRow) -> Option<(slot_ui::TexId, u32, u32)> {
+        let line = match (role, self.friend?) {
+            (LinkRow::Friend, Ok(_)) => FAR,
+            (LinkRow::RetroArch, Err(why)) => why.line(),
+            _ => return None,
+        };
+        self.friend_faces.get(friend_lines().position(|l| l == line)?).copied()
     }
 
     pub(super) fn look_for_retroarch(&mut self, role: LinkRow, since: Millis) {
@@ -91,7 +129,14 @@ impl App {
         }
         self.learn_game();
         self.stop_romm();
-        let typed = self.ra_join.take().and_then(|j| j.typed);
+        let typed = match role {
+            // Without an address the whole home network would be asked.
+            LinkRow::Friend => match self.friend {
+                Some(Ok(at)) => Some(at),
+                _ => return self.refuse(),
+            },
+            _ => self.ra_join.take().and_then(|j| j.typed),
+        };
         self.ra_join = Some(RaJoin {
             typed,
             bound: None,
@@ -187,7 +232,7 @@ impl App {
                     }
                 }
             }),
-            client_id: LinkRow::RetroArch.client_id(),
+            client_id: role.client_id(),
         });
     }
 
@@ -211,7 +256,7 @@ impl App {
 
     pub(super) fn retroarch_failed(&mut self, why: RaFail) {
         let (role, worked) = self.working_role(1);
-        if role == LinkRow::RetroArchHost {
+        if matches!(role, LinkRow::RetroArchHost | LinkRow::Friend) {
             self.ra_join = None;
             self.game_menu = Some(GameMenu::Failed {
                 role,

@@ -4,9 +4,9 @@ Two devices running slot can link up like two Game Boys with a cable between the
 
 There's no cable. One device runs its own Wi-Fi network and the other joins it. You don't need to be connected to Wi-Fi.
 
-!!! info "Linking is local only"
+!!! info "Two consoles link side by side"
     
-    Link play does not work over the internet and adding this feature is not planned.
+    Linking two consoles does not work over the internet. Only a GBA game on gpSP can join a [friend who is not at home](#joining-a-friend-who-is-not-at-home), who plays on RetroArch over a private network.
 
 ## Linking
 
@@ -76,6 +76,31 @@ slot looks for the computer by itself. If it finds nothing, or is refused twice 
 If you change the Mode with <kbd>SELECT</kbd> on the link screen, set Link Cable Connectivity to the same one in the gpSP core options on the computer.
 
 To host on Floppy instead, first open the game in RetroArch with gpSP. Open the same game on Floppy and select **Host for RetroArch** on the link screen. While Floppy is waiting, choose Netplay → Connect to Netplay Host on the computer. Floppy waits up to three minutes. Enter the Wi-Fi address and port shown by Floppy. Both devices must be on the same local network. One guest can join. Your save follows the same rules as in any other link, below.
+
+### Joining a friend who is not at home
+
+A GBA game on gpSP can join a friend's RetroArch over a private network you both belong to, such as Tailscale. This has been measured on a computer with made-up packets, never with a real game, a real RetroArch or a console.
+
+slot has no private network of its own. Your home network has to know the way to your friend's address, for instance through a router that is part of the private network.
+
+1. Your friend hosts as in the steps [above](#playing-with-retroarch-on-a-computer), with the same game on gpSP.
+2. On your card, write their address on one line in `Config/retroarch-guest.txt`: `100.64.1.20`, or `100.64.1.20:55435` if they changed the port.
+3. Open the same game on gpSP, press <kbd>SELECT</kbd> + <kbd>MENU</kbd>, pick **Remote Friend** and press <kbd>A</kbd>.
+
+Remote Friend is only there when the file holds a good address. If it does not, the reason shows under the RetroArch choice. slot only reaches out when you press <kbd>A</kbd>, opens no port for this, and never goes through a relay or a server.
+
+Only IPv4 addresses of a home network, or from `100.64.0.0` to `100.127.255.255`, are accepted. Names and public addresses are not.
+
+The farther away your friend is, the slower the link. When each side waits for the other's answer, the test counted about 32 exchanges a second with no distance, 14 with 40 ms there and back, and 6 with 120 ms. How a given game takes it is not known yet.
+
+| Message | What to change in the file |
+| --- | --- |
+| retroarch-guest.txt: one short line | Keep the address alone, on a single line. |
+| retroarch-guest.txt: not an address | Write four numbers, like `100.64.1.20`. |
+| retroarch-guest.txt: wrong port | Use a port from 1 to 65535, or leave it out. |
+| retroarch-guest.txt: IPv4 only | Use your friend's IPv4 address. |
+| retroarch-guest.txt: not private | This address is out on the internet. Use the one from the private network. |
+| retroarch-guest.txt: reserved | This address is not one of a single other device. |
 
 ## While you're linked
 

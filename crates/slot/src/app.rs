@@ -331,10 +331,18 @@ pub enum LinkRow {
     /// Joins a game hosted by RetroArch, on a computer of the home network.
     RetroArch,
     RetroArchHost,
+    /// Joins RetroArch at the address the player wrote on the card.
+    Friend,
 }
 
 impl LinkRow {
-    pub const ALL: [LinkRow; 4] = [LinkRow::Host, LinkRow::Join, LinkRow::RetroArch, LinkRow::RetroArchHost];
+    pub const ALL: [LinkRow; 5] = [
+        LinkRow::Host,
+        LinkRow::Join,
+        LinkRow::RetroArch,
+        LinkRow::RetroArchHost,
+        LinkRow::Friend,
+    ];
 
     pub fn index(self) -> usize {
         self as usize
@@ -346,20 +354,21 @@ impl LinkRow {
             LinkRow::Join => "Join",
             LinkRow::RetroArch => "RetroArch",
             LinkRow::RetroArchHost => "Host for RetroArch",
+            LinkRow::Friend => "Remote Friend",
         }
     }
 
     pub fn role(self) -> LinkRole {
         match self {
             LinkRow::Host | LinkRow::RetroArchHost => LinkRole::Host,
-            LinkRow::Join | LinkRow::RetroArch => LinkRole::Join,
+            LinkRow::Join | LinkRow::RetroArch | LinkRow::Friend => LinkRole::Join,
         }
     }
 
     pub fn client_id(self) -> u16 {
         match self {
             LinkRow::Host | LinkRow::RetroArchHost => 0,
-            LinkRow::Join | LinkRow::RetroArch => 1,
+            LinkRow::Join | LinkRow::RetroArch | LinkRow::Friend => 1,
         }
     }
 
@@ -367,12 +376,12 @@ impl LinkRow {
     pub fn other(self) -> LinkRow {
         match self {
             LinkRow::Host | LinkRow::RetroArchHost => LinkRow::Join,
-            LinkRow::Join | LinkRow::RetroArch => LinkRow::Host,
+            LinkRow::Join | LinkRow::RetroArch | LinkRow::Friend => LinkRow::Host,
         }
     }
 
     fn is_retroarch(self) -> bool {
-        matches!(self, Self::RetroArch | Self::RetroArchHost)
+        matches!(self, Self::RetroArch | Self::RetroArchHost | Self::Friend)
     }
 
     pub fn from_client_id(id: u16) -> LinkRow {
@@ -936,6 +945,9 @@ pub struct App {
     join_wait: Option<Millis>,
     ra_join: Option<ra_join::RaJoin>,
     ra_refused: bool,
+    /// The friend's address as the card gave it when the link screen opened.
+    friend: Option<Result<std::net::SocketAddrV4, crate::friend_address::Refused>>,
+    friend_faces: Vec<(TexId, u32, u32)>,
     /// Until when the home Wi-Fi stays up for the goodbye to leave.
     ra_bye: Option<Millis>,
     ra_reach: std::sync::Arc<ra_join::RaReach>,
@@ -1655,6 +1667,8 @@ impl App {
             join_wait: None,
             ra_join: None,
             ra_refused: false,
+            friend: None,
+            friend_faces: Vec::new(),
             ra_bye: None,
             ra_reach: ra_join::reach(),
             ra_host: ra_join::serve(),
@@ -7176,7 +7190,7 @@ impl App {
                 }
             }
             LinkRow::Join => self.listen_for_host(since),
-            LinkRow::RetroArch | LinkRow::RetroArchHost => self.look_for_retroarch(role, since),
+            LinkRow::RetroArch | LinkRow::RetroArchHost | LinkRow::Friend => self.look_for_retroarch(role, since),
         }
     }
 
@@ -13186,6 +13200,7 @@ impl App {
                 alpha: 1.0,
             });
             let hint = match menu {
+                GameMenu::Pick(role) => self.friend_face(role),
                 GameMenu::Working { step: LinkStep::RetroArchHost, .. } => self.ra_host_face,
                 GameMenu::Failed { fail, .. } => fail
                     .shown()
@@ -14108,7 +14123,8 @@ impl App {
         self.radio_down();
         self.radio.ask(RadioJob::Warm);
         self.learn_game();
-        if self.last_role.is_retroarch() && !self.offers_retroarch() {
+        self.read_friend();
+        if !self.offers(self.last_role) {
             self.last_role = LinkRow::Host;
         }
         self.game_menu = Some(GameMenu::Pick(self.last_role));
@@ -21071,6 +21087,7 @@ mod kid_games;
 mod headset_menu;
 #[path = "phone_pad_menu.rs"]
 mod phone_pad_menu;
+pub use ra_join::friend_lines;
 #[path = "ra_join.rs"]
 mod ra_join;
 #[path = "preview_open.rs"]

@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use slot_retro::LinkChannel;
 
+use crate::friend_address;
 use crate::link_net::Cancel;
 use crate::link_packet::MAX_REFUSED;
 
@@ -396,7 +397,7 @@ impl From<Cut> for RaFail {
 
 /// Reaches the host at `at` and shakes hands with it, up to where the game's packets go through.
 pub fn join(at: SocketAddrV4, me: &Player, cancel: &Cancel) -> Result<RaLink, RaFail> {
-    if !may_reach(*at.ip()) {
+    if !at.ip().is_loopback() && friend_address::allowed(*at.ip()).is_err() {
         return Err(RaFail::Absent);
     }
     if cancel.is_cancelled() {

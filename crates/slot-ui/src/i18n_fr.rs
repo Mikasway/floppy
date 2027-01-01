@@ -894,6 +894,14 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Loading State", "Chargement en cours"),
     ("Saving State", "Sauvegarde en cours"),
     ("Link stopped: unreadable data", "Lien arrêté : données illisibles"),
+    ("Remote Friend", "Ami à distance"),
+    ("The farther, the slower the link", "Plus c'est loin, plus le lien est lent"),
+    ("retroarch-guest.txt: one short line", "retroarch-guest.txt : une seule ligne courte"),
+    ("retroarch-guest.txt: not an address", "retroarch-guest.txt : adresse mal écrite"),
+    ("retroarch-guest.txt: wrong port", "retroarch-guest.txt : mauvais port"),
+    ("retroarch-guest.txt: IPv4 only", "retroarch-guest.txt : IPv4 seulement"),
+    ("retroarch-guest.txt: not private", "retroarch-guest.txt : adresse non privée"),
+    ("retroarch-guest.txt: reserved", "retroarch-guest.txt : adresse réservée"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[
