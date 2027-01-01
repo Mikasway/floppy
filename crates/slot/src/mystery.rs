@@ -11,6 +11,7 @@ use slot_store::{Cart, Core, Platform, Recent};
 use slot_ui::{message_detail_face, message_title_face, prompt_legends, UndoFace};
 
 use super::{App, Mark, Phase};
+use crate::core_file::CoreFile;
 use crate::own_saves::{kept, Writer};
 use crate::prompt_faces::prompt_faces;
 
@@ -60,8 +61,11 @@ fn left_a_trace(root: &Path, cart: &Cart, gb_core: Core) -> bool {
     let saves = crate::root::saves_dir(root).join(dir);
     let save = ["sav", "srm"].iter().any(|end| saves.join(format!("{}.{end}", cart.stem)).exists());
     let own = Writer::of(root, cart, gb_core).is_some_and(|w| !kept(root, w, &cart.stem).is_empty());
+    let by_core = CoreFile::ALL
+        .iter()
+        .any(|f| f.platform() == cart.platform && root.join(f.name(&cart.stem)).exists());
     let cores = std::fs::read_dir(root.join("States").join(dir));
-    save || own || cores.is_ok_and(|c| c.flatten().any(|core| core.path().join(&cart.stem).exists()))
+    save || own || by_core || cores.is_ok_and(|c| c.flatten().any(|core| core.path().join(&cart.stem).exists()))
 }
 
 impl App {

@@ -16,11 +16,12 @@ use crate::app::{App, Phase};
 use crate::audio::{opened_sink, AudioSink, Ring, Sfx};
 use crate::core::{open_core, Opened};
 use crate::emu::{CoreState, EmuHandle, Speed};
+use crate::core_file::CoreFile;
+use crate::core_save::{CoreSave, Saved};
 use crate::frames::FrameRef;
 use crate::input::{buttons_of, Pad};
 use crate::persist;
 use crate::prefetch::Prefetch;
-use crate::romset_save::{RomsetSave, Saved};
 use crate::print_scene::Cue;
 use crate::save_backup::daily::DayCopy;
 use crate::save_shelter::Place;
@@ -30,8 +31,8 @@ pub struct Session {
     root: PathBuf,
     app: App,
     emu: Option<EmuHandle>,
-    /// The romset that core has, and what it saves by itself.
-    romset: Option<(String, Arc<Saved>)>,
+    /// The game of that core when it saves by itself, and what it did.
+    own_save: Option<(String, Arc<Saved>)>,
     launches: u64,
     opening: Option<Opening>,
     sink: Box<dyn AudioSink>,
@@ -75,7 +76,7 @@ impl Session {
             app,
             root,
             emu: None,
-            romset: None,
+            own_save: None,
             launches: 0,
             opening: None,
             sink,
@@ -421,7 +422,7 @@ impl Session {
                 None => eprintln!("slot: link: a transport arrived with no core to run it"),
             }
         }
-        if let Some((_, saved)) = self.romset.as_ref().filter(|(_, saved)| saved.is_fresh()) {
+        if let Some((_, saved)) = self.own_save.as_ref().filter(|(_, saved)| saved.is_fresh()) {
             if self.app.save_soon() {
                 saved.seen();
             }
@@ -642,16 +643,17 @@ impl Session {
     /// Closes the core. What it saved as it did goes to the card like any other save.
     fn drop_core(&mut self) {
         self.emu = None;
-        let left = self.romset.take().and_then(|(stem, saved)| Some((stem, saved.left()?)));
-        if let Some((stem, sav)) = left {
-            self.app.romset_left(stem, sav);
+        if let Some((stem, saved)) = self.own_save.take() {
+            for (file, sav) in saved.left() {
+                self.app.core_save_left(file, stem.clone(), sav);
+            }
         }
     }
 
     /// Before slot stops or the console goes off, for a core that saves as it closes. One that
     /// hangs must not keep the console on: it is left where it is.
-    pub fn close_romset(&mut self) {
-        if self.romset.is_none() {
+    pub fn close_core_save(&mut self) {
+        if self.own_save.is_none() {
             return;
         }
         match self.emu.as_mut().is_none_or(EmuHandle::close) {
@@ -737,12 +739,17 @@ impl Session {
         // A save the card refused earlier is still newer than the one on it. Not read while a
         // retry is writing it.
         self.app.finish_writes();
-        let held_sav = match core {
-            Core::Fbneo if guest => None,
-            Core::Fbneo => self.app.held_romset(&stem),
-            _ => self.app.held_sav(platform, &stem),
+        // FinalBurn Neo has no other save than its file.
+        let plain = core != Core::Fbneo;
+        let held_sav = match plain {
+            true => self.app.held_sav(platform, &stem),
+            false => None,
         };
-        let from_card = held_sav.is_none();
+        let from_card = plain && held_sav.is_none();
+        // The joiner of a game for two plays from none of its own.
+        let own = if guest { &[] } else { CoreFile::of(core) };
+        let own = own.iter().map(|file| (*file, self.app.held_core_file(*file, &stem)));
+        let held_own: Vec<_> = own.collect();
         let held_resume = self.app.held_resume(platform, core, &stem);
         let outdated = self.app.resume_outdated(platform, core, &stem);
         let chosen = self.app.gb_colors();
@@ -811,10 +818,18 @@ impl Session {
                 launch("core opened");
                 let sav = match held_sav {
                     Some(sav) => Ok(Some(sav)),
-                    None if core == Core::Fbneo && guest => Ok(None),
-                    None if core == Core::Fbneo => persist::read_romset(&root, &stem),
-                    None => persist::read_sav(&root, platform, &stem),
+                    None if plain => persist::read_sav(&root, platform, &stem),
+                    None => Ok(None),
                 };
+                let own = held_own.into_iter().map(|(file, held)| OwnSave {
+                    file,
+                    from_card: held.is_none(),
+                    read: match held {
+                        Some(sav) => Ok(Some(sav)),
+                        None => persist::read_core_file(&root, file, &stem),
+                    },
+                });
+                let own = own.collect();
                 launch("save read");
                 // Some cores write their saves by themselves, from the moment they have the game.
                 if let Some(copy) = day_copy {
@@ -828,6 +843,7 @@ impl Session {
                     platform,
                     player,
                     palette_live: palette.is_some(),
+                    own,
                     sav,
                     from_card,
                     resume,
@@ -858,7 +874,7 @@ impl Session {
         };
         // Dropped before the core has the game: some write their saves by themselves.
         if let Err(e) = self.app.held_saves().card_in() {
-            self.app.sav_read(Err(e));
+            self.app.sav_read(loaded.own.first().map(|own| own.file), Err(e));
             return true;
         }
         if self.app.core() == Core::Fbneo && !loaded.opened.named {
@@ -869,9 +885,17 @@ impl Session {
         self.app.set_named_core(loaded.opened.named);
         let ring = self.sink.ring();
         if let (true, Ok(sav)) = (loaded.from_card, &loaded.sav) {
-            self.app.saw_save(sav.as_deref());
+            self.app.saw_save(None, sav.as_deref());
         }
-        let sav = self.app.sav_read(loaded.sav);
+        let sav = self.app.sav_read(None, loaded.sav);
+        let own = loaded.own.into_iter().filter_map(|own| {
+            if let (true, Ok(sav)) = (own.from_card, &own.read) {
+                self.app.saw_save(Some(own.file), sav.as_deref());
+            }
+            // Started without a save that is there but does not read: none is written over it.
+            Some((own.file, self.app.sav_read(Some(own.file), own.read)?))
+        });
+        let own: Vec<_> = own.collect();
         let resume = self.app.resume_read(loaded.resume);
         let (sav_unread, resume_unread) = (sav.is_none(), resume.is_none());
         let (core, rom, sav, resume) = (
@@ -882,12 +906,12 @@ impl Session {
         );
         let named = loaded.opened.named;
         let guest = crate::two_players::guest(self.app.core(), loaded.player);
-        let core: Box<dyn slot_retro::RetroCore> = match self.app.core() {
-            Core::Fbneo if !guest => {
+        let which = self.app.core();
+        let core: Box<dyn slot_retro::RetroCore> = match CoreFile::of(which) {
+            [_, ..] if !guest => {
                 let saved = Arc::new(Saved::default());
-                // Started without a save that is there but does not read: none is written over it.
-                self.romset = (!sav_unread).then(|| (loaded.cart.stem.clone(), saved.clone()));
-                Box::new(RomsetSave::new(core, crate::romset_save::dir(), sav.clone(), saved))
+                self.own_save = Some((loaded.cart.stem.clone(), saved.clone()));
+                Box::new(CoreSave::new(core, which, crate::core_save::dir(), own, saved))
             }
             _ => core,
         };
@@ -960,6 +984,8 @@ struct Loaded {
     platform: Platform,
     player: Option<u8>,
     palette_live: bool,
+    /// Those its core keeps by itself.
+    own: Vec<OwnSave>,
     sav: std::io::Result<Option<Vec<u8>>>,
     /// Not one the card has yet to take.
     from_card: bool,
@@ -967,6 +993,13 @@ struct Loaded {
     /// The same state again, for the album ([`crate::session_start`]).
     start: Option<Vec<u8>>,
     switched: bool,
+}
+
+struct OwnSave {
+    file: CoreFile,
+    /// As for [`Loaded::from_card`].
+    from_card: bool,
+    read: std::io::Result<Option<Vec<u8>>>,
 }
 
 struct Opening {
