@@ -18,10 +18,26 @@ const GAMES: &str = "Games/PORTS";
 pub(crate) type Known = (&'static str, &'static [&'static str]);
 
 /// Each game's id, and the files of its folder it cannot start without.
-const KNOWN: &[Known] = &[(
-    "blobbyvolley2",
-    &["blobby.aarch64", "gptokeyb", "blobby.gptk", "libs/libphysfs.so.1", "gl4es/libGL.so.1"],
-)];
+const KNOWN: &[Known] = &[
+    (
+        "blobbyvolley2",
+        &["blobby.aarch64", "gptokeyb", "blobby.gptk", "libs/libphysfs.so.1", "gl4es/libGL.so.1"],
+    ),
+    (
+        "PocketMortysTE",
+        &[
+            "launch.sh",
+            "ua_host",
+            "base.apk",
+            "android_package.json",
+            "lib/libil2cpp.so",
+            "lib/libmain.so",
+            "lib/libunity.so",
+            "gptokeyb",
+            "exit-hotkey.ini",
+        ],
+    ),
+];
 
 /// Longer than any id: the rest of the file is not read.
 const MAX_LINE: u64 = 64;
