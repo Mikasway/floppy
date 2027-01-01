@@ -900,6 +900,101 @@ fn an_address_kept_on_the_card_is_checked_like_a_typed_one() {
     assert_eq!(failed(&app), Some(LinkFail::RetroArch(RaFail::Game)));
 }
 
+fn write_friend(d: &TempDir, text: &str) {
+    std::fs::create_dir_all(d.path().join("Config")).unwrap();
+    std::fs::write(d.path().join("Config/retroarch-guest.txt"), text).unwrap();
+}
+
+/// Every choice RIGHT goes through, from the first back to it. LEFT goes through the same.
+fn choices(app: &mut App) -> Vec<LinkRow> {
+    let [there, mut back] = [Btn::Right, Btn::Left].map(|way| {
+        let mut seen = Vec::new();
+        loop {
+            let Some(GameMenu::Pick(row)) = app.game_menu() else {
+                panic!("{:?}", app.game_menu())
+            };
+            if seen.first() == Some(&row) {
+                return seen;
+            }
+            seen.push(row);
+            app.apply(Action::GbaDown(way));
+        }
+    });
+    back[1..].reverse();
+    assert_eq!(there, back);
+    there
+}
+
+#[test]
+fn a_remote_friend_is_only_offered_with_a_good_address_on_the_card() {
+    use LinkRow::*;
+    let four = vec![Host, Join, RetroArch, RetroArchHost];
+    let five = vec![Host, Join, RetroArch, RetroArchHost, Friend];
+    let (mut app, d, asked) = playing(Core::Gpsp, |_| Err(RaFail::Absent));
+    let mut open = |text: Option<&str>| {
+        if let Some(text) = text {
+            write_friend(&d, text);
+        }
+        app.apply(Action::GameMenu);
+        let seen = choices(&mut app);
+        app.apply(Action::GbaDown(Btn::B));
+        seen
+    };
+    assert_eq!(open(None), four);
+    for bad in ["", "8.8.8.8", "127.0.0.1", "255.255.255.255", "friend.example", "100.64.0.1:0", "::1"] {
+        assert_eq!(open(Some(bad)), four, "{bad:?}");
+    }
+    assert_eq!(open(Some("100.64.0.1\n")), five);
+    assert!(asked.lock().unwrap().is_empty(), "looking at the choices went on the network");
+
+    let (mut app, d, _) = playing(Core::Mgba, |_| Err(RaFail::Absent));
+    write_friend(&d, "100.64.0.1");
+    app.apply(Action::GameMenu);
+    assert_eq!(choices(&mut app), [Host, Join]);
+}
+
+#[test]
+fn a_remote_friend_is_joined_at_the_address_written_and_nowhere_else() {
+    let (mut app, d, asked) = playing(Core::Gpsp, |_| Err(RaFail::Absent));
+    write_friend(&d, "100.64.0.1:6000\n");
+    std::fs::write(d.path().join("Config/retroarch.txt"), "192.168.1.20\n").unwrap();
+    app.apply(Action::GameMenu);
+    app.apply(Action::GbaDown(Btn::Left));
+    assert_eq!(app.game_menu(), Some(GameMenu::Pick(LinkRow::Friend)));
+    for tries in 1..=2 {
+        app.apply(Action::GbaDown(Btn::A));
+        settle(&mut app);
+        // However many times: the reason, never the keyboard of the home computer.
+        assert_eq!(failed(&app), Some(LinkFail::RetroArch(RaFail::Absent)));
+        assert!(app.keyboard().is_none());
+        app.update(30.0);
+        assert_eq!(asked.lock().unwrap().len(), tries, "it was tried without being asked");
+        app.apply(Action::GbaDown(Btn::A));
+        app.apply(Action::GameMenu);
+        assert_eq!(app.game_menu(), Some(GameMenu::Pick(LinkRow::Friend)));
+    }
+    let at = "100.64.0.1:6000".parse().unwrap();
+    assert!(asked.lock().unwrap().iter().all(|a| a.0 == Some(at)));
+    let home = std::fs::read_to_string(d.path().join("Config/retroarch.txt")).unwrap();
+    assert_eq!(home, "192.168.1.20\n");
+
+    // The file gone, so is the choice.
+    app.apply(Action::GbaDown(Btn::B));
+    std::fs::remove_file(d.path().join("Config/retroarch-guest.txt")).unwrap();
+    app.apply(Action::GameMenu);
+    assert_eq!(app.game_menu(), Some(GameMenu::Pick(LinkRow::Host)));
+}
+
+#[test]
+fn nothing_is_sent_to_an_address_that_is_not_allowed() {
+    for at in ["8.8.8.8:55435", "0.0.0.0:55435", "255.255.255.255:55435", "224.0.0.1:55435"] {
+        let began = Instant::now();
+        let got = join(at.parse().unwrap(), &me(), &Cancel::new());
+        assert_eq!(got.err(), Some(RaFail::Absent), "{at}");
+        assert!(began.elapsed() < Duration::from_millis(500), "{at} was tried");
+    }
+}
+
 /// Or a wrong address kept could only be changed on the card.
 #[test]
 fn a_second_refusal_asks_for_the_address() {
@@ -1071,11 +1166,13 @@ fn every_line_fits_in_both_languages() {
         let mut faces: Vec<(&str, slot_ui::UndoFace)> = vec![
             ("Looking for RetroArch", slot_ui::menu_face("Looking for RetroArch")),
             ("RetroArch", slot_ui::menu_face("RetroArch")),
+            (LinkRow::Friend.text(), slot_ui::menu_face(LinkRow::Friend.text())),
         ];
         for why in RaFail::SHOWN {
             faces.push((why.line(), slot_ui::menu_face(why.line())));
             faces.extend(why.hint().map(|h| (h, slot_ui::menu_detail_face(h))));
         }
+        faces.extend(slot::app::friend_lines().map(|l| (l, slot_ui::menu_detail_face(l))));
         sheet(&faces, lang);
         for (line, f) in &faces {
             assert!(f.w <= slot_ui::OUT_W - 32, "{lang} {line:?}: {} px", f.w);

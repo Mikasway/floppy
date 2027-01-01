@@ -43,6 +43,7 @@ fn wear(a: &mut App, r: &mut Raster) {
     });
     let mut face = |f: UndoFace| up(r, f);
     a.set_link_menu_faces(LinkRow::ALL.map(|row| face(menu_face(row.text()))).into());
+    a.set_friend_faces(slot::app::friend_lines().map(|l| face(menu_detail_face(l))).collect());
     a.set_link_step_faces(LinkStep::ALL.map(|s| face(menu_face(s.line()))).into());
     a.set_link_fail_faces(
         LinkFail::SHOWN.map(|f| face(menu_face(f.line(LinkKind::Cable)))).into(),
@@ -159,8 +160,23 @@ fn check(lang: Lang, light: bool, panel: (u32, u32)) {
     })));
     a.update(1.0);
     shot(&mut a, "7-host-refused");
+    a.apply(Action::GbaDown(Btn::A));
 
-
+    let friend = d.path().join(slot::friend_address::FILE);
+    std::fs::create_dir_all(friend.parent().unwrap()).unwrap();
+    std::fs::write(&friend, "100.64.1.20").unwrap();
+    a.apply(Action::GameMenu);
+    a.apply(Action::GbaDown(Btn::Right));
+    assert_eq!(a.game_menu(), Some(GameMenu::Pick(LinkRow::Friend)));
+    shot(&mut a, "8-friend");
+    a.apply(Action::GbaDown(Btn::B));
+    std::fs::write(&friend, "8.8.8.8").unwrap();
+    a.apply(Action::GameMenu);
+    a.apply(Action::GbaDown(Btn::Left));
+    a.apply(Action::GbaDown(Btn::Left));
+    assert_eq!(a.game_menu(), Some(GameMenu::Pick(LinkRow::RetroArch)));
+    let why = shot(&mut a, "9-friend-refused");
+    assert!(why != pick, "{what}: nothing says why there is no friend");
 }
 
 #[test]

@@ -985,7 +985,7 @@ fn unplug_pixels(title: &str, code: &str, role: LinkRow, age: u64, name: &str) -
             app.apply(Action::GameMenu);
             app.apply(Action::GbaDown(slot_input::Btn::A));
         }
-        LinkRow::Join | LinkRow::RetroArch => app.peer_ended(),
+        LinkRow::Join | LinkRow::RetroArch | LinkRow::Friend => app.peer_ended(),
     }
     let Some(GameMenu::Unplug { since, .. }) = app.game_menu() else {
         panic!("{name}: the end did not unplug: {:?}", app.game_menu());

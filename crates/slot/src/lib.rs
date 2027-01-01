@@ -97,6 +97,7 @@ pub mod latency;
 pub mod launch_notice_face;
 pub mod lid_log;
 mod lid_steps;
+pub mod friend_address;
 pub mod lid_watch;
 pub mod link_art_builder;
 pub mod link_guard;

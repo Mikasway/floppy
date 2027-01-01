@@ -1096,6 +1096,7 @@ impl Frontend {
         let legend = pack_legend(faces.quick_legend);
         let legend_light = pack_legend(faces.quick_legend_light);
         let roles = faces.link_roles.into_iter().map(&mut up).collect();
+        let friend_notes = faces.friend_notes.into_iter().map(&mut up).collect();
         let linked = up(faces.linked);
         let mut pack = |faces: Vec<UndoFace>| -> Vec<(TexId, u32)> {
             faces
@@ -1158,6 +1159,7 @@ impl Frontend {
         app.set_core_gb_part_faces(gb_sockets, gb_chips, gb_blank);
         app.set_core_legend_faces(core_legend, core_legend_light);
         app.set_link_menu_faces(roles);
+        app.set_friend_faces(friend_notes);
         app.set_link_linked_face(linked);
         app.set_link_legend_faces(link_legend);
         app.set_link_step_faces(steps);
@@ -1856,6 +1858,7 @@ struct UiFaces {
     core_legend: Vec<UndoFace>,
     core_legend_light: Vec<UndoFace>,
     link_roles: Vec<UndoFace>,
+    friend_notes: Vec<UndoFace>,
     linked: UndoFace,
     link_legend: Vec<UndoFace>,
     link_legend_light: Vec<UndoFace>,
@@ -1940,6 +1943,7 @@ impl UiFaces {
             core_legend: core_button_legends(footer_ink(false)),
             core_legend_light: core_button_legends(footer_ink(true)),
             link_roles: LinkRow::ALL.iter().map(|r| menu_face(r.text())).collect(),
+            friend_notes: crate::app::friend_lines().map(menu_detail_face).collect(),
             linked: menu_face("Linked"),
             link_legend: link_legend_faces(footer_ink(false)),
             link_legend_light: link_legend_faces(footer_ink(true)),
