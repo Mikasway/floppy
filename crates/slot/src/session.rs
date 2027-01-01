@@ -926,7 +926,7 @@ impl Session {
             self.app.flush_resume();
         }
         self.opening = None;
-        self.emu = None;
+        self.drop_core();
         self.spawn_core(stem, serial);
         self.reloading = true;
     }
@@ -943,7 +943,7 @@ impl Session {
             }
             Some(CoreState::Failed) | None => {
                 self.reloading = false;
-                self.emu = None;
+                self.drop_core();
                 self.app.link_reload_failed();
                 if let Some((stem, serial)) = self.app.take_link_reload() {
                     self.reload_for_link(&stem, serial);
