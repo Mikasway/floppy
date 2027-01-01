@@ -56,6 +56,7 @@ words and the colours PPSSPP has in its code.
 - `UI/FloppyCanvas`, `UI/FloppyStatus`: rectangles and letters on whole pixels, battery and clock.
 - `UI/FloppyResume`: the state Eject leaves for the next launch (below).
 - `UI/FloppyHold`: MENU held for a second.
+- `Core/FloppyAchievements`, `UI/FloppyPopup`: RetroAchievements (below), and the plate that says an unlock.
 - `Common/Render/Text/FloppyTextDrawer`: PPSSPP's own pages in Floppy's letters, each pixel of a
   letter on whole pixels of the screen. A text Floppy has no letters for (Japanese) keeps PPSSPP's.
 - `assets/themes/defaultthemes.ini`: Floppy's colours, the only theme shipped.
@@ -87,6 +88,19 @@ unreadable state also starts the game as usual, never from another state. With
 resume off, `psp.sh` deletes those files, so an old one is never resumed later.
 slot does not tell `psp.sh` when it asks for a clean start of one game, so PPSSPP
 still resumes then.
+
+RetroAchievements: slot leaves the game's achievements in `/run/slot-achievements`
+(`crates/slot-achievements/src/outside.rs`), which `psp.sh` names in `FLOPPY_ACHIEVEMENTS` and deletes
+after the game. PPSSPP's own rc_client follows them, and every request it would send is answered
+from that file: no network, no account name, no token. An unlock is added to `psp-unlocks.txt`, beside
+the account's unlocks on the card. slot takes that journal in when it starts again, and sends it as
+it does for every console. Without that file PPSSPP's own RetroAchievements settings and
+account work as before; with it they are neither read nor changed. `FLOPPY_HARDCORE=1`, Floppy's
+hardcore setting, bars loading states, rewind, cheats and slow motion in any PSP game. An Eject
+state left to resume from is then deleted, not loaded, as in PPSSPP's own hardcore mode.
+
+`test-achievements.sh WORKDIR/ppsspp-src` runs that code under PPSSPP's rc_client on this computer, in
+half a minute.
 
 The cmake options that are not obvious:
 

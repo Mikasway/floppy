@@ -60,6 +60,7 @@ setup() {
 cat "\$XDG_CONFIG_HOME/ppsspp/PSP/SYSTEM/ppsspp.ini" > "$TMP/read.ini"
 echo "\$FLOPPY_APPEARANCE \$FLOPPY_BATTERY \$FLOPPY_CLOCK_24H \$TZ|\$FLOPPY_GAME_PICTURE" > "$TMP/look"
 echo "\$FLOPPY_PSP_RESUME_STATE" > "$TMP/resume-state"
+echo "\$FLOPPY_HARDCORE|\$(cat "\$FLOPPY_ACHIEVEMENTS" 2> /dev/null)" > "$TMP/achievements"
 mkdir -p "\$XDG_CONFIG_HOME/ppsspp/PSP/SAVEDATA/ULES01367"
 echo "\$1" > "\$XDG_CONFIG_HOME/ppsspp/PSP/SAVEDATA/ULES01367/DATA.BIN"
 EOF
@@ -100,6 +101,14 @@ SLOT_TZ='<+01>-1' SLOT_RUN="$TMP/run" play
 rm -f "$CARD/Config/slot.state" "$TMP/run/slot-game.png"
 TZ=UTC0 SLOT_RUN="$TMP/run" play
 [ "$(cat "$TMP/look")" = "   UTC0|" ] || fail "without settings PPSSPP was told '$(cat "$TMP/look")'"
+[ "$(cat "$TMP/achievements")" = "|" ] || fail "PPSSPP was told of achievements: '$(cat "$TMP/achievements")'"
+# Floppy's hardcore mode, and the achievements slot left, for this game only.
+echo ra_hardcore=1 > "$CARD/Config/slot.state"
+echo "a game's" > "$TMP/run/slot-achievements"
+SLOT_RUN="$TMP/run" play
+[ "$(cat "$TMP/achievements")" = "1|a game's" ] || fail "PPSSPP was told of '$(cat "$TMP/achievements")'"
+[ ! -e "$TMP/run/slot-achievements" ] || fail "the next game could take this one's achievements"
+rm -f "$CARD/Config/slot.state"
 # Resume needs its marker and Floppy's "resume on insert" setting. With resume off, Floppy's own
 # states go (an old one must never be resumed later); the player's numbered states always stay.
 STATES="$CARD/Saves/PSP/PPSSPP_STATE"

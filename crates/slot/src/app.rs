@@ -13561,6 +13561,7 @@ impl App {
         }
         if kind == "psp" {
             crate::game_picture::leave(&run, &root, &cart);
+            self.ach.leave(&run, &cart.rom);
         }
         eprintln!("slot: {kind}: handing {} to {to}", rom.display());
         if let Some(copy) = self.day_copy.take() {

@@ -200,6 +200,12 @@ FLOPPY_CLOCK_24H="$(look clock_24h)"
 FLOPPY_GAME_PICTURE="${SLOT_RUN:-/run}/slot-game.png"
 [ -f "$FLOPPY_GAME_PICTURE" ] || FLOPPY_GAME_PICTURE=""
 export FLOPPY_APPEARANCE FLOPPY_BATTERY FLOPPY_CLOCK_24H FLOPPY_GAME_PICTURE
+# Floppy's hardcore mode, and the game's RetroAchievements slot left: nothing of the account is in
+# that file, and PPSSPP asks nobody else. What is earned goes to the card, for slot to send.
+FLOPPY_HARDCORE="$(look ra_hardcore)"
+FLOPPY_ACHIEVEMENTS="${SLOT_RUN:-/run}/slot-achievements"
+[ -f "$FLOPPY_ACHIEVEMENTS" ] || FLOPPY_ACHIEVEMENTS=""
+export FLOPPY_HARDCORE FLOPPY_ACHIEVEMENTS
 [ -z "${SLOT_TZ:-}" ] || export TZ="$SLOT_TZ"
 
 # Save, load and fast-forward sit on the keys picked in Floppy.
@@ -350,6 +356,8 @@ for gl in $tries system; do
 	echo "PPSSPP exited $code after ${took}s"
 	[ "$code" -eq 0 ] || [ "$took" -ge 8 ] && break
 done
+# This game's, never the next one's.
+[ -z "$FLOPPY_ACHIEVEMENTS" ] || rm -f "$FLOPPY_ACHIEVEMENTS"
 # The state Eject has just written, on the card before anyone turns the console off. Not waited for.
 [ "$FLOPPY_PSP_RESUME_STATE" != 1 ] || $SYNC > /dev/null 2>&1 &
 restore_game_filter || echo "filter: could not restore previous settings"

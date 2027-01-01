@@ -1,4 +1,4 @@
-//! A disc image read sector by sector, never whole: from a .chd, a .cue and its
+//! A disc image read sector by sector, never whole: from a .chd, a .cso, a .cue and its
 //! .bin, a bare image, or the first disc of an .m3u. The rules are those of rcheevos 12.5.0
 //! (`src/rhash/cdreader.c`), so a hash made from it is the one RetroAchievements knows.
 use std::fs::File;
@@ -6,6 +6,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
 
 use crate::disc_chd::ChdImage;
+use crate::disc_cso::CsoImage;
 
 /// What one sector holds once its headers are left out.
 pub(crate) const SECTOR: usize = 2048;
@@ -16,12 +17,14 @@ const SYNC: [u8; 12] = [0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 0];
 enum Image {
     File(File),
     Chd(Box<ChdImage>),
+    Cso(CsoImage),
 }
 
 impl Image {
     fn read_at(&mut self, at: u64, out: &mut [u8]) -> Result<usize, String> {
         let file = match self {
             Image::Chd(chd) => return chd.read_at(at, out),
+            Image::Cso(cso) => return cso.read_at(at, out),
             Image::File(file) => file,
         };
         file.seek(SeekFrom::Start(at))
@@ -70,12 +73,16 @@ impl Disc {
             true => first_disc(path)?,
             false => path.to_path_buf(),
         };
-        if has_ext(&path, "chd") {
+        if has_ext(&path, "chd") || has_ext(&path, "cso") {
             regular(&path)?;
-            let chd = ChdImage::open(&path)?;
-            let strides = [u64::from(chd.unit())];
-            let mut image = Image::Chd(Box::new(chd));
-            let layout = detect(&mut image, &strides, 0, 0)?.ok_or("Not a data disc")?;
+            let (mut image, stride) = if has_ext(&path, "cso") {
+                (Image::Cso(CsoImage::open(&path)?), SECTOR as u64)
+            } else {
+                let chd = ChdImage::open(&path)?;
+                let unit = u64::from(chd.unit());
+                (Image::Chd(Box::new(chd)), unit)
+            };
+            let layout = detect(&mut image, &[stride], 0, 0)?.ok_or("Not a data disc")?;
             return Ok(Self {
                 image,
                 layout,
