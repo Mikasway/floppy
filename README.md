@@ -392,7 +392,7 @@ it will come with the next one. There are no dates here, and the list can change
 <!-- roadmap:start -->
 **Updated: 1 January 2027**
 
-✅ **45 done**, in the next version · 🔨 **18 in progress** · 📝 **11 to come**
+✅ **47 done**, in the next version · 🔨 **21 in progress** · 📝 **6 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 6 · 🔨 1</summary>
@@ -448,7 +448,7 @@ it will come with the next one. There are no dates here, and the list can change
 - ✅ **Help when you are stuck.** A guide kept on the card first. Nothing is sent without your OK.
 - 🔨 **Play a translation without touching the game.** The translated or modified version stands next to the original, with its own saves.<br>*Already there:* cartridge consoles, DS and Neo Geo (`.neo`), with the `.bps`, `.ups` and `.ips` formats; the translated version has its own achievements. *Still to do:* a test with real DS and Neo Geo translations.
 - 🔨 **Settings ready for each game.** Demanding games start with the right settings. Your choice always comes first.<br>*Already there:* starting settings for PSP. *Still to do:* settings for each game, with a “Tuned for this game” label.
-- 🔨 **Achievements in disc games.** PlayStation first, then PSP, DS and Dreamcast.<br>*Already there:* PlayStation, PSP, DS and Dreamcast games. *Still to do:* a test in a real game with a real account.
+- 🔨 **Achievements in disc games.** PlayStation first, then PSP, DS and Dreamcast.<br>*Already there:* PlayStation, PSP, DS and Dreamcast games; one PSP achievement earned in play on the console. *Still to do:* sending to the site with a real account.
 
 </details>
 
@@ -469,23 +469,23 @@ it will come with the next one. There are no dates here, and the list can change
 
 - ✅ **Know what your console can play.** Accepted formats and the files to add, console by console.
 - ✅ **Play Nintendo DS on a single screen.** Both screens fit on the console’s own, and L2 switches them. Without a touch screen, a stick moves an arrow and R2 touches. On a console with two sticks, some games made for the stylus, like Zelda Phantom Hourglass, play with the stick. Games with several languages follow Floppy’s.
-- 🔨 **PC games and indie games.** Games brought to the console, with a return to the shelf when you quit them.<br>*Already there:* the PortMaster shelf and a first game. *Still to do:* more games, adventure games and small fantasy consoles.
-- 🔨 **Add Dreamcast on H700.** Integrate the Nodosumi libretro core, launch games from the shelf, and validate controls, saves, and performance on RG34XX SP.<br>*Already there:* the Nodosumi core, the shelf, games in their case, and a memory card kept for each game. *Still to do:* test real games, controls, saves and performance on RG34XX SP.
+- 🔨 **PC games and indie games.** Games brought to the console, with a return to the shelf when you quit them.<br>*Already there:* the PortMaster shelf and a first game, and a shelf for TIC-80 games, tested on the console. *Still to do:* adventure games and other small fantasy consoles.
+- 🔨 **Add Dreamcast on H700.** Integrate the Nodosumi libretro core, launch games from the shelf, and validate controls, saves, and performance on RG34XX SP.<br>*Already there:* the Nodosumi core, the shelf, games in their case, a memory card kept for each game, and three games tested in play at 59 frames per second, saves included. *Still to do:* reduce the short sound gaps during loading.
 - 📝 **Measure the 3D consoles.** Try the 3D consoles of the late 90s, and keep only the games that run well.
 - 📝 **An arcade cabinet.** Arcade games live on a small cabinet.
 
 </details>
 
 <details open>
-<summary><b>Picture, sound and comfort</b> · ✅ 4 · 🔨 4 · 📝 1</summary>
+<summary><b>Picture, sound and comfort</b> · ✅ 6 · 🔨 2 · 📝 1</summary>
 
 - ✅ **Picture profiles.** Screen grid, colors, evening light and frame, for a console or for a single game.
 - ✅ **Old TV and see-through pixels.** Two new picture looks to pick while paused, in three strengths.
+- ✅ **Your themes and frames.** Drop in your own colors and frames from the web page.
+- ✅ **Set the mood.** Colors, cartridge sounds and shelf music, each with its own volume.
 - ✅ **A preview before you play.** A short video or a few pictures on the game’s page.
 - ✅ **Listen to your music.** A music player with pixel cassettes: the tracks on your card, even with the lid closed.
 - 🔨 **Easier to read.** Large text, stronger contrast and fewer animations.<br>*Already there:* larger text, stronger contrast and reduced motion, on every screen we found. *Still to do:* trying them on a square screen.
-- 🔨 **Your themes and frames.** Drop in your own colors and frames from the web page.<br>*Already there:* one theme and one frame per console, sent from the page with a preview. *Still to do:* sending one from the page to a real console.
-- 🔨 **Set the mood.** Colors, cartridge sounds and shelf music, each with its own volume.<br>*Already there:* four color moods, volume for the sounds, a silent start, and shelf music, off by default. *Still to do:* listening to the music on the console.
 - 🔨 **A “TV” screensaver.** When idle, the shelf turns into a small silent TV, without draining the battery.<br>*Already there:* the small TV, off by default in settings. *Still to do:* measuring battery use on device.
 - 📝 **Floppy in more languages.** On top of French and English, depending on what people ask for.
 
@@ -505,20 +505,20 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>The console and its accessories</b> · ✅ 3 · 🔨 3 · 📝 6</summary>
+<summary><b>The console and its accessories</b> · ✅ 3 · 🔨 8 · 📝 1</summary>
 
 - ✅ **A report for when you need help.** Download it from the web page, with no password or account name in it.
 - ✅ **Sleep that recovers.** If sleep gets stuck, the screen, sound and Wi-Fi come back by themselves.
 - ✅ **A finer kids mode.** A parent ticks the allowed games one by one, and the settings are protected.
 - 🔨 **An easier first start.** Language, time, Wi-Fi and adding games, step by step.<br>*Already there:* Wi-Fi and adding games are offered after the clock. *Still to do:* a full test on device.
-- 🔨 **Buttons and rumble for each game.** Choose the buttons and the rumble for one game or a whole console.<br>*Already there:* buttons and rumble for each game or console, put back in one press. *Still to do:* a test in the hand.
+- 🔨 **Startup and battery.** Measure both, then start faster and last longer.<br>*Already there:* startup is measured: 3.6 seconds from kernel to shelf. *Still to do:* measure the battery, unplugged, then improve.
+- 🔨 **Bluetooth headphones.** Connect them, find them again, and go back to the speaker when they turn off.<br>*Already there:* finding headphones, pairing them, finding them again and going back to the speaker. *Still to do:* trying it with real headphones.
+- 🔨 **Buttons and rumble for each game.** Choose the buttons and the rumble for one game or a whole console.<br>*Already there:* buttons and rumble for each game or console, put back in one press. *Still to do:* feeling the rumble with the console in hand.
+- 🔨 **Play on the TV.** Check picture, sound and controllers, model by model.<br>*Already there:* picture, sound and controller on the TV, for the RG34XX SP. *Still to do:* trying it on a real TV, then on the other models.
+- 🔨 **TV mode when you plug in.** Plug in and the text grows and the sound moves to the TV. Unplug and it all comes back.<br>*Already there:* moving to the TV when you plug in, and back by itself. *Still to do:* trying it on a real TV.
+- 🔨 **Guide and map on the second screen.** On a console with two screens: the guide, the game’s map and a bookmark.<br>*Already there:* the guide, maps, chapters and a bookmark on the bottom screen. *Still to do:* trying it on a console with two screens.
 - 🔨 **Try test versions.** For the curious, with a way back to the stable version.<br>*Already there:* a setting offers the test versions, and turning it off brings you back to the stable one, with your settings copied first. *Still to do:* publish a first test version.
 - 📝 **Reliable sleep and resume.** Close the lid, open it and carry on, checked model by model.
-- 📝 **Startup and battery.** Measure both, then start faster and last longer.
-- 📝 **Bluetooth headphones.** Connect them, find them again, and go back to the speaker when they turn off.
-- 📝 **Play on the TV.** Check picture, sound and controllers, model by model.
-- 📝 **TV mode when you plug in.** Plug in and the text grows and the sound moves to the TV. Unplug and it all comes back.
-- 📝 **Guide and map on the second screen.** On a console with two screens: the guide, the game’s map and a bookmark.
 
 </details>
 <!-- roadmap:end -->
