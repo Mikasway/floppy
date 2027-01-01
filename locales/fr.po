@@ -1089,6 +1089,39 @@ msgstr "Forme"
 msgid "American"
 msgstr "Américaine"
 
+msgid "Another One"
+msgstr "Une autre"
+
+msgid "Box Art"
+msgstr "Jaquette"
+
+msgid "British"
+msgstr "Britannique"
+
+msgid "Current One"
+msgstr "Actuelle"
+
+msgid "Earlier One"
+msgstr "Précédente"
+
+msgid "European"
+msgstr "Européenne"
+
+msgid "French"
+msgstr "Française"
+
+msgid "German"
+msgstr "Allemande"
+
+msgid "Italian"
+msgstr "Italienne"
+
+msgid "No Box Art"
+msgstr "Aucune"
+
+msgid "Spanish"
+msgstr "Espagnole"
+
 msgid "Europe and America"
 msgstr "Europe et Amérique"
 

@@ -45,6 +45,8 @@ pub struct StudioArt {
     pub logo: Option<PathBuf>,
     pub wheel: Option<PathBuf>,
     pub duplicates: bool,
+    /// What a disc console's box can wear.
+    pub fronts: Vec<super::front_choices::Front>,
     pub logo_worn: Option<[u8; 3]>,
     pub look: Option<Look>,
     pub failed: Option<UpdateFail>,
@@ -698,7 +700,12 @@ fn studio_run(root: &Path, cart: &Cart) -> StudioArt {
     }
     let agent = update::agent(update::DOWNLOAD_TIMEOUT);
     if cart.platform.is_console() {
-        return console_studio_art_with(root, cart, &|url| fetch_art(&agent, url));
+        let fetch = |url: &str| fetch_art(&agent, url);
+        let mut art = console_studio_art_with(root, cart, &fetch);
+        if slot_ui::disc_case(cart.platform) {
+            art.fronts = super::front_choices::with_servers(root, cart, &fetch);
+        }
+        return art;
     }
     let index = match load_index(root, &mut get_index) {
         Ok(index) => index,

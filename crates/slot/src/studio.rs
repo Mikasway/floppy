@@ -3,6 +3,8 @@ use slot_store::{form_of, with_form, Cart, CartForm, Outline, Platform, ShellCho
 use slot_ui::palette::{chip_grid, step, Chip, Dir, Placed};
 use slot_ui::{shell_for, shell_presets, Finish, Shell};
 
+use crate::studio_fronts::FrontRow;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Row {
     Label,
@@ -10,6 +12,8 @@ pub enum Row {
     Color,
     Finish,
     Shape,
+    /// The front of a disc console's box.
+    Cover,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,6 +28,8 @@ pub enum LabelKind {
     Real,
     Logo,
     Hand,
+    /// Not a label: the shut case of a disc console, with the front being tried.
+    Case,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,6 +89,7 @@ pub struct Studio {
     pub shell: Option<ShellChoice>,
     pub ground: Option<[u8; 3]>,
     pub sheet: Vec<LabelKind>,
+    pub fronts: FrontRow,
     wifi: bool,
     art_ready: bool,
     pub art_failed: bool,
@@ -153,6 +160,7 @@ impl Studio {
             wearing: LabelKind::Existing,
             ground: None,
             sheet,
+            fronts: FrontRow::default(),
             wifi,
             art_ready: false,
             art_failed: false,
@@ -175,6 +183,9 @@ impl Studio {
 
     pub fn rows(&self) -> Vec<Row> {
         let mut rows = vec![Row::Label];
+        if slot_ui::disc_case(self.cart.platform) {
+            rows.insert(0, Row::Cover);
+        }
         // A console cart, disc or UMD keeps the plastic of the real one: only its label changes,
         // and its form where the console had one a region.
         if self.cart.platform.is_console() {
@@ -204,8 +215,14 @@ impl Studio {
     fn resets(&self, row: Row) -> bool {
         match row {
             Row::Shape if !self.forms().is_empty() => form_of(self.shell).is_some(),
+            Row::Cover => self.fronts.chosen().is_some(),
             _ => self.shell.is_some(),
         }
+    }
+
+    /// Whether the case is shown, and not the disc.
+    pub fn on_case(&self) -> bool {
+        self.row() == Some(Row::Cover)
     }
 
     fn wearing_old_logo(&self) -> bool {
@@ -514,6 +531,8 @@ impl Studio {
                 }
             }
             (Btn::X, Row::Shape) if !self.forms().is_empty() => self.shell = with_form(self.shell, None),
+            (Btn::X, Row::Cover) => self.fronts.reset(),
+            (Btn::Left | Btn::Right, Row::Cover) => self.fronts.step(btn == Btn::Right),
             (Btn::X, Row::Color | Row::Finish | Row::Shape) => self.shell = None,
             (Btn::A, Row::LabelColor) => {
                 self.screen = Screen::Chips {
@@ -746,13 +765,14 @@ impl Studio {
     pub fn legends(&self) -> Vec<Legend> {
         match self.screen {
             Screen::List { .. } => match self.row() {
-                Some(row @ (Row::Finish | Row::Shape)) if self.resets(row) => {
+                Some(row @ (Row::Finish | Row::Shape | Row::Cover)) if self.resets(row) => {
                     vec![Legend::Leave, Legend::Reset, Legend::Change]
                 }
                 Some(Row::Color) if self.shell.is_some() => {
                     vec![Legend::Leave, Legend::Reset, Legend::Open]
                 }
-                Some(Row::Finish | Row::Shape) => vec![Legend::Leave, Legend::Change],
+                Some(Row::Cover) if !self.fronts.has_others() => vec![Legend::Leave],
+                Some(Row::Finish | Row::Shape | Row::Cover) => vec![Legend::Leave, Legend::Change],
                 _ => vec![Legend::Leave, Legend::Open],
             },
             Screen::Sheet { at } => match self.sheet.get(at) {

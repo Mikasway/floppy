@@ -27,6 +27,10 @@ NES, Super Nintendo, Mega Drive and Master System games have a **Shape** instead
 this game only. The label is always shown whole on it. **Auto** leaves the choice to slot, and <kbd>X</kbd> goes back to
 it. The choices are in `Config/cart_form.txt`.
 
+PlayStation and Dreamcast games have two rows, **Box Art** for the front of the case and **Disc** for the disc. On
+**Box Art**, <kbd>Left</kbd> and <kbd>Right</kbd> try the fronts of the game, other regions included when Wi-Fi is on.
+The front you replace is kept in `Backups/labels`, and can be picked again.
+
 ## Cart shells
 
 You can also customize the color and appearance of the cart shell.

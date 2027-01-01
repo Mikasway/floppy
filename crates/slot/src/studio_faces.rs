@@ -42,6 +42,8 @@ pub struct PreviewJob {
     pub logo: Option<PathBuf>,
     pub wheel: Option<PathBuf>,
     pub existing: Option<PathBuf>,
+    /// The front tried on a disc console's case.
+    pub front: Option<PathBuf>,
     pub look: Option<crate::art::index::Look>,
     /// An applied label is still being written: asked again once it is on disk, for the bare
     /// shell to follow its mould.
@@ -75,6 +77,18 @@ pub struct Cache {
     covers: HashMap<(LabelKind, (u32, u32), bool), Vec<u8>>,
     logo: Option<(Label, [u8; 3])>,
     worn: Option<Worn>,
+    fronts: HashMap<PathBuf, Option<Vec<u8>>>,
+}
+
+impl Cache {
+    fn front(&mut self, path: &std::path::Path) -> Option<Vec<u8>> {
+        let read = || {
+            let bytes = crate::art::make::read_art(path).ok()?;
+            let png = crate::art::make::as_png(&bytes)?;
+            crate::cart_build::caught(|| slot_ui::front_art(&png)).flatten()
+        };
+        self.fronts.entry(path.to_path_buf()).or_insert_with(read).clone()
+    }
 }
 
 /// The worn label's face as the session first read it. Applying another label rewrites its file
@@ -238,6 +252,10 @@ pub fn build(job: PreviewJob, cache: &mut Cache) -> StudioFaces {
             faces.push((LabelKind::Logo, cart_face_with(&job.cart, Some(art))));
             wells.push((LabelKind::Logo, named));
         }
+    }
+    if slot_ui::disc_case(job.cart.platform) {
+        let art = job.front.as_deref().and_then(|path| cache.front(path));
+        faces.push((LabelKind::Case, slot_ui::case_face(&job.cart, art)));
     }
     let hand = job
         .marker
