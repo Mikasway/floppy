@@ -68,3 +68,41 @@ fn each_missing_file_is_named_with_its_folder() {
         assert_eq!(blockers(d.path()), [want]);
     }
 }
+
+#[test]
+fn pocket_mortys_is_known_and_asks_for_its_own_files() {
+    let d = tempfile::tempdir().unwrap();
+    write(d.path(), "Games/PORTS/Pocket Mortys.port", "PocketMortysTE\n");
+    let game = d.path().join("Games/PORTS/Pocket Mortys.port");
+    let found = launch_blockers(d.path(), &game, Platform::Port, Core::Mgba);
+    assert!(
+        found.contains(&Blocker::PortFile {
+            file: "ua_host".into(),
+            folder: "Games/PORTS/PocketMortysTE/".into(),
+        }),
+        "{found:?}"
+    );
+    for blocker in found {
+        let Blocker::PortFile { file, folder } = blocker else { panic!("{blocker:?}") };
+        write(d.path(), &format!("{folder}{file}"), "x");
+    }
+    assert_eq!(launch_blockers(d.path(), &game, Platform::Port, Core::Mgba), []);
+}
+
+/// The launcher has a list of its own: a game slot knows and it does not would end at once.
+#[test]
+fn the_launcher_knows_the_same_games() {
+    let script = include_str!("../../../card/System/external/port.sh");
+    for id in ["blobbyvolley2", "PocketMortysTE"] {
+        assert!(script.lines().any(|l| l == format!("{id})")), "{id}");
+    }
+}
+
+/// Its files on the card without the line that names it: no cart, and nothing said.
+#[test]
+fn a_game_without_its_port_file_is_not_on_the_shelf() {
+    let d = tempfile::tempdir().unwrap();
+    write(d.path(), "Games/PORTS/PocketMortysTE/ua_host", "x");
+    write(d.path(), "Games/PORTS/Pocket Mortys TE.sh", "x");
+    assert!(scan(d.path()).unwrap().is_empty());
+}
