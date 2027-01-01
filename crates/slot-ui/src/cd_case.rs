@@ -44,6 +44,7 @@ struct Skin {
     /// The open case's rim.
     tray: [u8; 3],
     format: &'static str,
+    spine_name: Option<&'static str>,
 }
 
 const PC: Skin = Skin {
@@ -53,6 +54,7 @@ const PC: Skin = Skin {
     ridge: [52, 56, 64],
     tray: [58, 62, 70],
     format: "PC CD-ROM",
+    spine_name: None,
 };
 const PS1: Skin = Skin {
     frame: [196, 204, 214],
@@ -61,6 +63,7 @@ const PS1: Skin = Skin {
     ridge: [44, 44, 50],
     tray: [18, 18, 20],
     format: "PLAYSTATION",
+    spine_name: Some("PlayStation"),
 };
 const DC: Skin = Skin {
     frame: [206, 216, 228],
@@ -69,6 +72,7 @@ const DC: Skin = Skin {
     ridge: [70, 138, 214],
     tray: [28, 92, 176],
     format: "DREAMCAST",
+    spine_name: Some("Dreamcast"),
 };
 
 fn skin(platform: Platform) -> &'static Skin {
@@ -298,9 +302,47 @@ fn empty_case(skin: &'static Skin) -> &'static CartFace {
         for y in (8..CASE_H - 8).step_by(4) {
             rect(&mut face, (4, y, 10, 1), skin.ridge);
         }
+        if let Some(name) = skin.spine_name {
+            spine_name(&mut face, skin, name);
+        }
         rect(&mut face, (SLEEVE_X, SLEEVE_Y, SLEEVE, SLEEVE), SLEEVE_INK);
         face
     })
+}
+
+/// What is moulded into the left edge, read from bottom to top.
+fn spine_name(face: &mut CartFace, skin: &Skin, name: &str) {
+    let Some(font) = text::plain_font() else {
+        return;
+    };
+    let px = 13.0;
+    let name_width = text::line_width(font, name, px, 0.0);
+    let panel_height = name_width.ceil() as u32 + 12;
+    let panel_top = (CASE_H - panel_height) / 2;
+    rect(face, (3, panel_top, HINGE - 5, panel_height), skin.spine);
+
+    let mut pen = (CASE_H as f32 - name_width) / 2.0;
+    let shadow = skin.spine.map(|c| c / 3);
+    let shine = skin.ridge.map(|c| c.saturating_add(16));
+    let mut ink = Vec::new();
+    for ch in name.chars() {
+        let (glyph, cover) = font.rasterize(ch, px);
+        for (i, &cover) in cover.iter().enumerate().filter(|(_, cover)| **cover != 0) {
+            let x = 11 + i as i32 / glyph.width as i32 - glyph.height as i32 - glyph.ymin;
+            let y = CASE_H as i32 - 1 - pen.round() as i32 - glyph.xmin
+                - (i % glyph.width) as i32;
+            if (2..HINGE as i32 - 1).contains(&x) && (3..CASE_H as i32 - 4).contains(&y) {
+                ink.push((x as u32, y as u32, cover as f32 / 255.0));
+            }
+        }
+        pen += glyph.advance_width;
+    }
+    for &(x, y, cover) in &ink {
+        over(face, x + 1, y + 1, shine, cover);
+    }
+    for (x, y, cover) in ink {
+        over(face, x, y, shadow, cover);
+    }
 }
 
 fn case_shut(platform: Platform, art: Option<Vec<u8>>, title: &str) -> CartFace {
@@ -583,6 +625,8 @@ fn placed(canvas: Canvas, rest: f32, scale: f32, pose: CasePose) -> Placed {
 
 /// How far the eye is, for the lid's perspective.
 const EYE: f32 = 900.0;
+/// The lid stops just before a half-turn.
+const LID_TURN: f32 = 0.97;
 /// The lid is drawn in upright strips: a strip's picture is stretched flat, all of it would bend.
 const STRIPS: u32 = 13;
 
@@ -595,7 +639,7 @@ fn draw_lid(
     alpha: f32,
     out: &mut Vec<Draw>,
 ) {
-    let (sin, cos) = (open * std::f32::consts::PI * 0.97).sin_cos();
+    let (sin, cos) = (open * std::f32::consts::PI * LID_TURN).sin_cos();
     let hinge = cx + (HINGE as f32 - CASE_W as f32 / 2.0) * scale;
     let edge = |u: f32| {
         let near = EYE / (EYE - u * sin);
@@ -727,12 +771,22 @@ pub(crate) fn draw_case(chrome: &SlotChrome, alpha: f32, out: &mut Vec<Draw>) {
         }
         return;
     }
+    // Once the lid swings to the left, the moulded spine sits in front of it.
+    let lid_behind_spine = disc_case(chrome.cart.platform) && pose.open * LID_TURN > 0.5;
+    if lid_behind_spine {
+        draw_lid(pose.open, at.case, front, inside, alpha, out);
+    }
     out.push(part([x, y, w, h], TRAY_AT, (CASE_W, CASE_H), alpha));
     if pose.lift <= 0.0 {
         out.push(disc);
-        return draw_lid(pose.open, at.case, front, inside, alpha, out);
+        if !lid_behind_spine {
+            draw_lid(pose.open, at.case, front, inside, alpha, out);
+        }
+        return;
     }
-    draw_lid(pose.open, at.case, front, inside, alpha, out);
+    if !lid_behind_spine {
+        draw_lid(pose.open, at.case, front, inside, alpha, out);
+    }
     if at.shadow > 0.0 {
         let [dx, dy, side] = at.cd;
         let n = side * SHADOW as f32 / CD as f32;
@@ -842,12 +896,14 @@ mod tests {
 
     #[test]
     fn the_spine_is_the_same_shut_and_open() {
-        let shut = case_shut(Platform::Port, None, "Blobby Volley 2");
-        let open = tray(&PC, &shut);
-        for y in 0..CASE_H as usize {
-            let row = y * CASE_W as usize * 4;
-            let spine = row..row + HINGE as usize * 4;
-            assert_eq!(shut.rgba[spine.clone()], open.rgba[spine], "row {y}");
+        for platform in [Platform::Port, Platform::Ps1, Platform::Dc] {
+            let shut = case_shut(platform, None, "Game");
+            let open = tray(skin(platform), &shut);
+            for y in 0..CASE_H as usize {
+                let row = y * CASE_W as usize * 4;
+                let spine = row..row + HINGE as usize * 4;
+                assert_eq!(shut.rgba[spine.clone()], open.rgba[spine], "{platform:?}, row {y}");
+            }
         }
         // And the lid does not cross it before it stands up.
         let mut out = Vec::new();
