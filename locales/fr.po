@@ -1086,6 +1086,18 @@ msgstr "Filtre : Simpletex"
 msgid "Shape"
 msgstr "Forme"
 
+msgid "American"
+msgstr "Américaine"
+
+msgid "Europe and America"
+msgstr "Europe et Amérique"
+
+msgid "Europe and Japan"
+msgstr "Europe et Japon"
+
+msgid "Japanese"
+msgstr "Japonaise"
+
 msgid "Sharp"
 msgstr "Net"
 

@@ -96,7 +96,7 @@ mod tests {
             // Read when the page closes, bag or not.
             "Config/played.txt" | crate::game_controls::FILE => "",
             // Read by the scan that ends the server.
-            "Config/cart_shell.txt" | "Labels/cart_shell.txt" => "",
+            "Config/cart_shell.txt" | "Labels/cart_shell.txt" | slot_store::CART_FORM_FILE => "",
             other => panic!("{other} is in the bag: is it read again?"),
         }
     }

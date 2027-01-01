@@ -11,6 +11,9 @@ pub enum Outline {
     Auto,
     Notched,
     Rounded,
+    /// The regional cartridge chosen for a console's game, kept in a file of its own
+    /// ([`crate::cart_form`]). `painted` when the shell has a colour of its own too.
+    Form { form: crate::CartForm, painted: bool },
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -61,6 +64,8 @@ impl ShellChoice {
             Outline::Auto => "auto",
             Outline::Notched => "notched",
             Outline::Rounded => "rounded",
+            Outline::Form { form, painted: false } => return form.name().to_string(),
+            Outline::Form { form, .. } => form.name(),
         };
         let finish = match self.finish {
             ShellFinish::Solid => "solid",

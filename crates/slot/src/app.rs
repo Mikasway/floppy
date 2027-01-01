@@ -15551,7 +15551,12 @@ impl App {
         }
         let (platform, stem) = (studio.cart.platform, studio.cart.stem.clone());
         if let Some(root) = self.root.clone() {
-            if studio.shell != studio.cart.shell {
+            let form = slot_store::form_of(studio.shell);
+            if form != slot_store::form_of(studio.cart.shell) {
+                if let Err(e) = slot_store::cart_form::write(&root, platform, &stem, form) {
+                    eprintln!("slot: {}: {e}", slot_store::CART_FORM_FILE);
+                }
+            } else if studio.shell != studio.cart.shell {
                 let _ = slot_store::cart_shell::write_choice(&root, &stem, studio.shell.as_ref());
             }
             if self.studio_applied {
@@ -15626,6 +15631,10 @@ impl App {
         };
         let from = studio.screen;
         let effect = studio.press(btn);
+        // It goes back to the shelf at the size it has there now.
+        if !studio.forms().is_empty() {
+            self.studio_from = crate::studio_view::shelf_rect(Canvas::of(self.panel), &studio.shaped());
+        }
         if let (crate::studio::Screen::Sheet { at: a }, crate::studio::Screen::Sheet { at: b }) =
             (from, studio.screen)
         {
@@ -16171,12 +16180,11 @@ impl App {
                 ],
             ),
             Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
-                let mould = slot_ui::home_pick_labelled(
-                    scene.cart.platform,
-                    &scene.cart.stem,
-                    Some(&scene.cart.path),
-                )
-                    .map_or(slot_ui::HomeMould::Nes, |(m, _, _)| m);
+                let cart = self.fetch_cart(scene.cart.platform, &scene.cart.stem);
+                let cart = cart.map(|c| Cart { label: Some(scene.cart.path.clone()), ..c });
+                let named = || slot_ui::home_pick(scene.cart.platform, &scene.cart.stem).map(|(m, ..)| m);
+                let mould = cart.and_then(|c| slot_ui::home_mould_of(&c)).or_else(named);
+                let mould = mould.unwrap_or(slot_ui::HomeMould::Nes);
                 let ((w, h), (x, y, lw, lh)) = (mould.size(), mould.label());
                 (if h > w { 0.72 } else { 1.0 }, [x, y, lw, lh])
             }

@@ -72,6 +72,7 @@ I don't recommend editing these by hand but it's your life.
 | `selected_core.txt`                             | Which emulator each GBA game uses                  |
 | `video_mode.txt`                                | Which Game Boy games you've stretched with L1      |
 | `cart_shell.txt`                                | Cart colors, see [Customization](customizing.md). A `Labels/cart_shell.txt` overrides it |
+| `cart_form.txt`                                 | The cartridge shape picked for a NES, SNES, Mega Drive or Master System game |
 | `bootlogo.bmp`                                  | Your boot logo, if you've made one                 |
 
 If you ever want slot back to how it came, delete `Config/`. 

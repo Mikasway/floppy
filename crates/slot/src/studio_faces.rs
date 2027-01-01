@@ -2,11 +2,12 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, Sender};
 
-use slot_store::{Cart, Outline, ShellChoice, ShellFinish};
+use slot_store::{form_of, with_form, Cart, Outline, ShellChoice, ShellFinish};
 use slot_ui::house_label::{pale_for, Label};
 use slot_ui::{
     bare_face, cart_backing, cart_face_with, cart_interior, cover, gb_shell_of, home_mould_of,
-    label_size, leave_word, reset_word, shell_for, shell_presets, shows_interior, CartFace, Finish, HomeMould, StudioGlyph,
+    label_size, leave_word, reset_word, shell_for, shell_presets, shows_interior, whole_cover_bytes, whole_rgba, CartFace,
+    Finish, HomeMould, StudioGlyph,
 };
 
 use crate::studio::{LabelKind, Legend};
@@ -70,7 +71,8 @@ pub struct ChipAtlas {
 #[derive(Default)]
 pub struct Cache {
     session: u64,
-    covers: HashMap<(LabelKind, (u32, u32)), Vec<u8>>,
+    /// By the well's size, and whether the label lies whole in it.
+    covers: HashMap<(LabelKind, (u32, u32), bool), Vec<u8>>,
     logo: Option<(Label, [u8; 3])>,
     worn: Option<Worn>,
 }
@@ -83,6 +85,8 @@ struct Worn {
     art: Vec<u8>,
     face: CartFace,
     well: [u32; 4],
+    /// The picture's own file, for the forms the player tries it on.
+    file: Vec<u8>,
 }
 
 fn worn_face(
@@ -90,6 +94,16 @@ fn worn_face(
     path: &std::path::Path,
     cache: &mut Cache,
 ) -> Option<(CartFace, [u32; 4])> {
+    if form_of(cart.shell).is_some() {
+        // Read on its automatic cart first: another label may be written over it later.
+        if cache.worn.is_none() {
+            let auto = Cart { shell: with_form(cart.shell, None), ..cart.clone() };
+            worn_face(&auto, path, cache)?;
+        }
+        let (w, h) = label_size(cart);
+        let art = whole_cover_bytes(&cache.worn.as_ref()?.file, w, h)?;
+        return Some((cart_face_with(cart, Some(art)), well_of(cart)));
+    }
     let mould = home_mould_of(cart);
     let worn = match cache.worn.take() {
         Some(mut worn) => {
@@ -115,6 +129,7 @@ fn worn_face(
                 face: cart_face_with(cart, Some(art.clone())),
                 art,
                 well: well_of(cart),
+                file: slot_ui::plain_file::read(path, slot_ui::MAX_PICTURE_BYTES).unwrap_or_default(),
             }
         }
     };
@@ -140,7 +155,10 @@ fn kept_copy(cart: &Cart, label: &std::path::Path) -> Option<PathBuf> {
 fn logo_art(job: &PreviewJob, size: (u32, u32), cache: &mut Cache) -> Option<Vec<u8>> {
     let tint = job.ground.filter(|_| !job.text);
     if let (None, Some(logo)) = (tint, job.logo.as_deref()) {
-        return cover(logo, size.0, size.1);
+        return match form_of(job.cart.shell) {
+            Some(_) => slot_ui::label_art_from(&job.cart, logo, size.0, size.1),
+            None => cover(logo, size.0, size.1),
+        };
     }
     if cache.logo.is_none() {
         let wheel = crate::art::make::read_art(job.wheel.as_deref()?).ok()?;
@@ -153,7 +171,10 @@ fn logo_art(job: &PreviewJob, size: (u32, u32), cache: &mut Cache) -> Option<Vec
     }
     let (label, auto) = cache.logo.as_mut()?;
     label.set_deep(&tint.unwrap_or(*auto));
-    label.covered(size.0, size.1)
+    match form_of(job.cart.shell) {
+        Some(_) => whole_rgba(label.rgba().to_vec(), label.size(), size),
+        None => label.covered(size.0, size.1),
+    }
 }
 
 pub fn build(job: PreviewJob, cache: &mut Cache) -> StudioFaces {
@@ -191,11 +212,14 @@ pub fn build(job: PreviewJob, cache: &mut Cache) -> StudioFaces {
             }
             continue;
         }
-        let size = label_size(&labelled);
-        if let std::collections::hash_map::Entry::Vacant(slot) = cache.covers.entry((kind, size)) {
+        let (size, whole) = (label_size(&labelled), form_of(job.cart.shell).is_some());
+        if let std::collections::hash_map::Entry::Vacant(slot) = cache.covers.entry((kind, size, whole)) {
             // A PSP disc picture is set in the UMD's window as on the shelf (`label_art_from`).
             let art = match job.cart.platform {
                 slot_store::Platform::Psp => {
+                    slot_ui::label_art_from(&job.cart, path, size.0, size.1)
+                }
+                _ if form_of(job.cart.shell).is_some() => {
                     slot_ui::label_art_from(&job.cart, path, size.0, size.1)
                 }
                 _ => cover(path, size.0, size.1),
@@ -204,7 +228,7 @@ pub fn build(job: PreviewJob, cache: &mut Cache) -> StudioFaces {
                 slot.insert(art);
             }
         }
-        if let Some(art) = cache.covers.get(&(kind, size)) {
+        if let Some(art) = cache.covers.get(&(kind, size, whole)) {
             faces.push((kind, cart_face_with(&labelled, Some(art.clone()))));
             wells.push((kind, well_of(&labelled)));
         }

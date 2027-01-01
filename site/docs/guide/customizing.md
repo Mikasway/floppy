@@ -23,6 +23,10 @@ Press <kbd>SELECT</kbd> on the shelf to open Cart Studio for the cart that is cu
 
 You can print a new label (requires Wi-Fi) and change shell color / finish.
 
+NES, Super Nintendo, Mega Drive and Master System games have a **Shape** instead: the cartridge of another region, for
+this game only. The label is always shown whole on it. **Auto** leaves the choice to slot, and <kbd>X</kbd> goes back to
+it. The choices are in `Config/cart_form.txt`.
+
 ## Cart shells
 
 You can also customize the color and appearance of the cart shell.

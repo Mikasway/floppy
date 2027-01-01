@@ -1086,6 +1086,18 @@ msgstr ""
 msgid "Shape"
 msgstr ""
 
+msgid "American"
+msgstr ""
+
+msgid "Europe and America"
+msgstr ""
+
+msgid "Europe and Japan"
+msgstr ""
+
+msgid "Japanese"
+msgstr ""
+
 msgid "Sharp"
 msgstr ""
 

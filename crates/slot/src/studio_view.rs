@@ -1,4 +1,4 @@
-use slot_store::{Outline, Platform, ShellChoice, ShellFinish};
+use slot_store::{form_of, CartForm, Outline, Platform, ShellChoice, ShellFinish};
 use slot_ui::palette::{chip_grid, Chip};
 use slot_ui::{shell_presets, GB_CART_H, GB_CART_W};
 
@@ -246,12 +246,27 @@ fn row_choice(s: &Studio, row: Row) -> Option<(&'static str, usize)> {
             ShellFinish::Glitter => ("Glitter", 2),
             ShellFinish::Gloss => ("Gloss", 3),
         }),
+        Row::Shape if !s.forms().is_empty() => {
+            let at = s.forms().iter().position(|f| Some(*f) == form_of(s.shell));
+            Some(at.map_or(("Automatic", 0), |i| (form_name(s.forms()[i]), i + 1)))
+        }
         Row::Shape => Some(match shell.outline {
-            Outline::Auto => ("Automatic", 0),
+            Outline::Auto | Outline::Form { .. } => ("Automatic", 0),
             Outline::Notched => ("Notched", 1),
             Outline::Rounded => ("Rounded", 2),
         }),
         Row::Label | Row::LabelColor | Row::Color => None,
+    }
+}
+
+fn form_name(form: CartForm) -> &'static str {
+    match form {
+        CartForm::Nes => "NES",
+        CartForm::Famicom => "Famicom",
+        CartForm::SnesUs => "American",
+        CartForm::Snes => "Europe and Japan",
+        CartForm::MegaDrive | CartForm::MasterSystem => "Europe and America",
+        CartForm::MegaDriveJp | CartForm::MasterSystemJp => "Japanese",
     }
 }
 

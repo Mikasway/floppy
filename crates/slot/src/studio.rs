@@ -1,5 +1,5 @@
 use slot_input::Btn;
-use slot_store::{Cart, Outline, Platform, ShellChoice, ShellFinish};
+use slot_store::{form_of, with_form, Cart, CartForm, Outline, Platform, ShellChoice, ShellFinish};
 use slot_ui::palette::{chip_grid, step, Chip, Dir, Placed};
 use slot_ui::{shell_for, shell_presets, Finish, Shell};
 
@@ -175,9 +175,12 @@ impl Studio {
 
     pub fn rows(&self) -> Vec<Row> {
         let mut rows = vec![Row::Label];
-        // A console cart, disc or UMD keeps the plastic and the shape of the real one: only its
-        // label changes.
+        // A console cart, disc or UMD keeps the plastic of the real one: only its label changes,
+        // and its form where the console had one a region.
         if self.cart.platform.is_console() {
+            if !self.forms().is_empty() {
+                rows.push(Row::Shape);
+            }
             return rows;
         }
         if self.wearing == LabelKind::Logo
@@ -191,6 +194,18 @@ impl Studio {
             rows.push(Row::Shape);
         }
         rows
+    }
+
+    pub fn forms(&self) -> &'static [CartForm] {
+        CartForm::of(self.cart.platform)
+    }
+
+    /// Whether the row has a choice of its own for Default to take back.
+    fn resets(&self, row: Row) -> bool {
+        match row {
+            Row::Shape if !self.forms().is_empty() => form_of(self.shell).is_some(),
+            _ => self.shell.is_some(),
+        }
     }
 
     fn wearing_old_logo(&self) -> bool {
@@ -427,7 +442,20 @@ impl Studio {
         });
     }
 
+    fn step_form(&mut self, forward: bool) {
+        let forms = self.forms();
+        let count = forms.len() + 1;
+        let now = form_of(self.shell);
+        let at = forms.iter().position(|f| Some(*f) == now).map_or(0, |i| i + 1);
+        let next = if forward { at + 1 } else { at + count - 1 } % count;
+        let form = next.checked_sub(1).map(|i| forms[i]);
+        self.shell = with_form(self.shell, form);
+    }
+
     fn step_shape(&mut self, forward: bool) {
+        if !self.forms().is_empty() {
+            return self.step_form(forward);
+        }
         const ORDER: [Outline; 3] = [Outline::Auto, Outline::Notched, Outline::Rounded];
         let current = self.current_shell();
         let at = ORDER
@@ -485,6 +513,7 @@ impl Studio {
                     at: self.chip_in_use(Target::Shell),
                 }
             }
+            (Btn::X, Row::Shape) if !self.forms().is_empty() => self.shell = with_form(self.shell, None),
             (Btn::X, Row::Color | Row::Finish | Row::Shape) => self.shell = None,
             (Btn::A, Row::LabelColor) => {
                 self.screen = Screen::Chips {
@@ -717,7 +746,7 @@ impl Studio {
     pub fn legends(&self) -> Vec<Legend> {
         match self.screen {
             Screen::List { .. } => match self.row() {
-                Some(Row::Finish | Row::Shape) if self.shell.is_some() => {
+                Some(row @ (Row::Finish | Row::Shape)) if self.resets(row) => {
                     vec![Legend::Leave, Legend::Reset, Legend::Change]
                 }
                 Some(Row::Color) if self.shell.is_some() => {
