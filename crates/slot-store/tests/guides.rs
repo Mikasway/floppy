@@ -93,6 +93,7 @@ fn each_guide_keeps_its_own_spot() {
         col: 4,
         zoom: 2,
         wrap: false,
+        mark: None,
     };
     write_guide_spot(d.path(), &a, spot).unwrap();
     write_guide_spot(d.path(), &b, GuideSpot::default()).unwrap();
@@ -129,6 +130,7 @@ fn a_spot_keeps_wrap_and_an_older_line_reads_as_unwrapped() {
         col: 240,
         zoom: 5,
         wrap: true,
+        mark: None,
     };
     write_guide_spot(d.path(), &guide, spot).unwrap();
     assert_eq!(read_guide_spot(d.path(), &guide), Some(spot));
@@ -141,4 +143,15 @@ fn a_spot_keeps_wrap_and_an_older_line_reads_as_unwrapped() {
         read_guide_spot(d.path(), &guide).map(|s| s.wrap),
         Some(false)
     );
+}
+
+#[test]
+fn the_marked_line_is_kept_after_the_rest_and_an_older_line_has_none() {
+    let d = tempdir().unwrap();
+    let guide = d.path().join("Guides/GBA/Golden Sun.txt");
+    let spot = GuideSpot { line: 9, col: 0, zoom: 5, wrap: true, mark: Some(0) };
+    write_guide_spot(d.path(), &guide, spot).unwrap();
+    assert_eq!(read_guide_spot(d.path(), &guide), Some(spot));
+    std::fs::write(d.path().join("Config/guides.txt"), "GBA/Golden Sun.txt = 9 0 5 1\n").unwrap();
+    assert_eq!(read_guide_spot(d.path(), &guide), Some(GuideSpot { mark: None, ..spot }));
 }
