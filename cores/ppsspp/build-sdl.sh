@@ -84,7 +84,7 @@ if ! git -C ppsspp-src apply --ignore-space-change --reverse --check "$HERE/flop
 		|| { echo "floppy-menu.patch does not apply: delete $W/ppsspp-src and run again" >&2; exit 1; }
 fi
 rm -f ppsspp-src/assets/themes/*.ini
-cp -R "$HERE/floppy/Common" "$HERE/floppy/UI" "$HERE/floppy/assets" ppsspp-src/
+cp -R "$HERE/floppy/Common" "$HERE/floppy/Core" "$HERE/floppy/UI" "$HERE/floppy/assets" ppsspp-src/
 mkdir -p dl
 [ -d dl/SDL2 ] || git -c advice.detachedHead=false clone --depth 1 --branch release-2.28.5 https://github.com/libsdl-org/SDL dl/SDL2
 pin dl/SDL2 15ead9a40d09a1eb9972215cceac2bf29c9b77f6

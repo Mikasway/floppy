@@ -6,12 +6,14 @@ mod core;
 mod direct;
 mod disc;
 mod disc_chd;
+mod disc_cso;
 mod disc_hash;
 mod disc_tracks;
 mod ds_hash;
 mod library;
 mod md5;
 mod network;
+mod outside;
 mod runtime;
 mod storage;
 #[cfg(test)]
@@ -47,9 +49,9 @@ const COVERAGE_SIZE: usize = 0x40000;
 
 /// RetroAchievements console IDs Floppy evaluates: Mega Drive 1, Super Nintendo 3, Game Boy 4,
 /// GBA 5, Game Boy Color 6, NES 7, Master System 11, PlayStation 12, Game Gear 15,
-/// Nintendo DS 18, Arcade 27 (Neo Geo), and Dreamcast 40.
+/// Nintendo DS 18, Arcade 27 (Neo Geo), Dreamcast 40, and PSP 41.
 pub fn supported_console(console: u32) -> bool {
-    matches!(console, 1 | 3..=7 | 11 | 12 | 15 | 18 | 27 | 40)
+    matches!(console, 1 | 3..=7 | 11 | 12 | 15 | 18 | 27 | 40 | 41)
 }
 
 /// Whether a ROM run as `rom` can play `game`'s set: the same console, or a
@@ -440,6 +442,13 @@ impl Service {
         sheet_from(&dir, rom)
     }
 
+    /// What PPSSPP needs to follow the game itself, for a file it reads (`outside.rs`): its
+    /// achievements, and nothing of the account. None for a game that is not prepared.
+    pub fn outside(&self, rom: &std::path::Path) -> Option<String> {
+        let dir = self.status.dir.lock().ok()?.clone()?;
+        outside::handoff(&dir, rom)
+    }
+
     /// True once per ROM: the first time its game is seen fully completed on the shelf.
     pub fn celebrate(&self, rom: &std::path::Path) -> bool {
         let Some(dir) = self.status.dir.lock().ok().and_then(|d| d.clone()) else {
@@ -666,7 +675,13 @@ fn run(
         return;
     }
     let store = match Store::open(&root, &config.username) {
-        Ok(store) => {
+        Ok(mut store) => {
+            match outside::import(&mut store) {
+                Ok(0) => {}
+                Ok(n) => log(&format!("{n} unlocked in PPSSPP")),
+                // The journal stays for the next start.
+                Err(error) => log(&error),
+            }
             *status.dir.lock().unwrap() = Some(store.dir.clone());
             status.table_dirty.store(true, Ordering::Release);
             Arc::new(Mutex::new(store))

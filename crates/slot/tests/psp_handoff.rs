@@ -164,6 +164,44 @@ fn ppsspp_gets_the_picture_of_the_game_for_its_menu() {
 }
 
 #[test]
+fn ppsspp_gets_the_achievements_of_the_game_and_no_account() {
+    let _alone = run_dir_lock();
+    let d = psp_card(true);
+    let run = RunDir::set();
+    let left = run.0.path().join("slot-achievements");
+    std::fs::write(&left, "the last game's").unwrap();
+    assert!(handed_over(d.path()));
+    assert!(!left.exists(), "without an account there is nothing to give");
+
+    let d = psp_card(true);
+    std::fs::create_dir_all(d.path().join("Config")).unwrap();
+    std::fs::write(
+        d.path().join("Config/retroachievements.toml"),
+        "enabled = true\nusername = 'Player'\ntoken = 'fixture-token'\n",
+    )
+    .unwrap();
+    let account = d.path().join("Saves/RetroAchievements").join(slot_achievements::md5_hex(b"player"));
+    std::fs::create_dir_all(&account).unwrap();
+    let hash = "0123456789abcdef0123456789abcdef";
+    let rom = d.path().join("Games").join("PSP").join("Game.iso");
+    let rom = rom.display().to_string().replace('\\', "\\\\");
+    std::fs::write(
+        account.join("library.json"),
+        format!(r#"{{"{rom}":{{"size":0,"modified_ns":0,"hash":"{hash}","console":41}}}}"#),
+    )
+    .unwrap();
+    std::fs::write(
+        account.join(format!("{hash}.json")),
+        r#"[{"ID":1,"ConsoleID":41,"Title":"A game","Achievements":[{"ID":7,"Title":"One","Description":"","Points":5,"Flags":3,"MemAddr":"0xH000000=1"}]},[]]"#,
+    )
+    .unwrap();
+    assert!(handed_over(d.path()));
+    let text = std::fs::read_to_string(&left).expect("PPSSPP was not given the achievements");
+    assert!(text.starts_with(&format!("floppy-achievements 1\n{hash}\n")), "{text}");
+    assert!(!text.contains("fixture-token") && !text.contains("Player"), "{text}");
+}
+
+#[test]
 fn a_note_that_cannot_be_left_hands_nothing_over() {
     let _alone = run_dir_lock();
     let d = psp_card(true);

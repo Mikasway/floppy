@@ -9,6 +9,7 @@ mod direct;
 mod disc;
 mod made;
 mod made_disc;
+mod psp;
 
 fn achievement(definition: &str) -> Achievement {
     Achievement {
@@ -1199,10 +1200,10 @@ fn home_console_hashes_skip_dump_headers_like_rcheevos() {
             "{ext}"
         );
     }
-    for console in [1, 3, 4, 5, 6, 7, 11, 12, 15, 18, 27, 40] {
+    for console in [1, 3, 4, 5, 6, 7, 11, 12, 15, 18, 27, 40, 41] {
         assert!(supported_console(console), "{console}");
     }
-    assert!(!supported_console(2) && !supported_console(41) && !supported_console(78));
+    assert!(!supported_console(2) && !supported_console(78));
     // A Neo Geo set by its name; a Geolith .neo by its ROM data after the 4 KiB header.
     std::fs::write(root.path().join("mslug.zip"), b"PK").unwrap();
     assert_eq!(
