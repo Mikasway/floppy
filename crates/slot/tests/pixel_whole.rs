@@ -192,6 +192,7 @@ fn offer(kind: Kind) -> Release {
         url: "https://example.invalid/slot.zip".into(),
         sha256: [0; 32],
         size: 8_000,
+        test: false,
     }
 }
 

@@ -525,3 +525,27 @@ fn a_usb_dac_replaces_the_onboard_codec() {
         ["plug:default", "hw:0,0"]
     );
 }
+
+#[test]
+fn a_cart_sound_longer_than_the_queue_leaves_no_hole_in_the_music() {
+    let r = Ring::new(ring_capacity(48_000));
+    let chunk = vec![100i16; 512 * 2];
+    let feed = || {
+        while r.fed_frames() + 512 <= r.capacity_frames() {
+            r.push(&chunk);
+        }
+    };
+    let mut out = vec![0i16; 512 * 2];
+    feed();
+    r.fill(&mut out);
+    let clip = vec![10i16; ring_capacity(48_000) * 2 * 3];
+    r.mix(&clip);
+    for period in 0..clip.len() / out.len() {
+        feed();
+        r.fill(&mut out);
+        assert!(
+            out.iter().all(|s| *s == 110),
+            "the music went quiet under the cart sound in period {period}"
+        );
+    }
+}

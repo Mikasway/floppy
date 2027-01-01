@@ -309,6 +309,18 @@ msgstr "Chargez la batterie pour réparer"
 msgid "Check Wi-Fi in the System menu."
 msgstr "Vérifiez le Wi-Fi dans le menu Système."
 
+msgid "Test Versions"
+msgstr "Versions de test"
+
+msgid "A test version is available"
+msgstr "Version de test disponible"
+
+msgid "Back to the stable version"
+msgstr "Retour à la version stable"
+
+msgid "Game saves stay. Newer settings are lost, and recent states may not load."
+msgstr "Les sauvegardes restent. Réglages récents perdus, états récents peut-être illisibles."
+
 msgid "Check for Updates"
 msgstr "Mises à jour"
 
@@ -1744,6 +1756,26 @@ msgstr "{} oublié"
 #. template
 msgid "{} wants to play"
 msgstr "{} veut jouer"
+
+#. template
+msgid "Floppy {}, {} MB"
+msgstr "Floppy {}, {} Mo"
+
+#. template
+msgid "Test version {}, {} MB"
+msgstr "Version de test {}, {} Mo"
+
+#. template
+msgid "Stable version {}, {} MB"
+msgstr "Version stable {}, {} Mo"
+
+#. template
+msgid "BaseOS {}, {} MB"
+msgstr "BaseOS {}, {} Mo"
+
+#. template
+msgid "Go back to version {}?"
+msgstr "Revenir à la version {} ?"
 
 #. template
 msgid "{} is the latest version."
