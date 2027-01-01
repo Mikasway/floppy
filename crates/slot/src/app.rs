@@ -1228,6 +1228,9 @@ pub struct App {
     /// Whether the game in front had one as the shelf's menu opened.
     shelf_has_guide: bool,
     guide_load: Option<guide_open::GuideLoad>,
+    below: Option<guide_below::Below>,
+    below_stamp: u64,
+    guide_desk: guide_below::Desk,
     has_booklet: bool,
     /// Whether the game in front had one as the shelf's menu opened.
     shelf_has_booklet: bool,
@@ -1485,6 +1488,9 @@ impl App {
             has_guide: false,
             shelf_has_guide: false,
             guide_load: None,
+            below: None,
+            below_stamp: 0,
+            guide_desk: Default::default(),
             has_booklet: false,
             shelf_has_booklet: false,
             shelf_has_preview: false,
@@ -10579,6 +10585,7 @@ impl App {
         self.booklet_tick();
         self.phone_tick();
         self.guide_tick();
+        self.below_tick();
         // It goes with the menu, whatever took it away.
         if self.in_game_menu.is_none() && !matches!(self.phase, Phase::QuickMenu { .. }) {
             self.button_sheet = None;
@@ -11178,6 +11185,7 @@ impl App {
                 }
             }
             (Screen::Bottom, false) if ds => {}
+            (Screen::Bottom, false) if self.below_shown() => self.draw_below(out),
             (Screen::Bottom, false) if matches!(self.phase, Phase::Playing { .. }) => {}
             (Screen::Bottom, false) => {
                 let from = out.len();
@@ -11408,7 +11416,7 @@ impl App {
         if self.ds_seated() && !self.ds_flying() && !self.ds_powering_on() {
             return BottomSource::DsScreen;
         }
-        if matches!(self.phase, Phase::Playing { .. }) && !self.ds_seated() {
+        if matches!(self.phase, Phase::Playing { .. }) && !self.ds_seated() && !self.below_shown() {
             return BottomSource::Black;
         }
         BottomSource::Compositor
@@ -13783,6 +13791,7 @@ impl App {
             self.notes = None;
         }
         self.shut_booklet();
+        self.rest_below();
         self.search.rest();
         self.check.close();
         self.forget_prompt = false;
@@ -18830,6 +18839,7 @@ impl App {
         self.close_game_menu();
         self.save_guide_spot();
         self.shut_booklet();
+        self.rest_below();
         if self.rest_note() && self.notes.take().is_some() {
             self.keyboard = None;
         }
@@ -19571,6 +19581,9 @@ impl App {
 
     /// Opens the booklet at the page it was left at.
     fn open_booklet(&mut self, cart: Option<Cart>) {
+        if self.reads_below() {
+            return self.open_below(guide_below::Sheet::Pictures);
+        }
         let (Some(root), Some(dir)) = (&self.root, self.booklet_of(cart.as_ref())) else {
             return self.refuse();
         };
@@ -19651,23 +19664,30 @@ impl App {
 
     /// The booklet open, and the files of its pages.
     pub fn booklet(&self) -> Option<(&slot_ui::Booklet, &[PathBuf])> {
-        self.booklet.as_ref().map(|(b, pages, _)| (b, &pages[..]))
+        self.booklet.as_ref().map(|(b, pages, _)| (b, &pages[..])).or_else(|| self.pictures_below())
+    }
+
+    fn booklet_drawn(&mut self) -> Option<&mut slot_ui::Booklet> {
+        match self.booklet.is_some() {
+            true => self.booklet.as_mut().map(|(b, ..)| b),
+            false => self.pictures_below_mut(),
+        }
     }
 
     pub fn set_booklet_page(&mut self, face: slot_ui::PageFace) {
-        if let Some((b, ..)) = &mut self.booklet {
+        if let Some(b) = self.booklet_drawn() {
             b.set_face(face);
         }
     }
 
     pub fn set_booklet_count(&mut self, face: slot_ui::NetFace) {
-        if let Some((b, ..)) = &mut self.booklet {
+        if let Some(b) = self.booklet_drawn() {
             b.set_count_face(face);
         }
     }
 
     pub fn set_booklet_faces(&mut self, faces: slot_ui::BookletFaces) {
-        if let Some((b, ..)) = &mut self.booklet {
+        if let Some(b) = self.booklet_drawn() {
             b.set_faces(faces);
         }
     }
@@ -19872,6 +19892,17 @@ impl App {
                 g.zoom_by(-1, canvas);
             }
             Btn::X => g.toggle_wrap(canvas),
+            Btn::L2 | Btn::R2 => {
+                if !g.chapter(if pressed == Btn::R2 { 1 } else { -1 }, canvas) {
+                    self.refuse();
+                }
+            }
+            Btn::Select => g.toggle_mark(),
+            Btn::Start => {
+                if !g.go_to_mark(canvas) {
+                    self.refuse();
+                }
+            }
             Btn::Y => self.close_guide_view(),
             _ => {}
         }
@@ -19886,11 +19917,15 @@ impl App {
     }
 
     pub fn guide(&self) -> Option<&Guide> {
-        self.guide.as_ref().map(|(g, _)| g)
+        self.guide.as_ref().map(|(g, _)| g).or_else(|| self.text_below())
     }
 
     pub fn set_guide_page_face(&mut self, tex: TexId, view: slot_ui::GuideView) {
-        if let Some((g, _)) = &mut self.guide {
+        let guide = match self.guide.is_some() {
+            true => self.guide.as_mut().map(|(g, _)| g),
+            false => self.text_below_mut(),
+        };
+        if let Some(g) = guide {
             g.set_page_face(tex, view);
         }
     }
@@ -20862,6 +20897,8 @@ fn ui_lang(language: Language) -> slot_ui::i18n::Lang {
     }
 }
 
+#[path = "guide_below.rs"]
+mod guide_below;
 #[path = "guide_open.rs"]
 mod guide_open;
 #[path = "kid_games.rs"]

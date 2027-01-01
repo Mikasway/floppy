@@ -606,6 +606,24 @@ msgstr "Paillettes"
 msgid "Grid"
 msgstr "Grille"
 
+msgid "Chapter"
+msgstr "Chapitre"
+
+msgid "Mark Page, Go Back to It"
+msgstr "Marquer la page, y revenir"
+
+msgid "Mark Page"
+msgstr "Marquer la page"
+
+msgid "Marked Page"
+msgstr "Page marquée"
+
+msgid "Page"
+msgstr "Page"
+
+msgid "Pictures"
+msgstr "Images"
+
 msgid "Guide Help"
 msgstr "Aide du guide"
 

@@ -293,6 +293,7 @@ fn the_guide_opens_at_its_saved_spot() {
         col: 0,
         zoom: 1,
         wrap: false,
+        mark: None,
     };
     slot_store::write_guide_spot(d.path(), &path, spot).unwrap();
     let mut a = app_playing_in(d.path(), "Emerald");
@@ -397,4 +398,33 @@ fn a_description_that_cannot_be_read_says_so() {
         assert_eq!(a.toast().map(|t| t.text()).as_deref(), Some("Description not opened"));
         assert_eq!(a.in_game_menu(), Some(QuickRow::GameDescription));
     }
+}
+
+#[test]
+fn the_shoulders_jump_chapters_and_the_mark_outlives_the_guide() {
+    let (d, _) = with_guide(1);
+    let chapter = |n: usize| format!("\nPLACE {n}\n-------\n{}", "text\n".repeat(97));
+    let text: String = (0..4).map(chapter).collect();
+    let path = d.path().join("Guides/GBA/Emerald.txt");
+    std::fs::write(&path, text).unwrap();
+    let mut a = app_playing_in(d.path(), "Emerald");
+    a.apply(Action::Guide);
+    common::guide_comes(&mut a);
+    press(&mut a, Btn::Start);
+    assert!(a.refusal_active(a.now()), "no page is marked yet");
+    press(&mut a, Btn::R2);
+    press(&mut a, Btn::R2);
+    assert_eq!(top(&a), 101);
+    press(&mut a, Btn::Down);
+    press(&mut a, Btn::Select);
+    press(&mut a, Btn::L2);
+    assert_eq!(top(&a), 101);
+    press(&mut a, Btn::L2);
+    assert_eq!(top(&a), 1);
+    press(&mut a, Btn::Y);
+    assert_eq!(read_guide_spot(d.path(), &path).unwrap().mark, Some(102));
+    a.apply(Action::Guide);
+    common::guide_comes(&mut a);
+    press(&mut a, Btn::Start);
+    assert_eq!(top(&a), 102);
 }

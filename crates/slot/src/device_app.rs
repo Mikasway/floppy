@@ -139,6 +139,7 @@ pub fn run() {
     let (mut repeats, mut shown_at) = (0u32, None::<Instant>);
     let mut stages = Stages::default();
     let mut bottom_blank = false;
+    let mut guide_drawn = None;
     #[cfg(target_os = "linux")]
     slot::watchdog::start();
     let mut cpu = slot::cpu_boost::CpuBoost::new();
@@ -212,7 +213,10 @@ pub fn run() {
         if let Some(pass) = ds.as_ref() {
             let power = frontend.ds_frame().map(|_| frontend.screen_power());
             let source = frontend.bottom_source();
+            // A page being read costs the game nothing: it stays on the panel until it changes.
+            let guide = frontend.below_stamp();
             let drawn = match source {
+                BottomSource::Compositor if guide.is_some() && guide == guide_drawn => Ok(()),
                 BottomSource::Compositor => {
                     draw_menu_below(&mut *surface, &mut frontend, &mut compositor, window)
                 }
@@ -221,6 +225,7 @@ pub fn run() {
                 BottomSource::Black => draw_bottom(&mut *surface, pass, None),
             };
             bottom_blank = source == BottomSource::Black && drawn.is_ok();
+            guide_drawn = guide.filter(|_| drawn.is_ok());
             if let Err(e) = drawn {
                 eprintln!("slot: bottom panel: {e}");
                 ds = None;

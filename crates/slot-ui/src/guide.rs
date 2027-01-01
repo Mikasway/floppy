@@ -17,6 +17,9 @@ use crate::polaroids::{draw_album_chrome, plate, AlbumChrome};
 use crate::power_menu::{MENU_INK, MENU_PAD};
 use crate::quick_menu::{button_face, button_pair, quick_text_face, up_down_pair};
 
+#[path = "guide_places.rs"]
+mod places;
+
 const MONO_TTF: &[u8] = include_bytes!("../assets/DejaVuSansMono.ttf");
 
 pub const GUIDE_HELP_TITLE: &str = "Guide Help";
@@ -134,6 +137,10 @@ pub struct Guide {
     wrap: bool,
     wrapped: Vec<Row>,
     widest: usize,
+    /// The lines its chapters start at.
+    chapters: Vec<u32>,
+    /// The line marked.
+    mark: Option<u32>,
     line: usize,
     col: usize,
     zoom: u8,
@@ -155,8 +162,11 @@ impl Guide {
             col: 0,
             zoom,
             wrap: widest > shown,
+            mark: None,
         });
         let mut g = Guide {
+            chapters: slot_store::guide_chapters(&lines),
+            mark: spot.mark.filter(|line| (*line as usize) < lines.len()),
             lines,
             wrap: spot.wrap,
             wrapped: Vec::new(),
@@ -184,6 +194,7 @@ impl Guide {
             col,
             zoom: self.zoom,
             wrap: self.wrap,
+            mark: self.mark,
         }
     }
 
@@ -325,6 +336,11 @@ impl Guide {
         self.help_title = Some(title);
     }
 
+    /// Whether its page is drawn as it is now.
+    pub fn page_drawn(&self, canvas: Canvas) -> bool {
+        self.page.is_some_and(|(_, view)| view == self.view(canvas))
+    }
+
     pub fn set_page_face(&mut self, tex: TexId, view: GuideView) {
         self.page = Some((tex, view));
     }
@@ -407,7 +423,8 @@ impl Guide {
         );
     }
 
-    fn draw_page(&self, canvas: Canvas, out: &mut Vec<Draw>) {
+    /// The page alone, without its keys.
+    pub(crate) fn draw_page(&self, canvas: Canvas, out: &mut Vec<Draw>) {
         let (x, y, _, _) = page_box(canvas);
         if let Some((tex, view)) = self.page {
             out.push(Draw::Tex {
@@ -420,6 +437,7 @@ impl Guide {
             });
         }
         self.draw_bar(canvas, out);
+        self.draw_mark(canvas, out);
     }
 
     fn draw_help(&self, canvas: Canvas, out: &mut Vec<Draw>) {
@@ -500,9 +518,11 @@ pub fn guide_help_face() -> UndoFace {
     help_rows_face(vec![
         (up_down_pair(), "Scroll"),
         (button_pair(ButtonLegend::L1, ButtonLegend::R1), "Page"),
+        (button_pair(ButtonLegend::L2, ButtonLegend::R2), "Chapter"),
         (button_pair(ButtonLegend::Left, ButtonLegend::Right), "Pan"),
         (button_pair(ButtonLegend::A, ButtonLegend::B), "Zoom"),
         (button_face(ButtonLegend::X), "Wrap"),
+        (button_pair(ButtonLegend::Select, ButtonLegend::Start), "Mark Page, Go Back to It"),
     ])
 }
 

@@ -40,6 +40,9 @@ impl App {
             return;
         }
         let shelf = from.0;
+        if self.reads_below() {
+            return self.open_below(super::guide_below::Sheet::Text);
+        }
         let cart = if shelf { self.selected_cart() } else { self.seated_cart() };
         let Some(path) = self.guide_of(cart) else {
             match shelf {
@@ -89,6 +92,8 @@ impl App {
 
     /// Over the game, which is kept for the way back, or over the shelf's menu.
     pub(super) fn show_guide(&mut self, mut guide: Guide, path: Option<PathBuf>, shelf: bool) {
+        // One guide is drawn at a time.
+        self.shut_below();
         if !shelf {
             let Phase::Playing { cart } = &mut self.phase else {
                 return;

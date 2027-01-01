@@ -16,7 +16,7 @@ fn lines(n: usize, width: usize) -> Vec<String> {
 /// A guide opened before with its lines left whole.
 fn unwrapped(lines: Vec<String>, canvas: Canvas) -> Guide {
     let zoom = fitting_zoom(canvas);
-    Guide::new(lines, Some(GuideSpot { line: 0, col: 0, zoom, wrap: false }), canvas)
+    Guide::new(lines, Some(GuideSpot { line: 0, col: 0, zoom, wrap: false, mark: None }), canvas)
 }
 
 #[test]
@@ -83,6 +83,7 @@ fn a_saved_spot_out_of_range_is_pulled_back() {
         col: 9999,
         zoom: 200,
         wrap: false,
+        mark: None,
     };
     let g = Guide::new(lines(50, 100), Some(spot), WIDE);
     assert_eq!(g.spot().zoom as usize, GUIDE_ZOOMS.len() - 1);
@@ -247,6 +248,7 @@ fn a_spot_saved_before_wrapping_existed_stays_unwrapped() {
         col: 0,
         zoom: 2,
         wrap: false,
+        mark: None,
     };
     let g = Guide::new(lines(20, 200), Some(spot), WIDE);
     assert!(!g.wrap());
@@ -301,4 +303,69 @@ fn a_line_indented_past_half_the_screen_still_wraps_in_what_is_left() {
         assert!(text.chars().count() + cols / 2 <= cols, "{text:?}");
         row += 1;
     }
+}
+
+#[test]
+fn chapters_and_the_mark_are_found_again_at_any_size() {
+    let mut text: Vec<String> = (0..300).map(|i| format!("{i} {}", prose(60))).collect();
+    for at in [50, 150] {
+        text[at - 1] = String::new();
+        text[at] = format!("{at} title");
+        text[at + 1] = "======".into();
+    }
+    let mut g = unwrapped(text, WIDE);
+    for wrap in [false, true] {
+        assert_eq!(g.wrap(), wrap);
+        for _ in 0..3 {
+            assert!(g.chapter(1, WIDE));
+            assert!(g.visible_text(0).unwrap().starts_with("50 title"));
+            g.toggle_mark();
+            assert!(g.chapter(1, WIDE) && !g.chapter(1, WIDE));
+            assert!(g.visible_text(0).unwrap().starts_with("150 title"));
+            assert!(g.go_to_mark(WIDE));
+            assert!(g.visible_text(0).unwrap().starts_with("50 title"));
+            g.toggle_mark();
+            assert!(!g.has_mark() && !g.go_to_mark(WIDE));
+            assert!(!g.chapter(-1, WIDE));
+            g.zoom_by(1, WIDE);
+            g.scroll(-1000, WIDE);
+        }
+        g.toggle_wrap(WIDE);
+    }
+}
+
+#[test]
+fn a_mark_past_the_end_of_a_guide_made_shorter_is_gone() {
+    let spot = GuideSpot { mark: Some(40), ..GuideSpot::default() };
+    assert!(Guide::new(lines(50, 10), Some(spot), WIDE).has_mark());
+    assert!(!Guide::new(lines(40, 10), Some(spot), WIDE).has_mark());
+}
+
+#[test]
+fn every_key_of_the_second_screen_is_whole_and_apart_from_the_others() {
+    use slot_ui::{pad_face, pad_hit, pad_keys, PadState, PAD_WORDS};
+    for lang in [slot_ui::i18n::Lang::Fr, slot_ui::i18n::Lang::En] {
+        slot_ui::i18n::set_lang(lang);
+        let faces = PAD_WORDS.map(|word| {
+            let face = pad_face(word);
+            (slot_ui::TexId::from_raw(1), face.w, face.h)
+        });
+        for canvas in [Canvas::of((640, 480)), WIDE] {
+            for (pictures, both) in [(false, false), (false, true), (true, false), (true, true)] {
+                let state = PadState { pictures, both, chapters: true, marked: true };
+                let keys = pad_keys(canvas, state, &faces);
+                for (at, (key, [x, y, w, h])) in keys.iter().enumerate() {
+                    assert!(*x >= 0.0 && x + w <= canvas.w && *y >= 0.0 && y + h <= canvas.h, "{key:?}");
+                    assert!(*w >= 40.0, "{key:?} is {w} wide: too thin for a finger");
+                    assert_eq!(pad_hit(&keys, (x + w / 2.0, y + h / 2.0)), Some(*key));
+                    for (other, [ox, oy, ow, oh]) in &keys[at + 1..] {
+                        let apart = x + w <= *ox || ox + ow <= *x || y + h <= *oy || oy + oh <= *y;
+                        assert!(apart, "{key:?} is on {other:?}");
+                    }
+                }
+                assert_eq!(pad_hit(&keys, (canvas.w / 2.0, canvas.h / 2.0)), None);
+            }
+        }
+    }
+    slot_ui::i18n::set_lang(slot_ui::i18n::Lang::En);
 }

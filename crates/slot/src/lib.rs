@@ -74,6 +74,7 @@ pub mod frontend;
 pub mod music;
 pub mod held_saves;
 pub mod held_states;
+pub mod guide_pad_faces;
 pub mod habit_line;
 mod habits;
 pub mod in_game_rows;
