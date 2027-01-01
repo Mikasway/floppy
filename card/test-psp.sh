@@ -60,8 +60,12 @@ setup() {
 cat "\$XDG_CONFIG_HOME/ppsspp/PSP/SYSTEM/ppsspp.ini" > "$TMP/read.ini"
 echo "\$FLOPPY_APPEARANCE \$FLOPPY_BATTERY \$FLOPPY_CLOCK_24H \$TZ|\$FLOPPY_GAME_PICTURE" > "$TMP/look"
 echo "\$FLOPPY_PSP_RESUME_STATE" > "$TMP/resume-state"
+echo "\$FLOPPY_HARDCORE|\$(cat "\$FLOPPY_ACHIEVEMENTS" 2> /dev/null)" > "$TMP/achievements"
 mkdir -p "\$XDG_CONFIG_HOME/ppsspp/PSP/SAVEDATA/ULES01367"
-echo "\$1" > "\$XDG_CONFIG_HOME/ppsspp/PSP/SAVEDATA/ULES01367/DATA.BIN"
+[ -e "$TMP/idle" ] || echo "\$1" > "\$XDG_CONFIG_HOME/ppsspp/PSP/SAVEDATA/ULES01367/DATA.BIN"
+# As Floppy's build does in hardcore with resume on: the state to resume from goes, unread.
+[ "\$FLOPPY_PSP_RESUME_STATE|\$FLOPPY_HARDCORE" != "1|1" ] \\
+	|| rm -f "\$XDG_CONFIG_HOME/ppsspp/PSP/PPSSPP_STATE/ULES01367_1.00.floppy-resume.ppst"
 EOF
 }
 
@@ -100,6 +104,14 @@ SLOT_TZ='<+01>-1' SLOT_RUN="$TMP/run" play
 rm -f "$CARD/Config/slot.state" "$TMP/run/slot-game.png"
 TZ=UTC0 SLOT_RUN="$TMP/run" play
 [ "$(cat "$TMP/look")" = "   UTC0|" ] || fail "without settings PPSSPP was told '$(cat "$TMP/look")'"
+[ "$(cat "$TMP/achievements")" = "|" ] || fail "PPSSPP was told of achievements: '$(cat "$TMP/achievements")'"
+# Floppy's hardcore mode, and the achievements slot left, for this game only.
+echo ra_hardcore=1 > "$CARD/Config/slot.state"
+echo "a game's" > "$TMP/run/slot-achievements"
+SLOT_RUN="$TMP/run" play
+[ "$(cat "$TMP/achievements")" = "1|a game's" ] || fail "PPSSPP was told of '$(cat "$TMP/achievements")'"
+[ ! -e "$TMP/run/slot-achievements" ] || fail "the next game could take this one's achievements"
+rm -f "$CARD/Config/slot.state"
 # Resume needs its marker and Floppy's "resume on insert" setting. With resume off, Floppy's own
 # states go (an old one must never be resumed later); the player's numbered states always stay.
 STATES="$CARD/Saves/PSP/PPSSPP_STATE"
@@ -123,6 +135,72 @@ resume_state "" 1 0
 resume_state marker 1 1
 resume_state marker 0 0
 resume_state marker "" 0
+# In hardcore the state is not loaded, and stays while the game saves nothing, as on the other
+# consoles. Once the game has saved it is set aside, whole, and can no longer come back over that save.
+MINE="$STATES/ULES01367_1.00.floppy-resume.ppst"
+OTHER="$STATES/ULUS10041_1.00.floppy-resume.ppst"
+ASIDE="$CARD/Backups/saves"
+hardcore() { # RA_HARDCORE RESUME_INSERT
+	touch "$CARD/Config/psp-resume-state"
+	printf 'resume_insert=%s\nra_hardcore=%s\n' "$2" "$1" > "$CARD/Config/slot.state"
+}
+ejected() { # CONTENT: a state left by Eject, after the last save and before the next one
+	rm -rf "$ASIDE"
+	echo "$1" > "$MINE"
+	echo "another game's" > "$OTHER"
+	touch -d '2020-01-02 00:00:00' "$MINE" "$OTHER"
+	find "$CARD/Saves/PSP/SAVEDATA" -type f -exec touch -d '2020-01-01 00:00:00' {} +
+}
+kept() { find "$ASIDE" -type f 2> /dev/null; }
+for insert in 1 0; do
+	hardcore 1 "$insert"
+	ejected "where Eject left it"
+	: > "$TMP/idle"
+	play
+	rm -f "$TMP/idle"
+	[ "$(cat "$MINE" 2> /dev/null)" = "where Eject left it" ] \
+		|| fail "hardcore erased the state to resume from (resume_insert $insert)"
+	[ -z "$(kept)" ] || fail "a state no save went past was set aside: $(kept)"
+	play
+	grep -qx 0 "$TMP/resume-state" || fail "PPSSPP was let at the state to resume from in hardcore"
+	[ ! -e "$MINE" ] || fail "a state older than the save can still be resumed"
+	case "$(kept)" in
+	"$ASIDE"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/Saves/PSP/PPSSPP_STATE/ULES01367_1.00.floppy-resume.ppst) ;;
+	*) fail "the state was not set aside alone, in the day's folder: '$(kept)'" ;;
+	esac
+	[ "$(cat "$(kept)")" = "where Eject left it" ] || fail "the state set aside is not the one Eject left"
+	[ "$(cat "$OTHER")" = "another game's" ] || fail "another game lost its state to resume from"
+done
+# Others the same day take nobody's place.
+for more in second third; do
+	echo "$more" > "$MINE"
+	touch -d '2020-01-02 00:00:00' "$MINE"
+	play
+done
+[ "$(find "$ASIDE" -type f -exec cat {} + | sort | tr '\n' '|')" = "second|third|where Eject left it|" ] \
+	|| fail "a state set aside took the place of another: $(kept)"
+# A card that refuses: the state stays, in hardcore and after it, and PPSSPP is kept from it while
+# it is older than the save. It is set aside once the card takes it.
+ejected "where Eject left it"
+echo file > "$ASIDE"
+for on in 1 0; do
+	hardcore "$on" 1
+	play
+	[ "$(cat "$MINE" 2> /dev/null)" = "where Eject left it" ] \
+		|| fail "a state that could not be set aside was erased (hardcore $on)"
+	grep -qx 0 "$TMP/resume-state" || fail "PPSSPP was let at a state older than the save (hardcore $on)"
+	grep -q "could not be set aside" "$TMP/out.log" || fail "the log does not say a state could not be set aside"
+done
+rm -f "$ASIDE"
+play
+[ ! -e "$MINE" ] && [ "$(cat "$(kept)")" = "where Eject left it" ] \
+	|| fail "the state was not set aside once the card took it"
+grep -qx 1 "$TMP/resume-state" || fail "resume did not come back once the state was set aside"
+# Out of hardcore, one newer than the saves is still PPSSPP's to resume.
+ejected "where Eject left it"
+play
+[ "$(cat "$MINE")" = "where Eject left it" ] && [ -z "$(kept)" ] \
+	|| fail "a state to resume from was set aside out of hardcore"
 
 # slot's shortcuts, added once to what PPSSPP maps (its controls.ini has CRLF lines and a BOM).
 setup
