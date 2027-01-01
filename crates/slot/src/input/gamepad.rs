@@ -64,6 +64,7 @@ fn button(code: u16, xpad: bool) -> u16 {
         0x139 => ButtonMask::R2,
         0x13a => ButtonMask::SELECT,
         0x13b => ButtonMask::START,
+        0x13c => crate::second_pad::GUIDE,
         0x220 => ButtonMask::UP,
         0x221 => ButtonMask::DOWN,
         0x222 => ButtonMask::LEFT,

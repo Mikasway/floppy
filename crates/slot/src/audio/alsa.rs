@@ -88,7 +88,7 @@ impl Alsa {
 
     fn open_pcm(&self, rate: u32, usb: Option<u32>) -> Result<*mut c_void, AudioError> {
         let mut last = AudioError::NoDevice;
-        for name in devices(usb, &DEVICES) {
+        for name in super::tv::first(usb, devices(usb, &DEVICES)) {
             match self.open_named(&name, &name, rate, 0, LATENCY_US) {
                 Ok(pcm) => return Ok(pcm),
                 Err(e) => last = e,
@@ -249,6 +249,7 @@ struct Playback {
     failing: bool,
     follow_jack: bool,
     usb: Option<u32>,
+    tv: bool,
     headset: Option<String>,
 }
 
@@ -262,6 +263,7 @@ fn play(ring: &Arc<Ring>, sample_rate: u32) -> Result<Playback, AudioError> {
         failing: false,
         follow_jack: follows_jack(std::env::var("IS_DSOS").ok().as_deref()),
         usb: present_usb_card(),
+        tv: super::tv::on(),
         headset: None,
     })
 }
@@ -282,6 +284,13 @@ impl Playback {
             if rerouted && self.pcm.is_some() {
                 self.release();
                 eprintln!("slot: audio released to follow the new audio route");
+            }
+            let tv = super::tv::on();
+            if tv != self.tv {
+                eprintln!("slot: audio moved {} the TV", if tv { "to" } else { "off" });
+                self.tv = tv;
+                self.release();
+                self.failing = false;
             }
             let headset = ROUTE.now();
             if headset != self.headset {
@@ -337,7 +346,7 @@ impl Playback {
                     if !self.write(pcm, &buf, ring) {
                         if self.headset.is_some() {
                             ROUTE.lose();
-                        } else if self.usb.is_none() {
+                        } else if self.usb.is_none() && !self.tv {
                             return;
                         }
                         self.release();

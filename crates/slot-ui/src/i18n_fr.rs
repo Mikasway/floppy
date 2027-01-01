@@ -878,6 +878,9 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Turn Off Music", "Éteindre la musique"),
     ("10 s", "10 s"),
     ("Cassette...", "Cassette..."),
+    ("Stay on the TV?", "Rester sur la télé ?"),
+    ("Stay", "Rester"),
+    ("Console", "Console"),
     ("Bluetooth Headset", "Casque Bluetooth"),
     ("Bluetooth", "Bluetooth"),
     ("Starting", "Démarrage"),
@@ -955,4 +958,5 @@ pub(crate) const TEMPLATES: &[(&str, &str)] = &[
     ("Last copy: {}", "Dernière copie : {}"),
     ("Partial copy. Files left out: {}", "Copie partielle. Fichiers manquants : {}"),
     ("Vol. {n}", "Vol. {n}"),
+    ("Back to the console in {n} s", "Retour à la console dans {n} s"),
 ];

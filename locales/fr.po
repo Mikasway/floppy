@@ -2841,6 +2841,19 @@ msgstr "Cassette..."
 msgid "Vol. {n}"
 msgstr "Vol. {n}"
 
+msgid "Stay on the TV?"
+msgstr "Rester sur la télé ?"
+
+#. template
+msgid "Back to the console in {n} s"
+msgstr "Retour à la console dans {n} s"
+
+msgid "Stay"
+msgstr "Rester"
+
+msgid "Console"
+msgstr "Console"
+
 msgid "Bluetooth Headset"
 msgstr "Casque Bluetooth"
 

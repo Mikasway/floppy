@@ -10,6 +10,7 @@ mod sfx;
 mod silence;
 mod sink;
 mod stub;
+pub mod tv;
 mod usb;
 pub mod volume;
 

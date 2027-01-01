@@ -892,6 +892,7 @@ pub struct App {
     discs: Option<(u32, u32)>,
     disc_wanted: Option<u32>,
     second_pad: crate::second_pad::SecondPad,
+    tv: bool,
     phone: phone_pad_menu::PhoneMenu,
     /// None on a console with no Bluetooth radio.
     headset: Option<crate::headset::Headset>,
@@ -1618,6 +1619,7 @@ impl App {
             discs: None,
             disc_wanted: None,
             second_pad: Default::default(),
+            tv: false,
             phone: Default::default(),
             headset: None,
             cheats_wanted: None,
@@ -3486,7 +3488,7 @@ impl App {
                 .discs
                 .map(|(at, _)| QuickValue::LEVELS[(at as usize + 1).min(15)]),
             QuickRow::PhonePad => Some(QuickValue::flag(self.phone_is_on())),
-            QuickRow::PlayerOne => Some(match self.second_pad.first {
+            QuickRow::PlayerOne => Some(match self.second_pad.first() {
                 true => QuickValue::Controller,
                 false => QuickValue::ControlConsole,
             }),
@@ -7042,7 +7044,42 @@ impl App {
     }
 
     pub fn pad_is_first(&self) -> bool {
-        self.second_pad.first && self.second_pad_plays()
+        self.second_pad.first() && self.second_pad_plays()
+    }
+
+    /// The picture is on a TV, or back on the console. Words are larger there, whatever the
+    /// Accessibility page says.
+    pub fn set_tv(&mut self, on: bool) {
+        self.tv = on;
+        self.ask_readable();
+        if let (false, Some(power)) = (on, &mut self.power) {
+            power.push_backlight();
+        }
+    }
+
+    pub fn on_tv(&self) -> bool {
+        self.tv
+    }
+
+    /// A real gamepad is plugged in while the picture is on a TV: it is player 1.
+    pub fn set_tv_pad(&mut self, on: bool) {
+        self.second_pad.on_tv = on;
+    }
+
+    fn large_text(&self) -> bool {
+        self.state.large_text || self.tv
+    }
+
+    /// The picture can go to a TV now: nothing is asleep, leaving, or played with another console.
+    pub fn may_go_to_tv(&self) -> bool {
+        !self.shutting_down()
+            && !self.relaunching
+            && !self.link_active()
+            && !matches!(self.phase, Phase::Doze { .. })
+    }
+
+    pub fn draw_tv_question(&self, faces: &[(TexId, u32, u32)], out: &mut Vec<Draw>) {
+        self.draw_prompt(faces, out);
     }
 
     fn step_disc(&mut self, right: bool) {
@@ -9277,7 +9314,7 @@ impl App {
             return;
         }
         if row == QuickRow::PlayerOne {
-            self.second_pad.first = !self.second_pad.first;
+            self.second_pad.swapped = !self.second_pad.swapped;
             return;
         }
         if row == QuickRow::PhonePad {
@@ -11177,7 +11214,7 @@ impl App {
     /// Tells every screen what the Accessibility page is set to.
     fn ask_readable(&self) {
         slot_ui::readable::set(slot_ui::readable::Readable {
-            large: self.state.large_text,
+            large: self.large_text(),
             opaque: self.state.high_contrast,
             still: self.state.reduced_motion,
         });
@@ -11838,7 +11875,7 @@ impl App {
                     footer_top: self.canvas().h,
                     canvas: self.canvas(),
                 }
-                .draw_with_accessibility(self.state.large_text, self.state.high_contrast, out);
+                .draw_with_accessibility(self.large_text(), self.state.high_contrast, out);
                 if !self.two_panels {
                     slot_ui::draw_corners(
                         self.canvas(),
@@ -12106,7 +12143,7 @@ impl App {
                 footer_top: self.canvas().h - MOUTH_H + self.menu_footer_offset(),
                 canvas: self.canvas(),
             }
-            .draw_with_accessibility(self.state.large_text, self.state.high_contrast, out);
+            .draw_with_accessibility(self.large_text(), self.state.high_contrast, out);
             if row.page() != QuickRow::PLAY_SCREEN && !self.two_panels {
                 slot_ui::draw_corners(
                     self.canvas(),
@@ -13538,7 +13575,7 @@ impl App {
 
     /// Back on the shelf with no core left: what it wrote as it closed is on the card, or is not.
     pub fn core_closed(&mut self) {
-        self.second_pad.first = false;
+        self.second_pad.swapped = false;
         self.phone_off();
         if let Some(root) = &self.root {
             self.outside_saves.ended(root, || self.held_saves.card_in());
