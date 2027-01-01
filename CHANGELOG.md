@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Floppy no longer crashes as it closes after a TIC-80 game.
 - GBA games linked with RetroArch: stricter checks on the packets received. Games that link today are not meant to change. Not tried on the console yet.
 - On a console with two screens, read the guide of a game, or its maps and booklet, on the bottom screen while the game goes on above: MENU → More → Guide or Booklet. It is read with the finger, with keys named on the screen for the page, the chapter, the size and the marked page, and the game keeps all its buttons. Nintendo DS games, which use that screen, keep the guide over the game. In every guide, on one screen too, L2 and R2 jump from chapter to chapter, SELECT marks a page and START goes back to it. Not tried on a console with two screens yet.
 - Bluetooth headphones: Bluetooth Headset in Settings → System finds a headset, pairs it and sends it the sound of the games, the shelf and the music, at a volume of its own. Once paired it comes back when you turn Bluetooth on, open the lid or switch the headset on, and the sound returns to the speaker when it leaves. It is off until you turn it on, and uses what BaseOS ships, with nothing to add. PSP games in PPSSPP and PC games keep the speaker or the headphone jack. Not tried on a console yet.
