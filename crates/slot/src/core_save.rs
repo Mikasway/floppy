@@ -97,9 +97,8 @@ impl SaveFiles {
             one.path = self.dir.join(one.file.in_memory(&stem));
             std::fs::create_dir_all(one.path.parent().unwrap_or(&self.dir))?;
         }
-        let given = self.all.iter().filter(|one| !one.known.is_empty());
-        let put: std::io::Result<()> =
-            given.map(|one| std::fs::write(&one.path, &one.known)).collect();
+        let mut given = self.all.iter().filter(|one| !one.known.is_empty());
+        let put = given.try_for_each(|one| std::fs::write(&one.path, &one.known));
         // Half of one left there would pass for one the core wrote.
         put.inspect_err(|_| {
             let _ = self.clear();
