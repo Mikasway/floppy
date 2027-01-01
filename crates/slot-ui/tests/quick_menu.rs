@@ -109,6 +109,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
         QuickRow::SYSTEM.map(QuickRow::label),
         [
             "Wi-Fi",
+            "Bluetooth Headset",
             "Date & Time",
             "Nickname",
             "Language",
@@ -263,6 +264,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::Network,
             QuickRow::Wifi,
             QuickRow::Networks,
+            QuickRow::Headset,
             QuickRow::CheckUpdates,
             QuickRow::Server,
             QuickRow::Romm,

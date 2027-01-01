@@ -91,6 +91,9 @@ pub fn run() {
     let target = slot::baseos::var("BASEOS_TARGET").unwrap_or_default();
     let keymap = slot::input::evdev::Keymap::of_system();
     frontend.set_left_stick(keymap.has_stick(&target));
+    if slot::headset::present(slot::baseos::var("BASEOS_BLUETOOTH").as_deref()) {
+        frontend.app_mut().set_headset(slot::headset::Headset::for_card(&root));
+    }
     frontend.app_mut().set_right_stick(keymap.has_right_stick(&target));
     frontend.upload_boot_faces(&mut compositor);
     slot::boot_time::mark("faces");
