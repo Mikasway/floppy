@@ -396,7 +396,7 @@ impl Emblem {
                 Platform::Ps1 => &PS1,
                 Platform::Psp => &PSP,
                 Platform::NeoGeo => &NEOGEO,
-                Platform::Port => &PORT,
+                Platform::Port | Platform::Tic80 => &PORT,
                 #[cfg(feature = "nds")]
                 Platform::Nds => &NDS,
             },

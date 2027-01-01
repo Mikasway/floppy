@@ -15,7 +15,7 @@ const SCREENS: [Canvas; 3] = [
     Canvas { w: 720.0, h: 720.0 },
 ];
 
-const CONSOLES: [Platform; 14] = [
+const CONSOLES: [Platform; 15] = [
     Platform::Gba,
     Platform::Gbav,
     Platform::Gb,
@@ -30,6 +30,7 @@ const CONSOLES: [Platform; 14] = [
     Platform::Dc,
     Platform::Psp,
     Platform::Port,
+    Platform::Tic80,
 ];
 
 /// Every game there is a picture of, by its console and its mould: its size on the shelf.

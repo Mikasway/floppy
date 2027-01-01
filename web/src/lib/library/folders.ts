@@ -5,6 +5,7 @@ const OTHERS = new Map(Object.entries({
   nds: 'NDS', ds: 'NDS', 'nintendo ds': 'NDS',
   neogeo: 'NEOGEO', 'neo geo': 'NEOGEO',
   dc: 'DC', dreamcast: 'DC', 'sega dreamcast': 'DC', 'sega - dreamcast': 'DC',
+  tic80: 'TIC80', 'tic-80': 'TIC80',
   ports: 'PORTS',
 }))
 

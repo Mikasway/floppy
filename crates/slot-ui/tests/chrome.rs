@@ -80,7 +80,7 @@ fn label_band(c: &Cart) -> (f32, f32) {
         Platform::Nds => (slot_ui::DS_LABEL_Y as f32, slot_ui::DS_LABEL_H as f32),
         Platform::Gb | Platform::Gbc => (GB_LABEL_Y as f32, GB_LABEL_H as f32),
         Platform::Ps1 | Platform::Dc => (slot_ui::CASE_WELL.1 as f32, slot_ui::FRONT as f32),
-        Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => {
+        Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port | Platform::Tic80 => {
             let (_, (_, y, _, h)) = slot_ui::label_geometry(c);
             (y as f32, h as f32)
         }
@@ -399,7 +399,7 @@ fn only_optical_media_change_their_seated_size() {
             Platform::Psp => (224, 224),
             Platform::Gba | Platform::Gbav => (240, 141),
             // The CD, out of its case.
-            Platform::Ps1 | Platform::Dc | Platform::Port => (180, 180),
+            Platform::Ps1 | Platform::Dc | Platform::Port | Platform::Tic80 => (180, 180),
             Platform::Gb | Platform::Gbc => (240, 259),
             #[cfg(feature = "nds")]
             Platform::Nds => (133, 141),

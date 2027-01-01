@@ -32,7 +32,9 @@ fn png(slot: ConsoleSlot, layer: &str, light: bool) -> Vec<u8> {
 fn every_platform_has_its_slot() {
     let mut seen: HashSet<ConsoleSlot> = Platform::ALL.iter().map(|p| ConsoleSlot::of(*p, None)).collect();
     assert_eq!(ConsoleSlot::of(Platform::Gbav, None), ConsoleSlot::Gba);
-    assert_eq!(seen.len(), Platform::ALL.len() - 1, "two consoles share a slot, GBA Video apart");
+    // TIC-80 borrows the PC's until it has a drawing of its own.
+    assert_eq!(ConsoleSlot::of(Platform::Tic80, None), ConsoleSlot::Pc);
+    assert_eq!(seen.len(), Platform::ALL.len() - 2, "two consoles share a slot, GBA Video and TIC-80 apart");
     for mould in [HomeMould::Famicom, HomeMould::FamicomNamco, HomeMould::FamicomKonami] {
         seen.insert(ConsoleSlot::of(Platform::Nes, Some(mould)));
     }

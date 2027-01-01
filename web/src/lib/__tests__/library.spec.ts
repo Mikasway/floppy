@@ -11,7 +11,7 @@ const stems = (xml: string) => readLibrary(xml)?.map(({ stem }) => stem)
 
 describe('the folders of a library', () => {
   it('knows every system of the console by the names others give it', () => {
-    expect(['snes', 'Genesis', 'psx', 'fds', 'nds', 'neogeo', 'ports', 'gb'].map(consoleOf)).toEqual(['SNES', 'MD', 'PS1', 'NES', 'NDS', 'NEOGEO', 'PORTS', 'GB'])
+    expect(['snes', 'Genesis', 'psx', 'fds', 'nds', 'neogeo', 'tic-80', 'ports', 'gb'].map(consoleOf)).toEqual(['SNES', 'MD', 'PS1', 'NES', 'NDS', 'NEOGEO', 'TIC80', 'PORTS', 'GB'])
     expect(['n64', 'constructor', ''].map(consoleOf)).toEqual([undefined, undefined, undefined])
     expect(shelvesOf('GBC')).toEqual(['GBC', 'GB'])
   })
