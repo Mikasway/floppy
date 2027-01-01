@@ -2795,6 +2795,19 @@ msgstr ""
 msgid "Vol. {n}"
 msgstr ""
 
+msgid "Stay on the TV?"
+msgstr ""
+
+#. template
+msgid "Back to the console in {n} s"
+msgstr ""
+
+msgid "Stay"
+msgstr ""
+
+msgid "Console"
+msgstr ""
+
 msgid "Bluetooth Headset"
 msgstr ""
 

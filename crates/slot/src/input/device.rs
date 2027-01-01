@@ -99,6 +99,12 @@ impl DeviceInput {
         self.pads.as_ref()?.get()
     }
 
+    /// Events somebody else took, for the next poll.
+    pub fn give_back(&self, events: Vec<RawEvent>) {
+        let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        pending.splice(0..0, events);
+    }
+
     pub fn held_at_open(&self) -> &[Btn] {
         &self.held
     }
