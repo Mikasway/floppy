@@ -29,6 +29,7 @@ fn every_platform_is_a_shelf_of_its_own() {
             Platform::Dc,
             Platform::Psp,
             Platform::NeoGeo,
+            Platform::Tic80,
             Platform::Port,
         ]
     );
@@ -112,6 +113,7 @@ fn nds_is_a_platform_with_its_own_folder() {
             Platform::Dc,
             Platform::Psp,
             Platform::NeoGeo,
+            Platform::Tic80,
             Platform::Port,
         ]
     );

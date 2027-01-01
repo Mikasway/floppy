@@ -10,13 +10,14 @@ mod picture;
 mod raster;
 
 use common::{app_booting_at, app_playing_in, through, tmp_root_with_carts, CLOCK_IS_SET};
-use picture::{dress, save_png, shoot};
+use picture::{dress, save_png, shoot, up};
 use raster::Raster;
 use slot::app::App;
 use slot_gfx::Draw;
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Language, Platform, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
+use slot_ui::{quick_hollow_face, QuickRow};
 
 fn drawn(a: &mut App, r: &mut Raster, size: (u32, u32), name: &str) -> Vec<Draw> {
     for _ in 0..60 {
@@ -72,10 +73,13 @@ fn tic80_has_its_shelf_of_cases_and_the_same_menu() {
             assert!(out.iter().any(|d| matches!(d, Draw::Tex { tex, .. } if cases.contains(tex))), "no case");
 
             let mut a = app_playing_in(d.path(), "Meteor Garden");
+            a.set_core(slot_store::Core::Tic80);
             a.set_panel(size);
             set_lang(lang);
             let mut r = Raster::new();
             dress(&mut a, &mut r, size, true);
+            let off = QuickRow::CAN_BE_OFF.map(|row| (row, up(&mut r, quick_hollow_face(row))));
+            a.set_hollow_faces(off.to_vec());
             a.apply(Action::QuickMenu);
             drawn(&mut a, &mut r, size, &format!("menu-{tag}"));
             assert!(a.in_game_menu().is_some());

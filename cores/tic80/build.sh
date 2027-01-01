@@ -69,6 +69,9 @@ BUILD="$SRC/build/floppy"
 SOURCE_DATE_EPOCH=$(git -C src log -1 --format=%ct)
 export SOURCE_DATE_EPOCH
 
+HERE=$(pwd -W 2> /dev/null || pwd)
+# After TIC-80's own -flto, whose link takes a quarter of an hour and fails for Windows.
+OPT="-O2 -DNDEBUG -fno-lto"
 cat > toolchain.cmake << CMAKE
 set(CMAKE_SYSTEM_NAME $SYSTEM)
 set(CMAKE_SYSTEM_PROCESSOR ${TARGET%%-*})
@@ -80,13 +83,21 @@ set(CMAKE_AR "$ZIG")
 set(CMAKE_RANLIB "$ZIG")
 foreach(l C CXX)
 	set(CMAKE_\${l}_FLAGS_INIT "$CPU -fno-sanitize=undefined -Wno-date-time -ffile-prefix-map=$SRC=.")
-	set(CMAKE_\${l}_ARCHIVE_CREATE "<CMAKE_AR> ar qc <TARGET> <OBJECTS>")
-	set(CMAKE_\${l}_ARCHIVE_APPEND "<CMAKE_AR> ar q <TARGET> <OBJECTS>")
-	set(CMAKE_\${l}_ARCHIVE_FINISH "<CMAKE_RANLIB> ranlib <TARGET>")
+endforeach()
+set(CMAKE_USER_MAKE_RULES_OVERRIDE "$HERE/rules.cmake")
+CMAKE
+# zig's ar and ranlib are words after its name; CMake's own rules for Windows would be read over
+# these in the toolchain file.
+cat > rules.cmake << 'CMAKE'
+foreach(l C CXX)
+	set(CMAKE_${l}_ARCHIVE_CREATE "<CMAKE_AR> ar qc <TARGET> <OBJECTS>")
+	set(CMAKE_${l}_ARCHIVE_APPEND "<CMAKE_AR> ar q <TARGET> <OBJECTS>")
+	set(CMAKE_${l}_ARCHIVE_FINISH "<CMAKE_RANLIB> ranlib <TARGET>")
 endforeach()
 CMAKE
 rm -rf "$BUILD"
-cmake -S "$SRC" -B "$BUILD" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$(pwd -W 2> /dev/null || pwd)/toolchain.cmake" \
+cmake -S "$SRC" -B "$BUILD" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$HERE/toolchain.cmake" \
+	-DCMAKE_C_FLAGS_RELEASE="$OPT" -DCMAKE_CXX_FLAGS_RELEASE="$OPT" \
 	-DCMAKE_BUILD_TYPE=Release -DBUILD_LIBRETRO=ON -DBUILD_SOKOL=OFF -DBUILD_SDL=OFF \
 	-DBUILD_TOOLS=OFF -DBUILD_EDITORS=OFF -DBUILD_SURF=OFF \
 	-DBUILD_WITH_ALL=ON -DBUILD_WITH_RUBY=OFF -DBUILD_WITH_JANET=OFF \

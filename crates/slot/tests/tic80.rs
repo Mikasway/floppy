@@ -8,7 +8,7 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use common::{app_playing_in, tmp_root_with_carts};
+use common::{app_playing_in, clocked, tmp_root_with_carts};
 use slot::app::Phase;
 use slot::audio::StubSink;
 use slot::emu::CoreState;
@@ -81,9 +81,11 @@ fn a_cartridge_runs_whole_and_plays_its_buttons() {
         core.run_frame(ButtonMask::default());
     }
     // Without the border: three times as large fills a 720-wide screen.
-    assert_eq!(core.video_size(), (240, 136));
-    let lit = core.video_xrgb8888()[..240 * 136 * 4].chunks(4).filter(|p| p[..3] != [0, 0, 0]).count();
-    assert_eq!(lit, 240 * 136, "a part of the picture is black");
+    let (w, h, black) = slot_retro::hires_latest(&mut 0, |w, h, picture| {
+        (w, h, picture.chunks(4).filter(|p| p[..3] == [0, 0, 0]).count())
+    })
+    .expect("a picture for the video pass");
+    assert_eq!((w, h, black), (240, 136, 0));
     assert!(!core.take_audio().is_empty());
     let save = core.save_ram().expect("its persistent memory");
     assert_eq!((save.len(), numbers(&save)), (1024, (1, 0)));
@@ -165,6 +167,7 @@ fn a_game_keeps_its_memory_on_the_card_and_closes_by_itself() {
     let Some(path) = core() else { return };
     let _alone = common::core_lock();
     let d = tmp_root_with_carts(&[]);
+    clocked(d.path());
     let put = |to: &str, bytes: &[u8]| {
         let to = d.path().join(to);
         std::fs::create_dir_all(to.parent().unwrap()).unwrap();
@@ -189,10 +192,10 @@ fn a_game_keeps_its_memory_on_the_card_and_closes_by_itself() {
         });
         // Our Y is TIC-80's X.
         now += 16;
-        s.feed([RawEvent::Down(Btn::Y)].into_iter(), now);
+        s.feed([RawEvent::Down(Btn::Y)], now);
         until(&mut s, &mut now, "back on the shelf", |s| matches!(s.app().phase(), Phase::Shelf));
         now += 16;
-        s.feed([RawEvent::Up(Btn::Y)].into_iter(), now);
+        s.feed([RawEvent::Up(Btn::Y)], now);
         until(&mut s, &mut now, "saved", |_| {
             std::fs::read(&sav).is_ok_and(|save| numbers(&save).0 == start)
         });
@@ -207,6 +210,7 @@ fn its_menu_is_the_others_without_states() {
     std::fs::create_dir_all(game.parent().unwrap()).unwrap();
     std::fs::write(&game, cart(COUNTS)).unwrap();
     let mut a = app_playing_in(d.path(), "Jeu");
+    a.set_core(Core::Tic80);
     assert_eq!(a.playing_platform(), Platform::Tic80);
     a.apply(Action::QuickMenu);
     assert_eq!(QuickRow::Resume.shown(&a.in_game_hidden()), QuickRow::PLAY);

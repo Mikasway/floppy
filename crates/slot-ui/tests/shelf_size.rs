@@ -15,7 +15,7 @@ const SCREENS: [Canvas; 3] = [
     Canvas { w: 720.0, h: 720.0 },
 ];
 
-const CONSOLES: [Platform; 14] = [
+const CONSOLES: [Platform; 15] = [
     Platform::Gba,
     Platform::Gbav,
     Platform::Gb,
