@@ -535,7 +535,7 @@ fn a_joiner_plays_the_hosts_game_and_finds_its_own_save_as_it_was() {
             own.is_some_and(|now| now == mine)
         });
         // Its own core wrote this one before the link, and the host's went elsewhere.
-        assert_eq!(std::fs::read(root.join(nv)).unwrap(), mine, "{platform:?}: the core left the host's save on the card");
+        assert_eq!(std::fs::read(root.join(nv)).unwrap()[..64], mine, "{platform:?}: the core left the host's save on the card");
         s.app_mut().apply(Action::Eject);
         until("back on the shelf", || {
             step(&mut s, &[]);

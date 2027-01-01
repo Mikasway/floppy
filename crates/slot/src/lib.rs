@@ -50,6 +50,8 @@ mod cart_workers_tests;
 pub mod copies_screen;
 pub mod copies_screen_face;
 pub mod core;
+pub mod core_file;
+pub mod core_save;
 pub mod core_picker;
 pub mod cpu_boost;
 #[cfg(unix)]
@@ -122,7 +124,6 @@ mod custom_theme;
 mod nas;
 pub mod overlay;
 pub mod own_saves;
-pub mod romset_save;
 pub mod pacer;
 pub mod panel_turn;
 pub mod patch;

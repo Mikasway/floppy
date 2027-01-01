@@ -12,6 +12,7 @@ use sha2::{Digest, Sha256};
 use slot_store::{atomic_write, Core, Platform};
 
 use crate::card_here::{known_id, same, serial, Here, Marks, Same, Serial, When, CARD_ID};
+use crate::core_file::CoreFile;
 use crate::save_backup;
 use crate::server::space::{space, Measure};
 use crate::sync::proto;
@@ -55,9 +56,18 @@ const NO_NAME: &str = "-";
 const EXT: &str = "save";
 /// For [`Kind::Unseen`]: a slot from before it leaves that file alone.
 const EXT_UNSEEN: &str = "unseen";
-/// For [`Kind::Romset`], left alone in the same way: it would go in another file.
-const EXT_ROMSET: &str = "romset";
-const ASIDE_ROMSET: &str = "aside-romset";
+
+/// What the files of [`Kind::Own`] and [`Kind::AsideOwn`] say they are. The first ends their name
+/// too: a slot from before one leaves it alone, that would go in another file.
+fn own_words(file: CoreFile) -> (&'static str, &'static str) {
+    match file {
+        CoreFile::Romset => ("romset", "aside-romset"),
+        CoreFile::Cabinet => ("neo-nv", "aside-neo-nv"),
+        CoreFile::Cartridge => ("neo-srm", "aside-neo-srm"),
+        CoreFile::MemoryCard => ("neo-mcr", "aside-neo-mcr"),
+    }
+}
+
 /// What a file that does not read back becomes, for whoever comes looking, and how many stay.
 const DAMAGED: &str = "damaged";
 const DAMAGED_MAX: usize = 4;
@@ -69,11 +79,11 @@ pub enum Kind {
     Sav,
     /// The resume state of one core.
     Resume(Core),
-    /// The save of a Neo Geo romset, in the shape FinalBurn Neo gives it.
-    Romset,
+    /// The save a core keeps in a file of its own.
+    Own(CoreFile),
     /// A save that gave way to the card's, to be copied to `Backups/saves`.
     Aside,
-    AsideRomset,
+    AsideOwn(CoreFile),
     /// A resume state of one core that did, for the same place.
     AsideState(Core),
     /// Nothing but a word: the card's resume state of one core is to be copied before anything
@@ -83,13 +93,13 @@ pub enum Kind {
 
 impl Kind {
     fn is_state(self) -> bool {
-        !matches!(self, Kind::Sav | Kind::Romset | Kind::Aside | Kind::AsideRomset)
+        !matches!(self, Kind::Sav | Kind::Own(_) | Kind::Aside | Kind::AsideOwn(_))
     }
 
     fn ext(self) -> &'static str {
         match self {
             Kind::Unseen(_) => EXT_UNSEEN,
-            Kind::Romset | Kind::AsideRomset => EXT_ROMSET,
+            Kind::Own(file) | Kind::AsideOwn(file) => own_words(file).0,
             _ => EXT,
         }
     }
@@ -97,7 +107,7 @@ impl Kind {
     /// The save it is, or goes with, as the alarm names it.
     fn file(self, stem: &str) -> String {
         match self {
-            Kind::Romset | Kind::AsideRomset => format!("{stem}.fs"),
+            Kind::Own(file) | Kind::AsideOwn(file) => format!("{stem}.{}", file.end()),
             _ => format!("{stem}.sav"),
         }
     }
@@ -181,7 +191,7 @@ impl OnDisk {
             what: what_of(kept),
             words: words(kept),
             state: matches!(kept.kind, Kind::Resume(_) | Kind::AsideState(_)),
-            on_card: matches!(kept.kind, Kind::Sav | Kind::Romset | Kind::Resume(_)).then(|| place_of(kept)),
+            on_card: matches!(kept.kind, Kind::Sav | Kind::Own(_) | Kind::Resume(_)).then(|| place_of(kept)),
             bytes: kept.bytes.clone(),
             doubt: false,
         }
@@ -305,7 +315,7 @@ impl Shelter {
         let Some(marks) = shelter.here.as_ref().map(|here| here.marks().clone()) else {
             // Nothing is read, moved or let go: the card may be back at the next start.
             let waits = |e: std::fs::DirEntry| {
-                e.path().extension().is_some_and(|e| e == EXT || e == EXT_ROMSET)
+                e.path().extension().is_some_and(|e| e == EXT || is_own(e))
             };
             if std::fs::read_dir(dir).is_ok_and(|mut d| d.any(|e| e.is_ok_and(waits))) {
                 out.miss(None, "card error");
@@ -331,7 +341,7 @@ impl Shelter {
         };
         let (mut found, mut whole) = (Vec::new(), true);
         for path in &paths {
-            let ours = |e: &std::ffi::OsStr| e == EXT || e == EXT_ROMSET || e == EXT_UNSEEN;
+            let ours = |e: &std::ffi::OsStr| e == EXT || is_own(e) || e == EXT_UNSEEN;
             if path.extension().is_some_and(ours) {
                 match shelter.read(path, &mut out) {
                     Some(file) => found.push(file),
@@ -818,7 +828,7 @@ fn place_of(kept: &Kept) -> String {
             kept.stem
         ),
         Kind::Sav | Kind::Aside => crate::persist::sav_name(kept.platform, &kept.stem),
-        Kind::Romset | Kind::AsideRomset => crate::persist::romset_name(&kept.stem),
+        Kind::Own(file) | Kind::AsideOwn(file) => file.name(&kept.stem),
     }
 }
 
@@ -846,7 +856,7 @@ fn key_of(card: &Marks) -> String {
 
 fn hashed(card: &str, kept: &Kept) -> String {
     let mut of = name_hash(card, kept.kind, kept.platform, &kept.stem);
-    if matches!(kept.kind, Kind::Aside | Kind::AsideRomset | Kind::AsideState(_)) {
+    if matches!(kept.kind, Kind::Aside | Kind::AsideOwn(_) | Kind::AsideState(_)) {
         of.update(print(&kept.bytes));
     }
     format!("{}.{}", &proto::hex(&of.finalize())[..32], kept.kind.ext())
@@ -865,8 +875,8 @@ fn name_hash(card: &str, kind: Kind, platform: Platform, stem: &str) -> Sha256 {
 fn kind_words(kind: Kind) -> (&'static str, &'static str) {
     match kind {
         Kind::Sav => ("sav", "-"),
-        Kind::Romset => (EXT_ROMSET, "-"),
-        Kind::AsideRomset => (ASIDE_ROMSET, "-"),
+        Kind::Own(file) => (own_words(file).0, "-"),
+        Kind::AsideOwn(file) => (own_words(file).1, "-"),
         Kind::Resume(core) => ("resume", core.as_str()),
         Kind::Aside => ("aside", "-"),
         Kind::AsideState(core) => (ASIDE_STATE, core.as_str()),
@@ -956,11 +966,9 @@ fn parse(file: &[u8]) -> Option<(Marks, Vec<String>, Kept)> {
         "sav" => Kind::Sav,
         "resume" => Kind::Resume(Core::parse(core)?),
         "aside" => Kind::Aside,
-        EXT_ROMSET => Kind::Romset,
-        ASIDE_ROMSET => Kind::AsideRomset,
         ASIDE_STATE => Kind::AsideState(Core::parse(core)?),
         UNSEEN => Kind::Unseen(Core::parse(core)?),
-        _ => return None,
+        word => own_kind(word)?,
     };
     let system = field("system")?;
     let platform = Platform::ALL.into_iter().find(|p| p.dir_name() == system)?;
@@ -992,12 +1000,24 @@ fn parse(file: &[u8]) -> Option<(Marks, Vec<String>, Kept)> {
     Some((Marks { name, serial }, copied, kept))
 }
 
+fn own_kind(word: &str) -> Option<Kind> {
+    CoreFile::ALL.into_iter().find_map(|file| match own_words(file) {
+        (own, _) if own == word => Some(Kind::Own(file)),
+        (_, aside) if aside == word => Some(Kind::AsideOwn(file)),
+        _ => None,
+    })
+}
+
+fn is_own(ext: &std::ffi::OsStr) -> bool {
+    CoreFile::ALL.into_iter().any(|file| ext == own_words(file).0)
+}
+
 /// The game a damaged file still names.
 fn said_name(file: &[u8]) -> Option<String> {
     let head = String::from_utf8_lossy(&file[..file.len().min(2048)]).into_owned();
     let stem = head.lines().find_map(|l| l.strip_prefix("stem "))?;
-    let romset = head.lines().any(|l| l == "kind romset" || l == "kind aside-romset");
-    let kind = if romset { Kind::Romset } else { Kind::Sav };
+    let kind = head.lines().find_map(|l| own_kind(l.strip_prefix("kind ")?));
+    let kind = kind.unwrap_or(Kind::Sav);
     (!stem.is_empty() && !stem.contains(char::REPLACEMENT_CHARACTER)).then(|| kind.file(stem))
 }
 

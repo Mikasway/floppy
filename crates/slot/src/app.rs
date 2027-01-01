@@ -33,6 +33,7 @@ use crate::ble::{Ble, BleWant, Heard};
 use crate::collection_shelves::collection_key;
 use crate::copies_screen::CopiesScreen;
 use crate::core_picker::{Chip, CorePicker, Outcome, Press};
+use crate::core_file::CoreFile;
 use crate::status_list::{Mark, StatusList};
 use crate::empty_shelf::EmptyShelf;
 use crate::fetch_art::{
@@ -1084,7 +1085,7 @@ pub struct App {
     reading: Option<std::thread::JoinHandle<()>>,
     eject_write: Option<std::thread::JoinHandle<bool>>,
     /// What a core saved as it closed: written once the eject is, that has an older one.
-    romset_left: Option<Job>,
+    core_save_left: Vec<(CoreFile, Job)>,
     two_panels: bool,
     bottom_lit: Option<bool>,
     box_art: Option<BoxArtFaces>,
@@ -1780,7 +1781,7 @@ impl App {
             read_again_at: 0,
             reading: None,
             eject_write: None,
-            romset_left: None,
+            core_save_left: Vec::new(),
             two_panels: false,
             bottom_lit: None,
             box_art: None,
@@ -6950,12 +6951,18 @@ impl App {
     }
 
     /// The save the game being opened starts from, `None` when the card has one it cannot give.
-    pub fn sav_read(&self, read: std::io::Result<Option<Vec<u8>>>) -> Option<Option<Vec<u8>>> {
+    pub fn sav_read(
+        &self,
+        file: Option<CoreFile>,
+        read: std::io::Result<Option<Vec<u8>>>,
+    ) -> Option<Option<Vec<u8>>> {
         if let (Some(root), Some(cart)) = (&self.root, self.seated_cart()) {
             let what = read.as_ref().map(|_| ());
-            match self.core {
-                Core::Fbneo => self.held_saves.read_romset(root, &cart.stem, what, &self.card_writes),
-                _ => self
+            match file {
+                Some(file) => self
+                    .held_saves
+                    .read_core_file(root, file, &cart.stem, what, &self.card_writes),
+                None => self
                     .held_saves
                     .read_sav(root, cart.platform, &cart.stem, what, &self.card_writes),
             }
@@ -10626,7 +10633,7 @@ impl App {
         }
         self.settle_loading_mark();
         self.take_pending_save(false);
-        self.write_romset_left();
+        self.write_core_save_left();
         if self.session_start.settle(false) {
             self.has_states = !self.album_entries().is_empty();
         }
@@ -17051,7 +17058,7 @@ impl App {
         }
         // A save still to be written is newer than the one the card would give.
         let written = self.eject_write.is_none()
-            && self.romset_left.is_none()
+            && self.core_save_left.is_empty()
             && self.pending_save.is_none()
             && self.held_saves.is_empty();
         if now >= self.romm_saves_at && written {
@@ -18903,34 +18910,39 @@ impl App {
         self.state_writer.flush();
         self.shot_writer.flush();
         self.take_pending_save(true);
-        if let Some(job) = self.romset_left.take() {
-            self.held_saves.write_closed(job, &self.card_writes);
+        for (file, job) in std::mem::take(&mut self.core_save_left) {
+            self.held_saves.write_closed(file, job, &self.card_writes);
         }
     }
 
-    /// The core of the romset `stem` is closed, and saved this as it did.
-    pub fn romset_left(&mut self, stem: String, sav: Vec<u8>) {
-        self.romset_left = self.root.clone().map(|root| Job {
+    /// The core of the game `stem` is closed, and saved this in `file` as it did.
+    pub fn core_save_left(&mut self, file: CoreFile, stem: String, sav: Vec<u8>) {
+        let Some(root) = self.root.clone() else {
+            return;
+        };
+        let job = Job {
             root,
-            platform: Platform::NeoGeo,
-            core: Core::Fbneo,
+            platform: file.platform(),
+            core: file.core(),
             stem,
             sav: Some(sav),
             resume: Resume::Keep,
             verb: "core closed",
-        });
+        };
+        self.core_save_left.push((file, job));
     }
 
-    fn write_romset_left(&mut self) {
-        if self.eject_write.is_some() || self.pending_save.is_some() {
+    fn write_core_save_left(&mut self) {
+        let busy = self.eject_write.is_some() || self.pending_save.is_some();
+        if busy || self.core_save_left.is_empty() {
             return;
         }
-        let Some(job) = self.romset_left.take() else {
-            return;
-        };
+        let left = std::mem::take(&mut self.core_save_left);
         let (held, card) = (self.held_saves.clone(), self.card_writes.clone());
         self.save_on_a_thread(move || {
-            held.write_closed(job, &card);
+            for (file, job) in left {
+                held.write_closed(file, job, &card);
+            }
             SaveTurn::Other
         });
     }
@@ -19164,11 +19176,11 @@ impl App {
     }
 
     /// The save the card gave for the game being opened.
-    pub fn saw_save(&self, sav: Option<&[u8]>) {
+    pub fn saw_save(&self, file: Option<CoreFile>, sav: Option<&[u8]>) {
         if let Some(cart) = self.seated_cart() {
-            match self.core {
-                Core::Fbneo => self.held_saves.saw_romset(&cart.stem, sav),
-                _ => self.held_saves.saw(cart.platform, &cart.stem, sav),
+            match file {
+                Some(file) => self.held_saves.saw_core_file(file, &cart.stem, sav),
+                None => self.held_saves.saw(cart.platform, &cart.stem, sav),
             }
         }
     }
@@ -19178,9 +19190,9 @@ impl App {
         self.held_saves.sav(platform, stem, &self.card_writes)
     }
 
-    /// [`Self::held_sav`] for a Neo Geo romset.
-    pub fn held_romset(&self, stem: &str) -> Option<Vec<u8>> {
-        self.held_saves.romset(stem, &self.card_writes)
+    /// [`Self::held_sav`] for a file a core keeps by itself.
+    pub fn held_core_file(&self, file: CoreFile, stem: &str) -> Option<Vec<u8>> {
+        self.held_saves.core_file(file, stem, &self.card_writes)
     }
 
     pub fn held_resume(&self, platform: Platform, core: Core, stem: &str) -> Option<Vec<u8>> {
