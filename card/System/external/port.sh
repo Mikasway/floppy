@@ -6,7 +6,7 @@
 #   Games/PORTS/<title>.port   one line, the game's id
 #   Games/PORTS/<id>/          its files, gptokeyb (the pad as a keyboard) and defaults/, what its
 #                              data folder holds when it starts
-#   Saves/PORTS/<id>/          its settings
+#   Saves/PORTS/<id>/          its settings, for a game that does not keep them among its files
 #
 # The id is only compared with the list below: nothing read from the card is run or used as a
 # path. crates/slot-store/src/port.rs holds the same list, and the files each game needs.
@@ -21,6 +21,9 @@ RMMOD="${AGS_RMMOD:-rmmod}"
 POWEROFF="${AGS_POWEROFF:-poweroff}"
 SLEEP="${AGS_SLEEP:-sleep}"
 LOADER="${AGS_LOADER:-}"
+RFKILL="${AGS_RFKILL:-rfkill}"
+RFKILL_SYS="${AGS_RFKILL_SYS:-/sys/class/rfkill}"
+NET="${AGS_NET_SYS:-/sys/class/net}"
 # As slot does (BATTERY_CRITICAL), which is not running to do it. Looked at every ten seconds.
 CRITICAL="${AGS_PORT_CRITICAL:-5}"
 
@@ -29,10 +32,22 @@ say() { echo "$(date '+%F %T') port: $*"; }
 id=
 IFS= read -r id < "$1"
 id="$(printf %s "$id" | tr -d '\r')"
+# The console's buttons, as in psp.sh.
+face="a:b1,b:b0,x:b2,y:b3"
+offline=
 case "$id" in
 blobbyvolley2)
 	game=blobby.aarch64 keys=blobby.gptk
 	settings="blobby/config.xml blobby/inputconfig.xml"
+	;;
+PocketMortysTE)
+	# Closed, and it looks for an update of itself: it reaches nobody. Its saves are in its own data/.
+	offline=1
+	game=launch.sh pad_for=ua_host keys=exit-hotkey.ini settings=
+	face="a:b0,b:b1,x:b3,y:b2"
+	# No multiplayer button, which would have no network. With any NP_CPU but "desempenho", launch.sh
+	# becomes the game: told to stop, it does not leave it behind.
+	export UA_PM241_MP=0 NP_CPU=normal NP_LOG_PADRAO=1
 	;;
 *)
 	say "not a game Floppy knows: $1"
@@ -154,8 +169,7 @@ ln -sf "$SYS/PPSSPP/lib/libSDL2-2.0.so.0" "$RUN/lib/libSDL2-2.0.so.0" || exit 1
 LIBS="$DIR/libs:$DIR/gl4es:$RUN/lib"
 # gl4es: the game's OpenGL 2.1 on the console's OpenGL ES 2, drawn on the framebuffer.
 export LIBGL_ES=2 LIBGL_GL=21 LIBGL_FB=2
-# The console's buttons, as in psp.sh.
-export SDL_GAMECONTROLLERCONFIG="19000000010000000100000000010000,ANBERNIC-keys,platform:Linux,a:b1,b:b0,x:b2,y:b3,back:b6,guide:b8,start:b7,leftstick:b9,rightstick:b12,leftshoulder:b4,rightshoulder:b5,dpup:h0.1,dpleft:h0.8,dpdown:h0.4,dpright:h0.2,leftx:a0,lefty:a1,rightx:a2,righty:a3,lefttrigger:b10,righttrigger:b11,"
+export SDL_GAMECONTROLLERCONFIG="19000000010000000100000000010000,ANBERNIC-keys,platform:Linux,$face,back:b6,guide:b8,start:b7,leftstick:b9,rightstick:b12,leftshoulder:b4,rightshoulder:b5,dpup:h0.1,dpleft:h0.8,dpdown:h0.4,dpright:h0.2,leftx:a0,lefty:a1,rightx:a2,righty:a3,lefttrigger:b10,righttrigger:b11,"
 
 # slot plays its own games with the mixer at the top and turns them down itself. What the mixer
 # was is kept in /run until it is put back: a script killed half-way does not lose it.
@@ -192,7 +206,7 @@ free_mixer() {
 # stops what brings WiFi up and looks whether it is over, for eight seconds at most: WiFi is not left to
 # come up after the game, and what is stuck in the driver, where KILL is not heard, is not waited for.
 lab=
-if [ -s "$SD/Config/ssh/authorized_keys" ] && [ -f "$SD/Config/wifi.conf" ] && [ -z "${AGS_NO_LAB:-}" ]; then
+if [ -z "$offline" ] && [ -s "$SD/Config/ssh/authorized_keys" ] && [ -f "$SD/Config/wifi.conf" ] && [ -z "${AGS_NO_LAB:-}" ]; then
 	(
 		read -r me _ < /proc/self/stat
 		mine() { grep -q "^PPid:[[:space:]]*$me\$" "/proc/$1/status" 2> /dev/null; }
@@ -216,6 +230,27 @@ if [ -s "$SD/Config/ssh/authorized_keys" ] && [ -f "$SD/Config/wifi.conf" ] && [
 	) &
 	lab=$!
 fi
+
+# An offline game: the radio is off before it starts, and nothing here turns it on. `radio` says it is to
+# be put back; slot, which brings WiFi up again on the shelf, does so too if this script is killed.
+radio=
+blocked() {
+	for r in "$RFKILL_SYS"/*; do
+		[ "$(cat "$r/type" 2> /dev/null)" = wlan ] && [ "$(cat "$r/soft" 2> /dev/null)" = 1 ] && return 0
+	done
+	return 1
+}
+# WiFi, or a network cable on USB.
+networked() { grep -qx up "$NET"/*/operstate 2> /dev/null; }
+silence() {
+	blocked || radio=1
+	sh "$SYS/slotlink.sh" wifi off > /dev/null 2>&1
+	for _ in 1 2 3 4 5; do
+		networked || return 0
+		$SLEEP 1
+	done
+	return 1
+}
 
 pad=
 vol=
@@ -262,6 +297,7 @@ clean() {
 		wait "$lab" 2> /dev/null
 		sh "$SYS/slotlink.sh" wifi stop > /dev/null 2>&1
 	fi
+	[ -z "$radio" ] || $RFKILL unblock wifi || say "could not put the radio back"
 }
 trap 'clean; exit 1' HUP INT TERM
 trap clean EXIT
@@ -293,10 +329,14 @@ power_off() {
 }
 
 rm -f "$RUN/empty"
+if [ -n "$offline" ] && ! silence; then
+	say "$id: the network is still up, it does not start"
+	exit 1
+fi
 free_mixer
 quiet
 say "$id"
-LD_LIBRARY_PATH="$LIBS" $LOADER ./gptokeyb -1 "$game" -c "$DIR/$keys" &
+LD_LIBRARY_PATH="$LIBS" $LOADER ./gptokeyb -1 "${pad_for:-$game}" -c "$DIR/$keys" &
 pad=$!
 LD_LIBRARY_PATH="$LIBS" $LOADER "./$game" &
 played=$!
