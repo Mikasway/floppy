@@ -52,6 +52,7 @@ pub fn console_for(platform: Platform) -> Option<u32> {
         #[cfg(feature = "nds")]
         Platform::Nds => Some(18),
         Platform::Dc => Some(40),
+        Platform::Psp => Some(41),
         _ => None,
     }
 }
@@ -255,6 +256,13 @@ pub(crate) fn content_hash(path: &Path, console: u32) -> Result<String, String> 
         12 => return crate::disc_hash::playstation(path),
         18 => return crate::ds_hash::hash(path),
         40 => return crate::disc_hash::dreamcast(path),
+        // A .pbp is hashed whole, as far as rcheevos reads a file.
+        41 if crate::disc::has_ext(path, "pbp") => {
+            crate::disc::regular(path)?;
+            let file = std::fs::File::open(path).map_err(|_| "Cannot open ROM")?;
+            return digest(&mut file.take(MAX_ROM), 0);
+        }
+        41 => return crate::disc_hash::psp(path),
         _ => {}
     }
     let size = path
@@ -403,7 +411,7 @@ mod tests {
         assert_eq!(console_for(Platform::Snes), Some(3));
         assert_eq!(console_for(Platform::NeoGeo), Some(27));
         assert_eq!(console_for(Platform::Ps1), Some(12));
-        assert_eq!(console_for(Platform::Psp), None);
+        assert_eq!(console_for(Platform::Psp), Some(41));
         #[cfg(feature = "nds")]
         assert_eq!(console_for(Platform::Nds), Some(18));
         assert_eq!(console_for(Platform::Dc), Some(40));

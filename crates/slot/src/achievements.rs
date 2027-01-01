@@ -124,6 +124,19 @@ impl Achievements {
         self.service = Some(Service::start(root.to_path_buf(), version));
     }
 
+    /// Leaves in `run` the achievements of a game handed over to PPSSPP, for psp.sh: nothing of the
+    /// account is in it. Without them the game plays the same, and earns nothing.
+    pub fn leave(&self, run: &Path, rom: &Path) {
+        let to = run.join("slot-achievements");
+        let _ = std::fs::remove_file(&to);
+        let Some(text) = self.service.as_ref().and_then(|service| service.outside(rom)) else {
+            return;
+        };
+        if let Err(e) = crate::loading_mark::write_new(&to, text) {
+            eprintln!("slot: psp: no achievements for this game: {e}");
+        }
+    }
+
     pub fn service(&self) -> Option<&Service> {
         self.service.as_ref()
     }
@@ -376,7 +389,8 @@ mod tests {
             let ds = cart(Platform::Nds, "DS");
             assert_eq!(followed(&ds, true, None), Some((18, ds.rom.clone())));
         }
-        assert_eq!(followed(&cart(Platform::Psp, "Emerald"), true, None), None);
+        let umd = cart(Platform::Psp, "Emerald");
+        assert_eq!(followed(&umd, true, None), Some((41, umd.rom.clone())));
         assert_eq!(followed(&cart(Platform::Gbav, "Emerald [FR]"), true, None), None);
     }
 

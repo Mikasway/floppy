@@ -1,5 +1,5 @@
-//! The cores that write their saves on the card by themselves (Neo Geo, Famicom disks, DS on
-//! melonDS), and a card that refuses: said once before the game, and again once the core is closed.
+//! The cores that write their saves on the card by themselves (Famicom disks, DS on melonDS),
+//! and a card that refuses: said once before the game, and again once the core is closed.
 mod common;
 
 use std::io::{Error, ErrorKind, Result};
@@ -34,12 +34,12 @@ fn disk(n: u8) -> Vec<u8> {
     out
 }
 
+#[cfg(feature = "nds")]
 fn plain(n: u8) -> Vec<u8> {
     vec![n; 512]
 }
 
 const OWN: &[Own] = &[
-    Own { stem: "Slug", save: "Saves/NEOGEO/Slug.nv", whole: plain },
     Own { stem: "Zelda", save: "Saves/Zelda.sav", whole: disk },
     #[cfg(feature = "nds")]
     Own { stem: "Mario", save: "Saves/NDS/Mario.sav", whole: plain },
@@ -212,7 +212,7 @@ fn a_game_whose_save_slot_writes_goes_in_on_a_full_card() {
     write_selected_core(card.root.path(), Platform::Nes, "Zelda", Core::Fceumm).unwrap();
     #[cfg(feature = "nds")]
     write_selected_core(card.root.path(), Platform::Nds, "Mario", Core::Dsperate).unwrap();
-    for stem in ["Metroid", "kof98", "Zelda", #[cfg(feature = "nds")] "Mario"] {
+    for stem in ["Metroid", "kof98", "Slug", "Zelda", #[cfg(feature = "nds")] "Mario"] {
         let mut a = card.boot(0);
         at(&mut a, stem);
         assert_eq!(asked(&mut a), None, "{stem}");
@@ -313,31 +313,6 @@ fn a_full_card_that_took_the_save_all_the_same_says_nothing() {
     }
 }
 
-/// One of the files of a Neo Geo cartridge is enough.
-#[test]
-fn every_file_of_a_neo_geo_cartridge_is_looked_at() {
-    let card = Card::new();
-    for end in ["nv", "srm", "mcr", "brm"] {
-        for other in ["nv", "srm", "mcr", "brm"] {
-            put(card.root.path(), &format!("Saves/NEOGEO/Slug.{other}"), &plain(1));
-        }
-        let a = card.played("Slug", None, || put(card.root.path(), &format!("Saves/NEOGEO/Slug.{end}"), &[2; 100]));
-        assert_eq!(said(&a), is("Slug", "card error"), "{end}");
-    }
-}
-
-/// The file that was there fits again; the new one beside it took what was left, or did not.
-#[test]
-fn a_new_file_beside_one_written_over_may_be_cut_on_a_full_card() {
-    let card = Card::new();
-    put(card.root.path(), "Saves/NEOGEO/Slug.nv", &plain(1));
-    let a = card.played("Slug", Some(no_room), || {
-        std::fs::write(card.file("Saves/NEOGEO/Slug.nv"), plain(2)).unwrap();
-        std::fs::write(card.file("Saves/NEOGEO/Slug.srm"), [2; 100]).unwrap();
-    });
-    assert_eq!(said(&a), is("Slug", "card full"));
-}
-
 /// The core had the game already and writes as it closes, played or not.
 #[test]
 fn a_game_taken_out_before_it_was_played_says_only_a_damaged_save() {
@@ -360,7 +335,7 @@ fn another_card_is_said_only_of_a_game_that_was_played() {
     let root = tempfile::tempdir().unwrap();
     for played in [true, false] {
         let mut door = slot::outside_saves::OutsideSaves::default();
-        door.begin(root.path(), Some(Writer::Geolith), "Slug");
+        door.begin(root.path(), Some(Writer::Nestopia), "Zelda");
         if !played {
             door.forget();
         }
@@ -376,18 +351,18 @@ fn what_a_core_writes_as_it_closes_is_looked_at() {
     let card = Card::new();
     let root = card.root.path();
     std::fs::create_dir_all(root.join("System")).unwrap();
-    let core = root.join(format!("System/geolith_libretro.{}", std::env::consts::DLL_EXTENSION));
+    let core = root.join(format!("System/nestopia_libretro.{}", std::env::consts::DLL_EXTENSION));
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/closing_core.rs");
     let built = std::process::Command::new("rustc")
         .args(["--edition", "2021", "--crate-type", "cdylib", "--crate-name", "closing", "-o"])
         .args([&core, &source])
         .status();
     assert!(built.expect("rustc").success());
-    put(root, "Saves/NEOGEO/Slug.nv", &plain(1));
+    put(root, "Saves/Zelda.sav", &disk(1));
     let state = SlotState { clock_set: true, language_picked: true, ..SlotState::default() };
     write_slot_state(root, &state).unwrap();
     let mut s = Session::boot_with(root.to_owned(), Box::new(StubSink::new()));
-    at(s.app_mut(), "Slug");
+    at(s.app_mut(), "Zelda");
     s.app_mut().apply(Action::Insert);
     let until = |s: &mut Session, what: &str, done: fn(&Session) -> bool| {
         let end = Instant::now() + Duration::from_secs(20);
@@ -398,10 +373,10 @@ fn what_a_core_writes_as_it_closes_is_looked_at() {
         }
     };
     until(&mut s, "played", |s| matches!(s.app().phase(), Phase::Playing { .. }));
-    assert_eq!(std::fs::read(card.file("Saves/NEOGEO/Slug.nv")).unwrap(), plain(1), "written too early");
+    assert_eq!(std::fs::read(card.file("Saves/Zelda.sav")).unwrap(), disk(1), "written too early");
     s.app_mut().apply(Action::Eject);
     until(&mut s, "back", |s| matches!(s.app().phase(), Phase::Shelf));
-    assert_eq!(std::fs::read(card.file("Saves/NEOGEO/Slug.nv")).unwrap(), [7; 16], "not written");
+    assert_eq!(std::fs::read(card.file("Saves/Zelda.sav")).unwrap(), b"UPS1 and no more", "not written");
     s.update(1.0 / 60.0);
-    assert_eq!(said(s.app()), is("Slug", "card error"));
+    assert_eq!(said(s.app()), is("Zelda", "card error"));
 }

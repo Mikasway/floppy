@@ -121,14 +121,17 @@ fn check(lang: Lang, light: bool, panel: (u32, u32), over_game: bool) -> Vec<u8>
             let tex = up(&mut r, face).0;
             a.set_guide_page_face(tex, view);
         }
-        let mut out = Vec::new();
-        for screen in [Screen::Top, Screen::Bottom] {
-            if out.is_empty() {
-                a.draw_screen(screen, &mut out);
+        // Of two screens, both: from the shelf the guide is on the bottom one.
+        let mut px = Vec::new();
+        for (screen, tag) in [(Screen::Top, ""), (Screen::Bottom, "-below")] {
+            let mut out = Vec::new();
+            a.draw_screen(screen, &mut out);
+            if !out.is_empty() {
+                let one = shoot(&mut r, &out, size);
+                save_png(&one, size, &format!("{name}{tag}-{what}"));
+                px.extend(one);
             }
         }
-        let px = shoot(&mut r, &out, size);
-        save_png(&px, size, &format!("{name}-{what}"));
         px
     };
 

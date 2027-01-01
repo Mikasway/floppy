@@ -13,7 +13,7 @@ use crate::{network, Control};
 
 /// Whether `console` is evaluated here instead of on snapshots of its memory.
 pub(crate) fn reads_in_place(console: u32) -> bool {
-    matches!(console, 12 | 18 | 40)
+    matches!(console, 12 | 18 | 40 | 41)
 }
 
 pub(crate) enum Order {

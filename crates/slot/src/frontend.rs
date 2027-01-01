@@ -1780,7 +1780,7 @@ impl Frontend {
 
     pub fn poweroff(&mut self) {
         self.session.close_audio();
-        self.session.close_romset();
+        self.session.close_core_save();
         self.session.app_mut().poweroff();
     }
 
@@ -1788,7 +1788,7 @@ impl Frontend {
         self.session.app_mut().end_server();
         self.session.app_mut().flush_resume();
         self.session.app_mut().rest_below();
-        self.session.close_romset();
+        self.session.close_core_save();
         self.session.app_mut().settle_saves();
         self.session.app_mut().clear_loading_mark();
     }
