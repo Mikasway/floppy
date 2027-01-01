@@ -101,6 +101,7 @@ fn screen_shows_the_palette_only_when_palettes_are_live() {
     let empty = [
         QuickRow::Screenshots,
         QuickRow::Booklet,
+        QuickRow::GameDescription,
         QuickRow::Achievements,
         QuickRow::UndoSave,
         QuickRow::UndoLoad,
@@ -112,10 +113,19 @@ fn screen_shows_the_palette_only_when_palettes_are_live() {
             &[
                 QuickRow::GameFraming,
                 QuickRow::RestoreGameScreen,
+                QuickRow::LocalLayout,
+                QuickRow::LocalSwitch,
+                QuickRow::LocalScale,
+                QuickRow::LocalTouch,
+                QuickRow::LocalStick,
+                QuickRow::LocalDrawing,
                 QuickRow::Disc,
+                QuickRow::PlayerOne,
+                QuickRow::PhonePad,
                 QuickRow::SnesCore,
                 QuickRow::NeoGeoBios,
                 QuickRow::NeoGeoRegion,
+                QuickRow::GameLanguage,
                 QuickRow::Palette,
                 QuickRow::Bezel,
                 QuickRow::Overlay,
@@ -134,10 +144,19 @@ fn screen_shows_the_palette_only_when_palettes_are_live() {
             &[
                 QuickRow::GameFraming,
                 QuickRow::RestoreGameScreen,
+                QuickRow::LocalLayout,
+                QuickRow::LocalSwitch,
+                QuickRow::LocalScale,
+                QuickRow::LocalTouch,
+                QuickRow::LocalStick,
+                QuickRow::LocalDrawing,
                 QuickRow::Disc,
+                QuickRow::PlayerOne,
+                QuickRow::PhonePad,
                 QuickRow::SnesCore,
                 QuickRow::NeoGeoBios,
                 QuickRow::NeoGeoRegion,
+                QuickRow::GameLanguage,
                 QuickRow::Bezel,
                 QuickRow::Overlay,
                 QuickRow::Scale,
@@ -720,6 +739,42 @@ fn the_pause_menu_slides_the_carousel_footer_up_and_back_down() {
             .any(|d| matches!(*d, Draw::Tex { tex, .. } if tex == CART)),
         "the footer stayed up after the menu closed"
     );
+}
+
+#[test]
+fn reduced_motion_opens_and_closes_the_pause_footer_in_one_frame() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let state = slot_store::SlotState {
+        cart: Some("Emerald".into()),
+        clock_set: true,
+        reduced_motion: true,
+        ..Default::default()
+    };
+    slot_store::write_slot_state(d.path(), &state).unwrap();
+    let mut a = App::boot(d.path());
+    a.on_core_ready();
+    frames(&mut a, 120);
+    assert!(matches!(a.phase(), Phase::Playing { .. }));
+    paint_carts(&mut a);
+    menu_faces(&mut a);
+
+    a.apply(Action::QuickMenu);
+    // The menu still waits for a possible second tap before it appears.
+    for _ in 0..20 {
+        frames(&mut a, 1);
+        if !legend_missing(&a, 403) {
+            break;
+        }
+    }
+    let open = cart_y(&a);
+    frames(&mut a, 30);
+    assert_eq!(cart_y(&a), open);
+
+    a.apply(Action::QuickMenu);
+    frames(&mut a, 1);
+    let mut out = Vec::new();
+    a.draw(&mut out);
+    assert!(!out.iter().any(|d| matches!(*d, Draw::Tex { tex, .. } if tex == CART)));
 }
 
 #[test]

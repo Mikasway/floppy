@@ -1,7 +1,10 @@
 #include "slot_ds.h"
+#include "drawing.h"
 
+#include "core/cheat/database.h"
 #include "core/host_cores.h"
 #include "core/input/input_log.h"
+#include "core/mem/bus.h"
 #include "core/nds.h"
 #include "core/state/state.h"
 #include "blip_buf/blip_buf.h"
@@ -16,6 +19,7 @@
 #include <unistd.h>
 #endif
 
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -37,6 +41,10 @@ struct slot_ds {
   ds::s16 last[2] = {0, 0};
   long emu_tid = 0;
   uint64_t frames = 0, placed_at = 0;
+  int drawing = -1;
+  ds::cheat::Code undo_drawing;
+  int stick_code = -1;
+  ds::s16 sticks[4] = {0, 0, 0, 0};
   ~slot_ds() {
     blip_delete(left);
     blip_delete(right);
@@ -103,6 +111,51 @@ bool boot(slot_ds* ds) {
   return true;
 }
 
+// One code for the game, still off: of those that aim with the second stick too, the first.
+void find_stick_code(slot_ds* ds, const ds::u8* header) {
+  ds::cheat::GameCheats analog, found;
+  std::string err;
+  if (!ds::cheat::load_analog_for_header("", header, analog, err) ||
+      !ds::cheat::merge_analog(found, std::move(analog), ds::cheat::header_checksum(header))) {
+    if (!err.empty()) std::fprintf(stderr, "slot_ds: stick code: %s\n", err.c_str());
+    return;
+  }
+  for (size_t i = 0; i < found.codes.size(); ++i) {
+    ds::cheat::Code& c = found.codes[i];
+    c.enabled = false;
+    if (c.analog && !c.is_note() && (ds->stick_code < 0 || (found.codes[ds->stick_code].analog_nub() && !c.analog_nub())))
+      ds->stick_code = static_cast<int>(i);
+  }
+  ds->nds.cheats.codes = std::move(found.codes);
+}
+
+void find_codes(slot_ds* ds) {
+  ds->stick_code = ds->drawing = -1;
+  ds->undo_drawing = {};
+  auto& cheats = ds->nds.cheats;
+  cheats.codes.clear();
+  cheats.forget_writes();
+  if (!ds->nds.cart) return;
+  ds::u8 header[512] = {};
+  ds->nds.cart->rom_read(0, header, sizeof header);
+  find_stick_code(ds, header);
+  ds::cheat::Code apply;
+  if (drawing_code(header, ds->nds.cart->source(), apply, ds->undo_drawing)) {
+    ds->drawing = static_cast<int>(cheats.codes.size());
+    cheats.codes.push_back(std::move(apply));
+  }
+}
+
+void sync_drawing(slot_ds* ds) {
+  if (ds->drawing < 0) return;
+  auto& cheats = ds->nds.cheats;
+  const auto& code = cheats.codes[ds->drawing];
+  cheats.run_code(ds->nds, code.enabled ? code : ds->undo_drawing);
+}
+
+// The stick's up is negative, the codes take the 3DS's, where up is positive.
+ds::s16 upwards(ds::s16 y) { return static_cast<ds::s16>(y == INT16_MIN ? INT16_MAX : -y); }
+
 void unpin_all() {
 #if defined(__linux__)
   cpu_set_t all;
@@ -163,9 +216,18 @@ slot_ds* slot_ds_open(const char* bios_dir) {
   return ds;
 }
 
+void slot_ds_set_language(slot_ds* ds, int language) {
+  if (!ds->nds.firmware_synthetic || language < 1 || language > 5) return;
+  ds::bios::UserSettings user;
+  user.language = static_cast<ds::u8>(language);
+  ds->nds.write_user_settings(ds::NDS::UserField::Language, user);
+}
+
 int slot_ds_load(slot_ds* ds, const char* rom) {
   ds->rom = rom ? rom : "";
-  return boot(ds) ? 0 : 1;
+  if (!boot(ds)) return 1;
+  find_codes(ds);
+  return 0;
 }
 
 void slot_ds_reset(slot_ds* ds) {
@@ -181,6 +243,10 @@ void slot_ds_run_frame(slot_ds* ds, uint16_t buttons, uint8_t touch_x, uint8_t t
   f.y = touch_y;
   f.down = touch_down != 0;
   f.lid = lid_shut != 0;
+  f.cpad_x = ds->sticks[0];
+  f.cpad_y = upwards(ds->sticks[1]);
+  f.cstick_x = ds->sticks[2];
+  f.cstick_y = upwards(ds->sticks[3]);
   ds::input::apply(ds->nds, f);
   place_threads(ds);
   ++ds->frames;
@@ -198,6 +264,49 @@ size_t slot_ds_take_audio(slot_ds* ds, int16_t* dst, size_t max_frames) {
   const int got = blip_read_samples(ds->left, dst, want, 1);
   blip_read_samples(ds->right, dst + 1, got, 1);
   return static_cast<size_t>(got);
+}
+
+const uint8_t* slot_ds_ram(slot_ds* ds, int part, size_t* n) {
+  ds::mem::Bus& bus = ds->nds.bus;
+  switch (part) {
+    case 0: *n = ds::mem::Bus::MAIN_RAM_SIZE; return bus.main_ram.get();
+    case 1: *n = ds::mem::Bus::DTCM_SIZE; return bus.dtcm.get();
+    default: *n = 0; return nullptr;
+  }
+}
+
+int slot_ds_drawing_code(slot_ds* ds) {
+  return ds->drawing >= 0;
+}
+
+void slot_ds_set_drawing_code(slot_ds* ds, int on) {
+  if (ds->drawing < 0) return;
+  auto& code = ds->nds.cheats.codes[ds->drawing];
+  if (code.enabled == (on != 0)) return;
+  code.enabled = on != 0;
+  sync_drawing(ds);
+}
+
+int slot_ds_stick_code(slot_ds* ds) {
+  if (ds->stick_code < 0) return 0;
+  return ds->nds.cheats.codes[ds->stick_code].analog_nub() ? 2 : 1;
+}
+
+void slot_ds_set_stick_code(slot_ds* ds, int on) {
+  if (ds->stick_code < 0) return;
+  ds::cheat::Code& code = ds->nds.cheats.codes[ds->stick_code];
+  if (code.enabled == (on != 0)) return;
+  code.enabled = on != 0;
+  const ds::cheat::AnalogRequest want = ds::cheat::analog_request(ds->nds.cheats.codes);
+  ds::input::clear_analog(ds->nds);
+  ds->nds.analog_patch = want.schemes > 0;
+  ds->nds.analog_full = want.nub;
+  ds->nds.analog_layout = want.extended ? ds::NDS::AnalogLayout::Extended : ds::NDS::AnalogLayout::Packed;
+}
+
+void slot_ds_set_sticks(slot_ds* ds, int16_t lx, int16_t ly, int16_t rx, int16_t ry) {
+  const ds::s16 now[4] = {lx, ly, rx, ry};
+  std::memcpy(ds->sticks, now, sizeof now);
 }
 
 size_t slot_ds_save_size(slot_ds* ds) { return ds->nds.cart ? ds->nds.cart->sram().size() : 0; }
@@ -238,6 +347,7 @@ int slot_ds_state_load(slot_ds* ds, const uint8_t* src, size_t n) {
   ds::state::Reader r(src, n);
   std::string err;
   if (ds->nds.load_state(r, err)) {
+    sync_drawing(ds);
     clear_audio(ds);
     copy_screens(ds);
     return 0;
@@ -257,3 +367,9 @@ void slot_ds_close(slot_ds* ds) {
 }
 
 }
+
+// zig links a shared library without crtbeginS.o, which is what runs its static destructors on
+// dlclose. Without this they run when slot exits, in a library no longer there, and crash it.
+extern "C" void __cxa_finalize(void*);
+extern "C" __attribute__((visibility("hidden"))) void* __dso_handle;
+__attribute__((destructor)) static void slot_ds_unload() { __cxa_finalize(&__dso_handle); }

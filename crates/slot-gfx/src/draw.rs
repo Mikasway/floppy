@@ -67,6 +67,11 @@ pub enum Draw {
     Shot {
         tex: TexId,
     },
+    /// One screen of a console that has several, at its place on the canvas.
+    Screen {
+        tex: TexId,
+        rect: [f32; 4],
+    },
     Capture,
 }
 
@@ -327,7 +332,7 @@ impl Sprites {
                     self.draw_paper(item, quad);
                     continue;
                 }
-                Draw::Game | Draw::Shot { .. } | Draw::Capture => continue,
+                Draw::Game | Draw::Shot { .. } | Draw::Screen { .. } | Draw::Capture => continue,
             };
             let (cos, sin) = if turn == 0.0 {
                 (1.0, 0.0)

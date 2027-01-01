@@ -10,7 +10,7 @@ default = ["host"]
 host = ["dep:winit", "dep:cpal", "dep:gilrs", "slot-gfx/host"]
 device = ["slot-gfx/device", "romm"]
 romm = []
-nds = ["slot-store/nds", "slot-ui/nds"]
+nds = ["slot-achievements/nds", "slot-store/nds", "slot-ui/nds"]
 
 [dependencies]
 slot-gfx = { path = "../slot-gfx", default-features = false }
@@ -35,6 +35,7 @@ ureq = { workspace = true }
 tungstenite = { workspace = true }
 rustls = { workspace = true }
 webpki-roots = { workspace = true }
+symphonia = { workspace = true }
 crc32fast = { workspace = true }
 flate2 = { workspace = true }
 jpeg-decoder = { workspace = true }

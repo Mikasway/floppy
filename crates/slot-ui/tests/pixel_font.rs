@@ -3,11 +3,11 @@ mod table {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/i18n_fr.rs"));
 }
 
-use slot_ui::text::{glyph, label_font, set_pixel, PIXEL_EM};
+use slot_ui::text::{glyph, label_font, PIXEL_EM};
 
 #[test]
 fn pixel_mode_draws_hard_square_letters_in_every_word_slot_says() {
-    set_pixel(true);
+
     let font = label_font().unwrap();
 
     // Every letter of every string, as the labels print it (upper case), has a glyph.
@@ -48,7 +48,7 @@ fn pixel_mode_draws_hard_square_letters_in_every_word_slot_says() {
             );
         }
     }
-    set_pixel(false);
+
 }
 
 fn glyph_native(font: &fontdue::Font, ch: char) -> (fontdue::Metrics, Vec<u8>) {

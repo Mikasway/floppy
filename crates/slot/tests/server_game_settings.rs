@@ -86,6 +86,28 @@ fn a_renamed_game_keeps_its_booklet() {
     assert_eq!(after("Guides/GBA/ALPHA/1.png", RENAME, to), "kept");
 }
 
+/// Every side, whatever its kind and its case.
+#[test]
+fn a_renamed_game_keeps_its_box() {
+    for side in ["front.jpg", "back.png", "spine.webp", "back.jpeg"] {
+        let to = format!("Boxes/GBA/Zeta.{side}");
+        assert_eq!(after(&format!("Boxes/GBA/Alpha.{side}"), RENAME, &to), "kept", "{side}");
+    }
+    assert_eq!(after("Boxes/GBA/ALPHA.Front.JPG", RENAME, "Boxes/GBA/Zeta.front.jpg"), "kept");
+    // The box of a game whose name only starts the same stays its own.
+    let other = "Boxes/GBA/Alpha 2.front.jpg";
+    assert_eq!(after(other, RENAME, other), "kept");
+}
+
+#[test]
+fn a_renamed_game_keeps_its_previews_and_a_purged_one_leaves_none() {
+    for picture in ["title.png", "game.jpg", "game4.webp"] {
+        let from = format!("Previews/GBA/Alpha.{picture}");
+        assert_eq!(after(&from, RENAME, &format!("Previews/GBA/Zeta.{picture}")), "kept", "{picture}");
+        assert_eq!(after(&from, PURGE, &from), "", "{picture}");
+    }
+}
+
 #[test]
 fn a_renamed_game_keeps_its_card_photo() {
     assert_eq!(after("Labels/GBA/Alpha.card.png", RENAME, "Labels/GBA/Zeta.card.png"), "kept");
@@ -99,6 +121,21 @@ fn a_purged_game_leaves_no_cheats() {
 #[test]
 fn a_purged_game_leaves_no_notes() {
     assert_eq!(after("Notes/GBA/Alpha.txt", PURGE, "Notes/GBA/Alpha.txt"), "");
+}
+
+#[test]
+fn a_purged_game_leaves_no_box() {
+    for file in ["Boxes/GBA/Alpha.front.jpg", "Boxes/GBA/Alpha.back.png", "Boxes/GBA/Alpha.spine.webp"] {
+        assert_eq!(after(file, PURGE, file), "");
+    }
+}
+
+/// Without "purge", a deleted game leaves its box like the rest.
+#[test]
+fn a_game_deleted_alone_leaves_its_box() {
+    let file = "Boxes/GBA/Alpha.front.jpg";
+    let ask = PURGE.1.replace("purge=true", "purge=false");
+    assert_eq!(after(file, (PURGE.0, &ask), file), "kept");
 }
 
 #[test]
@@ -291,6 +328,11 @@ fn a_rename_is_refused_over_other_cheats() {
 #[test]
 fn a_rename_is_refused_over_other_notes() {
     refused_over("Notes/GBA/Alpha.txt", "Notes/GBA/Zeta.txt");
+}
+
+#[test]
+fn a_rename_is_refused_over_another_box() {
+    refused_over("Boxes/GBA/Alpha.back.png", "Boxes/GBA/Zeta.back.png");
 }
 
 #[test]
@@ -726,6 +768,7 @@ fn beside_its_twin(ask: &str) {
         ("Notes/GB/Alpha.txt", "notes"),
         ("Guides/GB/Alpha/1.png", "page"),
         ("Labels/GB/Alpha.card.png", "photo"),
+        ("Boxes/GB/Alpha.front.jpg", "front"),
         (HIDDEN, "game=gb/Alpha\n"),
         (SCREEN, r#"{"GB":{"Alpha":["dot",""]}}"#),
         (CORE, "GB/Alpha = mgba\n"),
@@ -847,4 +890,18 @@ fn a_game_moved_to_another_console_does_not_take_what_an_old_one_left() {
     assert_eq!(call(server.port(), ask, r#"{"to":"Games/GBC/Zeta.gbc"}"#), 200);
     server.stop();
     assert_eq!(read(d.path(), CORE), "GBC/Zeta = gambatte\n");
+}
+
+#[test]
+fn game_controls_follow_the_cartridge_and_keep_console_defaults() {
+    let (d, server) = start();
+    let file = "Config/game_controls.json";
+    put(d.path(), file, br#"{"GBA":{"":{"rumble":"on"},"Alpha":{"a":"x","rumble":"off"}},"GB":{"Alpha":{"a":"y"}}}"#);
+    assert_eq!(call(server.port(), RENAME, ""), 200);
+    let controls: serde_json::Value = serde_json::from_str(&read(d.path(), file)).unwrap();
+    assert_eq!(controls["GBA"]["Zeta"]["a"], "x");
+    assert_eq!(controls["GBA"]["Zeta"]["rumble"], "off");
+    assert!(controls["GBA"]["Alpha"].is_null());
+    assert_eq!(controls["GBA"][""]["rumble"], "on");
+    assert_eq!(controls["GB"]["Alpha"]["a"], "y");
 }

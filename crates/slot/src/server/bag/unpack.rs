@@ -11,12 +11,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde_json::{json, Value};
 use slot_store::{
     atomic_copy, atomic_write, known_slot_state, list_line, plain_file, read_slot_state,
-    scan_platform, write_slot_state, Core, FsWatch, KidMode, Platform, PlayLog, Recent, SlotState,
+    import_collection, preview_collection_import, scan_platform, write_slot_state, CollectionImport, Core, FsWatch, GameStatuses, KidMode, Platform, PlayLog, Recent, SlotState, KID_GAMES,
     StateRing, RECENTS_MAX,
 };
 
 use super::check::{open, read, Archive, Checked, Item};
-use super::contents::{text, too_long, LISTS, MAX_CONFIG, MAX_LINES, PLAYED, STATE, VISIBILITY};
+use super::contents::{
+    collection_name, text, too_long, LISTS, MAX_CONFIG, MAX_LINES, PLAYED, STATE, STATUS, VISIBILITY,
+};
 use super::{drop_file, go_on, Fault, DIR};
 use crate::backup_purge::purge;
 use crate::save_backup::{copies, exclusive, keep_once, same_file, whole, WEB};
@@ -126,6 +128,12 @@ pub struct Preview {
     pub lists_left: [usize; 3],
     /// Whether the time or the date of a game changes: no number would say it well.
     pub played: bool,
+    /// The games that have a status in the bag and none here.
+    pub statuses_added: usize,
+    pub collections_new: usize,
+    pub collections_merged: usize,
+    pub collection_games_added: usize,
+    pub collections_left: usize,
     pub settings_replaced: usize,
     pub ignored: usize,
     /// The hidden games of the bag, left out: the kid mode of the card keeps its own.
@@ -145,6 +153,11 @@ impl Preview {
             "lists_added": lists(self.lists_added),
             "lists_left": lists(self.lists_left),
             "played": self.played,
+            "statuses_added": self.statuses_added,
+            "collections_new": self.collections_new,
+            "collections_merged": self.collections_merged,
+            "collection_games_added": self.collection_games_added,
+            "collections_left": self.collections_left,
             "settings_replaced": self.settings_replaced,
             "ignored": self.ignored,
             "hidden_kept": self.hidden_kept,
@@ -203,6 +216,10 @@ enum Step<'a> {
         theirs: Vec<Recent>,
     },
     Played(PlayLog),
+    Statuses {
+        theirs: GameStatuses,
+    },
+    Collection { name: &'a str, item: &'a Item },
     Setting {
         item: &'a Item,
     },
@@ -294,6 +311,9 @@ fn carry_out(
     // The card reports what it did not write only to one that watched from before.
     let card = FsWatch::open(root).map_err(|e| stopped(0, None, e.into()))?;
     let mut files = 0;
+    plan.changes.collections_new = 0;
+    plan.changes.collections_merged = 0;
+    plan.changes.collection_games_added = 0;
     let mut last = None;
     let mut steps = &plan.steps[..];
     while let Some(first) = steps.first() {
@@ -342,6 +362,13 @@ fn carry_out(
             (Step::Save { .. }, None) => put_game(root, &mut archive, now),
             (Step::List { path, theirs }, _) => put_list(root, path, theirs).map_err(Failed::from),
             (Step::Played(theirs), _) => put_played(root, theirs).map_err(Failed::from),
+            (Step::Statuses { theirs }, _) => {
+                put_statuses(root, theirs).map_err(Failed::from)
+            }
+            (Step::Collection { name, item }, _) => read(&mut archive, item)
+                .and_then(|bytes| put_collection(root, name, &bytes))
+                .map(|change| usize::from(count_collection(&mut plan.changes, change).is_some()))
+                .map_err(Failed::from),
             (Step::Setting { item }, _) => read(&mut archive, item)
                 .and_then(|bytes| put_setting(root, &item.path, &bytes))
                 .map_err(Failed::from),
@@ -508,6 +535,7 @@ fn plan<'a>(
     plan.saves = saves;
     plan.keep = bag.keep.then_some(whole);
     let theirs = lay_out(root, zip, &config)?;
+    let mut archive = None;
     // Before the lists: a card without this file starts it from its own history.
     let played = PlayLog::read(&theirs, &[]);
     if let Some(room) = joins_played(root, &played)? {
@@ -516,10 +544,17 @@ fn plan<'a>(
         plan.changes.played = true;
     }
     let theirs_known = known_slot_state(&theirs);
+    let statuses = GameStatuses::read(&theirs);
     let theirs = read_slot_state(&theirs);
+    let here = GameStatuses::read(root);
+    let here: HashSet<&Recent> = here.games().iter().map(|(game, _)| game).collect();
     for (i, path) in LISTS.into_iter().enumerate() {
         go_on(stop)?;
-        let theirs = [&theirs.favorites, &theirs.finished, &theirs.recents][i].clone();
+        let mut theirs = [&theirs.favorites, &theirs.finished, &theirs.recents][i].clone();
+        if i == 1 {
+            // Finished is a status too: the one the card has stays.
+            theirs.retain(|game| !here.contains(game));
+        }
         if theirs.is_empty() {
             continue;
         }
@@ -531,11 +566,38 @@ fn plan<'a>(
             plan.steps.push(Step::List { path, theirs });
         }
     }
+    // After the lists: a game the bag has finished comes finished alone.
+    let mut finished = read_slot_state(root).finished;
+    finished.extend(theirs.finished);
+    if let Some((added, room)) = joins_statuses(root, &statuses, &finished)? {
+        plan.need += room + SPARE;
+        plan.changes.statuses_added = added;
+        plan.steps.push(Step::Statuses { theirs: statuses });
+    }
     for item in config
         .into_iter()
-        .filter(|i| !LISTS.contains(&i.path.as_str()) && i.path != PLAYED)
+        .filter(|i| !LISTS.contains(&i.path.as_str()) && ![PLAYED, STATUS].contains(&i.path.as_str()))
     {
         go_on(stop)?;
+        if let Some(name) = collection_name(&item.path) {
+            // The games picked for the child are the parent's to change, on this card. Names are
+            // compared as the import does, or one it takes for the list would get past.
+            if name.to_lowercase() == KID_GAMES.to_lowercase() && kid_mode_on(root) {
+                plan.changes.collections_left += 1;
+                continue;
+            }
+            if archive.is_none() {
+                archive = Some(open(zip)?);
+            }
+            let bytes = read(archive.as_mut().expect("collection archive is open"), item)?;
+            let change = preview_collection_import(root, name, &bytes, plan.changes.collections_new)
+                .map_err(|e| Fault::unread(&item.path, &e))?;
+            if let Some(room) = count_collection(&mut plan.changes, change) {
+                plan.need += room + 2 * SPARE;
+                plan.steps.push(Step::Collection { name, item });
+            }
+            continue;
+        }
         if item.path == STATE {
             // One that does not read would give the card the settings of a first start.
             let Some(mut state) = theirs_known.clone() else {
@@ -583,6 +645,11 @@ pub(crate) fn keep_card_keys(state: &mut SlotState, card: &SlotState) {
     // The game last looked at, and its shelf.
     state.shelf_cart = card.shelf_cart.clone();
     state.shelf = card.shelf.clone();
+    // Named by its shelves, which can be collections this card alone has.
+    state.shelf_views = card.shelf_views.clone();
+    state.large_text = card.large_text;
+    state.high_contrast = card.high_contrast;
+    state.reduced_motion = card.reduced_motion;
     // Pictures already given to this card.
     state.wallpapers_given = card.wallpapers_given;
     state.pixel_wallpapers_given = card.pixel_wallpapers_given;
@@ -751,7 +818,7 @@ fn on_card(root: &Path, path: &str) -> io::Result<PathBuf> {
     Ok(at)
 }
 
-/// The bag's lists, `played.txt` and `slot.state` as a card has them, to be read by what reads a
+/// The bag's lists, `played.txt`, `status.txt` and `slot.state` as a card has them, to be read by what reads a
 /// card's.
 fn lay_out(root: &Path, zip: &Path, config: &[&Item]) -> io::Result<PathBuf> {
     let at = root.join(DIR).join(READ);
@@ -761,7 +828,7 @@ fn lay_out(root: &Path, zip: &Path, config: &[&Item]) -> io::Result<PathBuf> {
     }
     let mut archive = open(zip)?;
     for item in config {
-        if [STATE, PLAYED].contains(&item.path.as_str()) || LISTS.contains(&item.path.as_str()) {
+        if [STATE, PLAYED, STATUS].contains(&item.path.as_str()) || LISTS.contains(&item.path.as_str()) {
             fs::write(at.join(&item.path), read(&mut archive, item)?)?;
         }
     }
@@ -872,6 +939,37 @@ fn put_played(root: &Path, theirs: &PlayLog) -> io::Result<usize> {
     Ok(usize::from(changed))
 }
 
+/// How many games get their status from the bag, and the room that takes; none without one.
+fn joins_statuses(root: &Path, theirs: &GameStatuses, finished: &[Recent]) -> Result<Option<(usize, u64)>, Fault> {
+    let unread = |e: io::Error| Fault::unread(STATUS, &e);
+    if theirs.games().is_empty() {
+        return Ok(None);
+    }
+    let old = size_there(&on_card(root, STATUS).map_err(unread)?).map_err(unread)?;
+    let come = GameStatuses::coming(root, theirs, finished).map_err(unread)?;
+    if come.games().is_empty() {
+        return Ok(None);
+    }
+    // The copy, then the file: a line has two short words before the name.
+    let new: u64 = come.games().iter().map(|(game, _)| game.stem.len() as u64 + 32).sum();
+    Ok(Some((come.games().len(), 2 * old.unwrap_or(0) + new)))
+}
+
+/// Joined anew: a status may have been given since the plan.
+fn put_statuses(root: &Path, theirs: &GameStatuses) -> io::Result<usize> {
+    let _one = exclusive();
+    on_card(root, STATUS)?;
+    let finished = read_slot_state(root).finished;
+    let come = GameStatuses::coming(root, theirs, &finished)?;
+    if come.games().is_empty() {
+        return Ok(0);
+    }
+    keep_once(root, WEB, STATUS).map_err(not_copied)?;
+    GameStatuses::join(root, theirs, &finished)?;
+    purge(root, WEB, STATUS);
+    Ok(1)
+}
+
 fn put_setting(root: &Path, path: &str, bytes: &[u8]) -> io::Result<usize> {
     let _one = exclusive();
     let to = on_card(root, path)?;
@@ -879,6 +977,41 @@ fn put_setting(root: &Path, path: &str, bytes: &[u8]) -> io::Result<usize> {
     atomic_write(&to, bytes)?;
     purge(root, WEB, path);
     Ok(1)
+}
+
+fn count_collection(told: &mut Preview, change: CollectionImport) -> Option<u64> {
+    match change {
+        CollectionImport::New { bytes } => {
+            told.collections_new += 1;
+            Some(bytes)
+        }
+        CollectionImport::Merged { games, bytes } => {
+            told.collections_merged += 1;
+            told.collection_games_added += games;
+            Some(bytes)
+        }
+        CollectionImport::Left => {
+            told.collections_left += 1;
+            None
+        }
+        CollectionImport::Same => None,
+    }
+}
+
+fn put_collection(root: &Path, name: &str, bytes: &[u8]) -> io::Result<CollectionImport> {
+    let _one = exclusive();
+    let mut copied = None;
+    let change = import_collection(root, name, bytes, |path| {
+        let relative = crate::save_backup::from_root(root, path)
+            .ok_or_else(|| io::Error::other("collection is outside the card"))?;
+        keep_once(root, WEB, &relative).map_err(not_copied)?;
+        copied = Some(relative);
+        Ok(())
+    })?;
+    if let Some(path) = copied {
+        purge(root, WEB, &path);
+    }
+    Ok(change)
 }
 
 fn put_state(root: &Path, theirs: &SlotState) -> io::Result<usize> {
@@ -1136,7 +1269,7 @@ pub(crate) fn clear_applied(root: &Path) {
 mod tests {
     use super::*;
     use crate::server::bag::check::check;
-    use crate::server::bag::contents::CONFIG_FILES;
+    use crate::server::bag::contents::{CONFIG_FILES, OLD_SERIES};
     use slot_store::{Appearance, WallpaperPick};
     use std::io::Write;
 
@@ -1144,6 +1277,8 @@ mod tests {
     const SAV: &str = "Saves/GBA/Alpha.sav";
     const ROM: &str = "Games/GBA/Alpha.gba";
     const RESUME: &str = "States/GBA/mgba/Alpha/resume.state";
+    const STATUS_FILE: &str = "Config/status.txt";
+    const FINISHED: &str = "Config/finished.txt";
 
     struct Card(tempfile::TempDir);
 
@@ -1537,10 +1672,133 @@ mod tests {
     }
 
     #[test]
+    fn a_status_comes_for_a_game_that_has_none_here() {
+        let mine: &[u8] = b"hold gba/Alpha\n";
+        let card = Card::new(&[(STATUS_FILE, mine), (FINISHED, b"gba/Done\n")]);
+        let bag = bag(&[(STATUS_FILE, b"try gba/Alpha\nplaying gba/Beta\nplaying gba/Done\nlater gba/Newer\n")]);
+        let told = Preview { statuses_added: 1, ..Preview::default() };
+        assert_eq!(card.preview(&bag), told);
+        assert_eq!(card.has(STATUS_FILE).as_bytes(), mine, "only looked at");
+        let done = card.unpack(&bag).unwrap();
+        assert_eq!((done.files, done.changes), (1, told));
+        let want = "hold gba/Alpha\nplaying gba/Beta\n";
+        assert_eq!(card.has(STATUS_FILE), want);
+        assert_eq!(card.copy(STATUS_FILE).unwrap().as_bytes(), mine);
+        let (again, need) = preview(card.root(), &bag, &check(&bag, &GO).unwrap(), &GO).unwrap();
+        assert_eq!((again, need), (Preview::default(), 0), "nothing more to tell");
+        assert_eq!(card.unpack(&bag).unwrap().files, 0);
+        assert_eq!(card.has(STATUS_FILE), want);
+    }
+
+    /// Finished is a status too: that of the bag does not take the place of the one here.
+    #[test]
+    fn a_game_with_a_status_here_is_not_finished_by_a_bag() {
+        let card = Card::new(&[(STATUS_FILE, b"playing gba/Alpha\n")]);
+        let bag = bag(&[(FINISHED, b"gba/Alpha\ngba/Beta\n")]);
+        assert_eq!(card.preview(&bag).lists_added, [0, 1, 0]);
+        card.unpack(&bag).unwrap();
+        assert_eq!(card.has(FINISHED), "gba/Beta\n");
+        assert_eq!(card.has(STATUS_FILE), "playing gba/Alpha\n");
+        assert_eq!(card.preview(&bag), Preview::default());
+    }
+
+    /// As its own card shows it, a game in both files of the bag is finished.
+    #[test]
+    fn a_game_finished_in_the_bag_comes_finished_alone() {
+        let card = Card::new(&[(STATUS_FILE, b"")]);
+        let bag = bag(&[(FINISHED, b"gba/Alpha\n"), (STATUS_FILE, b"playing gba/Alpha\n")]);
+        assert_eq!(card.preview(&bag), Preview { lists_added: [0, 1, 0], ..Preview::default() });
+        card.unpack(&bag).unwrap();
+        assert_eq!((card.has(FINISHED), card.has(STATUS_FILE)), ("gba/Alpha\n".into(), String::new()));
+    }
+
+    #[test]
+    fn a_status_given_since_the_plan_stays() {
+        let card = Card::new(&[]);
+        let bag = bag(&[(STATUS_FILE, b"try gba/Alpha\ntry gba/Beta\n")]);
+        let late = late(&card, &bag, || card.put(STATUS_FILE, b"hold gba/Alpha\n"));
+        assert_eq!(late.unwrap().files, 1);
+        assert_eq!(card.has(STATUS_FILE), "hold gba/Alpha\ntry gba/Beta\n");
+    }
+
+    #[test]
+    fn statuses_of_the_card_that_do_not_read_are_left_as_they_are() {
+        let long = b"try gba/Zelda\n".repeat(slot_store::LIST_MAX as usize / 14 + 1);
+        let card = Card::new(&[(STATUS_FILE, &long)]);
+        let with = bag(&[(SAV, b"new"), (STATUS_FILE, b"hold gba/Alpha\n")]);
+        let why = preview(card.root(), &with, &check(&with, &GO).unwrap(), &GO).unwrap_err();
+        assert_eq!((why.code, why.path.as_deref()), ("unread", Some(STATUS_FILE)));
+        assert_eq!(card.unpack(&with).unwrap_err().files, 0);
+        assert!(card.has(STATUS_FILE).as_bytes() == long, "written over");
+        // A bag without them has nothing to do with them.
+        assert_eq!(card.unpack(&bag(&[(SAV, b"new")])).unwrap().files, 1);
+    }
+
+    /// Without its copy, it stays as it is.
+    #[test]
+    fn the_statuses_are_copied_before_they_are_joined() {
+        let mine: &[u8] = b"hold gba/Alpha\n";
+        let card = Card::new(&[(STATUS_FILE, mine), ("Backups", b"")]);
+        let stopped = card.unpack(&bag(&[(STATUS_FILE, b"try gba/Beta\n")])).unwrap_err();
+        assert_eq!((stopped.files, stopped.why.code), (0, "card"));
+        assert_eq!(card.has(STATUS_FILE).as_bytes(), mine);
+    }
+
+    #[test]
+    fn the_room_asked_counts_the_statuses() {
+        let card = Card::new(&[(STATUS_FILE, &b"try gba/Alpha\n".repeat(20))]);
+        let bag = bag(&[(STATUS_FILE, b"hold gba/Beta\n")]);
+        let (_, need) = preview(card.root(), &bag, &check(&bag, &GO).unwrap(), &GO).unwrap();
+        // The copy of the 280 bytes there, and the new file, which has them too.
+        assert!((2 * 280 + 14 + SPARE..2 * 280 + 14 + 2 * SPARE).contains(&need), "{need}");
+    }
+
+    #[test]
+    fn statuses_no_card_would_read_leave_the_rest_of_the_bag() {
+        let long = b"try gba/Zelda\n".repeat(MAX_CONFIG as usize / 14 + 1);
+        for bad in [&b"\xff\xfet\0r\0y\0"[..], b"try gba/\xe9\x81\n", &long] {
+            let card = Card::new(&[(STATUS_FILE, b"hold gba/Alpha\n")]);
+            let bag = bag(&[(STATUS_FILE, bad), (SAV, b"new"), (FINISHED, b"gba/Beta\n")]);
+            let told = card.preview(&bag);
+            assert_eq!((told.ignored, told.saves_new, told.statuses_added), (1, 1, 0));
+            assert_eq!(card.unpack(&bag).unwrap().files, 2);
+            assert_eq!(card.has(STATUS_FILE), "hold gba/Alpha\n");
+            assert_eq!((card.has(SAV), card.has(FINISHED)), ("new".into(), "gba/Beta\n".into()));
+        }
+    }
+
+    #[test]
+    fn statuses_saved_in_ansi_keep_their_accents() {
+        let card = Card::new(&[(STATUS_FILE, b"hold gba/Pok\xe9mon\n")]);
+        let bag = bag(&[(STATUS_FILE, b"try gba/Pok\xe9mon\r\nplaying gba/\xc9meraude\r\n")]);
+        assert_eq!(card.preview(&bag).statuses_added, 1);
+        card.unpack(&bag).unwrap();
+        assert_eq!(card.has(STATUS_FILE), "hold gba/Pok\u{e9}mon\nplaying gba/\u{c9}meraude\n");
+    }
+
+    /// A bag from before names the automatic collections: the rest comes in, and what this card has
+    /// of them stays, read or not.
+    #[test]
+    fn an_older_bag_comes_in_without_its_automatic_collections() {
+        for theirs in [&b"Finished Games\nZelda\n"[..], b"\xff\xfe", b""] {
+            let mine: &[u8] = b"Mario\n";
+            let card = Card::new(&[(OLD_SERIES, mine)]);
+            let bag = bag(&[(OLD_SERIES, theirs), (STATUS_FILE, b"try gba/A\n"), (SAV, b"new")]);
+            let told = card.preview(&bag);
+            assert_eq!((told.ignored, told.saves_new, told.statuses_added), (0, 1, 1));
+            assert_eq!(card.unpack(&bag).unwrap().files, 2);
+            assert_eq!(card.has(OLD_SERIES).as_bytes(), mine);
+            let bare = Card::new(&[(STATUS_FILE, b"")]);
+            bare.unpack(&bag).unwrap();
+            assert!(!bare.root().join(OLD_SERIES).exists());
+        }
+    }
+
+    #[test]
     fn settings_give_way_once_copied() {
         let plain = CONFIG_FILES
             .into_iter()
-            .filter(|n| ![STATE, PLAYED_FILE].contains(n) && !LISTS.contains(n));
+            .filter(|n| ![STATE, PLAYED_FILE, STATUS_FILE].contains(n) && !LISTS.contains(n));
         let plain: Vec<&str> = plain.collect();
         let of = |body: &'static [u8]| plain.iter().map(|n| (*n, body)).collect::<Vec<_>>();
         let card = Card::new(&of(b"old"));
@@ -1560,7 +1818,13 @@ mod tests {
             platform: Platform::Gba,
             stem: stem.into(),
         };
+        let listed = |shelf: &str| {
+            let mut views = slot_store::ShelfViews::default();
+            views.set(shelf, slot_store::ShelfView::List);
+            views
+        };
         let mine = SlotState {
+            shelf_views: listed("gba"),
             shelf: Some("gba".into()),
             shelf_cart: Some(game("Mine")),
             wallpapers_given: true,
@@ -1572,6 +1836,7 @@ mod tests {
             ..SlotState::default()
         };
         let theirs = SlotState {
+            shelf_views: listed("collection/Theirs"),
             cart: Some("Theirs".into()),
             cart_platform: Some(Platform::Snes),
             shelf: Some("snes".into()),
@@ -1580,7 +1845,6 @@ mod tests {
             nickname: "Theirs".into(),
             appearance: Appearance::Light,
             volume: 12,
-            pixel_ui: true,
             wallpaper: WallpaperPick::File("Gone.png".into()),
             ..SlotState::default()
         };
@@ -1604,13 +1868,21 @@ mod tests {
 
     #[test]
     fn slot_state_brings_the_players_settings_and_leaves_the_cards() {
+        for flag in [0, 1] {
+            check_legacy_settings(flag);
+        }
+    }
+
+    fn check_legacy_settings(flag: u8) {
         let (mine, theirs) = mine_and_theirs();
         let card = Card::new(&[]);
         fs::create_dir_all(card.root().join("Config")).unwrap();
         write_slot_state(card.root(), &mine).unwrap();
         let before = card.has(STATE);
+        let mut legacy = state_text(&theirs);
+        legacy.extend(format!("pixel_ui={flag}\n").bytes());
         let bag = bag(&[
-            (STATE, &state_text(&theirs)),
+            (STATE, &legacy),
             ("Config/finished.txt", b"gba/Alpha\n"),
         ]);
         assert_eq!(card.preview(&bag).settings_replaced, 1);
@@ -1622,13 +1894,14 @@ mod tests {
         );
         assert_eq!(now.cart_platform, None);
         assert_eq!((now.shelf, now.shelf_cart), (mine.shelf, mine.shelf_cart));
+        assert_eq!(now.shelf_views, mine.shelf_views);
         assert!(now.wallpapers_given && now.pixel_wallpapers_given);
         assert!(now.collection_wallpapers_given && now.clock_set && now.language_picked);
         assert!(!now.wifi_off);
         assert_eq!(now.nickname, "Mine");
         assert_eq!(
-            (now.appearance, now.volume, now.pixel_ui),
-            (Appearance::Light, 12, true)
+            (now.appearance, now.volume),
+            (Appearance::Light, 12)
         );
         assert_eq!(now.wallpaper, theirs.wallpaper);
         assert_eq!(now.finished.len(), 1, "the list just joined was lost");

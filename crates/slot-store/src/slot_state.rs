@@ -15,7 +15,6 @@ pub const DIM_MAX: u8 = 6;
 pub const BLUE_LIGHT_MAX: u8 = 9;
 pub const SATURATION_MAX: u8 = 9;
 pub const CONTRAST_MAX: u8 = 9;
-pub const SUNLIGHT_MAX: u8 = 10;
 pub const VOLUME_MAX: u8 = 100;
 
 const UTC_OFFSET_MIN: i16 = -720;
@@ -122,6 +121,10 @@ impl KidMode {
 }
 
 pub const KID_SHELF_ALL: &str = "all";
+/// The games the parent picked one by one, kept as the collection [`KID_GAMES`]. A version of slot
+/// that does not know it finds no such shelf, and opens none.
+pub const KID_SHELF_PICKED: &str = "picked";
+pub const KID_GAMES: &str = "Kid Games";
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
 pub enum Appearance {
@@ -469,6 +472,7 @@ impl Blending {
         match core {
             Core::Mgba | Core::Gpsp | Core::Gambatte => &Blending::ALL,
             Core::Pcsx
+            | Core::Nodosumi
             | Core::Snes9x
             | Core::Snes9x2005
             | Core::Fceumm
@@ -593,7 +597,19 @@ pub struct SlotState {
     pub wallpapers_given: bool,
     pub show_recents: bool,
     pub show_titles: bool,
-    pub pixel_ui: bool,
+    pub ra_hardcore: bool,
+    pub shelf_tv: bool,
+    pub large_text: bool,
+    pub high_contrast: bool,
+    pub reduced_motion: bool,
+    pub menu_colors: crate::MenuColors,
+    /// The cartridges' and the printer's sounds, up to `SOUND_MAX`.
+    pub cart_sounds: u8,
+    /// The clicks of the buttons on the shelf and in the menus, up to `SOUND_MAX`.
+    pub button_sounds: u8,
+    /// The tracks of `Music/` played under the shelf, up to `SOUND_MAX`.
+    pub shelf_music: u8,
+    pub silent_start: bool,
     pub boot_screen: String,
     pub pixel_wallpapers_given: bool,
     /// The Castlevania, Mario and Zelda collection art was copied to the card once.
@@ -607,6 +623,7 @@ pub struct SlotState {
     pub snes_core: Core,
     pub neogeo_bios: crate::NeoGeoBios,
     pub neogeo_region: crate::NeoGeoRegion,
+    pub game_language: crate::GameLanguage,
     /// Preemptive Frames on cartridge games: 0 off, 1 or 2 frames.
     pub preemptive_frames: u8,
     pub left_stick_dpad: bool,
@@ -637,6 +654,7 @@ pub struct SlotState {
     pub shelf_cart: Option<Recent>,
     pub shelf_mode: ShelfMode,
     pub shelf_sort: ShelfSort,
+    pub shelf_views: crate::ShelfViews,
     pub collection: Option<String>,
     pub gba_video: bool,
     pub kid_mode: KidMode,
@@ -766,6 +784,12 @@ pub enum Shader {
     Crt,
     Lcd,
     LcdPsp,
+    OldTvLow,
+    OldTvMedium,
+    OldTvHigh,
+    ClearPixelsLow,
+    ClearPixelsMedium,
+    ClearPixelsHigh,
 }
 
 impl Shader {
@@ -798,7 +822,7 @@ impl Shader {
     ];
 
     /// The scaling filters for a home console, whose picture is drawn at the core's own size.
-    pub const CONSOLE: [Shader; 7] = [
+    pub const CONSOLE: [Shader; 13] = [
         Shader::Sharp,
         Shader::Crisp,
         Shader::Smooth,
@@ -806,6 +830,12 @@ impl Shader {
         Shader::Crt,
         Shader::Lcd,
         Shader::LcdPsp,
+        Shader::OldTvLow,
+        Shader::OldTvMedium,
+        Shader::OldTvHigh,
+        Shader::ClearPixelsLow,
+        Shader::ClearPixelsMedium,
+        Shader::ClearPixelsHigh,
     ];
 
     pub fn name(self) -> &'static str {
@@ -823,6 +853,12 @@ impl Shader {
             Shader::Crt => "crt",
             Shader::Lcd => "lcd1x",
             Shader::LcdPsp => "lcd1x_psp",
+            Shader::OldTvLow => "old_tv_low",
+            Shader::OldTvMedium => "old_tv_medium",
+            Shader::OldTvHigh => "old_tv_high",
+            Shader::ClearPixelsLow => "clear_pixels_low",
+            Shader::ClearPixelsMedium => "clear_pixels_medium",
+            Shader::ClearPixelsHigh => "clear_pixels_high",
         }
     }
 
@@ -841,6 +877,12 @@ impl Shader {
             Shader::Crt,
             Shader::Lcd,
             Shader::LcdPsp,
+            Shader::OldTvLow,
+            Shader::OldTvMedium,
+            Shader::OldTvHigh,
+            Shader::ClearPixelsLow,
+            Shader::ClearPixelsMedium,
+            Shader::ClearPixelsHigh,
         ]
         .into_iter()
         .find(|s| s.name() == name)
@@ -874,7 +916,7 @@ impl Default for SlotState {
             clock_set: false,
             zone: Zone::default(),
             clock_24h: true,
-            network_time: false,
+            network_time: true,
             rumble: true,
             ff_speed: FF_SPEED_DEFAULT,
             ff_sound: false,
@@ -899,7 +941,16 @@ impl Default for SlotState {
             wallpapers_given: false,
             show_recents: false,
             show_titles: false,
-            pixel_ui: false,
+            ra_hardcore: false,
+            shelf_tv: false,
+            large_text: false,
+            high_contrast: false,
+            reduced_motion: false,
+            menu_colors: crate::MenuColors::Original,
+            cart_sounds: crate::SOUND_MAX,
+            button_sounds: 0,
+            shelf_music: 0,
+            silent_start: false,
             boot_screen: String::new(),
             pixel_wallpapers_given: false,
             collection_wallpapers_given: false,
@@ -912,6 +963,7 @@ impl Default for SlotState {
             snes_core: Core::Snes9x2005,
             neogeo_bios: crate::NeoGeoBios::Auto,
             neogeo_region: crate::NeoGeoRegion::Usa,
+            game_language: crate::GameLanguage::Floppy,
             preemptive_frames: 0,
             left_stick_dpad: true,
             lid_off_min: None,
@@ -940,6 +992,7 @@ impl Default for SlotState {
             shelf_cart: None,
             shelf_mode: ShelfMode::All,
             shelf_sort: ShelfSort::Name,
+            shelf_views: crate::ShelfViews::default(),
             collection: None,
             gba_video: false,
             kid_mode: KidMode::Off,
@@ -1014,9 +1067,14 @@ fn keep_recents(list: &mut Vec<Recent>) {
 /// The file's bytes, or none when there is no file. A link, a pipe, a folder or a file past
 /// `LIST_MAX` is an error: something is there, and it is not read.
 pub fn list_bytes(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    list_bytes_within(path, LIST_MAX)
+}
+
+/// [`list_bytes`] for a file of `max` bytes at most, none of a bigger one read.
+pub(crate) fn list_bytes_within(path: &Path, max: u64) -> std::io::Result<Option<Vec<u8>>> {
     // `plain_file` follows links, and opens a pipe before it turns it down.
     let read = std::fs::symlink_metadata(path).and_then(|there| match there.is_file() {
-        true => plain_file::read(path, LIST_MAX),
+        true => plain_file::read(path, max),
         false => Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
             "not a plain file",
@@ -1245,8 +1303,25 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
     text.push_str(&format!("wallpapers_given={}\n", s.wallpapers_given as u8));
     text.push_str(&format!("show_recents={}\n", s.show_recents as u8));
     text.push_str(&format!("show_titles={}\n", s.show_titles as u8));
-    if s.pixel_ui {
-        text.push_str("pixel_ui=1\n");
+    text.push_str(&format!("ra_hardcore={}\n", s.ra_hardcore as u8));
+    text.push_str(&format!("shelf_tv={}\n", s.shelf_tv as u8));
+    text.push_str(&format!("large_text={}\n", s.large_text as u8));
+    text.push_str(&format!("high_contrast={}\n", s.high_contrast as u8));
+    text.push_str(&format!("reduced_motion={}\n", s.reduced_motion as u8));
+    if s.menu_colors != crate::MenuColors::Original {
+        text.push_str(&format!("menu_colors={}\n", s.menu_colors.key()));
+    }
+    if s.cart_sounds != crate::SOUND_MAX {
+        text.push_str(&format!("cart_sounds={}\n", s.cart_sounds));
+    }
+    if s.button_sounds != 0 {
+        text.push_str(&format!("button_sounds={}\n", s.button_sounds));
+    }
+    if s.shelf_music != 0 {
+        text.push_str(&format!("shelf_music={}\n", s.shelf_music));
+    }
+    if s.silent_start {
+        text.push_str("silent_start=1\n");
     }
     if !s.boot_screen.is_empty() {
         text.push_str(&format!("boot_screen={}\n", s.boot_screen));
@@ -1273,6 +1348,7 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
     text.push_str(&format!("snes_core={}\n", s.snes_core.as_str()));
     text.push_str(&format!("neogeo_bios={}\n", s.neogeo_bios.as_str()));
     text.push_str(&format!("neogeo_region={}\n", s.neogeo_region.as_str()));
+    text.push_str(&format!("game_language={}\n", s.game_language.key()));
     text.push_str(&format!("preemptive_frames={}\n", s.preemptive_frames));
     text.push_str(&format!("left_stick_dpad={}\n", s.left_stick_dpad as u8));
     text.push_str(&format!("resume_insert={}\n", s.resume_insert as u8));
@@ -1321,6 +1397,7 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
     if s.shelf_sort != ShelfSort::Name {
         text.push_str(&format!("shelf_sort={}\n", s.shelf_sort.key()));
     }
+    text.push_str(&s.shelf_views.lines());
     text.push_str(&format!("kid_mode={}\n", s.kid_mode.key()));
     text.push_str(&format!("kid_shelf={}\n", s.kid_shelf));
     text.push_str(&format!(
@@ -1409,7 +1486,16 @@ fn parse(text: &str) -> Option<SlotState> {
     let mut wallpaper_tint = None;
     let mut show_recents = None;
     let mut show_titles = None;
-    let mut pixel_ui = None;
+    let mut ra_hardcore = false;
+    let mut shelf_tv = None;
+    let mut large_text = None;
+    let mut high_contrast = None;
+    let mut reduced_motion = None;
+    let mut menu_colors = None;
+    let mut cart_sounds = None;
+    let mut button_sounds = None;
+    let mut shelf_music = None;
+    let mut silent_start = None;
     let mut boot_screen = None;
     let mut pixel_wallpapers_given = None;
     let mut collection_wallpapers_given = None;
@@ -1422,6 +1508,7 @@ fn parse(text: &str) -> Option<SlotState> {
     let mut snes_core = None;
     let mut neogeo_bios = None;
     let mut neogeo_region = None;
+    let mut game_language = None;
     let mut preemptive_frames = None;
     let mut left_stick_dpad = None;
     let mut lid_off_min = None;
@@ -1445,6 +1532,7 @@ fn parse(text: &str) -> Option<SlotState> {
     let mut shelf_cart = None;
     let mut shelf_mode = None;
     let mut shelf_sort = None;
+    let mut shelf_views = crate::ShelfViews::default();
     let mut kid_mode = None;
     let mut kid_shelf = None;
     let mut collection = None;
@@ -1491,7 +1579,16 @@ fn parse(text: &str) -> Option<SlotState> {
             "wallpaper_tint" => wallpaper_tint = WallpaperTint::parse(value),
             "show_recents" => show_recents = flag(value),
             "show_titles" => show_titles = flag(value),
-            "pixel_ui" => pixel_ui = flag(value),
+            "ra_hardcore" => ra_hardcore = flag(value).unwrap_or_default(),
+            "shelf_tv" => shelf_tv = flag(value),
+            "large_text" => large_text = flag(value),
+            "high_contrast" => high_contrast = flag(value),
+            "reduced_motion" => reduced_motion = flag(value),
+            "menu_colors" => menu_colors = crate::MenuColors::parse(value),
+            "cart_sounds" => cart_sounds = level(value, crate::SOUND_MAX),
+            "button_sounds" => button_sounds = level(value, crate::SOUND_MAX),
+            "shelf_music" => shelf_music = level(value, crate::SOUND_MAX),
+            "silent_start" => silent_start = flag(value),
             "boot_screen" => boot_screen = Some(value.to_string()),
             "pixel_wallpapers_given" => pixel_wallpapers_given = flag(value),
             "collection_wallpapers_given" => collection_wallpapers_given = flag(value),
@@ -1504,6 +1601,7 @@ fn parse(text: &str) -> Option<SlotState> {
             "snes_core" => snes_core = Core::parse(value).filter(|c| c.runs(Platform::Snes)),
             "neogeo_bios" => neogeo_bios = crate::NeoGeoBios::parse(value),
             "neogeo_region" => neogeo_region = crate::NeoGeoRegion::parse(value),
+            "game_language" => game_language = crate::GameLanguage::parse(value),
             "preemptive_frames" => preemptive_frames = value.trim().parse::<u8>().ok().filter(|n| *n <= 2),
             "left_stick_dpad" => left_stick_dpad = flag(value),
             "lid_off_min" => lid_off_min = value.parse().ok().filter(|m| LID_OFF_MIN.contains(m)),
@@ -1527,6 +1625,7 @@ fn parse(text: &str) -> Option<SlotState> {
             "shelf_cart" => shelf_cart = recent_value(value),
             "shelf_mode" => shelf_mode = ShelfMode::parse(value),
             "shelf_sort" => shelf_sort = ShelfSort::parse(value),
+            "shelf_view" => shelf_views.read(value),
             "kid_mode" => kid_mode = KidMode::parse(value),
             "kid_shelf" => kid_shelf = Some(value.to_string()).filter(|v| !v.is_empty()),
             "collection" => collection = Some(value.to_string()).filter(|v| !v.is_empty()),
@@ -1602,7 +1701,16 @@ fn parse(text: &str) -> Option<SlotState> {
         wallpapers_given: wallpapers_given.unwrap_or(fallback.wallpapers_given),
         show_recents: show_recents.unwrap_or(fallback.show_recents),
         show_titles: show_titles.unwrap_or(fallback.show_titles),
-        pixel_ui: pixel_ui.unwrap_or(fallback.pixel_ui),
+        ra_hardcore,
+        shelf_tv: shelf_tv.unwrap_or_default(),
+        large_text: large_text.unwrap_or(fallback.large_text),
+        high_contrast: high_contrast.unwrap_or(fallback.high_contrast),
+        reduced_motion: reduced_motion.unwrap_or(fallback.reduced_motion),
+        menu_colors: menu_colors.unwrap_or(fallback.menu_colors),
+        cart_sounds: cart_sounds.unwrap_or(fallback.cart_sounds),
+        button_sounds: button_sounds.unwrap_or(fallback.button_sounds),
+        shelf_music: shelf_music.unwrap_or(fallback.shelf_music),
+        silent_start: silent_start.unwrap_or(fallback.silent_start),
         boot_screen: boot_screen.unwrap_or_default(),
         pixel_wallpapers_given: pixel_wallpapers_given.unwrap_or(false),
         collection_wallpapers_given: collection_wallpapers_given.unwrap_or(false),
@@ -1615,6 +1723,7 @@ fn parse(text: &str) -> Option<SlotState> {
         snes_core: snes_core.unwrap_or(fallback.snes_core),
         neogeo_bios: neogeo_bios.unwrap_or(fallback.neogeo_bios),
         neogeo_region: neogeo_region.unwrap_or(fallback.neogeo_region),
+        game_language: game_language.unwrap_or(fallback.game_language),
         preemptive_frames: preemptive_frames.unwrap_or(fallback.preemptive_frames),
         left_stick_dpad: left_stick_dpad.unwrap_or(fallback.left_stick_dpad),
         lid_off_min,
@@ -1643,6 +1752,7 @@ fn parse(text: &str) -> Option<SlotState> {
         shelf_cart,
         shelf_mode: shelf_mode.unwrap_or(fallback.shelf_mode),
         shelf_sort: shelf_sort.unwrap_or(fallback.shelf_sort),
+        shelf_views,
         kid_mode: kid_mode.unwrap_or(KidMode::Off),
         kid_shelf: kid_shelf.unwrap_or_else(|| KID_SHELF_ALL.to_string()),
         collection,

@@ -12,6 +12,8 @@ mod fbdev;
 mod fbo;
 mod ghost;
 mod gl;
+#[cfg(target_os = "linux")]
+mod gles_target;
 mod grade;
 #[cfg(target_os = "macos")]
 mod headless;
@@ -32,6 +34,7 @@ mod placement;
 mod power;
 mod quad;
 mod shaders;
+mod shared_frame;
 mod surface;
 mod video;
 
@@ -43,6 +46,8 @@ pub use ds::{
 pub use fbdev::{egl_error, panel_mode, panel_size, FbdevSurface};
 pub use fbo::{canvas_size, Compositor, BACKDROP};
 pub use ghost::{FrameBlend, Lcd};
+#[cfg(target_os = "linux")]
+pub use gles_target::OffscreenGles;
 pub use grade::{
     blue_light_gain, contrast_boost, dim_gain, saturation_boost, ColorGrade, BLUE_LIGHT_MAX,
     CONTRAST_MAX, SATURATION_MAX,
@@ -65,6 +70,7 @@ pub use pipeline::{SCALE, SRC_H, SRC_W, WHOLE_TEXTURE};
 pub use video::VideoFilter;
 pub use placement::{game_layout, table_placement, GameLayout, Sizing};
 pub use power::{screen_brightness, screen_rect_above, screen_scale, screen_width};
+pub use shared_frame::{delete_shared, fence_shared, wait_shared};
 pub use surface::{
     blit_rect, blit_rect_fit, fit_rect, fit_scale, mode_period, GfxError, Surface, OUT_H, OUT_W,
 };

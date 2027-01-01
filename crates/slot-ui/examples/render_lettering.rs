@@ -1,26 +1,25 @@
 //! PNG renders of the screens pixel mode letters, drawn on the CPU from the same faces and draw
 //! calls the console uses: the shelf (a short, a long and a very long title), the main menu, a
 //! settings page with values (720 and 640 wide), the in-game menu, the power-down screen, a
-//! message, the keyboard an automatic collection's header and the Custom shell's colour digits.
+//! message, the keyboard, a collection's header and the Custom shell's colour digits.
 //!
 //! `cargo run -p slot-ui --example render_lettering -- <folder> [prefix]` writes
 //! `<prefix>-<screen>-<lang>.png` (prefix `shot` by default), the language `SLOT_LANG`'s. With
 //! the prefix `police20` it writes T3's alphabet and comparison plates without `SLOT_LANG`.
 //! Add a width (640 or 720) after the prefix for the menu comparison set. With the prefix `pause`
-//! it writes the in-game menu's two pages, rows off included, in both styles and both widths.
+//! it writes the in-game menu's two pages, rows off included, in both widths.
 
 use std::path::Path;
 
 use slot_store::{Cart, Platform};
 use slot_ui::i18n::{lang, set_lang, Lang};
 use slot_ui::lettering::{self, Size};
-use slot_ui::text::set_pixel;
 use slot_ui::{
     cart_face, decode_png_bytes, default_background, draw_empty_slot, draw_footer, draw_ground,
-    draw_keyboard, draw_keyboard_legends, draw_series_header, draw_slot_title, footer_ink,
+    draw_keyboard, draw_keyboard_legends, draw_shelf_header, draw_slot_title, footer_ink,
     hud_word, keyboard_faces, menu_detail_face, menu_face, quick_description_face,
     quick_hollow_face, quick_label_cuts, quick_label_face, quick_legend_faces, quick_pointer_face, quick_value_face,
-    series_emblem, series_header_face, slot_back, slot_front, title_line_face, toast_face,
+    shelf_header_face, slot_back, slot_front, title_line_face, toast_face,
     toast_rect, Canvas, Draw, Gauge, Keyboard, Layout, MenuGround, Printed, QuickMenu,
     QuickMenuFaces, QuickRow, QuickValue, Shelf, TexId, Toast, UndoFace, SLOT_H, SLOT_W,
     SLOT_WALLPAPER_PNG,
@@ -178,7 +177,7 @@ fn wall(
     draw_slot_title(canvas, Printed::new(tex, w), h, 1.0, out);
     if let Some(face) = header {
         let face = faces.face(face);
-        draw_series_header(canvas, Some(face), 1.0, out);
+        draw_shelf_header(canvas, Some(face), 1.0, out);
     }
     footer(faces, out, canvas);
 }
@@ -492,12 +491,8 @@ fn screen(name: &str) -> (Vec<u8>, u32, u32) {
             draw_keyboard_legends(CANVAS, &tex, &mut out);
         }
         "coque-perso-chiffres" => digits(&mut faces, &mut out),
-        "entete-serie" => {
-            let header = series_header_face(
-                "The Legend of Zelda",
-                series_emblem("The Legend of Zelda"),
-                720.0,
-            );
+        "entete-etagere" => {
+            let header = shelf_header_face("The Legend of Zelda", None, 720.0);
             wall(&mut faces, &mut out, "Zelda - The Minish Cap", Some(header), CANVAS);
         }
         _ => unreachable!(),
@@ -544,7 +539,6 @@ fn comparison_screen(name: &str, canvas: Canvas, focused_ms: u64) -> Vec<u8> {
             QuickRow::ShowTitles,
             false,
             &[
-                (QuickRow::PixelMode, QuickValue::On),
                 (QuickRow::Recents, QuickValue::Off),
                 (QuickRow::ShowTitles, QuickValue::On),
                 (QuickRow::KidMode, QuickValue::Off),
@@ -750,7 +744,6 @@ fn menu_words() -> Vec<&'static str> {
     rows.sort_by_key(|r| std::cmp::Reverse(slot_ui::i18n::tr(r.label()).chars().count()));
     let mut words: Vec<&'static str> = rows.iter().take(2).map(|r| r.label()).collect();
     let more = [
-        QuickRow::AutoCollections,
         QuickRow::ScFastForwardToggle,
         QuickRow::FastForwardSound,
         QuickRow::MAIN[0],
@@ -811,7 +804,6 @@ fn real_rows() -> Vec<(QuickRow, Vec<&'static str>)> {
     vec![
         (QuickRow::ShelfFinish, vec![]),
         (QuickRow::RestoreGameScreen, vec![]),
-        (QuickRow::AutoCollections, vec![]),
         (QuickRow::ScFastForwardToggle, binding),
         (QuickRow::FastForwardSound, flag.clone()),
         (QuickRow::LeftStick, flag.clone()),
@@ -926,11 +918,11 @@ const SCREENS: [&str; 13] = [
     "invite-reparer",
     "message",
     "clavier",
-    "entete-serie",
+    "entete-etagere",
 ];
 
 /// The in-game menu: its first page and More, on a game just begun (nothing to load, no guide,
-/// no cheats) and after a load, in both styles.
+/// no cheats) and after a load.
 fn pause(dir: &Path, tongue: &str) {
     use QuickRow::*;
     let begun = [UndoSave, UndoLoad, UndoReset, Disc, Screenshots, Achievements];
@@ -942,16 +934,13 @@ fn pause(dir: &Path, tongue: &str) {
         ("plus-defaire", UndoLoad, &loaded, &[Cheats]),
     ];
     let values = [(Finished, QuickValue::flag(false))];
-    for (style, pixel) in [("normal", false), ("pixel", true)] {
-        set_pixel(pixel);
-        for (name, row, hidden, off) in screens {
-            for canvas in [NARROW, CANVAS] {
-                let (mut faces, mut out) = (Faces(Vec::new()), Vec::new());
-                menu_without(&mut faces, &mut out, row, true, &values, canvas, hidden, off);
-                let (w, h) = (canvas.w as u32, canvas.h as u32);
-                let file = dir.join(format!("pause-{name}-{style}-{tongue}-{w}.png"));
-                write_png(&file, &raster(&out, &faces, canvas), w, h);
-            }
+    for (name, row, hidden, off) in screens {
+        for canvas in [NARROW, CANVAS] {
+            let (mut faces, mut out) = (Faces(Vec::new()), Vec::new());
+            menu_without(&mut faces, &mut out, row, true, &values, canvas, hidden, off);
+            let (w, h) = (canvas.w as u32, canvas.h as u32);
+            let file = dir.join(format!("pause-{name}-pixel-{tongue}-{w}.png"));
+            write_png(&file, &raster(&out, &faces, canvas), w, h);
         }
     }
 }
@@ -964,7 +953,6 @@ fn main() {
     let prefix = args.next().unwrap_or_else(|| "shot".into());
     let dir = Path::new(&dir);
     std::fs::create_dir_all(dir).unwrap();
-    set_pixel(true);
     if prefix == "police20" {
         alphabet(dir);
         choice(dir);
@@ -1021,5 +1009,4 @@ fn main() {
             h,
         );
     }
-    set_pixel(false);
 }

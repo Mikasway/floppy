@@ -1,4 +1,5 @@
 use std::ffi::{c_char, c_void, CString};
+use std::sync::{Arc, Mutex, Weak};
 
 use libloading::Library;
 
@@ -38,6 +39,7 @@ type SwapInterval = unsafe extern "C" fn(Ptr, i32) -> u32;
 type GetProcAddress = unsafe extern "C" fn(*const c_char) -> *const c_void;
 type GetError = unsafe extern "C" fn() -> i32;
 type Terminate = unsafe extern "C" fn(Ptr) -> u32;
+type Destroy = unsafe extern "C" fn(Ptr, Ptr) -> u32;
 
 pub(crate) struct Egl {
     pub(crate) get_display: GetDisplay,
@@ -56,6 +58,8 @@ pub(crate) struct Egl {
     pub(crate) get_proc_address: GetProcAddress,
     pub(crate) get_error: GetError,
     pub(crate) terminate: Terminate,
+    pub(crate) destroy_context: Destroy,
+    pub(crate) destroy_surface: Destroy,
     // Read by the KMS surface alone, which is only built on Unix.
     #[cfg_attr(not(unix), allow(dead_code))]
     pub(crate) lib: Library,
@@ -67,12 +71,63 @@ struct FbdevWindow {
     height: u16,
 }
 
+/// The EGL display, closed once whoever uses it last lets go: `eglTerminate` would take the
+/// contexts of the screen and of a hardware core down together. The screen's context is kept
+/// here too, for a core's to share its textures with.
+pub(crate) struct EglDisplay {
+    pub(crate) egl: Egl,
+    pub(crate) gles: Library,
+    pub(crate) display: Ptr,
+    pub(crate) screen: Ptr,
+}
+
+// EGL displays and contexts are handles any thread may name. A context is only ever current on
+// the thread that owns it.
+unsafe impl Send for EglDisplay {}
+unsafe impl Sync for EglDisplay {}
+
+impl EglDisplay {
+    pub(crate) fn open() -> Result<Self, GfxError> {
+        let egl = Egl::load()?;
+        let gles = open("libGLESv2.so.2").or_else(|_| open("libGLESv2.so"))?;
+        let display = unsafe { (egl.get_display)(std::ptr::null_mut()) };
+        if display.is_null() {
+            return Err(egl.fail("eglGetDisplay"));
+        }
+        if unsafe { (egl.initialize)(display, std::ptr::null_mut(), std::ptr::null_mut()) } == 0 {
+            return Err(egl.fail("eglInitialize"));
+        }
+        Ok(EglDisplay {
+            egl,
+            gles,
+            display,
+            screen: std::ptr::null_mut(),
+        })
+    }
+}
+
+impl Drop for EglDisplay {
+    fn drop(&mut self) {
+        unsafe {
+            if !self.screen.is_null() {
+                (self.egl.destroy_context)(self.display, self.screen);
+            }
+            (self.egl.terminate)(self.display);
+        }
+    }
+}
+
+static SCREEN: Mutex<Weak<EglDisplay>> = Mutex::new(Weak::new());
+
+/// The display the screen is drawn on, while there is one.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn screen_display() -> Option<Arc<EglDisplay>> {
+    SCREEN.lock().ok()?.upgrade()
+}
+
 pub struct FbdevSurface {
-    egl: Egl,
-    gles: Library,
-    display: Ptr,
+    egl: Arc<EglDisplay>,
     surface: Ptr,
-    context: Ptr,
     size: (u32, u32),
     _window: Box<FbdevWindow>,
 }
@@ -150,6 +205,8 @@ impl Egl {
                 get_proc_address: sym(&lib, "eglGetProcAddress")?,
                 get_error: sym(&lib, "eglGetError")?,
                 terminate: sym(&lib, "eglTerminate")?,
+                destroy_context: sym(&lib, "eglDestroyContext")?,
+                destroy_surface: sym(&lib, "eglDestroySurface")?,
                 lib,
             })
         }
@@ -175,16 +232,10 @@ impl FbdevSurface {
     }
 
     fn open(hint: (u32, u32)) -> Result<Self, GfxError> {
-        let egl = Egl::load()?;
-        let gles = open("libGLESv2.so.2").or_else(|_| open("libGLESv2.so"))?;
+        let mut root = EglDisplay::open()?;
+        let display = root.display;
         unsafe {
-            let display = (egl.get_display)(std::ptr::null_mut());
-            if display.is_null() {
-                return Err(egl.fail("eglGetDisplay"));
-            }
-            if (egl.initialize)(display, std::ptr::null_mut(), std::ptr::null_mut()) == 0 {
-                return Err(egl.fail("eglInitialize"));
-            }
+            let egl = &root.egl;
             if (egl.bind_api)(EGL_OPENGL_ES_API) == 0 {
                 return Err(egl.fail("eglBindAPI"));
             }
@@ -245,13 +296,15 @@ impl FbdevSurface {
                 return Err(egl.fail("eglMakeCurrent"));
             }
             (egl.swap_interval)(display, 1);
-            let size = query_size(&egl, display, surface).unwrap_or(hint);
+            let size = query_size(egl, display, surface).unwrap_or(hint);
+            root.screen = context;
+            let egl = Arc::new(root);
+            if let Ok(mut screen) = SCREEN.lock() {
+                *screen = Arc::downgrade(&egl);
+            }
             Ok(FbdevSurface {
                 egl,
-                gles,
-                display,
                 surface,
-                context,
                 size,
                 _window: window,
             })
@@ -273,11 +326,10 @@ fn query_size(egl: &Egl, display: Ptr, surface: Ptr) -> Option<(u32, u32)> {
 
 impl Surface for FbdevSurface {
     fn make_current(&mut self) -> Result<(), GfxError> {
-        let ok = unsafe {
-            (self.egl.make_current)(self.display, self.surface, self.surface, self.context)
-        };
+        let EglDisplay { egl, display, screen, .. } = &*self.egl;
+        let ok = unsafe { (egl.make_current)(*display, self.surface, self.surface, *screen) };
         match ok {
-            0 => Err(self.egl.fail("eglMakeCurrent")),
+            0 => Err(egl.fail("eglMakeCurrent")),
             _ => Ok(()),
         }
     }
@@ -287,14 +339,15 @@ impl Surface for FbdevSurface {
     }
 
     fn swap(&mut self) -> Result<(), GfxError> {
-        match unsafe { (self.egl.swap_buffers)(self.display, self.surface) } {
-            0 => Err(self.egl.fail("eglSwapBuffers")),
+        let egl = &self.egl.egl;
+        match unsafe { (egl.swap_buffers)(self.egl.display, self.surface) } {
+            0 => Err(egl.fail("eglSwapBuffers")),
             _ => Ok(()),
         }
     }
 
     fn proc_address(&self, name: &str) -> *const c_void {
-        gl_proc(&self.egl, &self.gles, name)
+        gl_proc(&self.egl.egl, &self.egl.gles, name)
     }
 }
 
@@ -311,14 +364,13 @@ pub(crate) fn gl_proc(egl: &Egl, gles: &Library, name: &str) -> *const c_void {
 
 impl Drop for FbdevSurface {
     fn drop(&mut self) {
+        // The display and the screen's context go with their last user, which may be a core still
+        // on its own thread.
+        let EglDisplay { egl, display, .. } = &*self.egl;
+        let none = std::ptr::null_mut();
         unsafe {
-            (self.egl.make_current)(
-                self.display,
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-            );
-            (self.egl.terminate)(self.display);
+            (egl.make_current)(*display, none, none, none);
+            (egl.destroy_surface)(*display, self.surface);
         }
     }
 }

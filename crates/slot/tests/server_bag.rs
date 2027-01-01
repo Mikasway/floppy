@@ -74,6 +74,75 @@ fn zip_of(files: &[(&str, &[u8])]) -> Vec<u8> {
 const MANIFEST: (&str, &[u8]) = ("floppy-bag.json", b"{\"format\":1}");
 
 #[test]
+fn a_bag_brings_collections_without_replacing_the_order_or_cover() {
+    let local = b"cover=Crepuscule.png\ngba/Aube\ngba/Rivage\n";
+    let incoming = b"cover=Autre.png\ngba/RIVAGE\ngb/Les Pins\ngba/Aube\n";
+    let new = b"cover=Montagnes.png\ngba/Etoile\n";
+    let (_source, from) = card(&[
+        ("Collections/RPG du soir.txt", incoming),
+        ("Collections/Vacances.txt", new),
+        ("Wallpapers/Montagnes.png", b"image"),
+        ("Collections/Sous-dossier/Autre.txt", b"gba/Ignore\n"),
+    ]);
+    let (status, _, bag) = raw(&from, PIN, "GET /api/bag", 0, b"");
+    assert_eq!(status, 200);
+    let zip = zip::ZipArchive::new(std::io::Cursor::new(&bag)).unwrap();
+    let mut names: Vec<_> = zip.file_names().collect();
+    names.sort();
+    assert_eq!(names, ["Collections/RPG du soir.txt", "Collections/Vacances.txt", MANIFEST.0]);
+    let (to, server) = card(&[("Collections/RPG DU SOIR.TXT", local)]);
+    let (status, seen) = call(&server, "POST /api/bag", &bag);
+    assert_eq!(status, 200);
+    let counts = |reply: &serde_json::Value| {
+        ["collections_new", "collections_merged", "collection_games_added", "collections_left"]
+            .map(|key| reply[key].as_u64().unwrap())
+    };
+    assert_eq!(counts(&seen), [1, 1, 1, 0]);
+    let existing = to.path().join("Collections/RPG DU SOIR.TXT");
+    assert_eq!(std::fs::read(&existing).unwrap(), local);
+    assert!(!to.path().join("Collections/Vacances.txt").exists());
+
+    let (status, done) = apply(&server, &seen);
+    assert_eq!(status, 200);
+    assert_eq!(done["files"], 2);
+    assert_eq!(counts(&done), counts(&seen));
+    let after = std::fs::read_to_string(&existing).unwrap();
+    assert_eq!(after, "cover=Crepuscule.png\ngba/Aube\ngba/Rivage\ngb/Les Pins\n");
+    assert_eq!(std::fs::read(to.path().join("Collections/Vacances.txt")).unwrap(), new);
+    assert!(!to.path().join("Wallpapers/Montagnes.png").exists());
+    let copies: Vec<_> = std::fs::read_dir(to.path().join("Backups/web")).unwrap()
+        .flatten().filter_map(|day| std::fs::read(day.path().join("Collections/RPG DU SOIR.TXT")).ok()).collect();
+    assert_eq!(copies, [local.to_vec()]);
+    let (_, again) = call(&server, "POST /api/bag", &bag);
+    assert_eq!(counts(&again), [0; 4]);
+    if let Some(dir) = std::env::var_os("FLOPPY_BAG_DEMO_DIR") {
+        let data = serde_json::json!({ "preview": seen, "done": done, "again": again,
+            "before": std::str::from_utf8(local).unwrap(), "after": after,
+            "newCollection": std::str::from_utf8(new).unwrap() });
+        std::fs::write(Path::new(&dir).join("collections.json"), data.to_string()).unwrap();
+    }
+}
+
+#[test]
+fn the_bag_reports_collections_that_do_not_fit() {
+    let (to, server) = card(&[]);
+    let dir = to.path().join("Collections");
+    std::fs::create_dir(&dir).unwrap();
+    for i in 0..slot_store::COLLECTIONS_MAX - 1 {
+        std::fs::write(dir.join(format!("Local {i:02}.txt")), b"gba/Alpha\n").unwrap();
+    }
+    let (_, seen) = call(&server, "POST /api/bag", &zip_of(&[
+        MANIFEST, ("Collections/Arrive.txt", b"gba/Bravo\n"),
+        ("Collections/Ne rentre pas.txt", b"gba/Charlie\n"),
+    ]));
+    assert_eq!((&seen["collections_new"], &seen["collections_left"]), (&1.into(), &1.into()));
+    let (_, done) = apply(&server, &seen);
+    assert_eq!((&done["collections_new"], &done["collections_left"]), (&1.into(), &1.into()));
+    assert!(dir.join("Arrive.txt").is_file());
+    assert!(!dir.join("Ne rentre pas.txt").exists());
+}
+
+#[test]
 fn a_bag_goes_from_one_card_to_another() {
     let (from, s) = card(&[
         (SAV, b"alpha"),
@@ -186,6 +255,38 @@ fn a_bag_carries_what_was_played_in_the_same_format() {
     assert_eq!(again["played"], false, "{again}");
 }
 
+/// The same of the statuses: one file more, in the same format. An older bag has none.
+#[test]
+fn a_bag_carries_the_statuses_in_the_same_format() {
+    const STATUS: &str = "Config/status.txt";
+    let (_from, s) = card(&[(STATUS, b"playing gba/Alpha\nhold gba/Beta\n")]);
+    let (status, _, bag) = raw(&s, PIN, "GET /api/bag", 0, b"");
+    assert_eq!(status, 200);
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&bag)).unwrap();
+    let mut names: Vec<_> = zip.file_names().map(String::from).collect();
+    names.sort();
+    assert_eq!(names, [STATUS, MANIFEST.0]);
+    let manifest: serde_json::Value = serde_json::from_reader(zip.by_name(MANIFEST.0).unwrap()).unwrap();
+    assert_eq!(manifest["format"], 1);
+
+    let (to, s) = card(&[(STATUS, b"try gba/Beta\n")]);
+    let (status, seen) = call(&s, "POST /api/bag", &bag);
+    assert_eq!((status, &seen["ignored"], &seen["statuses_added"]), (200, &0.into(), &1.into()), "{seen}");
+    let done = apply(&s, &seen).1;
+    assert_eq!((&done["files"], &done["statuses_added"]), (&1.into(), &1.into()));
+    let there = || std::fs::read_to_string(to.path().join(STATUS)).unwrap();
+    assert_eq!(there(), "try gba/Beta\nplaying gba/Alpha\n");
+    let (_, again) = call(&s, "POST /api/bag", &bag);
+    assert_eq!(again["statuses_added"], 0, "{again}");
+
+    let (_older, s2) = card(&[("Config/favorites.txt", b"gba/Alpha\n")]);
+    let (_, _, old) = raw(&s2, PIN, "GET /api/bag", 0, b"");
+    let (_, seen) = call(&s, "POST /api/bag", &old);
+    assert_eq!((&seen["statuses_added"], &seen["lists_added"]["favorites"]), (&0.into(), &1.into()));
+    apply(&s, &seen);
+    assert_eq!(there(), "try gba/Beta\nplaying gba/Alpha\n");
+}
+
 /// A bag that sets `kid_mode` and hides Beta, unpacked on a card in `mine` that hides Alpha: the
 /// mode and its shelf, the hidden games, the volume the bag brought, then how many files it left out
 /// as unknown and as the hidden games of the bag.
@@ -211,7 +312,7 @@ fn unpacked_on(mine: Option<KidMode>, theirs: KidMode) -> (KidMode, String, Stri
     let (status, seen) = call(&s, "POST /api/bag", &bag);
     assert_eq!(status, 200, "{seen}");
     assert_eq!(apply(&s, &seen).0, 200);
-    assert!(d.path().join("Config/series.txt").is_file(), "the rest comes");
+    assert!(!d.path().join("Config/series.txt").exists(), "nothing reads it any more");
     let hidden = std::fs::read_to_string(d.path().join("Config/visibility.txt")).unwrap();
     let state = read_slot_state(d.path());
     let left = ["ignored", "hidden_kept"].map(|n| seen[n].as_u64().expect(n));
@@ -229,6 +330,25 @@ fn a_bag_leaves_kid_mode_and_what_it_hides() {
     let (mode, shelf, hidden, volume, left) = unpacked_on(Some(KidMode::Off), KidMode::Shelves);
     assert_eq!((mode, shelf.as_str(), hidden.as_str(), volume), (KidMode::Off, "gba", "game=gba/Beta\n", 12));
     assert_eq!(left, [0, 0]);
+}
+
+/// The games picked for the child on this card are not added to by a bag, unless the mode is off.
+#[test]
+fn a_bag_leaves_the_games_picked_for_the_child() {
+    // The second name starts with the Kelvin sign: in small letters, it is the same.
+    for (kid_mode, theirs, list) in [
+        (KidMode::OneShelf, "kid games", "gba/Alpha\n"),
+        (KidMode::OneShelf, "\u{212A}id Games", "gba/Alpha\n"),
+        (KidMode::Off, "kid games", "gba/Alpha\ngba/Beta\n"),
+    ] {
+        let (d, s) = card(&[("Collections/Kid Games.txt", b"gba/Alpha\n"), ("Config/visibility.txt", b"")]);
+        write_slot_state(d.path(), &SlotState { kid_mode, kid_shelf: "picked".into(), ..SlotState::default() }).unwrap();
+        let (status, seen) = call(&s, "POST /api/bag", &zip_of(&[MANIFEST, (&format!("Collections/{theirs}.txt"), b"gba/Beta\n")]));
+        assert_eq!(status, 200, "{seen}");
+        assert_eq!(apply(&s, &seen).0, 200);
+        assert_eq!(std::fs::read_to_string(d.path().join("Collections/Kid Games.txt")).unwrap(), list, "{kid_mode:?}");
+        assert_eq!(seen["collections_left"], u64::from(kid_mode != KidMode::Off));
+    }
 }
 
 /// Whether the mode is on is not known.

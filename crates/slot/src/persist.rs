@@ -10,6 +10,11 @@ pub trait Snapshot {
     fn state(&self) -> Option<Vec<u8>>;
     fn save_ram(&self) -> Option<Vec<u8>>;
     fn thumb(&self) -> Option<Vec<u8>>;
+
+    /// The state, and the save at that same instant when the core can tell it.
+    fn state_and_save(&self) -> Option<(Vec<u8>, Option<Vec<u8>>)> {
+        self.state().map(|state| (state, None))
+    }
     fn load(&self, state: Vec<u8>);
 
     fn reset(&self) {}

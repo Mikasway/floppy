@@ -306,7 +306,7 @@ fn go_to(a: &mut App, shelf: &str, by: Btn) {
 }
 
 #[test]
-fn a_finished_game_taken_off_on_the_page_goes_from_the_shelf_too() {
+fn a_finished_game_taken_off_on_the_page_loses_its_check_too() {
     // With a new scan of the games at the end, and without one.
     for ip in [lan, no_lan] {
         let (d, mut a) = on_shelf_with_lists();
@@ -316,8 +316,6 @@ fn a_finished_game_taken_off_on_the_page_goes_from_the_shelf_too() {
         });
         let games = a.shelf_platform_name().unwrap().to_string();
         assert_eq!(a.finished_on_shelf(), Some((2, 2)));
-        go_to(&mut a, "Favorites", Btn::R1);
-        go_to(&mut a, "Completed", Btn::R2);
         open(&mut a);
         paper(&mut a);
         std::fs::write(d.path().join("Config/finished.txt"), "").unwrap();
@@ -330,7 +328,6 @@ fn a_finished_game_taken_off_on_the_page_goes_from_the_shelf_too() {
                 press(&mut a, Btn::B);
             }
         }
-        assert_ne!(a.shelf_platform_name(), Some("Completed"));
         go_to(&mut a, &games, Btn::R1);
         assert_eq!(a.finished_on_shelf(), None);
     }
@@ -825,6 +822,10 @@ const FILTER: Setting = ("game_screen.json", r#"{"GBA":{"Emerald":["dot",""]}}"#
     let own = filter_on(a, stem);
     own != filter_on(a, "Fusion")
 });
+const PROFILE: Setting = ("picture_profiles.json", r#"{"GBA":{"Emerald":"evening"}}"#, |_, a, stem| {
+    filter_on(a, stem);
+    a.quick_value(QuickRow::GameProfile) == Some(slot_ui::QuickValue::ProfileEvening)
+});
 const CORE: Setting = ("selected_core.txt", "GBA/Emerald = gpsp\n", |d, _, stem| {
     let mgba = slot_store::Core::Mgba;
     slot_store::core_for_platform(d.path(), stem, Platform::Gba, mgba) == slot_store::Core::Gpsp
@@ -933,6 +934,7 @@ fn renamed_a_hidden_game_stays_hidden() {
 #[test]
 fn renamed_a_game_keeps_its_filter() {
     follows(FILTER, RENAME_EMERALD, "a game renamed by the page keeps its own filter");
+    follows(PROFILE, RENAME_EMERALD, "a game renamed by the page keeps its own profile");
 }
 
 #[test]
@@ -973,6 +975,7 @@ fn purged_a_hidden_game_does_not_hide_the_next_of_its_name() {
 #[test]
 fn purged_a_game_leaves_no_filter_to_the_next_of_its_name() {
     goes_away(FILTER, "a new game does not take the filter of a deleted one of that name");
+    goes_away(PROFILE, "a new game does not take the profile of a deleted one of that name");
 }
 
 #[test]
@@ -1241,7 +1244,6 @@ fn the_screen_takes_only_volume_mute_and_brightness() {
     paper(&mut a);
     a.apply(Action::BlueLightUp);
     a.apply(Action::ShaderNext);
-    a.apply(Action::SunlightUp);
     press(&mut a, Btn::B);
     until(&mut a, |a| !a.server_open());
     a.flush_state();
@@ -1325,7 +1327,6 @@ fn a_bag_unpacked_by_the_page_outlives_its_closing() {
         ("Config/finished.txt", "gba/Emerald\n"),
         ("Config/recents.txt", "gba/Fusion\n"),
         ("Config/visibility.txt", "shelf=recents\n"),
-        ("Config/series.txt", "Finished Games\n"),
         ("Config/controls.txt", "turbo_a=none\n"),
         ("Config/shortcuts.txt", "fast_forward=none\n"),
         ("Config/carousel.txt", "favorite=none\n"),
@@ -1333,6 +1334,8 @@ fn a_bag_unpacked_by_the_page_outlives_its_closing() {
         ("Config/video_mode.txt", "Emerald = stretch\n"),
         ("Config/cart_shell.txt", "Not On This Card = rounded 3366aa clear\n"),
         ("Config/game_screen.json", "{\"GBA\":{\"Emerald\":[\"grid\",\"fill\"]}}"),
+        ("Config/game_controls.json", r#"{"GBA":{"Emerald":{"a":"x","rumble":"off"}}}"#),
+        ("Config/picture_profiles.json", "{\"GBA\":{\"Emerald\":\"evening\"}}"),
         ("Config/guides.txt", "GBA/Emerald.txt = 1 2 3 1\n"),
         ("Labels/cart_shell.txt", "Not On This Card = rounded 3366aa clear\n"),
     ];
@@ -1372,6 +1375,23 @@ fn a_bag_of_saves_and_lists_starts_nothing_again() {
     assert!(!a.relaunching());
     assert_eq!(on_card(&d, "finished.txt"), "gba/Emerald\n");
     assert!(!d.path().join("Cache/bag/applied").exists());
+}
+
+/// The status that came is the game's once the page closes, without a new start.
+#[test]
+fn the_statuses_of_a_bag_are_on_their_games_once_the_page_closes() {
+    let (d, mut a) = on_shelf();
+    a.set_server_net(net(&[free_port()]));
+    open(&mut a);
+    unpack_bag(&mut a, &bag_of(&[("Config/status.txt", "playing gba/Emerald\n")]));
+    press(&mut a, Btn::B);
+    until(&mut a, |a| !a.server_open());
+    a.flush_state();
+    assert!(!a.relaunching());
+    let playing = slot::status_list::Mark::Status(slot_store::GameStatus::Playing);
+    assert_eq!(a.mark_of(Platform::Gba, "Emerald"), playing);
+    assert_eq!(on_card(&d, "status.txt"), "playing gba/Emerald\n");
+    assert!(!d.path().join("Config/series.txt").exists());
 }
 
 #[test]
@@ -2338,4 +2358,61 @@ fn a_game_the_page_adds_is_new_and_one_it_renames_is_not() {
     let lines: Vec<&str> = text.lines().collect();
     assert_eq!(lines[1..], ["gba/Emerald", "gba/Zeta"], "{text}");
     assert!(lines[0].ends_with(" gba/Alpha"), "{text}");
+}
+
+// ------------------------------------- a collection renamed or deleted on the page
+
+/// A child on the collection Mix, hidden and in a grid, the parent on the page: `asked`, then the
+/// page closed.
+fn mix_after(asked: &[(&str, &str)]) -> (TempDir, App) {
+    let (d, a) = on_shelf();
+    drop(a);
+    std::fs::create_dir_all(d.path().join("Collections")).unwrap();
+    std::fs::write(d.path().join("Collections/Mix.txt"), "gba/Fusion\n").unwrap();
+    std::fs::write(d.path().join("Config/visibility.txt"), "shelf=collection/Mix\n").unwrap();
+    let mut state = slot_store::read_slot_state(d.path());
+    state.kid_mode = slot_store::KidMode::OneShelf;
+    state.kid_shelf = "collection/Mix".into();
+    state.shelf_views.set("collection/Mix", slot_store::ShelfView::Grid);
+    write_slot_state(d.path(), &state).unwrap();
+    let mut a = boot(&d);
+    a.unlock_kid_mode();
+    a.set_server_net(net(&[free_port()]));
+    open(&mut a);
+    for (line, body) in asked {
+        let answer = ask(&mut a, line, body.as_bytes());
+        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    }
+    press(&mut a, Btn::B);
+    until(&mut a, |a| !a.server_open());
+    a.flush_state();
+    drop(a);
+    let a = boot(&d);
+    assert!(a.kid_locked());
+    (d, a)
+}
+
+#[test]
+fn a_collection_renamed_on_the_page_keeps_what_was_set_for_it() {
+    let to = |line, body| (line, body);
+    for asked in [
+        vec![to("PATCH /api/collections/Mix", r#"{"name":"Soir"}"#)],
+        vec![
+            to("PATCH /api/collections/Mix", r#"{"name":"Autre"}"#),
+            to("PATCH /api/collections/Autre", r#"{"name":"Soir"}"#),
+        ],
+    ] {
+        let (d, a) = mix_after(&asked);
+        assert_eq!((a.shelf_key().as_str(), a.shelf_stems()), ("collection/Soir", vec!["Fusion"]));
+        assert_eq!(on_card(&d, "visibility.txt"), "shelf=collection/Soir\n");
+        let state = slot_store::read_slot_state(d.path());
+        assert_eq!(state.shelf_views.get("collection/Soir"), slot_store::ShelfView::Grid);
+    }
+}
+
+#[test]
+fn a_collection_deleted_on_the_page_opens_no_other_shelf_to_the_child() {
+    let (d, a) = mix_after(&[("DELETE /api/collections/Mix", "")]);
+    assert!(a.shelf_stems().is_empty(), "{:?}", a.shelf_stems());
+    assert_eq!(on_card(&d, "visibility.txt"), "", "the next one of that name is not hidden");
 }

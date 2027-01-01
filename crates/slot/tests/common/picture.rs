@@ -1,11 +1,13 @@
 //! A screen as it is drawn, for the files that look at one: the app's own pictures, the frame and
 //! its .png. Taken in by its path, by the tests that need it.
+#![allow(dead_code)]
 
 use slot::app::App;
 use slot::search_faces::Pictures;
 use slot_gfx::{Draw, OUT_H, OUT_W};
 use slot_ui::{
-    footer_ink, hud_word, quick_label_face, quick_legend_faces, quick_name_pointer_face,
+    quick_description_face,
+    footer_ink, hud_word, quick_label_cuts, quick_label_face, quick_legend_faces, quick_name_pointer_face,
     quick_pointer_face, quick_value_face, QuickMenuFaces, QuickRow, QuickValue, TexId, UndoFace,
 };
 
@@ -16,7 +18,11 @@ pub fn up(raster: &mut Raster, f: UndoFace) -> (TexId, u32, u32) {
 }
 
 /// The app's pictures, as the frontend hands them.
-pub fn dress(a: &mut App, r: &mut Raster, (w, h): (u32, u32), pixel: bool) {
+pub fn dress(a: &mut App, r: &mut Raster, size: (u32, u32), pixel: bool) {
+    dress_with_pages(a, r, size, pixel, &[]);
+}
+
+pub fn dress_with_pages(a: &mut App, r: &mut Raster, (w, h): (u32, u32), pixel: bool, extra: &[&[QuickRow]]) {
     let ground = slot_ui::blur_background_at(w, h).expect("a ground");
     let ground = r.tex(w, h, ground);
     a.set_ground(ground);
@@ -24,7 +30,7 @@ pub fn dress(a: &mut App, r: &mut Raster, (w, h): (u32, u32), pixel: bool) {
     a.set_wallpaper(ground);
     a.set_ground_width(w);
     let (back, front) = match pixel {
-        true => (slot_ui::slot_back_pixel(), slot_ui::slot_front_pixel()),
+        true => (slot_ui::slot_back(), slot_ui::slot_front()),
         false => (slot_ui::slot_back(), slot_ui::slot_front()),
     };
     let [back, front] = [back, front].map(|p| r.tex(OUT_W, p.len() as u32 / 4 / OUT_W, p.to_vec()));
@@ -32,13 +38,14 @@ pub fn dress(a: &mut App, r: &mut Raster, (w, h): (u32, u32), pixel: bool) {
     let labels = QuickRow::ALL.iter().map(|row| {
         let pages = [
             &QuickRow::MAIN[..],
+            &QuickRow::GENERAL,
             &QuickRow::SYSTEM,
             &QuickRow::NETWORK,
             &QuickRow::SYNC,
             &QuickRow::PLAY,
             &QuickRow::MORE,
         ];
-        match pages.iter().any(|page| page.contains(row)) {
+        match pages.iter().chain(extra).any(|page| page.contains(row)) {
             true => [false, true].map(|lit| up(r, quick_label_face(*row, lit))),
             false => [(TexId::from_raw(1), 1, 1); 2],
         }
@@ -57,12 +64,15 @@ pub fn dress(a: &mut App, r: &mut Raster, (w, h): (u32, u32), pixel: bool) {
         .to_vec();
     a.set_quick_menu_faces(QuickMenuFaces {
         labels,
-        label_cuts: Vec::new(),
+        label_cuts: QuickRow::ALL.iter().map(|row| quick_label_cuts(*row)).collect(),
         pointer: up(r, quick_pointer_face()),
         values,
         legend,
         legend_light,
-        descriptions: [none; 2],
+        descriptions: [
+                quick_description_face(&["Supports single button and MENU+button."]),
+                quick_description_face(&["Supports single button and two button chords."]),
+        ].map(|f| up(r, f)),
         language_heading: none,
         name_pointer: up(r, quick_name_pointer_face()),
     });
@@ -109,6 +119,9 @@ fn shifted(d: &Draw, left: f32, top: f32) -> Draw {
     if let Draw::Rect { x, y, .. } | Draw::Tex { x, y, .. } | Draw::Part { x, y, .. } = &mut d {
         *x -= left;
         *y -= top;
+    }
+    if let Draw::Quad { corners, .. } = &mut d {
+        *corners = corners.map(|[x, y]| [x - left, y - top]);
     }
     d
 }

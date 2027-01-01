@@ -102,7 +102,7 @@ fn shoot(root: &Path, name: &str, platform: Platform, rom: &str, seated: usize) 
     let (board, (lid, turn), interior, s): (Placed, (Placed, f32), CartFace, Seats) = match boxed {
         true => {
             let bx = cart_box(platform);
-            let shelf = shelf_cart_boxed(canvas, bx, 100.0, 1.0);
+            let shelf = shelf_cart_boxed(canvas, platform, 100.0, 1.0);
             let board = board_opening(canvas, platform, shelf, 1.0);
             let lid = match card {
                 true => slot_ui::lid_from_boxed(canvas, bx, shelf, 1.0),

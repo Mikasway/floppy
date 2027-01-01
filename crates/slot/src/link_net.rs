@@ -28,6 +28,10 @@ const POLL_MS: u64 = 50;
 
 pub const HOST_BOUND: Duration = Duration::from_secs(30);
 
+/// How long the home Wi-Fi has to come back. An RG34XX SP takes 80 s when the first of two access
+/// points never lets it in.
+pub const WIFI_BOUND: Duration = Duration::from_secs(120);
+
 const CONTROL_ENDED: u8 = 0x00;
 
 const BYE_MS: u64 = 100;

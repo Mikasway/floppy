@@ -1,7 +1,7 @@
 //! What was played on this card: `Config/played.txt`, one game a line, the last played first.
 //! `seconds date console/name`, the numbers first because a name may hold spaces. A name alone is a
 //! game played for no known time. The card is right: every write reads the file again first. A moving
-//! bag joins in what was played on another card.
+//! bag, or a sync, joins in what was played on another card.
 
 use std::cmp::Reverse;
 use std::collections::HashMap;
@@ -23,6 +23,9 @@ pub struct Played {
     /// When it was last started, in seconds since 1970; 0 when the clock was wrong or not known.
     pub at: u64,
 }
+
+/// A hundred years: more than anyone played.
+const SECS_MAX: u64 = 100 * 366 * 86_400;
 
 /// What is to be added to the file: the game goes first, `secs` longer.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -47,17 +50,53 @@ pub fn play_date(now: i64) -> u64 {
     }
 }
 
-/// Held from the read to the end of the write: the page and the console each have their thread.
-fn hold() -> MutexGuard<'static, ()> {
-    static ONE: Mutex<()> = Mutex::new(());
-    ONE.lock().unwrap_or_else(|e| e.into_inner())
-}
-
 fn path(root: &Path) -> PathBuf {
     root.join(crate::CONFIG_DIR).join(PLAYED_FILE)
 }
 
 impl PlayLog {
+    /// Held from the read to the end of the write: the page, a sync and the console each have
+    /// their thread.
+    pub fn hold() -> MutexGuard<'static, ()> {
+        static ONE: Mutex<()> = Mutex::new(());
+        ONE.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// What a file of these bytes tells.
+    pub fn parse(bytes: &[u8]) -> PlayLog {
+        // Notepad's byte order mark is not part of the first line.
+        let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+        let lines = bytes.split(|b| *b == b'\n');
+        let lines = lines.map(|line| list_line(line.strip_suffix(b"\r").unwrap_or(line)));
+        let games = one_each(lines.filter_map(|line| played_value(&line)).collect());
+        PlayLog { games, unread: false }
+    }
+
+    /// What another console may say: neither a time nobody played, nor a date no clock gives, nor
+    /// one to come. One of those would win for ever.
+    pub fn believable(mut self) -> PlayLog {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        let now = now.map_or(0, |d| play_date(d.as_secs() as i64));
+        // A day more, for two clocks apart. A console that does not know the date believes them.
+        let last = if now == 0 { u64::MAX } else { now + 86_400 };
+        self.games.retain(|p| p.secs <= SECS_MAX && !p.game.stem.contains(char::is_control));
+        for p in &mut self.games {
+            p.at = i64::try_from(p.at).map_or(0, play_date);
+            if p.at > last {
+                p.at = 0;
+            }
+        }
+        self
+    }
+
+    /// The file it makes.
+    pub fn text(&self) -> String {
+        let line = |p: &Played| {
+            format!("{} {} {}/{}\n", p.secs, p.at, platform_key(p.game.platform), p.game.stem)
+        };
+        self.games.iter().map(line).collect()
+    }
+
     /// The card's, or what `recents` tells of a card that has none yet.
     pub fn read(root: &Path, recents: &[Recent]) -> PlayLog {
         read(root, recents).unwrap_or_else(|e| {
@@ -96,7 +135,7 @@ impl PlayLog {
     /// Adds `turns` to the file, and gives what it holds then. One that does not read is left as
     /// it is.
     pub fn write(root: &Path, recents: &[Recent], turns: &[Turn]) -> std::io::Result<PlayLog> {
-        let _one = hold();
+        let _one = Self::hold();
         let mut log = read(root, recents)?;
         for turn in turns {
             log.add(turn);
@@ -124,7 +163,7 @@ impl PlayLog {
 
     /// Puts [`joined`](Self::joined) in the file, and says whether that changed it.
     pub fn join(root: &Path, recents: &[Recent], theirs: &PlayLog) -> std::io::Result<bool> {
-        let _one = hold();
+        let _one = Self::hold();
         let joined = read(root, recents)?.joined(theirs);
         joined.map_or(Ok(false), |log| log.put(root).map(|()| true))
     }
@@ -132,7 +171,7 @@ impl PlayLog {
     /// The game named `stem` goes by `to`, or leaves the file. Onto a name already there, one line
     /// stays, with the longest time.
     pub fn follow(root: &Path, platform: Platform, stem: &str, to: Option<&str>) -> std::io::Result<()> {
-        let _one = hold();
+        let _one = Self::hold();
         let mut log = read(root, &[])?;
         let is_it = |p: &Played| p.game.platform == platform && p.game.stem == stem;
         if !log.games.iter().any(is_it) {
@@ -151,10 +190,7 @@ impl PlayLog {
     }
 
     fn put(&self, root: &Path) -> std::io::Result<()> {
-        let line = |p: &Played| {
-            format!("{} {} {}/{}\n", p.secs, p.at, platform_key(p.game.platform), p.game.stem)
-        };
-        let text: String = self.games.iter().map(line).collect();
+        let text = self.text();
         // It would not be read back: the file that is there still can be.
         if text.len() as u64 > LIST_MAX {
             return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "list past its bound"));
@@ -165,13 +201,7 @@ impl PlayLog {
 
 fn read(root: &Path, recents: &[Recent]) -> std::io::Result<PlayLog> {
     let games = match list_bytes(&path(root))? {
-        Some(bytes) => {
-            // Notepad's byte order mark is not part of the first line.
-            let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
-            let lines = bytes.split(|b| *b == b'\n');
-            let lines = lines.map(|line| list_line(line.strip_suffix(b"\r").unwrap_or(line)));
-            one_each(lines.filter_map(|line| played_value(&line)).collect())
-        }
+        Some(bytes) => return Ok(PlayLog::parse(&bytes)),
         None => {
             let known = |r: &Recent| Played { game: r.clone(), secs: 0, at: 0 };
             recents.iter().map(known).collect()

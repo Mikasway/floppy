@@ -6,7 +6,7 @@ use std::path::Path;
 
 use common::tmp_root;
 use slot_store::GameStatus::{OnHold, Playing, ToTry};
-use slot_store::{GameStatus, GameStatuses, Platform, LIST_MAX};
+use slot_store::{GameStatus, GameStatuses, Platform, Recent, LIST_MAX};
 
 const GBA: Platform = Platform::Gba;
 
@@ -115,4 +115,47 @@ fn nothing_to_change_does_not_write() {
     give(d.path(), "Zelda", None);
     GameStatuses::follow(d.path(), GBA, "Zelda", None).unwrap();
     assert!(!d.path().join("Config/status.txt").exists());
+}
+
+/// The statuses of another card.
+fn theirs(lines: &str) -> GameStatuses {
+    let d = tmp_root();
+    put(d.path(), lines);
+    GameStatuses::read(d.path())
+}
+
+fn joined(root: &Path, lines: &str, finished: &[&str]) -> usize {
+    let finished: Vec<_> = finished.iter().map(|s| Recent { platform: GBA, stem: s.to_string() }).collect();
+    let coming = GameStatuses::coming(root, &theirs(lines), &finished).unwrap().games().len();
+    assert_eq!(GameStatuses::join(root, &theirs(lines), &finished).unwrap(), coming, "as it was told");
+    coming
+}
+
+#[test]
+fn the_statuses_of_another_card_come_for_the_games_that_have_none_here() {
+    let d = tmp_root();
+    put(d.path(), "hold gba/Alpha\nlater gba/Newer\n");
+    let bag = "try gba/Alpha\nplaying gba/Beta\ntry gba/Newer\nhold gb/Alpha\nplaying gba/Done\n";
+    assert_eq!(joined(d.path(), bag, &["Done"]), 2);
+    let want = "hold gba/Alpha\nlater gba/Newer\nplaying gba/Beta\nhold gb/Alpha\n";
+    assert_eq!(text(d.path()), want);
+    assert_eq!(joined(d.path(), bag, &["Done"]), 0, "nothing more the second time");
+    assert_eq!(text(d.path()), want);
+}
+
+#[test]
+fn a_card_with_no_status_takes_all_of_another_but_the_words_it_does_not_know() {
+    let d = tmp_root();
+    assert_eq!(joined(d.path(), "try gba/Alpha\nlater gba/Beta\nnonsense\nhold gba/Alpha\n", &[]), 1);
+    assert_eq!(text(d.path()), "hold gba/Alpha\n", "the last of two");
+}
+
+#[test]
+fn statuses_that_do_not_read_here_are_not_joined() {
+    let d = tmp_root();
+    let long = "try gba/Zelda\n".repeat(LIST_MAX as usize / 14 + 1);
+    put(d.path(), &long);
+    assert!(GameStatuses::coming(d.path(), &theirs("hold gba/Alpha\n"), &[]).is_err());
+    assert!(GameStatuses::join(d.path(), &theirs("hold gba/Alpha\n"), &[]).is_err());
+    assert!(text(d.path()) == long, "written over");
 }

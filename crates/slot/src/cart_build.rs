@@ -4,32 +4,35 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 
-use slot_store::{Cart, Platform};
+use slot_store::Cart;
 use slot_ui::{
-    cart_face_fitted, cart_face_with, cart_interior, case_inside, label_colour, shows_interior,
-    CartFace,
+    cart_face_fitted, cart_face_with, cart_interior, case_face, case_inside, disc_case, in_case,
+    label_colour, shows_interior, CartFace,
 };
 
-use crate::label_cache::{cd_print, label_art};
+use crate::label_cache::{cd_print, front_art, label_art};
 
 /// Times a label is drawn again because its picture took another shape meanwhile.
 const SHAPES: usize = 3;
 /// Times a cart whose drawing fails is tried before it gets a plainer face.
 const TRIES: usize = 2;
 
-/// A cart's face and, where the shelf needs it, what is inside it.
-pub fn build(root: &Path, cart: &Cart) -> (CartFace, Option<CartFace>) {
+/// A cart's face and, where the shelf needs it, what is inside it: for a CD case only when it is
+/// about to open (`opens`), and it always gives something then, or it would be asked for ever.
+pub fn build(root: &Path, cart: &Cart, opens: bool) -> (CartFace, Option<CartFace>) {
     slot_store::header_index::verify(&cart.rom);
     let face = face(root, cart);
+    let cased = in_case(cart.platform);
     let interior = caught(|| {
         #[cfg(test)]
         tests::fails("inside");
-        match cart.platform {
-            Platform::Port => Some(case_inside(cart, &face, cd_print(root, cart))),
-            _ => shows_interior(cart).then(|| cart_interior(cart)),
+        match cased {
+            true => opens.then(|| case_inside(cart, &face, cd_print(root, cart))),
+            false => shows_interior(cart).then(|| cart_interior(cart)),
         }
     });
-    (face, interior.flatten())
+    let interior = interior.flatten().or_else(|| (cased && opens).then(|| plain(cart)));
+    (face, interior)
 }
 
 /// A cart's face: with its label, else without, else in one colour.
@@ -40,7 +43,10 @@ pub fn face(root: &Path, cart: &Cart) -> CartFace {
             caught(|| {
                 #[cfg(test)]
                 tests::fails("unlabelled");
-                cart_face_with(&unlabelled(cart), None)
+                match disc_case(cart.platform) {
+                    true => case_face(cart, None),
+                    false => cart_face_with(&unlabelled(cart), None),
+                }
             })
         })
         .unwrap_or_else(|| plain(cart))
@@ -48,6 +54,9 @@ pub fn face(root: &Path, cart: &Cart) -> CartFace {
 
 /// The face of a cart with its label, drawn again when the label takes another shape meanwhile.
 fn labelled_face(root: &Path, cart: &Cart) -> CartFace {
+    if disc_case(cart.platform) {
+        return case_face(cart, front_art(root, cart));
+    }
     for _ in 0..SHAPES {
         let art = label_art(root, cart);
         #[cfg(test)]
@@ -87,6 +96,7 @@ mod tests {
     use super::*;
     use crate::cart_workers_tests::{cart, during, png_of, replaced_once};
     use crate::face_builder::FaceBuilder;
+    use slot_store::Platform;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
 
@@ -107,11 +117,11 @@ mod tests {
             let d = tempfile::tempdir().unwrap();
             let c = cart(d.path(), Platform::Snes, 0, Some(old));
             replaced_once(&c, new);
-            let face = build(d.path(), &c).0;
+            let face = build(d.path(), &c, true).0;
             let there = tempfile::tempdir().unwrap();
             let c = cart(there.path(), Platform::Snes, 0, Some(new));
             assert!(
-                face.rgba == build(there.path(), &c).0.rgba,
+                face.rgba == build(there.path(), &c, true).0.rgba,
                 "{old:?} to {new:?}"
             );
         }
@@ -131,7 +141,7 @@ mod tests {
             let size = if turn.is_multiple_of(2) { PAL } else { US };
             crate::art::make::write_replacing(&label, &png_of(size)).unwrap();
         });
-        let face = build(d.path(), &c).0;
+        let face = build(d.path(), &c, true).0;
         assert_eq!(turns.load(Ordering::SeqCst), 3);
         assert!(face.rgba == cart_face_with(&c, None).rgba);
     }
@@ -143,7 +153,7 @@ mod tests {
         for size in [US, PAL] {
             let c = cart(d.path(), Platform::Snes, 0, Some(size));
             during(&c, || panic!("this label cannot be drawn"));
-            let face = build(d.path(), &c).0;
+            let face = build(d.path(), &c, true).0;
             assert!(face.rgba == cart_face_with(&bare, None).rgba, "{size:?}");
         }
     }
@@ -156,7 +166,7 @@ mod tests {
         during(&c, move || {
             assert!(tries.fetch_add(1, Ordering::SeqCst) > 0, "once")
         });
-        let face = build(d.path(), &c).0;
+        let face = build(d.path(), &c, true).0;
         assert!(face.rgba == cart_face_with(&c, label_art(d.path(), &c)).rgba);
     }
 
@@ -166,7 +176,7 @@ mod tests {
         let c = cart(d.path(), Platform::Gba, 0, None);
         during(&c, || panic!("this cart cannot be drawn"));
         FAILS.set(vec!["unlabelled", "inside"]);
-        let (face, inside) = build(d.path(), &c);
+        let (face, inside) = build(d.path(), &c, true);
         assert_eq!(
             (face.w, face.h, face.rgba.len(), face.rgba[3]),
             (1, 1, 4, 255)
@@ -178,11 +188,13 @@ mod tests {
     fn a_cart_whose_inside_cannot_be_drawn_keeps_its_face() {
         let d = tempfile::tempdir().unwrap();
         let c = cart(d.path(), Platform::Port, 0, None);
-        let (whole, inside) = build(d.path(), &c);
-        assert!(inside.is_some());
+        let (whole, inside) = build(d.path(), &c, true);
+        assert!(inside.unwrap().w > 1);
+        assert!(build(d.path(), &c, false).1.is_none(), "what a case holds is only for one that opens");
         FAILS.set(vec!["inside"]);
-        let (face, inside) = build(d.path(), &c);
-        assert!(face.rgba == whole.rgba && inside.is_none());
+        let (face, inside) = build(d.path(), &c, true);
+        assert!(face.rgba == whole.rgba);
+        assert_eq!(inside.unwrap().w, 1, "one colour, not asked for again");
     }
 
     fn lid(builder: &FaceBuilder, cart: &Cart) -> CartFace {
@@ -213,7 +225,7 @@ mod tests {
         let c = cart(d.path(), Platform::Gba, 0, Some((8, 8)));
         std::fs::write(c.label.as_ref().unwrap(), png).unwrap();
         let bare = cart_face_with(&unlabelled(&c), None);
-        assert!(build(d.path(), &c).0.rgba == bare.rgba);
+        assert!(build(d.path(), &c, true).0.rgba == bare.rgba);
         let builder = FaceBuilder::spawn(d.path().to_path_buf());
         for c in [c, cart(d.path(), Platform::Gba, 1, None)] {
             let bare = cart_face_with(&unlabelled(&c), None);
@@ -229,7 +241,7 @@ mod tests {
         std::fs::write(&c.rom, [0; 200]).unwrap();
         gba_code(&c.rom);
         std::fs::write(&c.rom, [0; 300]).unwrap();
-        build(d.path(), &c);
+        build(d.path(), &c, true);
         assert_eq!(peek_gba_code(&c.rom), None);
     }
 

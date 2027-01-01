@@ -166,7 +166,7 @@ fn said(row: QuickRow) -> &'static [&'static str] {
         Q::SyncLink => &["1234 5678"],
         Q::SyncPeers => &["Salon, Chambre des enfan", "12 Consoles", "None"],
         Q::SyncNow => &["59 min ago", "Just Now", "Never", "Failed", "Syncing"],
-        Q::KidShelf => &["Super Nintendo", "All Games"],
+        Q::KidShelf => &["Super Nintendo", "All Games", "Kid Games"],
         Q::Nickname => &["WWWWWWWWWWWW", "Mika"],
         Q::Palette | Q::GbPalette => &["Dark Brown", "Auto"],
         Q::GbaBezel | Q::GbBezel | Q::GbcBezel | Q::Bezel => &["AGS-102", "Off"],

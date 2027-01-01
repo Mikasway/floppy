@@ -262,26 +262,14 @@ pub fn stair_disc(size: u32) -> Vec<bool> {
 }
 
 fn disc(cell: &mut [u8]) {
-    if slot_ui::text::pixel() {
-        let (whole, shape) = (cell.to_vec(), stair_disc(CHIP));
-        for (i, on) in shape.into_iter().enumerate() {
-            let (x, y) = (i as u32 % CHIP, i as u32 / CHIP);
-            // Each square of the stairs in one colour, its middle's.
-            let mid = |v: u32| v / CELL * CELL + CELL / 2;
-            let from = ((mid(y) * CHIP + mid(x)) * 4) as usize;
-            cell[i * 4..i * 4 + 3].copy_from_slice(&whole[from..from + 3]);
-            cell[i * 4 + 3] = 255 * on as u8;
-        }
-        return;
-    }
-    let r = CHIP as f32 / 2.0;
-    for y in 0..CHIP {
-        for x in 0..CHIP {
-            let (dx, dy) = (x as f32 + 0.5 - r, y as f32 + 0.5 - r);
-            let edge = (r - (dx * dx + dy * dy).sqrt()).clamp(0.0, 1.0);
-            let i = ((y * CHIP + x) * 4 + 3) as usize;
-            cell[i] = (cell[i] as f32 * edge) as u8;
-        }
+    let (whole, shape) = (cell.to_vec(), stair_disc(CHIP));
+    for (i, on) in shape.into_iter().enumerate() {
+        let (x, y) = (i as u32 % CHIP, i as u32 / CHIP);
+        // Each square of the stairs in one colour, its middle's.
+        let mid = |v: u32| v / CELL * CELL + CELL / 2;
+        let from = ((mid(y) * CHIP + mid(x)) * 4) as usize;
+        cell[i * 4..i * 4 + 3].copy_from_slice(&whole[from..from + 3]);
+        cell[i * 4 + 3] = 255 * on as u8;
     }
 }
 

@@ -127,14 +127,16 @@ fn a_patch_for_a_game_in_a_zip_and_none_for_a_disc_or_a_romset() {
         ("SNES/Saga.zip", "SNES/Saga"),
         ("PS1/Disc.chd", "PS1/Disc"),
         ("NEOGEO/mslug.zip", "NEOGEO/mslug"),
+        ("NEOGEO/Slug.neo", "NEOGEO/Slug"),
     ] {
         put(d.path(), &format!("Games/{rom}"), b"");
         put(d.path(), &format!("Patches/{game}/FR.bps"), b"");
     }
     let carts = shelf(d.path());
     let patched: Vec<&Cart> = carts.iter().filter(|c| is_patched(c)).collect();
-    assert_eq!(patched.len(), 1);
-    assert_eq!(patched[0].stem, "Saga [FR]");
+    let patched: Vec<&str> = patched.iter().map(|c| c.stem.as_str()).collect();
+    assert_eq!(patched.len(), 2, "{patched:?}");
+    assert!(patched.contains(&"Saga [FR]") && patched.contains(&"Slug [FR]"), "{patched:?}");
 }
 
 /// One name in several formats is one cartridge: made by the format that says the most of its
@@ -676,7 +678,7 @@ fn a_patched_game_is_identified_by_what_the_core_plays() {
         for stem in ["Saga", "Saga [FR]", "Whole"] {
             let cart = shelf(d.path()).into_iter().find(|c| c.stem == stem).unwrap();
             let playable = match is_patched(&cart) {
-                true => slot::patch::launch::playable(d.path(), &cart, away.path()).unwrap(),
+                true => slot::patch::launch::playable(d.path(), &cart, away.path(), &Default::default()).unwrap(),
                 false => cart.rom.clone(),
             };
             let mut core = ach.wrap(Box::new(slot_retro::MockCore::new()), &cart, true, None);
@@ -762,16 +764,13 @@ fn leaving_the_studio_gives_back_the_originals_label() {
 
 // -------------------------------------------------------------- the lists kept by name
 
-/// The shelves L1 / R1 go through, and what is on each.
+/// The shelves the player can come to, and what is on each.
 fn wall(a: &mut App) -> BTreeMap<String, Vec<String>> {
     let mut out = BTreeMap::new();
-    for _ in 0..16 {
+    for key in common::all_shelves(a) {
+        common::to_shelf(a, &key);
         let stems = a.shelf_stems().iter().map(|s| s.to_string()).collect();
-        if out.insert(a.shelf_platform_name().unwrap_or_default().to_string(), stems).is_some() {
-            break;
-        }
-        common::through(a, Btn::R1);
-        run(a, 60);
+        out.insert(a.shelf_platform_name().unwrap_or_default().to_string(), stems);
     }
     out
 }
@@ -783,7 +782,7 @@ fn a_patched_game_is_an_ordinary_one_in_every_list() {
     put(d.path(), &format!("Games/GBA/{ARIA}.gba"), &[0; 0x100]);
     put(d.path(), "Games/GBA/Castlevania (Europe).gba", &[0; 0x100]);
     let stem = patch_gba(d.path(), ARIA);
-    put(d.path(), "Config/series.txt", b"Finished Games\nCastlevania\n");
+    put(d.path(), "Collections/Mix.txt", format!("gba/{stem}\n").as_bytes());
     let state = SlotState {
         clock_set: true,
         favorites: vec![gba(&stem)],
@@ -795,12 +794,9 @@ fn a_patched_game_is_an_ordinary_one_in_every_list() {
     };
     write_slot_state(d.path(), &state).unwrap();
     let wall = wall(&mut App::boot(d.path()));
-    for list in ["Recents", "Favorites", "Completed"] {
+    for list in ["Recents", "Favorites", "Mix"] {
         assert_eq!(wall.get(list), Some(&vec![stem.clone()]), "{list}: {wall:?}");
     }
-    // A series shows each game once, whatever its versions: the original stands for both.
-    let series = wall.get("Castlevania").expect("no series shelf");
-    assert!(series.len() == 2 && !series.contains(&stem), "{series:?}");
 }
 
 /// The patch taken away: the game leaves its lists on the shelf, and is back in them with it.

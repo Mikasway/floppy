@@ -668,7 +668,7 @@ fn says_waiting_for_a_friend_up_top(px: &[u8], what: &str) {
 
 #[test]
 fn both_radio_steps_say_waiting_for_a_friend() {
-    for step in LinkStep::ALL {
+    for step in [LinkStep::Radio, LinkStep::Waiting] {
         assert_eq!(step.line(), "Waiting for a friend", "{step:?}");
     }
 }
@@ -981,11 +981,11 @@ fn unplug_pixels(title: &str, code: &str, role: LinkRow, age: u64, name: &str) -
     );
     app.begin_link(role.client_id());
     match role {
-        LinkRow::Host => {
+        LinkRow::Host | LinkRow::RetroArchHost => {
             app.apply(Action::GameMenu);
             app.apply(Action::GbaDown(slot_input::Btn::A));
         }
-        LinkRow::Join => app.peer_ended(),
+        LinkRow::Join | LinkRow::RetroArch => app.peer_ended(),
     }
     let Some(GameMenu::Unplug { since, .. }) = app.game_menu() else {
         panic!("{name}: the end did not unplug: {:?}", app.game_menu());

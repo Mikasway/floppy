@@ -2,7 +2,7 @@
 import { computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { HOME_TAGS, platformIcon, platformName } from '@/api/platforms'
-import { Wallpaper, Power } from 'lucide-vue-next'
+import { Palette, Wallpaper, Power, Layers3, ChevronRight } from 'lucide-vue-next'
 import ToolsTab from '@/components/tools/ToolsTab.vue'
 
 type Tab = 'content' | 'customization' | 'tools'
@@ -34,6 +34,11 @@ const cardClass = 'text-left cursor-pointer rounded-xl border border-border bg-c
 <template>
   <div class="mx-auto max-w-[1600px] p-6 pb-0 space-y-6 min-h-[calc(100vh-61px)] flex flex-col">
     <template v-if="activeTab === 'content'">
+      <RouterLink :to="{ name: 'collections' }" :class="[cardClass, 'flex items-center gap-3 px-5 py-4']">
+        <Layers3 class="size-5 text-accent" aria-hidden="true" />
+        <span class="flex-1 font-semibold">{{ $t('collections.title') }}</span>
+        <ChevronRight class="size-4 text-muted-foreground" aria-hidden="true" />
+      </RouterLink>
       <div class="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-4 content-start">
         <button
           v-for="tag in HOME_TAGS"
@@ -69,6 +74,14 @@ const cardClass = 'text-left cursor-pointer rounded-xl border border-border bg-c
                 <Power class="h-5 w-5 text-accent" />
               </div>
               <span class="font-semibold">{{ $t('dashboard.bootLogo') }}</span>
+            </div>
+          </button>
+          <button type="button" :class="[cardClass, 'p-5']" @click="router.push({ name: 'themes' })">
+            <div class="flex items-center gap-3">
+              <div class="flex h-10 w-10 items-center justify-center rounded-lg bg-muted">
+                <Palette class="h-5 w-5 text-accent" />
+              </div>
+              <span class="font-semibold">{{ $t('dashboard.themes') }}</span>
             </div>
           </button>
         </div>

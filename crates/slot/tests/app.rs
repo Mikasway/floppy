@@ -610,6 +610,7 @@ fn a_cart_in_flight_is_not_also_left_standing_on_the_shelf() {
             }
             Draw::Game
             | Draw::Shot { .. }
+            | Draw::Screen { .. }
             | Draw::Capture
             | Draw::Quad { .. }
             | Draw::Paper { .. } => false,
@@ -1362,7 +1363,7 @@ fn a_ds_card_opens_from_its_own_outline_not_a_gba_carts() {
     let_it_open(&mut app);
 
     let card = slot_ui::cart_box(Platform::Nds);
-    let shelf = slot_ui::shelf_cart_boxed(Canvas::FRAMED, card, 0.0, 1.0);
+    let shelf = slot_ui::shelf_cart_boxed(Canvas::FRAMED, Platform::Nds, 0.0, 1.0);
     let (rest, _) = slot_ui::lid_from_boxed(Canvas::FRAMED, card, shelf, 1.0);
     let rest = grown(rest, TURN_PAD as f32 * rest.w / CART_W as f32);
     let (_, lid, _) = turned_at(&frame(&app), f.lid).expect("no lid once open");
@@ -1659,10 +1660,10 @@ fn the_highlighted_cart_becomes_the_lid_rather_than_a_second_cart() {
         (start.w, start.h),
         "the board changed size mid-lift: {bw}x{bh}"
     );
-    assert_eq!(bx, start.x, "the board slid sideways on the way down: {bx}");
+    assert_eq!(bx, start.x, "the board slid sideways on the way: {bx}");
     assert!(
-        by > start.y && by < rest.y,
-        "the board is not on its way down: {by}"
+        by < start.y && by > rest.y,
+        "the board is not on its way to its place: {by}"
     );
     assert_eq!(
         alpha_of(&lifting, f.board),
@@ -1774,8 +1775,8 @@ fn closing_puts_the_cart_back_on_the_shelf() {
     );
     assert_eq!(bx, start.x, "the board slid sideways on the way back: {bx}");
     assert!(
-        by < rest.y && by > start.y,
-        "the board is not on its way back up: {by}"
+        by > rest.y && by < start.y,
+        "the board is not on its way back: {by}"
     );
     assert_eq!(
         alpha_of(&partway, f.board),
@@ -2381,17 +2382,22 @@ fn a_jumped_to_letter_is_set_at_the_titles_size_on_its_baseline() {
     assert_eq!(h, slot_ui::TITLE_LINE_H as f32);
     assert_eq!(
         y + h,
-        slot_ui::slot_name_y(slot_ui::Canvas::FRAMED) + slot_ui::HINT_H as f32,
+        slot_ui::words_foot(slot_ui::Canvas::FRAMED) - 3.0,
         "the letter left the title's baseline"
     );
 }
 
 #[test]
-fn the_shelf_name_is_set_at_the_letters_size_on_its_baseline() {
-    let mut a = app_with_platforms(&[(Platform::Gba, "Emerald"), (Platform::Gb, "Tetris")]);
+fn the_finished_count_is_set_at_the_letters_size_on_its_baseline() {
+    let d = common::tmp_root_with_carts(&["Emerald"]);
+    common::write_gb_cart(&d, "Tetris", "TETRIS");
+    let finished = vec![slot_store::Recent { platform: Platform::Gb, stem: "Tetris".into() }];
+    let state = SlotState { clock_set: true, finished, ..SlotState::default() };
+    slot_store::write_slot_state(d.path(), &state).unwrap();
+    let mut a = App::boot(d.path());
     let face = slot_ui::TexId::from_raw(77);
     tap(&mut a, Btn::R1);
-    assert_eq!(a.slot_text().as_deref(), Some("Game Boy"));
+    assert_eq!(a.slot_text().as_deref(), Some("1/1 finished"));
     a.set_shelf_platform_face(face, 120, slot_ui::TITLE_LINE_H);
     a.update(1.0 / 60.0);
     a.update(0.5);
@@ -2401,13 +2407,13 @@ fn the_shelf_name_is_set_at_the_letters_size_on_its_baseline() {
         Draw::Tex { tex, y, h, .. } if tex == face => Some((y, h)),
         _ => None,
     }) else {
-        panic!("the shelf name never showed");
+        panic!("the count never showed");
     };
     assert_eq!(h, slot_ui::TITLE_LINE_H as f32);
     assert_eq!(
         y + h,
-        slot_ui::slot_name_y(slot_ui::Canvas::FRAMED) + slot_ui::HINT_H as f32,
-        "the shelf name left the title's baseline"
+        slot_ui::words_foot(slot_ui::Canvas::FRAMED) - 3.0,
+        "the count left the title's baseline"
     );
 }
 
@@ -2555,7 +2561,7 @@ impl slot::update::UpdateJobs for UpdateQueue {
 }
 
 #[test]
-fn the_baseos_update_board_seats_its_sockets_and_chip_where_the_picker_does() {
+fn the_baseos_update_keeps_its_mark_in_place_while_installing() {
     use slot::update::{Kind, Release, UpdateEvent};
     use slot_ui::QuickRow;
     let d = common::tmp_root_with_carts(&["Emerald", "Fusion"]);
@@ -2603,50 +2609,20 @@ fn the_baseos_update_board_seats_its_sockets_and_chip_where_the_picker_does() {
         face: id(1202),
     };
     a.set_update_scene(slot::app::UpdateScene {
-        carts: [cart, cart],
+        carts: [slot::app::UpdateCart { face: id(1206), ..cart }, cart],
         chip: id(1203),
         board: id(1204),
         logo: (id(1205), 10, 10),
         logo_ground: [0.0; 4],
     });
-    let sockets: Vec<TexId> = (0..Core::ALL.len())
-        .map(|i| TexId::from_raw(1300 + i))
-        .collect();
-    let chips: Vec<TexId> = (0..Core::ALL.len())
-        .map(|i| TexId::from_raw(1400 + i))
-        .collect();
-    a.set_update_chips(sockets.clone(), chips.clone());
     for _ in 0..(slot::core_picker::OPEN_MS / 25 + 4) {
         a.tick_ms(a.now() + 25);
     }
 
     let out = frame(&a);
-    let board = board_at(a.canvas(), 1.0);
-    let (_, drawn) = tex_at(&out, id(1204)).expect("no update board");
-    assert!(
-        near(drawn, [board.x, board.y, board.w, board.h]),
-        "the update board is at {drawn:?}, not open at {board:?}"
-    );
-    let seats = slot_ui::seats(None);
-    let pair = Core::pair(Platform::Gba);
-    for (place, core) in pair.into_iter().enumerate() {
-        let (_, at) = tex_at(&out, sockets[core.index()])
-            .unwrap_or_else(|| panic!("no {core:?} socket on the update board"));
-        assert!(
-            near(at, socket_rect(seats, board, place)),
-            "the {core:?} socket is at {at:?}, not {:?}",
-            socket_rect(seats, board, place)
-        );
-    }
-    let seated = a.update_chip().expect("no chip seated on the update board");
-    let place = pair
-        .iter()
-        .position(|c| c.index() == seated)
-        .expect("the chip sits in no socket of the pair");
-    let (_, chip, _) = turned_at(&out, chips[seated]).expect("no chip on the update board");
-    assert!(
-        near(chip, chip_rect(seats, board, place)),
-        "the chip is at {chip:?}, not {:?}",
-        chip_rect(seats, board, place)
-    );
+    let mark = slot_ui::shelf_cart(a.canvas());
+    let (_, drawn) = tex_at(&out, id(1202)).expect("no BaseOS mark");
+    assert_eq!(drawn, [mark.x.round(), mark.y.round(), mark.w.round(), mark.h.round()]);
+    assert!(tex_at(&out, id(1204)).is_none(), "the board covers the mark");
+    assert!(tex_at(&out, id(1206)).is_none(), "the Floppy mark replaced BaseOS");
 }

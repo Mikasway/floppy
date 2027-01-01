@@ -187,16 +187,18 @@ pub fn disc_face(cart: &Cart, art: Option<Vec<u8>>) -> CartFace {
     CartFace { rgba, w, h }
 }
 
-/// The title printed in a band under the hub, where the disc's print is widest.
+/// The title printed in a band under the hub, all of it between the hub and the rim.
 fn generated_disc_label(title: &str, w: u32, h: u32) -> Vec<u8> {
     let bg = label_colour(title);
     let mut rgba = solid(w, h, bg);
     if let Some(font) = text::label_font() {
-        let (bw, bh) = (w * 62 / 100, h * 22 / 100);
+        let d = disc();
+        let y0 = (d.cy + d.print_from).ceil() as u32 + 2;
+        let (bw, bh) = (w * 51 / 100, h * 20 / 100);
         let layout = text::fit_box(font, title, bw as f32, bh as f32, 2, 22.0, MIN_PX);
         let mut band = solid(bw, bh, bg);
         text::draw_centred(&mut band, bw, bh, &layout, ink(bg));
-        let (x0, y0) = ((w - bw) / 2, h * 66 / 100);
+        let x0 = (w - bw) / 2;
         for y in 0..bh {
             let (src, dst) = ((y * bw * 4) as usize, (((y0 + y) * w + x0) * 4) as usize);
             rgba[dst..dst + (bw * 4) as usize].copy_from_slice(&band[src..src + (bw * 4) as usize]);
@@ -349,6 +351,23 @@ mod tests {
         assert_eq!(at(DISC_W / 2, DISC_H / 2), 0, "the middle is a hole");
         assert_eq!(at(0, 0), 0, "the corners are empty");
         assert_eq!(at(DISC_W / 2, DISC_H / 4), 255, "the print is solid");
+    }
+
+    /// Every letter on the print, two lines included.
+    #[test]
+    fn a_disc_title_stands_clear_of_the_hub_and_of_the_rim() {
+        let d = disc();
+        for title in ["Echo", "Night Harbour", "Castlevania Symphony of the Night", "WWWWWWWW MMMMMMMM"] {
+            let label = generated_disc_label(title, DISC_W, DISC_H);
+            let ground = label[..4].to_vec();
+            let mut letters = 0;
+            for (i, _) in label.chunks_exact(4).enumerate().filter(|(_, px)| *px != ground) {
+                let (_, r, ..) = disc_cover(&d, i as u32 % DISC_W, i as u32 / DISC_W);
+                assert!(r > d.print_from + 1.0 && r < d.outer - DISC_RIM, "{title}: {r}");
+                letters += 1;
+            }
+            assert!(letters > 50, "{title}: {letters}");
+        }
     }
 
     #[test]

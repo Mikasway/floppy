@@ -27,6 +27,23 @@ impl Power {
         }
     }
 
+    fn wanted(&self) -> u8 {
+        match self.closed {
+            true => 0,
+            false => self.level,
+        }
+    }
+
+    /// Whether the panel is as it was asked, dark or lit. `None` when it cannot be read.
+    pub fn backlight_obeys(&self) -> Option<bool> {
+        self.platform.backlight_is(self.wanted())
+    }
+
+    /// Asks the panel again for what it was asked.
+    pub fn push_backlight(&mut self) {
+        self.platform.set_backlight(self.wanted());
+    }
+
     pub fn set_bottom_backlight(&mut self, on: bool) {
         self.platform.set_bottom_backlight(on);
     }
@@ -85,6 +102,16 @@ impl Power {
 
     pub fn now(&self) -> i64 {
         self.platform.now()
+    }
+
+    /// The lid is closed on something still at work: the screen goes off, the console stays on.
+    pub fn close_awake(&mut self) {
+        self.closed = true;
+        self.platform.set_backlight(0);
+    }
+
+    pub fn sleep(&mut self) {
+        self.platform.sleep();
     }
 
     pub fn set_clock(&mut self, secs: i64) {

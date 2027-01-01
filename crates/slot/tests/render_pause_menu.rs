@@ -7,18 +7,22 @@ mod common;
 #[path = "../../slot-ui/tests/support/raster.rs"]
 mod raster;
 
+use std::net::Ipv4Addr;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use common::{panel_with_battery, tmp_root_with_carts, StubSnapshot};
 use raster::Raster;
-use slot::app::App;
+use slot::app::{App, NetLegends, PairFaces};
 use slot::persist::Snapshot;
+use slot::phone_pad::PhonePad;
+use slot::wifi::{Fake, Wifi};
 use slot_gfx::{Draw, OUT_H, OUT_W};
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Language, Platform, ShotDir, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
+
 use slot_ui::{
     cart_face, clock_legend_faces, footer_ink, hud_word, quick_hollow_face, quick_label_cuts,
     quick_label_face, quick_legend_faces, quick_name_pointer_face, quick_pointer_face,
@@ -36,7 +40,7 @@ type Labels = Vec<(TexId, u32)>;
 /// The app's pictures, as the frontend hands them.
 fn dress(a: &mut App, r: &mut Raster, root: &Path, pixel: bool) -> Labels {
     let (back, front) = match pixel {
-        true => (slot_ui::slot_back_pixel(), slot_ui::slot_front_pixel()),
+        true => (slot_ui::slot_back(), slot_ui::slot_front()),
         false => (slot_ui::slot_back(), slot_ui::slot_front()),
     };
     let [back, front] = [back, front].map(|p| r.tex(OUT_W, p.len() as u32 / 4 / OUT_W, p.to_vec()));
@@ -212,6 +216,82 @@ impl Snapshot for Mute {
     fn load(&self, _state: Vec<u8>) {}
 }
 
+fn phone(a: &mut App, set: &mut Set, root: &Path) {
+    std::fs::write(root.join("Config/wifi.conf"), b"network={}\n").unwrap();
+    a.set_wifi(Wifi::inline(Box::new(Fake::joined())));
+    a.set_phone_open(Arc::new(|_, platform| PhonePad::open(Ipv4Addr::LOCALHOST, &[0], platform)));
+    let right = |r: &mut Raster, word| {
+        [false, true].map(|light| {
+            let [_, face] = slot_ui::prompt_legends(footer_ink(light), "Back", word);
+            let (tex, w, _) = up(r, face);
+            (tex, w)
+        })
+    };
+    let [turn_off, retry] = ["Turn Off", "Retry"].map(|word| right(&mut set.raster, word));
+    a.set_network_legends(NetLegends {
+        join: retry,
+        scan: retry,
+        cancel: retry,
+        connect: retry,
+        retry,
+        disconnect: retry,
+        forget: retry,
+        turn_off,
+    });
+    open(a);
+    choose(a, QuickRow::More);
+    common::reach(a, QuickRow::PhonePad, |a| a.in_game_menu(), |a| press(a, Btn::Down));
+    settle(a, 2);
+    set.shoot(a, "phone-row-off");
+    press(a, Btn::A);
+    let mut page = |a: &mut App, name: &str| {
+        settle(a, 1);
+        let view = a.pair_view().expect("no page");
+        let r = &mut set.raster;
+        let qr = view.url.as_deref().map(|url| {
+            let (rgba, side) = slot::romm::qr::qr_rgba(&url.replace("127.0.0.1", "192.168.100.200"), slot_ui::PAIR_QR).unwrap();
+            (r.tex(side, side, rgba), side, side)
+        });
+        let max_w = slot_ui::pair_text_width(a.canvas());
+        let lines = view.lines.iter().map(|(slot, text)| {
+            let text = text.replace("127.0.0.1", "192.168.100.200");
+            (*slot, up(r, slot_ui::pair_face(&text, *slot, max_w)))
+        });
+        let lines: Vec<_> = lines.collect();
+        for (slot, (_, w, _)) in &lines {
+            assert!(*w as f32 <= max_w + 1.0, "{slot:?} runs off");
+        }
+        a.set_pair_faces(Some(PairFaces { qr, lines }));
+        set.shoot(a, name);
+    };
+    page(a, "phone-connecting");
+    settle(a, 400);
+    assert!(a.phone_pad().is_some(), "never listened");
+    page(a, "phone-waiting");
+    a.phone_presses(true);
+    page(a, "phone-beaten");
+    press(a, Btn::B);
+    settle(a, 2);
+    set.shoot(a, "phone-row-on");
+    press(a, Btn::A);
+    press(a, Btn::A);
+    assert!(!a.phone_is_on());
+    a.set_phone_open(Arc::new(|_, _| Err(std::io::ErrorKind::AddrInUse.into())));
+    press(a, Btn::A);
+    settle(a, 400);
+    let mut page = |a: &mut App, name: &str| {
+        let view = a.pair_view().expect("no page");
+        let max_w = slot_ui::pair_text_width(a.canvas());
+        let lines = view.lines.iter().map(|(slot, text)| {
+            (*slot, up(&mut set.raster, slot_ui::pair_face(text, *slot, max_w)))
+        });
+        a.set_pair_faces(Some(PairFaces { qr: None, lines: lines.collect() }));
+        set.shoot(a, name);
+    };
+    page(a, "phone-failed");
+    a.apply(Action::QuickMenu);
+}
+
 fn check(lang: Lang, pixel: bool, width: u32) {
     let d = tmp_root_with_carts(&[]);
     let put = |rel: &str, bytes: &[u8]| {
@@ -225,7 +305,6 @@ fn check(lang: Lang, pixel: bool, width: u32) {
     let state = SlotState {
         cart: Some("Jeu".to_string()),
         clock_set: true,
-        pixel_ui: pixel,
         language: if lang == Lang::Fr { Language::French } else { Language::English },
         language_picked: true,
         ..SlotState::default()
@@ -240,7 +319,7 @@ fn check(lang: Lang, pixel: bool, width: u32) {
     a.set_platform(Platform::Ps1);
     a.set_game_ready(true);
     a.set_discs(Some((0, 2)));
-    set_pixel(pixel);
+
     set_lang(lang);
     let mut raster = Raster::new();
     let labels = dress(&mut a, &mut raster, d.path(), pixel);
@@ -296,6 +375,23 @@ fn check(lang: Lang, pixel: bool, width: u32) {
     assert_eq!(a.toast(), Some(Toast::LoadUndone));
     set.shoot(&a, "said-load-undone");
 
+    // A gamepad plugged in.
+    a.set_core(slot_store::Core::Pcsx);
+    a.set_second_pad(true);
+    open(&mut a);
+    choose(&mut a, QuickRow::More);
+    common::reach(&mut a, QuickRow::PlayerOne, |a| a.in_game_menu(), |a| press(a, Btn::Down));
+    for who in ["console", "pad"] {
+        settle(&mut a, 2);
+        set.shoot(&a, &format!("more-player-1-{who}"));
+        press(&mut a, Btn::Right);
+    }
+    a.set_second_pad(false);
+    a.apply(Action::QuickMenu);
+
+    // A phone as the pad: the way to its page, then what it says.
+    phone(&mut a, &mut set, d.path());
+
     // The longest name of the page.
     a.apply(Action::Reset);
     settle(&mut a, 2);
@@ -324,10 +420,9 @@ fn check(lang: Lang, pixel: bool, width: u32) {
 fn the_in_game_menu_holds_on_the_screen() {
     std::env::remove_var("SLOT_LANG");
     for lang in [Lang::Fr, Lang::En] {
-        for pixel in [false, true] {
-            for width in [640, 720] {
-                check(lang, pixel, width);
-            }
+        let pixel = true;
+        for width in [640, 720] {
+            check(lang, pixel, width);
         }
     }
 }

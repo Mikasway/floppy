@@ -328,6 +328,11 @@ fn theme_switches_between_dark_and_light_and_saves() {
     assert_eq!(read_slot_state(d.path()).appearance, Appearance::Dark);
 }
 
+/// The first page with no track in the music player.
+fn main_rows() -> Vec<QuickRow> {
+    QuickRow::MAIN[0].shown(&[QuickRow::TurnOffMusic])
+}
+
 #[test]
 fn up_and_down_move_the_bar_and_wrap_at_the_ends() {
     let (_d, mut a, _) = on_carousel();
@@ -338,7 +343,7 @@ fn up_and_down_move_the_bar_and_wrap_at_the_ends() {
         Some(QuickRow::System),
         "up from the top did not wrap to the bottom"
     );
-    for want in QuickRow::MAIN.into_iter().chain([QuickRow::MAIN[0]]) {
+    for want in main_rows().into_iter().chain([QuickRow::MAIN[0]]) {
         press(&mut a, Btn::Down);
         assert_eq!(a.quick_menu(), Some(want));
     }
@@ -492,15 +497,16 @@ fn screen_opens_a_page_of_its_own_and_b_comes_back_to_it() {
         );
     }
     press(&mut a, Btn::A);
-    assert_eq!(a.quick_menu(), Some(QuickRow::GbShader));
+    assert_eq!(a.quick_menu(), Some(QuickRow::GbProfile));
     for want in [
+        QuickRow::GbShader,
         QuickRow::GbColourCorrection,
         QuickRow::GbBlending,
         QuickRow::GbPalette,
         QuickRow::GbBezel,
         QuickRow::GbScale,
         QuickRow::GbStretch,
-        QuickRow::GbShader,
+        QuickRow::GbProfile,
     ] {
         press(&mut a, Btn::Down);
         assert_eq!(
@@ -522,6 +528,8 @@ fn screen_categories_save_each_console_separately_and_return_to_it() {
     let (d, mut app, _) = on_carousel();
     open_at(&mut app, QuickRow::ScreenSnes);
     press(&mut app, Btn::A);
+    assert_eq!(app.quick_menu(), Some(QuickRow::ConsoleProfile));
+    press(&mut app, Btn::Down);
     assert_eq!(app.quick_menu(), Some(QuickRow::ConsoleShader));
     press(&mut app, Btn::Right);
     press(&mut app, Btn::Down);
@@ -713,7 +721,7 @@ fn tools_sits_between_screen_and_system() {
     assert_eq!(QuickRow::Network.label(), "Tools");
     assert_eq!(QuickRow::General.label(), "Shelf");
     assert_eq!(QuickRow::WIFI, [QuickRow::WifiPower, QuickRow::Networks]);
-    assert_eq!(QuickRow::GENERAL.last(), Some(&QuickRow::KidShelf));
+    assert_eq!(QuickRow::GENERAL.last(), Some(&QuickRow::KidGames));
     let (_d, mut a, _) = on_carousel();
     common::connect(&mut a);
     open_at(&mut a, QuickRow::Network);
@@ -736,6 +744,7 @@ fn tools_holds_the_online_tools() {
             QuickRow::Sync,
             #[cfg(feature = "nds")]
             QuickRow::FetchBoxArt,
+            QuickRow::NasCopy,
         ]
     );
     assert_eq!(
@@ -749,6 +758,7 @@ fn tools_holds_the_online_tools() {
             "Sync",
             #[cfg(feature = "nds")]
             "Fetch Box Art",
+            "NAS copy",
         ]
     );
     assert_eq!(QuickRow::WIFI.map(QuickRow::label), ["Wi-Fi", "Network"]);
@@ -821,7 +831,7 @@ fn no_wifi_hardware_hides_tools_and_wifi() {
     assert!(hidden.contains(&QuickRow::Wifi));
     assert!(!QuickRow::MAIN
         .iter()
-        .any(|r| *r != QuickRow::Network && hidden.contains(r)));
+        .any(|r| ![QuickRow::Network, QuickRow::TurnOffMusic].contains(r) && hidden.contains(r)));
 }
 
 #[test]
@@ -994,7 +1004,7 @@ fn fake_faces(a: &mut App) {
     let id = TexId::from_raw;
     a.set_quick_menu_faces(QuickMenuFaces {
         labels: (0..QuickRow::ALL.len())
-            .map(|i| [(id(1000 + i), 200, 40), (id(1100 + i), 200, 40)])
+            .map(|i| [(id(1000 + i), 200, 40), (id(1500 + i), 200, 40)])
             .collect(),
         label_cuts: Vec::new(),
         pointer: (id(700), 32, 48),
@@ -1040,7 +1050,7 @@ fn fake_faces(a: &mut App) {
 
 fn label(row: QuickRow, lit: bool) -> usize {
     if lit {
-        1100 + row.index()
+        1500 + row.index()
     } else {
         1000 + row.index()
     }
@@ -1173,7 +1183,7 @@ fn the_legend_says_change_on_a_value_row_and_open_on_a_row_that_opens() {
     let (_d, mut a, _) = on_carousel();
     fake_faces(&mut a);
     a.apply(Action::QuickMenu);
-    for row in QuickRow::MAIN {
+    for row in main_rows() {
         assert_eq!(a.quick_menu(), Some(row));
         let out = frame(&a);
         assert!(drawn(&out, 400), "no B BACK on {row:?}");
@@ -1223,7 +1233,7 @@ fn the_pointer_stands_left_of_the_selected_row_and_only_it_is_lit() {
     let (_d, mut a, _) = on_carousel();
     fake_faces(&mut a);
     a.apply(Action::QuickMenu);
-    for row in QuickRow::MAIN {
+    for row in main_rows() {
         let out = frame(&a);
         let pointers: Vec<_> = out
             .iter()
@@ -1241,7 +1251,7 @@ fn the_pointer_stands_left_of_the_selected_row_and_only_it_is_lit() {
             ly + lh / 2.0,
             "{row:?}: the pointer is off the row"
         );
-        for other in QuickRow::MAIN.into_iter().filter(|r| *r != row) {
+        for other in main_rows().into_iter().filter(|r| *r != row) {
             assert!(drawn(&out, label(other, false)), "{other:?} is not grey");
             assert!(!drawn(&out, label(other, true)), "{other:?} is lit");
         }
@@ -1414,6 +1424,7 @@ fn the_game_boy_page_steps_the_palette_from_auto() {
     assert_eq!(
         QuickRow::SCREEN_GB,
         [
+            QuickRow::GbProfile,
             QuickRow::GbShader,
             QuickRow::GbOverlay,
             QuickRow::GbColourCorrection,
@@ -1477,7 +1488,7 @@ fn no_row_in_hand_runs_its_value_into_its_label_in_pixel_mode() {
             let (_d, mut a) = on_own_wallpaper(slot_store::WallpaperTint::Off);
             // Loading the card set both from its state: set them after.
             slot_ui::i18n::set_lang(lang);
-            slot_ui::text::set_pixel(true);
+
             a.set_panel(panel);
             // Each value as it is, then every row with the widest value of all.
             let widest = QuickValue::ALL
@@ -1489,7 +1500,7 @@ fn no_row_in_hand_runs_its_value_into_its_label_in_pixel_mode() {
             }
         }
     }
-    slot_ui::text::set_pixel(false);
+
     assert!(checked > 100, "only {checked} values measured");
 }
 
@@ -1498,14 +1509,14 @@ fn no_row_in_hand_runs_its_value_into_its_label_in_pixel_mode() {
 /// many rows it measured.
 fn rows_in_hand_keep_clear(a: &mut App, value_w: Option<u32>, gap: f32) -> usize {
     let id = TexId::from_raw;
-    let pixel = slot_ui::text::pixel();
+    let pixel = true;
     a.set_quick_menu_faces(QuickMenuFaces {
         labels: QuickRow::ALL
             .iter()
             .enumerate()
             .map(|(i, r)| {
                 let w = slot_ui::quick_label_face(*r, true).w;
-                [(id(1000 + i), w, 40), (id(1100 + i), w, 40)]
+                [(id(1000 + i), w, 40), (id(1500 + i), w, 40)]
             })
             .collect(),
         label_cuts: QuickRow::ALL.iter().map(|r| slot_ui::quick_label_cuts(*r)).collect(),
@@ -1556,7 +1567,7 @@ fn rows_in_hand_keep_clear(a: &mut App, value_w: Option<u32>, gap: f32) -> usize
             }
             open_at(a, row);
             let out = frame(a);
-            let lit = TexId::from_raw(1100 + row.index());
+            let lit = TexId::from_raw(1500 + row.index());
             let (lx, ly, label_ends) = out
                 .iter()
                 .find_map(|d| match *d {
@@ -2251,4 +2262,37 @@ fn a_linked_console_names_the_others_and_when_it_last_synced() {
     press(&mut a, Btn::A);
     assert_eq!(a.quick_menu(), Some(QuickRow::SyncLink));
     assert!(a.hidden_rows().contains(&QuickRow::SyncUnlink));
+}
+
+#[test]
+fn the_console_filter_menu_steps_through_all_six_new_choices_and_wraps() {
+    let (d, mut app, _) = on_carousel();
+    open_at(&mut app, QuickRow::ScreenSnes);
+    press(&mut app, Btn::A);
+    press(&mut app, Btn::Down);
+    let menu = QuickRow::ConsoleShader;
+    assert_eq!(app.quick_menu(), Some(menu));
+    assert_eq!(app.quick_value(menu), Some(QuickValue::Sharp));
+
+    for _ in 0..6 {
+        press(&mut app, Btn::Right);
+    }
+    assert_eq!(app.quick_value(menu), Some(QuickValue::Lcd1xPsp));
+    for (value, shader) in [
+        (QuickValue::OldTvLow, Shader::OldTvLow),
+        (QuickValue::OldTvMedium, Shader::OldTvMedium),
+        (QuickValue::OldTvHigh, Shader::OldTvHigh),
+        (QuickValue::ClearPixelsLow, Shader::ClearPixelsLow),
+        (QuickValue::ClearPixelsMedium, Shader::ClearPixelsMedium),
+        (QuickValue::ClearPixelsHigh, Shader::ClearPixelsHigh),
+    ] {
+        press(&mut app, Btn::Right);
+        assert_eq!(app.quick_value(menu), Some(value));
+        app.flush_state();
+        assert_eq!(read_slot_state(d.path()).console_picture(Platform::Snes).0, shader);
+    }
+    press(&mut app, Btn::Right);
+    assert_eq!(app.quick_value(menu), Some(QuickValue::Sharp));
+    press(&mut app, Btn::Left);
+    assert_eq!(app.quick_value(menu), Some(QuickValue::ClearPixelsHigh));
 }

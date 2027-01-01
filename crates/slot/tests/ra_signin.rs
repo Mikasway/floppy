@@ -262,7 +262,7 @@ fn tools_has_the_account_page_with_sign_in_until_signed_in() {
     assert_eq!(a.quick_menu(), Some(QuickRow::RaSignIn));
     assert_eq!(
         QuickRow::RaSignIn.shown(&a.hidden_rows()),
-        [QuickRow::RaSignIn]
+        [QuickRow::RaSignIn, QuickRow::RaHardcore, QuickRow::RaHardcoreInfo]
     );
     press(&mut a, Btn::B);
     assert_eq!(a.quick_menu(), Some(QuickRow::Ra));
@@ -280,7 +280,7 @@ fn signing_in_on_the_console_keeps_no_password_and_signing_out_forgets_the_accou
     );
     assert_eq!(
         QuickRow::RaAccount.shown(&a.hidden_rows()),
-        [QuickRow::RaAccount, QuickRow::RaSignOut]
+        [QuickRow::RaAccount, QuickRow::RaSignOut, QuickRow::RaHardcore, QuickRow::RaHardcoreInfo]
     );
     assert!(
         !files_hold(d.path(), b"hunter2"),

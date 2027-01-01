@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
 import DiagnosticReport from '@/components/tools/DiagnosticReport.vue'
+import ImportLibrary from '@/components/tools/ImportLibrary.vue'
+import NasCopy from '@/components/tools/NasCopy.vue'
 import MovingBag from '@/components/tools/MovingBag.vue'
+import OldCard from '@/components/tools/OldCard.vue'
 import { FolderOpen } from 'lucide-vue-next'
 
 const router = useRouter()
@@ -22,8 +25,27 @@ const router = useRouter()
           <span class="font-semibold">{{ $t('tools.fileManager') }}</span>
         </div>
       </button>
+      <RouterLink
+        :to="{ name: 'readable-formats' }"
+        class="flex items-center rounded-xl border border-border bg-card p-5 font-semibold hover:ring-2 hover:ring-primary focus-visible:outline-2 focus-visible:outline-ring"
+      >{{ $t('tools.readableFormats.title') }}</RouterLink>
+      <RouterLink
+        :to="{ name: 'year-review' }"
+        class="flex items-center rounded-xl border border-border bg-card p-5 font-semibold hover:ring-2 hover:ring-primary focus-visible:outline-2 focus-visible:outline-ring"
+      >{{ $t('tools.yearReview.title') }}</RouterLink>
+      <RouterLink
+        :to="{ name: 'game-batch' }"
+        class="flex items-center rounded-xl border border-border bg-card p-5 font-semibold hover:ring-2 hover:ring-primary focus-visible:outline-2 focus-visible:outline-ring"
+      >{{ $t('tools.batchGames.title') }}</RouterLink>
+      <RouterLink
+        :to="{ name: 'game-pictures' }"
+        class="flex items-center rounded-xl border border-border bg-card p-5 font-semibold hover:ring-2 hover:ring-primary focus-visible:outline-2 focus-visible:outline-ring"
+      >{{ $t('pictures.tool.title') }}</RouterLink>
     </div>
+    <NasCopy />
     <MovingBag />
+    <OldCard />
+    <ImportLibrary />
     <DiagnosticReport />
   </div>
 </template>

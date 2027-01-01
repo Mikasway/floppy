@@ -317,113 +317,6 @@ def fit_adapter() -> None:
     save(photo, "link_adapter.png")
 
 
-def sample(tex: Image.Image, x: int, y: int, tw: int, th: int) -> tuple[int, int, int, int]:
-    sx = int(x / tw * tex.size[0]) % tex.size[0]
-    sy = int(y / th * tex.size[1]) % tex.size[1]
-    r, g, b = tex.convert("RGB").getpixel((sx, sy))[:3]
-    return r, g, b, 255
-
-
-def fit_slot() -> None:
-    housing = Image.open(SRC / "housing_src.jpg")
-    cavity = Image.open(SRC / "cavity_src.jpg")
-    out_w, mouth_h = 720, 58
-    mouth_w = 254.0
-    mouth_x = (out_w - mouth_w) / 2
-    lip_h = 2.0
-    bay_w = mouth_w + 18
-    bay_x = (out_w - bay_w) / 2
-    bay_y = lip_h
-    slit_h = 9.0
-    slit_y = bay_y + 5
-    scoop_w = mouth_w * 0.88
-    recess_h = 42.0
-    scoop_y = slit_y + slit_h
-    scoop_d = recess_h - (scoop_y - bay_y)
-    rim_w = 2.0
-    cx = out_w / 2
-    hw = scoop_w / 2
-    floor = scoop_y + scoop_d + rim_w
-
-    def depth(x: float) -> float:
-        t = abs(x) / hw
-        return max(0.0, scoop_d * (1.0 - t**4))
-
-    back = Image.new("RGBA", (out_w, mouth_h), (0, 0, 0, 0))
-    front = Image.new("RGBA", (out_w, mouth_h), (0, 0, 0, 0))
-    bp, fp = back.load(), front.load()
-
-    def put(img_px, x: int, y: int, colour: tuple[int, int, int, int]) -> None:
-        if 0 <= x < out_w and 0 <= y < mouth_h:
-            img_px[x, y] = colour
-
-    for y in range(mouth_h):
-        for x in range(out_w):
-            xf, yf = float(x), float(y)
-            in_bay = bay_x <= xf < bay_x + bay_w and bay_y <= yf < bay_y + recess_h
-            in_slit = mouth_x <= xf < mouth_x + mouth_w and slit_y <= yf < slit_y + slit_h
-            in_scoop = False
-            if abs(xf - cx) < hw and yf >= scoop_y:
-                in_scoop = yf < scoop_y + round(depth(xf - cx))
-            on_lip = mouth_x <= xf < mouth_x + mouth_w and yf < lip_h
-            if in_slit or in_scoop:
-                put(bp, x, y, sample(cavity, x, y, out_w, mouth_h))
-            elif in_bay or on_lip:
-                r, g, b, a = sample(cavity, x, y + 20, out_w, mouth_h)
-                put(bp, x, y, (r, g, b, a))
-
-            # Front housing, matching the bands drawn over the inserted cart.
-            side = xf < bay_x or xf >= bay_x + bay_w
-            near = cx - scoop_w / 2
-            far = cx + scoop_w / 2
-            frame = scoop_y <= yf < floor and (bay_x <= xf < near or far <= xf < bay_x + bay_w)
-            below_scoop = False
-            if abs(xf - cx) < hw:
-                top = scoop_y + round(depth(xf - cx)) + rim_w
-                below_scoop = top <= yf < floor
-            under = yf >= floor
-            rim = False
-            if abs(xf - cx) < hw:
-                rim_y = scoop_y + round(depth(xf - cx))
-                rim = rim_y <= yf < rim_y + rim_w
-            if side or frame or below_scoop or under:
-                put(fp, x, y, sample(housing, x, y, out_w, mouth_h))
-            elif rim:
-                r, g, b, _a = sample(housing, x, y, out_w, mouth_h)
-                put(fp, x, y, (min(255, r + 28), min(255, g + 28), min(255, b + 28), 255))
-
-    save(back, "slot_back.png")
-    save(front, "slot_front.png")
-
-
-def fit_sticker() -> None:
-    w, h = 660, 228
-    body = raster_path(SVG / "sticker.svg", 0, w, h, samples=2500)
-    panel = raster_path(SVG / "sticker.svg", 1, w, h, samples=1200)
-    paper = cover(Image.open(SRC / "sticker_src.jpg").convert("RGBA"), w, h)
-    housing = cover(Image.open(SRC / "housing_src.jpg").convert("RGB"), w, h)
-    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    bp, pp, hp, paper_px = body.load(), panel.load(), housing.load(), paper.load()
-    dest = out.load()
-    for y in range(h):
-        for x in range(w):
-            if bp[x, y] == 0:
-                continue
-            if pp[x, y] > 128:
-                r, g, b, _a = paper_px[x, y]
-                dest[x, y] = (r, g, b, bp[x, y])
-            else:
-                r, g, b = hp[x, y]
-                # Keep the body dark enough for the white plate type.
-                dest[x, y] = (
-                    (0x23 * 3 + r // 5) // 4,
-                    (0x1F * 3 + g // 5) // 4,
-                    (0x20 * 3 + b // 5) // 4,
-                    bp[x, y],
-                )
-    save(out, "sticker.png")
-
-
 def main() -> None:
     raise SystemExit(
         "the live pictures are in assets/. This script does not write them:\n"
@@ -439,8 +332,6 @@ def main() -> None:
     fit_plug("plug_join_src.jpg", "link_plug_join.png")
     fit_port()
     fit_adapter()
-    fit_slot()
-    fit_sticker()
 
     host = Image.open(OUT / "link_plug_host.png")
     join = Image.open(OUT / "link_plug_join.png")

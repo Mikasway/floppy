@@ -14,6 +14,11 @@ const AUDIO_CHUNK: usize = 2048;
 static LIVE: AtomicBool = AtomicBool::new(false);
 
 type Handle = *mut u8;
+type Ram = unsafe extern "C" fn(Handle, i32, *mut usize) -> *const u8;
+
+/// Nintendo DS for RetroAchievements, and where its map puts the data TCM, after the main RAM.
+const RA_DS: u32 = 18;
+const RA_DTCM: u32 = 0x100_0000;
 
 struct Api {
     abi: unsafe extern "C" fn() -> u32,
@@ -32,6 +37,47 @@ struct Api {
     state_save: unsafe extern "C" fn(Handle, *mut *const u8) -> usize,
     state_load: unsafe extern "C" fn(Handle, *const u8, usize) -> i32,
     close: unsafe extern "C" fn(Handle),
+    /// Absent from a `slot_ds.so` older than this: the game plays, without achievements.
+    ram: Option<Ram>,
+    /// Absent from an older `slot_ds.so`: the sticks do not reach the game.
+    sticks: Option<Sticks>,
+    drawing: Option<Drawing>,
+    /// Absent from an older `slot_ds.so`: the games find a console set to English.
+    language: Option<unsafe extern "C" fn(Handle, i32)>,
+}
+
+struct Drawing {
+    code: unsafe extern "C" fn(Handle) -> i32,
+    set: unsafe extern "C" fn(Handle, i32),
+}
+
+impl Drawing {
+    fn load(lib: &Library) -> Option<Self> {
+        unsafe {
+            Some(Self {
+                code: *lib.get(b"slot_ds_drawing_code").ok()?,
+                set: *lib.get(b"slot_ds_set_drawing_code").ok()?,
+            })
+        }
+    }
+}
+
+struct Sticks {
+    code: unsafe extern "C" fn(Handle) -> i32,
+    set_code: unsafe extern "C" fn(Handle, i32),
+    set: unsafe extern "C" fn(Handle, i16, i16, i16, i16),
+}
+
+impl Sticks {
+    fn load(lib: &Library) -> Option<Sticks> {
+        unsafe {
+            Some(Sticks {
+                code: *lib.get(b"slot_ds_stick_code").ok()?,
+                set_code: *lib.get(b"slot_ds_set_stick_code").ok()?,
+                set: *lib.get(b"slot_ds_set_sticks").ok()?,
+            })
+        }
+    }
 }
 
 impl Api {
@@ -59,6 +105,10 @@ impl Api {
                 state_save: sym(lib, b"slot_ds_state_save")?,
                 state_load: sym(lib, b"slot_ds_state_load")?,
                 close: sym(lib, b"slot_ds_close")?,
+                ram: sym(lib, b"slot_ds_ram").ok(),
+                sticks: Sticks::load(lib),
+                drawing: Drawing::load(lib),
+                language: sym(lib, b"slot_ds_set_language").ok(),
             })
         }
     }
@@ -67,6 +117,7 @@ impl Api {
 pub struct DsperateCore {
     api: Api,
     ds: Handle,
+    loaded: bool,
     video: Vec<u8>,
     touch: Option<(u8, u8)>,
     lid: bool,
@@ -133,11 +184,32 @@ impl DsperateCore {
         Ok(DsperateCore {
             api,
             ds,
+            loaded: false,
             video: vec![0; (DS_W * DS_H * 4) as usize],
             touch: None,
             lid: false,
             _lib: lib,
         })
+    }
+
+    /// The language of the DS's own settings, for the game loaded next: 1 English, 2 French,
+    /// 3 German, 4 Italian, 5 Spanish.
+    pub fn set_language(&mut self, language: i32) {
+        if let Some(set) = self.api.language {
+            unsafe { set(self.ds, language) };
+        }
+    }
+
+    fn ram(&self, part: i32) -> &[u8] {
+        let Some(ram) = self.api.ram.filter(|_| self.loaded) else {
+            return &[];
+        };
+        let mut n = 0;
+        let at = unsafe { ram(self.ds, part, &mut n) };
+        if at.is_null() {
+            return &[];
+        }
+        unsafe { std::slice::from_raw_parts(at, n) }
     }
 
     fn copy_video(&mut self) {
@@ -162,6 +234,7 @@ impl RetroCore for DsperateCore {
         let path = c_path(rom)?;
         match unsafe { (self.api.load)(self.ds, path.as_ptr()) } {
             0 => {
+                self.loaded = true;
                 self.copy_video();
                 Ok(())
             }
@@ -206,6 +279,35 @@ impl RetroCore for DsperateCore {
 
     fn set_lid(&mut self, shut: bool) {
         self.lid = shut;
+    }
+
+    fn set_sticks(&mut self, [lx, ly, rx, ry]: [i16; 4]) {
+        if let Some(sticks) = &self.api.sticks {
+            unsafe { (sticks.set)(self.ds, lx, ly, rx, ry) };
+        }
+    }
+
+    fn drawing_code(&self) -> bool {
+        self.loaded && self.api.drawing.as_ref().is_some_and(|d| unsafe { (d.code)(self.ds) != 0 })
+    }
+
+    fn set_drawing_code(&mut self, on: bool) {
+        if let Some(d) = self.api.drawing.as_ref().filter(|_| self.loaded) {
+            unsafe { (d.set)(self.ds, on as i32) };
+        }
+    }
+
+    fn stick_code(&self) -> u8 {
+        match self.api.sticks.as_ref().filter(|_| self.loaded) {
+            Some(sticks) => unsafe { (sticks.code)(self.ds) as u8 },
+            None => 0,
+        }
+    }
+
+    fn set_stick_code(&mut self, on: bool) {
+        if let Some(sticks) = self.api.sticks.as_ref().filter(|_| self.loaded) {
+            unsafe { (sticks.set_code)(self.ds, on as i32) };
+        }
     }
 
     fn takes_xy(&self) -> bool {
@@ -262,6 +364,13 @@ impl RetroCore for DsperateCore {
             0 => Ok(()),
             _ => Err(CoreError::State("no DS game is loaded".into())),
         }
+    }
+
+    fn achievement_regions(&self, console: u32) -> [(u32, &[u8]); 2] {
+        if console != RA_DS {
+            return [(0, &[]); 2];
+        }
+        [(0, self.ram(0)), (RA_DTCM, self.ram(1))]
     }
 
     fn av_info(&self) -> AvInfo {

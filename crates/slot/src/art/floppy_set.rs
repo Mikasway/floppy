@@ -16,6 +16,7 @@ use slot_store::{Cart, Platform};
 use super::disc_key;
 use super::make;
 use super::rom;
+use super::source::{self, Source};
 use crate::update::UpdateFail;
 
 pub const FLOPPY_ART: &str = "https://raw.githubusercontent.com/Mikasway/floppy-art/main/";
@@ -27,8 +28,10 @@ const BACKOFF: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SetEntry {
+    pub front: Option<String>,
     pub real: Option<String>,
     pub logo: Option<String>,
+    pub region: Option<String>,
 }
 
 #[derive(Default)]
@@ -51,12 +54,14 @@ impl SetIndex {
             .iter()
             .map(|(key, raw)| {
                 let entry = SetEntry {
+                    front: path(raw, "box"),
                     real: path(raw, "support-texture"),
                     logo: path(raw, "wheel"),
+                    region: raw["region"].as_str().and_then(source::region_code),
                 };
                 (key.to_ascii_lowercase(), entry)
             })
-            .filter(|(_, e)| e.real.is_some() || e.logo.is_some())
+            .filter(|(_, e)| e.real.is_some() || e.logo.is_some() || e.front.is_some())
             .collect();
         Some(SetIndex { by_key })
     }
@@ -95,6 +100,7 @@ pub fn system(platform: Platform) -> Option<&'static str> {
         Platform::Gg => "GG",
         Platform::NeoGeo => "NEOGEO",
         Platform::Ps1 => "PS1",
+        Platform::Dc => "DC",
         Platform::Psp => "PSP",
         #[cfg(feature = "nds")]
         Platform::Nds => "NDS",
@@ -135,6 +141,18 @@ pub(crate) fn alone_with_the_set() -> std::sync::MutexGuard<'static, ()> {
     let guard = ALONE.lock().unwrap_or_else(|e| e.into_inner());
     LOADED.lock().unwrap_or_else(|e| e.into_inner()).clear();
     guard
+}
+
+/// The player asks: a set that did not answer a moment ago is asked again.
+pub fn ask_again(platform: Platform) {
+    let mut loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());
+    loaded.retain(|(s, l)| Some(*s) != system(platform) || l.index.is_some());
+}
+
+/// Whether the last ask gave the system's index, or a copy of it was kept.
+pub fn reached(platform: Platform) -> bool {
+    let loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());
+    loaded.iter().any(|(s, l)| Some(*s) == system(platform) && l.index.is_some())
 }
 
 /// A system's index: fresh from the set, else the copy kept from the last time, else None.
@@ -225,6 +243,21 @@ fn keys(root: &Path, cart: &Cart, index: &SetIndex) -> Vec<String> {
     keys
 }
 
+/// A box uses the disc's index and file stem, but never supplies its label.
+pub fn front(
+    root: &Path,
+    cart: &Cart,
+    fetch: &mut dyn FnMut(&str) -> Result<Vec<u8>, UpdateFail>,
+) -> Result<Option<Vec<u8>>, UpdateFail> {
+    let Some(index) = system(cart.platform).and_then(|s| index(root, s, fetch)) else {
+        return Ok(None);
+    };
+    let Some(path) = index.get(&cart.stem).and_then(|e| e.front.as_deref()) else {
+        return Ok(None);
+    };
+    Ok(picture(fetch, path)?.and_then(|bytes| cut_png(&bytes)))
+}
+
 /// The cart's label made from the set: its real scan, else one made from its logo. None when the
 /// set has neither; Err only when the network went away.
 pub fn label(
@@ -245,8 +278,10 @@ pub fn label(
     else {
         return Ok(None);
     };
+    let note = |png: &[u8]| source::note(root, png, Source::Floppy, entry.region.as_deref());
     if let Some(path) = &entry.real {
         if let Some(png) = picture(fetch, path)?.and_then(|b| real(&b, cart.platform)) {
+            note(&png);
             return Ok(Some(png));
         }
     }
@@ -254,6 +289,7 @@ pub fn label(
         if let Some(png) = picture(fetch, path)?
             .and_then(|b| make::logo_label(&b, None, &cart.stem, cart.platform))
         {
+            note(&png);
             return Ok(Some(png));
         }
     }
@@ -270,6 +306,10 @@ fn real(scan: &[u8], platform: Platform) -> Option<Vec<u8>> {
     if !cut {
         return make::real_label(scan, platform);
     }
+    cut_png(scan)
+}
+
+fn cut_png(scan: &[u8]) -> Option<Vec<u8>> {
     if scan.len() > MAX_CUT_BYTES || !header_fits(scan) {
         return None;
     }
@@ -324,10 +364,14 @@ mod tests {
             r#"{"0006612D":{"support-texture":"files/15/ab.webp","wheel":"files/56/cd.webp","region":"us"},
                 "00000001":{"support-texture":"../../etc/passwd"},
                 "mslug":{"wheel":"files/aa/ee.webp"},
+                "Box":{"box":"files/aa/b.webp"},
+                "Bad":{"box":"files/../b.webp"},
                 "0010B680":{}}"#,
         )
         .expect("parses");
-        assert_eq!(index.len(), 2);
+        assert!(index.get("Box").is_some());
+        assert!(index.get("Bad").is_none());
+        assert_eq!(index.len(), 3);
         let e = index.get("0006612d").expect("found in lower case");
         assert_eq!(e.real.as_deref(), Some("files/15/ab.webp"));
         assert_eq!(e.logo.as_deref(), Some("files/56/cd.webp"));

@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use zip::ZipArchive;
 
-use super::contents::{accepts, text, too_long, MAX_CONFIG, MAX_SAVE};
+use super::contents::{accepts, collection_name, text, too_long, MAX_CONFIG, MAX_SAVE, OLD_SERIES, STATUS};
 use crate::server::paths::card_name;
 use crate::sync::files::sha;
 
@@ -103,6 +103,7 @@ fn check_within(zip: &Path, limits: &Limits, stop: &AtomicBool) -> Result<Checke
     };
     let mut names = HashSet::new();
     let mut total = 0;
+    let mut collections = 0;
     // Entries that share their bytes would have a small file read without end.
     let mut packed = 0u64;
     let size = zip.metadata().map_err(|_| Refusal::NotABag)?.len();
@@ -119,7 +120,7 @@ fn check_within(zip: &Path, limits: &Limits, stop: &AtomicBool) -> Result<Checke
         if !safe(name.strip_suffix('/').unwrap_or(&name)) || !names.insert(name.to_lowercase()) {
             return Err(Refusal::Damaged);
         }
-        if name == MANIFEST {
+        if name == MANIFEST || name == OLD_SERIES {
             continue;
         }
         const KIND: u32 = 0o170_000;
@@ -132,12 +133,26 @@ fn check_within(zip: &Path, limits: &Limits, stop: &AtomicBool) -> Result<Checke
             checked.ignored += 1;
             continue;
         }
+        let collection = collection_name(&name).is_some();
+        if collection && collections == slot_store::COLLECTIONS_MAX {
+            checked.ignored += 1;
+            continue;
+        }
         let save = name.starts_with("Saves/");
         let max = if save { limits.save } else { limits.config };
-        let bytes = bounded(&mut archive, index, max).map_err(|e| match e.kind() {
+        let read = bounded(&mut archive, index, max).map_err(|e| match e.kind() {
             io::ErrorKind::FileTooLarge => Refusal::TooBig,
             _ => Refusal::Damaged,
-        })?;
+        });
+        let unusable = match &read {
+            Ok(bytes) => !text(&name, bytes) || (collection && too_long(&name, bytes)),
+            Err(why) => *why == Refusal::TooBig,
+        };
+        if (name == STATUS || collection) && unusable {
+            checked.ignored += 1;
+            continue;
+        }
+        let bytes = read?;
         total += bytes.len() as u64;
         if total > limits.total {
             return Err(Refusal::TooBig);
@@ -148,6 +163,7 @@ fn check_within(zip: &Path, limits: &Limits, stop: &AtomicBool) -> Result<Checke
         if too_long(&name, &bytes) {
             return Err(Refusal::TooBig);
         }
+        collections += usize::from(collection);
         checked.items.push(Item {
             index,
             path: name,

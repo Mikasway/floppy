@@ -8,8 +8,8 @@ use std::path::Path;
 use slot_gfx::{Compositor, TexId};
 use slot_ui::{
     achievement_badge_face, net_window, quick_description_face, quick_list_label_cuts,
-    quick_list_label_face, quick_value_face, sheet_header_face, sheet_mark_face, trophy_badge_face, trophy_plate_face, unlock_popup_face,
-    SheetLine, TrophyLook, UndoFace, BADGE_PX,
+    quick_list_label_face, quick_value_face, sheet_header_face, sheet_mark_face, trophy_badge_face, trophy_gauge_face, unlock_popup_face,
+    SheetLine, TrophyLook, UndoFace, BADGE_PX, POPUP_BADGE_PX,
 };
 
 use crate::achievements::{Face, Plate, Popup};
@@ -21,7 +21,8 @@ const DESCRIPTION_CHARS: usize = 52;
 #[derive(Default)]
 pub struct AchievementSync {
     plate: Option<(Plate, Face)>,
-    popup: Option<(u64, Face)>,
+    /// With the bar it was drawn for, light or not.
+    popup: Option<((u64, bool), Face)>,
     sheet: Option<SheetSync>,
     spare: Vec<TexId>,
 }
@@ -70,20 +71,20 @@ fn upload(compositor: &mut Compositor, spare: &mut Vec<TexId>, face: &UndoFace) 
     (id, w, h)
 }
 
-fn badge(path: Option<&Path>, locked: bool, look: TrophyLook) -> UndoFace {
-    path.and_then(slot_achievements::load_badge)
-        .map(|img| achievement_badge_face(&img.rgba, img.width, img.height, locked, BADGE_PX))
-        .unwrap_or_else(|| trophy_badge_face(look))
+/// The server's badge, `size` pixels square.
+fn own_badge(path: Option<&Path>, locked: bool, size: u32) -> Option<UndoFace> {
+    let img = path.and_then(slot_achievements::load_badge)?;
+    Some(achievement_badge_face(&img.rgba, img.width, img.height, locked, size))
 }
 
-fn popup_face(popup: &Popup, max_w: u32) -> UndoFace {
-    let look = if popup.completed {
-        TrophyLook::Full
-    } else {
-        TrophyLook::Gold
-    };
-    let badge = badge(popup.badge.as_deref(), false, look);
-    unlock_popup_face(&badge, &popup.title, &popup.detail, max_w)
+fn badge(path: Option<&Path>, locked: bool, look: TrophyLook) -> UndoFace {
+    own_badge(path, locked, BADGE_PX).unwrap_or_else(|| trophy_badge_face(look))
+}
+
+fn popup_face(popup: &Popup, max_w: u32, light: bool) -> UndoFace {
+    let badge = own_badge(popup.badge.as_deref(), false, POPUP_BADGE_PX);
+    let words = [popup.title.as_str(), popup.detail.as_str()];
+    unlock_popup_face(badge.as_ref(), words, popup.points.as_deref(), max_w, light)
 }
 
 /// A description in up to two lines of about `width` characters, cut short with an ellipsis.
@@ -129,7 +130,7 @@ impl AchievementSync {
         if let Some((_, face)) = self.plate.take() {
             self.spare.push(face.0);
         }
-        let face = trophy_plate_face(plate.unlocked, plate.total, plate.sparkle);
+        let face = trophy_gauge_face(plate.unlocked, plate.total, plate.sparkle);
         let face = upload(compositor, &mut self.spare, &face);
         self.plate = Some((plate, face));
         app.achievements_mut().set_plate_face(Some(face));
@@ -139,15 +140,16 @@ impl AchievementSync {
         let Some(popup) = app.achievements().popup().cloned() else {
             return;
         };
-        if self.popup.as_ref().is_some_and(|(id, _)| *id == popup.id) {
+        let key = (popup.id, app.light());
+        if self.popup.as_ref().is_some_and(|(shown, _)| *shown == key) {
             return;
         }
         if let Some((_, face)) = self.popup.take() {
             self.spare.push(face.0);
         }
         let max_w = (app.canvas().w as u32).saturating_sub(40);
-        let face = upload(compositor, &mut self.spare, &popup_face(&popup, max_w));
-        self.popup = Some((popup.id, face));
+        let face = upload(compositor, &mut self.spare, &popup_face(&popup, max_w, key.1));
+        self.popup = Some((key, face));
         app.achievements_mut().set_popup_face(Some(face));
     }
 

@@ -159,20 +159,6 @@ const CAMERA: Art = &[
     "###.....###",
     "###########",
 ];
-/// A quarter of the sun and a spark: the light a solar cart feels.
-const SUNLIGHT: Art = &[
-    "####.##....",
-    "####.......",
-    "####.......",
-    "###..#.....",
-    "......#.##.",
-    "#......##..",
-    "#.....##...",
-    ".....#####.",
-    ".......##..",
-    "......##...",
-    ".....##....",
-];
 // The keys' icons: strokes of two squares, as the letters beside them.
 const BACKSPACE: Art = &[
     "....##########",
@@ -275,7 +261,6 @@ pub(crate) fn icon(icon: Icon) -> Art {
         Icon::Headphones => HEADPHONES,
         Icon::HeadphonesMuted => HEADPHONES_MUTED,
         Icon::Camera => CAMERA,
-        Icon::Sunlight => SUNLIGHT,
         Icon::Backspace => BACKSPACE,
         Icon::Return => RETURN,
         Icon::Shift => SHIFT,

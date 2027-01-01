@@ -16,7 +16,13 @@ const router = createRouter({
   routes: [
     { path: '/', name: 'login', component: LoginView },
     { path: '/dashboard/:tab?', name: 'dashboard', component: DashboardView, props: true },
+    { path: '/browse/collections', name: 'collections', component: () => import('@/views/CollectionsView.vue') },
+    { path: '/tools/readable-formats', name: 'readable-formats', component: () => import('@/views/ReadableFormatsView.vue') },
+    { path: '/tools/year-review', name: 'year-review', component: () => import('@/views/YearReviewView.vue') },
+    { path: '/tools/game-batch', name: 'game-batch', component: () => import('@/views/BatchGamesView.vue') },
+    { path: '/tools/game-pictures', name: 'game-pictures', component: () => import('@/views/GamePicturesView.vue') },
     { path: '/tools/files', name: 'tools-files', component: FileManagerView },
+    { path: '/tools/themes', name: 'themes', component: () => import('@/views/ThemesView.vue') },
     { path: '/tools/boot-logo', name: 'boot-logo', component: () => import('@/views/BootLogoView.vue') },
     { path: '/platform/GBAV', redirect: '/platform/GBA/video' },
     { path: '/platform/:tag', name: 'platform', component: PlatformView, props: true },

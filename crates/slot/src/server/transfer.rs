@@ -9,6 +9,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
+use std::time::Duration;
 
 use serde_json::json;
 
@@ -23,6 +24,9 @@ use super::{Body, Reply};
 pub const TEMP_DIR: &str = "Cache/uploads";
 const CHUNK: usize = 64 * 1024;
 const DRAIN: u64 = 1024 * 1024;
+/// Far past what the page sends for a game, so that its answer always comes.
+const DRAIN_WHOLE: u64 = 64 * 1024 * 1024;
+const DRAIN_TIME: Duration = Duration::from_secs(60);
 
 struct Table {
     /// Temporary files in use, with the bytes still to come: never swept, never written twice.
@@ -215,7 +219,7 @@ fn make_room(
 }
 
 /// Answered as "ask again": the page may only have lost the link for a moment.
-fn interrupted() -> Refused {
+pub(super) fn interrupted() -> Refused {
     Refused::new(409, "upload interrupted")
 }
 
@@ -472,5 +476,11 @@ impl Upload {
 /// Reads a little of a refused body, so that a small one gets its answer instead of a reset.
 /// The page never sees the answer to a big one: its next status call gives it the refusal.
 pub(super) fn drain(body: &mut Body) {
-    let _ = io::copy(&mut body.take(DRAIN), &mut io::sink());
+    body.drain(DRAIN, DRAIN_TIME);
+}
+
+/// Reads a refused body to its end: the page reads this answer, and only this one. One that is
+/// too long, or too slow, is cut.
+pub(super) fn drain_whole(body: &mut Body) {
+    body.drain(DRAIN_WHOLE, DRAIN_TIME);
 }

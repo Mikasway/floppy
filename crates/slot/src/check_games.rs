@@ -1,6 +1,7 @@
 //! Checking the card's games from the menu: the thread that reads, what the page shows and the
 //! row chosen. Nothing is kept: leaving the page forgets what it found, and stops the reading.
 
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
@@ -13,6 +14,7 @@ use slot_ui::{
     MOUTH_H,
 };
 
+use crate::check_games_repair::{Mending, View};
 use crate::search::{Row, Step};
 
 /// The rows the list shows at most; the count over it stays the true one.
@@ -27,6 +29,15 @@ pub enum Page {
     Said,
     List,
     Detail,
+    /// The rows of a repair: its lines, then its question.
+    Repair,
+}
+
+impl Page {
+    /// Whether it is rows to choose from.
+    pub fn lists(self) -> bool {
+        matches!(self, Page::List | Page::Repair)
+    }
 }
 
 /// How many games are done, and of how many.
@@ -52,6 +63,8 @@ struct List {
     report: CardReport,
     selected: usize,
     detail: bool,
+    /// The repair of the chosen file's sheet, when its detail is open and it can be mended.
+    mending: Option<Mending>,
 }
 
 enum State {
@@ -196,6 +209,7 @@ impl CheckGames {
                 report,
                 selected: 0,
                 detail: false,
+                mending: None,
             })),
             Ok(CardCheck::Stopped) => None,
             Ok(CardCheck::Unreadable) => Some(State::Unreadable),
@@ -216,7 +230,11 @@ impl CheckGames {
             State::Running(_) => Page::Running,
             State::Unreadable => Page::Said,
             State::Listed(list) if list.report.problems.is_empty() => Page::Said,
-            State::Listed(list) if list.detail => Page::Detail,
+            State::Listed(list) if list.detail => match list.mending.as_ref().map(Mending::view) {
+                None | Some(View::Told) => Page::Detail,
+                Some(View::Rows) => Page::Repair,
+                Some(View::Ended) => Page::Said,
+            },
             State::Listed(_) => Page::List,
         })
     }
@@ -228,13 +246,23 @@ impl CheckGames {
         }
     }
 
+    fn mending(&self) -> Option<&Mending> {
+        self.list()?.mending.as_ref()
+    }
+
     /// How many rows the list has, and the one chosen.
     pub fn place(&self) -> Option<(usize, usize)> {
         let list = self.list()?;
+        if let Some(place) = self.mending().and_then(Mending::place) {
+            return Some(place);
+        }
         Some((list.report.problems.len().min(MAX_ROWS), list.selected))
     }
 
     pub fn rows(&self, start: usize, len: usize) -> Vec<Row> {
+        if let Some(mending) = self.mending().filter(|m| m.view() == View::Rows) {
+            return mending.rows().into_iter().skip(start).take(len).collect();
+        }
         let problems = self.list().map_or(&[][..], |l| &l.report.problems);
         problems
             .iter()
@@ -263,13 +291,13 @@ impl CheckGames {
                 "The check has stopped".into(),
                 "Power off and reseat the card".into(),
             ],
-            Some(State::Listed(List { report, detail, .. })) => {
+            Some(State::Listed(List { report, detail, mending, .. })) => {
                 let games = some(report.games, "game checked", "games checked");
                 match report.problems.len() {
                     0 if report.capped => vec![games, "Too many files to check them all".into()],
                     0 if report.games == 0 => vec!["No games on the card".into()],
                     0 => vec!["Nothing is missing".into(), games],
-                    _ if *detail => Vec::new(),
+                    _ if *detail => mending.as_ref().map_or(Vec::new(), Mending::words),
                     n => vec![some(n, "problem", "problems")],
                 }
             }
@@ -280,6 +308,9 @@ impl CheckGames {
     /// file is there, so it is one to copy again.
     pub fn notice(&self) -> Option<LaunchNotice> {
         let list = self.list().filter(|l| l.detail)?;
+        if let Some(mending) = &list.mending {
+            return (mending.view() == View::Told).then(|| mending.notice());
+        }
         let problem = &list.report.problems[list.selected];
         let blocker = match problem.fault {
             Fault::Empty => Blocker::Unreadable {
@@ -296,35 +327,61 @@ impl CheckGames {
             return;
         };
         if let Some(State::Listed(list)) = self.state.as_mut() {
-            if !list.detail {
+            if let Some(mending) = &mut list.mending {
+                mending.step(step);
+            } else if !list.detail {
                 list.selected = step.from(list.selected, count);
             }
         }
     }
 
-    /// A: the detail of the chosen file.
-    pub fn open(&mut self) {
-        if self.page() == Some(Page::List) {
-            if let Some(State::Listed(list)) = &mut self.state {
+    /// A: the detail of the chosen file, then the repair of the sheet that names it. The sheet is
+    /// read as the detail opens, and only written once the player chose to.
+    pub fn open(&mut self, root: Option<&Path>) {
+        if self.place().is_none() {
+            return;
+        }
+        let Some(State::Listed(list)) = &mut self.state else {
+            return;
+        };
+        match (&mut list.mending, root) {
+            (Some(mending), Some(root)) => mending.next(root),
+            _ if list.detail => {}
+            (_, root) => {
+                let problem = &list.report.problems[list.selected];
                 list.detail = true;
+                list.mending = root
+                    .filter(|_| problem.fault == Fault::Missing)
+                    .and_then(|root| Mending::of(root, &problem.blocker));
             }
         }
     }
 
-    /// B: out of the detail, else out of the page.
-    pub fn back(&mut self) {
+    /// B: one page back, else out of the page. True after a repair: what was found is out of date,
+    /// and the card is to be read again.
+    pub fn back(&mut self) -> bool {
         match &mut self.state {
-            Some(State::Listed(list)) if list.detail => list.detail = false,
-            _ => self.close(),
+            Some(State::Listed(list)) if list.detail => {
+                let ended = list.mending.as_ref().is_some_and(|m| m.view() == View::Ended);
+                if !list.mending.as_mut().is_some_and(Mending::back) {
+                    (list.detail, list.mending) = (false, None);
+                }
+                ended
+            }
+            _ => {
+                self.close();
+                false
+            }
         }
     }
 
     /// What B and A do on the page, in English; no word where A does nothing.
     pub fn legend_words(&self) -> [&'static str; 2] {
+        let mending = self.mending().map_or("", Mending::legend);
         match self.page() {
             Some(Page::Running) => ["Stop", ""],
             Some(Page::List) => ["Back", "Details"],
-            _ => ["Back", ""],
+            _ => ["Back", mending],
         }
     }
 
@@ -336,7 +393,7 @@ impl CheckGames {
         &self.faces
     }
 
-    /// The way out and what A does: the second is for the list alone.
+    /// The way out and what A does: the second only shows where A does something.
     pub fn legends(&self, light: bool) -> Option<[(TexId, u32); 2]> {
         self.faces.legends.map(|l| l[light as usize])
     }
@@ -364,7 +421,7 @@ impl CheckGames {
                     self.draw_words(at, canvas, top + 46.0 + LINE * (at - 1) as f32, out);
                 }
             }
-            Some(Page::List) => {
+            Some(Page::List | Page::Repair) => {
                 let Some((count, selected)) = self.place().filter(|p| p.0 == self.faces.count)
                 else {
                     return;

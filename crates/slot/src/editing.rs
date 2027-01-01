@@ -1,4 +1,5 @@
-//! Shelf editing: games checked on the shelf (Select held), for Visibility to hide or show.
+//! Shelf editing (Select held): games checked for Visibility to hide or show, or the one of a
+//! collection being moved.
 
 use slot_input::Millis;
 use slot_store::{Platform, Recent};
@@ -15,6 +16,8 @@ pub enum Edit {
         checked: Vec<Recent>,
         seat: Option<Seat>,
     },
+    /// A game of a collection in hand, taken from this place on its shelf.
+    Moving { game: Recent, from: usize },
 }
 
 impl Edit {
@@ -26,7 +29,9 @@ impl Edit {
     }
 
     pub fn toggle(&mut self, game: Recent) {
-        let Edit::Selecting { checked, .. } = self;
+        let Edit::Selecting { checked, .. } = self else {
+            return;
+        };
         match checked.iter().position(|g| *g == game) {
             Some(at) => {
                 checked.remove(at);
@@ -36,10 +41,11 @@ impl Edit {
     }
 
     pub fn is_checked(&self, platform: Platform, stem: &str) -> bool {
-        let Edit::Selecting { checked, .. } = self;
-        checked
-            .iter()
-            .any(|g| g.platform == platform && g.stem == stem)
+        let is = |g: &Recent| g.platform == platform && g.stem == stem;
+        match self {
+            Edit::Selecting { checked, .. } => checked.iter().any(is),
+            Edit::Moving { game, .. } => is(game),
+        }
     }
 }
 

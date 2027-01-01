@@ -2,12 +2,13 @@ use slot_gfx::{Canvas, Draw, TexId};
 use slot_store::{civil_from_days, days_from_civil, days_in_month, parse_stamp, Zone};
 
 use crate::plate::UndoFace;
-use crate::power_menu::{MENU_H, MENU_INK, MENU_PAD, MENU_PX};
+use crate::power_menu::{MENU_H, MENU_INK, MENU_PAD};
 use crate::quick_menu::{
     draw_menu_ground, legend_y, quick_value_face, row_ink, DIM_INK, POINTER_BLEED, POINTER_GAP, QUICK_EDGE,
-    QUICK_LABEL_X, QUICK_PITCH, QUICK_VISIBLE, TYPE_DROP,
+    QUICK_LABEL_X, QUICK_PITCH, QUICK_VALUE_GAP, QUICK_VISIBLE, TYPE_DROP,
 };
-use crate::text;
+use crate::list_parts::{draw_grown, ink_w};
+use crate::readable;
 
 const DAY: i64 = 86_400;
 
@@ -454,24 +455,7 @@ impl ClockPicker {
 
     fn caret(&self) -> Option<(u32, u32)> {
         let part = self.part()?;
-        let font = text::label_font()?;
-        if text::pixel() {
-            return self.pixel_caret(part);
-        }
-        let layout = text::fit(font, "0", f32::INFINITY, 1, MENU_PX, MENU_PX);
-        let width = |s: &str| text::line_width(font, &s.to_uppercase(), layout.px, layout.tracking);
-        let mut before = String::new();
-        for (p, s) in self.pieces(self.row()) {
-            if p == Some(part) {
-                let x = match before.is_empty() {
-                    true => 0.0,
-                    false => width(&before) + layout.tracking,
-                };
-                return Some((MENU_PAD + x.round() as u32, width(&s).round() as u32));
-            }
-            before.push_str(&s);
-        }
-        None
+        self.pixel_caret(part)
     }
 
     /// [`Self::caret`] under a value in pixel mode's lettering, at the size the value's face has.
@@ -525,31 +509,38 @@ impl ClockScreen<'_> {
         draw_menu_ground(self.canvas, self.ground, out);
         let (right, pad) = (self.canvas.w - QUICK_EDGE, MENU_PAD as f32);
         let (start, len, selected) = self.picker.window();
-        let top = (legend_y(self.canvas) - QUICK_PITCH * len as f32) / 2.0;
+        let title_h = self.title.filter(|_| self.picker.choosing.is_none()).map_or(0.0, |t| t.2 as f32 + TITLE_GAP);
+        // The larger rows, when they and the title all fit.
+        let pitch = match legend_y(self.canvas) - readable::pitch() * len as f32 >= 2.0 * title_h {
+            true => readable::pitch(),
+            false => QUICK_PITCH,
+        };
+        let top = (legend_y(self.canvas) - pitch * len as f32) / 2.0;
         if let (Some((tex, w, h)), None) = (self.title, self.picker.choosing) {
             let y = top - TITLE_GAP - h as f32;
             push(out, tex, self.canvas.centred(w as f32), y, w, h);
         }
         if let Some(faces) = self.faces {
             for (i, [label, value]) in faces.rows.iter().enumerate() {
-                let y = top + QUICK_PITCH * i as f32 + TYPE_DROP;
+                let y = top + pitch * i as f32 + TYPE_DROP + readable::lead(pitch);
                 let lit = i == selected;
-                let (tex, w, h) = label[lit as usize];
-                let x = QUICK_LABEL_X - pad;
-                push(out, tex, x, y, w, h);
+                let (label, value) = (label[lit as usize], value[lit as usize]);
+                let room = right - QUICK_LABEL_X - QUICK_VALUE_GAP;
+                let tall = label.2.max(value.2) as f32;
+                let s = readable::scale(ink_w(label) + ink_w(value), tall, room, readable::row_room(pitch));
+                draw_grown(out, label, QUICK_LABEL_X - pad * s, y, s);
                 if let (true, Some((tex, pw, ph))) = (lit, self.pointer) {
-                    let px = x + pad - POINTER_GAP - pw as f32;
+                    let px = QUICK_LABEL_X - POINTER_GAP - pw as f32;
                     push(out, tex, px, y - POINTER_BLEED as f32, pw, ph);
                 }
-                let (tex, w, h) = value[lit as usize];
-                let vx = right + pad - w as f32;
-                push(out, tex, vx, y, w, h);
+                let vx = right + (pad - value.1 as f32) * s;
+                draw_grown(out, value, vx, y, s);
                 if let (true, Some((cx, cw))) = (lit, faces.caret) {
                     let ink = row_ink(true).map(|c| f32::from(c) / 255.0);
                     out.push(Draw::Rect {
-                        x: (vx + cx as f32).round(),
-                        y: (y + MENU_H as f32).round(),
-                        w: cw as f32,
+                        x: (vx + cx as f32 * s).round(),
+                        y: (y + MENU_H as f32 * (1.0 + s) / 2.0).round(),
+                        w: cw as f32 * s,
                         h: CARET_H,
                         colour: [ink[0], ink[1], ink[2], 1.0],
                     });
@@ -557,13 +548,13 @@ impl ClockScreen<'_> {
             }
         }
         if self.picker.choosing.is_some() {
-            self.draw_scroll(top, start, len, out);
+            self.draw_scroll(top, pitch, start, len, out);
         }
     }
 
-    fn draw_scroll(&self, y: f32, start: usize, len: usize, out: &mut Vec<Draw>) {
+    fn draw_scroll(&self, y: f32, pitch: f32, start: usize, len: usize, out: &mut Vec<Draw>) {
         let x = self.canvas.w - SCROLL_INSET - SCROLL_W;
-        let h = QUICK_PITCH * len as f32;
+        let h = pitch * len as f32;
         let all = Zone::ALL.len() as f32;
         let ink = DIM_INK.map(|c| f32::from(c) / 255.0);
         out.push(Draw::Rect {

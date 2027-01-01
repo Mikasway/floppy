@@ -7,7 +7,7 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
 setup() {
-	rm -rf "$TMP/psy" "$TMP/bin" "$TMP"/*.log "$TMP/closed" "$TMP/slot.state"
+	rm -rf "$TMP/psy" "$TMP/bin" "$TMP"/*.log "$TMP/closed" "$TMP/slot.state" "$TMP/music"
 	mkdir -p "$TMP/psy" "$TMP/bin"
 	for tool in rmmod sync poweroff; do
 		printf '#!/bin/sh\necho "%s $*" >> "%s"\n' "$tool" "$TMP/calls.log" > "$TMP/bin/$tool"
@@ -26,7 +26,7 @@ at() {
 
 tick() {
 	AGS_PSY="$TMP/psy" AGS_SLOT_STATE="$TMP/slot.state" AGS_TRACE="$TMP/trace.log" \
-		AGS_LID_CLOSED="$TMP/closed" AGS_UPTIME="$TMP/uptime" \
+		AGS_LID_CLOSED="$TMP/closed" AGS_UPTIME="$TMP/uptime" AGS_MUSIC="$TMP/music" \
 		AGS_RMMOD="$TMP/bin/rmmod" AGS_SYNC="$TMP/bin/sync" AGS_POWEROFF="$TMP/bin/poweroff" \
 		AGS_WIFI_WAIT="${WIFI_WAIT:-5}" sh "$SCRIPT" once
 }
@@ -110,6 +110,74 @@ at 240
 WIFI_WAIT=1 tick
 off || fail "a WiFi driver that never unloads stopped the power off"
 [ "$(head -1 "$TMP/calls.log")" = "sync " ] || fail "did not sync before a WiFi unload that hangs"
+
+# Music under the lid: slot notes how long the console had been up when it was last heard.
+heard() {
+	printf '%s\n' "$1" > "$TMP/music"
+}
+
+setup
+lid 0
+t=0
+while [ "$t" -le 600 ]; do
+	heard "$t"
+	at "$t"
+	tick
+	t=$((t + 15))
+done
+off && fail "powered off while music was heard"
+rm "$TMP/music"
+at 839
+tick
+off && fail "the end of the music did not start the whole count"
+at 840
+tick
+off || fail "did not power off 4 minutes after the music ended"
+
+setup
+lid 0
+at 1000
+heard 981
+tick
+at 1240
+tick
+off || fail "a note that is no longer renewed kept the console on"
+
+for note in "" x 08 "1239 x" "12 39" -5 1239.5 '$(poweroff)' 1241 99999 99999999999999999999999 1220; do
+	setup
+	lid 0
+	at 1000
+	tick
+	at 1240
+	heard "$note"
+	tick
+	off || fail "a note that says '$note' at 1240 kept the console on"
+done
+
+setup
+lid 0
+at 1000
+tick
+at 1240
+: > "$TMP/music"
+tick
+off || fail "an empty note kept the console on"
+
+setup
+lid 0
+at 1000
+tick
+at 1240
+mkdir "$TMP/music"
+tick
+off || fail "a note that is no file kept the console on"
+
+setup
+lid 1
+at 1000
+heard 1000
+tick
+[ -e "$TMP/closed" ] && fail "music with the lid open started a count"
 
 if sh "$SCRIPT" bogus 2>/dev/null; then
 	fail "an unknown subcommand exited 0"

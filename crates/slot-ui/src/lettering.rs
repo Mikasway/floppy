@@ -1,18 +1,16 @@
-//! Pixel mode's own lettering: bitmap fonts drawn only at whole scales, so every one of
+//! Pixel lettering: bitmap fonts drawn only at whole scales, so every one of
 //! their pixels is a square of screen pixels and no edge ever lands between two.
 //!
 //! T2 (titles) is eight rows tall, shaded top to bottom, with a black drop shadow one font
 //! pixel down and right. T3 (menu labels and titles) is ten rows tall with the same shading.
 //! S2 (small words) is six rows tall and flat. All are capitals only. Text that doesn't fit
 //! can step down to a smaller whole size or wrap.
-//!
-//! In the label mode (pixel mode off) every function here hands over to [`crate::text`]
-//! untouched, so nothing it draws changes.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use fontdue::Font;
+use unicode_normalization::UnicodeNormalization;
 
 use crate::icon::{check_gold, CHECK_INK};
 use crate::plate::UndoFace;
@@ -183,9 +181,12 @@ fn build(
             // One free row over the capital (T2's and S2's diaeresis are one row: two up).
             _ => -mark_h - 1,
         };
-        let mut px = b.px.clone();
-        px.extend(src.px.iter().map(|(x, y)| (x + ox, y + oy)));
-        let w = b.w;
+        // An accent wider than its letter (Î, Ï) widens the glyph: it never leans on the letter
+        // before.
+        let shift = (-ox).max(0);
+        let mut px: Vec<_> = b.px.iter().map(|(x, y)| (x + shift, *y)).collect();
+        px.extend(src.px.iter().map(|(x, y)| (x + ox + shift, y + oy)));
+        let w = b.w.max(src.w);
         glyphs.insert(*ch, Glyph { w, px });
     }
     BitFont { cap, gap, glyphs }
@@ -797,10 +798,7 @@ fn pixel_layout(lines: Vec<String>, size: Size) -> Layout {
 /// [`text::fit`] in pixel mode: one line at the largest whole size that fits, else wrapped
 /// over up to `max_lines` at the smallest, else cut where it must. In the label mode it is
 /// [`text::fit`].
-pub fn fit(font: &Font, s: &str, max_w: f32, max_lines: usize, max_px: f32, min_px: f32) -> Layout {
-    if !text::pixel() {
-        return text::fit(font, s, max_w, max_lines, max_px, min_px);
-    }
+pub fn fit(_font: &Font, s: &str, max_w: f32, max_lines: usize, max_px: f32, min_px: f32) -> Layout {
     fit_upper(
         &crate::i18n::tr(s).to_uppercase(),
         max_w,
@@ -811,17 +809,19 @@ pub fn fit(font: &Font, s: &str, max_w: f32, max_lines: usize, max_px: f32, min_
 
 /// [`fit`] for words that are never translated: a name the player typed, a game's title.
 pub fn fit_verbatim(
-    font: &Font,
+    _font: &Font,
     s: &str,
     max_w: f32,
     max_lines: usize,
     max_px: f32,
     min_px: f32,
 ) -> Layout {
-    if !text::pixel() {
-        return text::fit_verbatim(font, s, max_w, max_lines, max_px, min_px);
-    }
-    fit_upper(&s.to_uppercase(), max_w, max_lines, &steps(max_px, min_px))
+    fit_upper(&name_upper(s), max_w, max_lines, &steps(max_px, min_px))
+}
+
+/// A name in capitals. One copied from a Mac has its accents apart, which no glyph draws.
+fn name_upper(s: &str) -> String {
+    s.nfc().collect::<String>().to_uppercase()
 }
 
 /// One line at exactly `size` in pixel mode, cut where it must: a value beside its label.
@@ -836,7 +836,7 @@ pub fn fit_verbatim_at(s: &str, max_w: f32, size: Size) -> Layout {
 
 /// One line from a list's name column, shortened at a letter boundary when needed.
 pub(crate) fn fit_ellipsized(s: &str, max_w: f32, size: Size) -> Layout {
-    let mut line = s.to_uppercase().split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut line = name_upper(s).split_whitespace().collect::<Vec<_>>().join(" ");
     if advance_px(size, &line) as f32 <= max_w {
         return pixel_layout(vec![line], size);
     }
@@ -892,10 +892,7 @@ pub fn fit_title(font: &Font, s: &str, max_w: f32, max_px: f32, min_px: f32) -> 
 }
 
 /// [`fit_title`] with its two lines at `two`.
-pub(crate) fn fit_title_two(font: &Font, s: &str, max_w: f32, max_px: f32, min_px: f32, two: Size) -> Layout {
-    if !text::pixel() {
-        return text::fit(font, s, max_w, 1, max_px, min_px);
-    }
+pub(crate) fn fit_title_two(_font: &Font, s: &str, max_w: f32, _max_px: f32, _min_px: f32, two: Size) -> Layout {
     fit_halves(
         &crate::i18n::tr(s).to_uppercase(),
         max_w,
@@ -906,17 +903,14 @@ pub(crate) fn fit_title_two(font: &Font, s: &str, max_w: f32, max_px: f32, min_p
 
 /// [`text::fit_even`] in pixel mode: one line at the largest whole size that fits, else two
 /// lines of about the same width, at the largest size where they fit.
-pub fn fit_even(font: &Font, s: &str, max_w: f32, max_px: f32, min_px: f32) -> Layout {
-    if !text::pixel() {
-        return text::fit_even(font, s, max_w, max_px, min_px);
-    }
+pub fn fit_even(_font: &Font, s: &str, max_w: f32, max_px: f32, min_px: f32) -> Layout {
     let sizes = steps(max_px, min_px);
     fit_halves(&crate::i18n::tr(s).to_uppercase(), max_w, &sizes, &sizes)
 }
 
 /// One line at the largest size of `one` that fits, else two lines as close in width as the
 /// words allow, never the last word alone, at the largest size of `two` where they fit.
-fn fit_halves(upper: &str, max_w: f32, one: &[Size], two: &[Size]) -> Layout {
+pub(crate) fn fit_halves(upper: &str, max_w: f32, one: &[Size], two: &[Size]) -> Layout {
     let words: Vec<&str> = upper.split_whitespace().collect();
     let fits = |size: Size, ws: &[&str]| advance_px(size, &ws.join(" ")) as f32 <= max_w;
     for &size in one {
@@ -1013,7 +1007,7 @@ const WHITE_RAMP: [[u8; 3]; 8] = [
 ];
 const SHADOW: [u8; 3] = [0, 0, 0];
 
-fn light(ink: [u8; 3]) -> bool {
+pub(crate) fn light(ink: [u8; 3]) -> bool {
     ink[0] as u32 * 3 + ink[1] as u32 * 6 + ink[2] as u32 > 128 * 10
 }
 
@@ -1174,11 +1168,37 @@ pub fn draw(
     ink: [u8; 3],
     left: Option<f32>,
 ) {
+    let pixels = placed(layout, size, w, h, left, light(ink));
+    stamp(dst, w, h, &pixels, size, ink);
+}
+
+/// One line with its capitals' top left at `at`, wherever that is in `dst`, and nothing of it out
+/// of the columns `clip`. The letters are `line`'s own: no translation, no fitting.
+pub(crate) fn draw_at(
+    dst: &mut [u8],
+    (w, h): (u32, u32),
+    line: &str,
+    size: Size,
+    ink: [u8; 3],
+    at: (i32, i32),
+    clip: std::ops::Range<i32>,
+) {
+    let up = cap_top(size, h, 1);
+    let layout = pixel_layout(vec![line.to_string()], size);
+    let mut pixels = placed(&layout, size, w, h, Some(at.0 as f32), light(ink));
+    pixels.retain(|(x, ..)| clip.contains(x));
+    for pixel in &mut pixels {
+        pixel.1 += at.1 - up;
+    }
+    stamp(dst, w, h, &pixels, size, ink);
+}
+
+/// The letters' pixels in `ink`, over their shadow when it is a light one.
+fn stamp(dst: &mut [u8], w: u32, h: u32, pixels: &[(i32, i32, i32)], size: Size, ink: [u8; 3]) {
     let k = size.scale as i32;
     let lit = light(ink);
-    let pixels = placed(layout, size, w, h, left, lit);
     if lit {
-        for &(x, y, _) in &pixels {
+        for &(x, y, _) in pixels {
             fill(dst, w, h, x + k, y + k, k, SHADOW);
         }
     }
@@ -1188,7 +1208,7 @@ pub fn draw(
     };
     // T3's ten rows take T2's eight shades, spread from the top row to the bottom one.
     let rows = font(size.face).cap as i32;
-    for &(x, y, row) in &pixels {
+    for &(x, y, row) in pixels {
         let shade = (row.clamp(0, rows - 1) * 7 + (rows - 1) / 2) / (rows - 1);
         let c = shades.map_or(ink, |r| r[shade as usize]);
         fill(dst, w, h, x, y, k, c);
@@ -1203,7 +1223,7 @@ pub(crate) fn pointer(size: Size, h: u32, bleed: u32) -> UndoFace {
     let rows = font(size.face).cap as i32;
     let top = cap_top(size, h, 1) + bleed as i32;
     let (w, h) = (((rows + 1) / 2 * k) as u32, h + 2 * bleed);
-    let shades = ramp(CHECK_INK);
+    let shades = ramp(crate::tone::pointer_ink());
     let mut rgba = vec![0u8; ((w + size.scale) * h * 4) as usize];
     let cells = || (0..rows).flat_map(|y| (0..=y.min(rows - 1 - y)).map(move |x| (x, y)));
     for (x, y) in cells() {

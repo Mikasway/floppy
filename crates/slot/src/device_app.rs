@@ -91,6 +91,7 @@ pub fn run() {
     let target = slot::baseos::var("BASEOS_TARGET").unwrap_or_default();
     let keymap = slot::input::evdev::Keymap::of_system();
     frontend.set_left_stick(keymap.has_stick(&target));
+    frontend.app_mut().set_right_stick(keymap.has_right_stick(&target));
     frontend.upload_boot_faces(&mut compositor);
     slot::boot_time::mark("faces");
     frontend.upload_bezel(&mut compositor, window);
@@ -151,6 +152,7 @@ pub fn run() {
         );
         let began = Instant::now();
         input.steer_with_stick(frontend.app().left_stick_dpad());
+        frontend.set_second_pad(input.pad());
         frontend.advance(&mut input);
         frontend.set_ds_touch(input.touch());
         frontend.set_sticks(input.sticks());

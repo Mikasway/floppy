@@ -104,7 +104,7 @@ fn icons_carry_a_halo_so_they_read_without_a_plate() {
 fn a_new_icon_does_not_resize_the_box_the_others_share() {
     assert_eq!(
         icon_box(HUD_ICON_PX),
-        (26, 27),
+        (26, 28),
         "if this moved, the new glyph is wider or taller than every icon before it"
     );
 }

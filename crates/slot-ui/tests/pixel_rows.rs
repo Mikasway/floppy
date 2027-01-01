@@ -7,7 +7,7 @@ use std::sync::{Mutex, PoisonError};
 
 use slot_ui::i18n::{set_lang, Lang};
 use slot_ui::lettering::{gap_px, pen_px, Size};
-use slot_ui::text::set_pixel;
+
 use slot_ui::{
     quick_label_cuts, quick_label_face, quick_list_label_cuts, quick_list_label_face,
     quick_name_cuts, quick_name_face, quick_value_face, quick_warning_value_face, AchievementSheet,
@@ -122,6 +122,51 @@ fn menu<'a>(
 
 /// The space a value keeps from its label (`QUICK_VALUE_GAP`).
 const VALUE_GAP: f32 = 24.0;
+
+#[test]
+fn contrast_makes_the_settings_panel_opaque() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+
+    let faces = faces();
+    let mut m = menu(&faces, QuickRow::HighContrast, Some(QuickValue::On), None, 640.0);
+    let mut draw = Vec::new();
+    for over_game in [false, true] {
+        m.over_game = over_game;
+        m.footer_top = 428.0;
+        draw.clear();
+        m.draw_with_accessibility(true, true, &mut draw);
+        assert!(matches!(draw.first(), Some(Draw::Rect {
+            x: 0.0, y: 0.0, w: 640.0, h: 428.0, colour: [0.0, 0.0, 0.0, 1.0]
+        })));
+    }
+
+}
+
+#[test]
+fn larger_text_enlarges_the_label_and_value_without_colliding() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+
+    for lang in [Lang::En, Lang::Fr] {
+        set_lang(lang);
+        let faces = faces();
+        let m = menu(&faces, QuickRow::LargeText, Some(QuickValue::On), None, 640.0);
+        let [label, value] = [faces.labels[QuickRow::LargeText.index()][1], faces.values[QuickValue::On.index()][1]];
+        let mut draw = Vec::new();
+        m.draw_with_large_text(true, &mut draw);
+        let bounds = |face: (TexId, u32, u32)| {
+            draw.iter().find_map(|d| match *d {
+                Draw::Tex { x, w, h, tex, .. } if tex == face.0 => Some((x, w, h)),
+                _ => None,
+            }).unwrap()
+        };
+        let (x, w, h) = bounds(label);
+        let (value_x, _, value_h) = bounds(value);
+        assert!(h > label.2 as f32 && value_h > value.2 as f32);
+        assert!(x + w <= value_x);
+    }
+    set_lang(Lang::En);
+
+}
 
 /// Where the row in hand's label ends on screen (its ink, its cut or its last dot, shadows
 /// included) and where its value's ink starts, and whether the value is drawn at its face's
@@ -251,7 +296,7 @@ fn every_slot<'a>(mut menu: QuickMenu<'a>, value: Pair) -> QuickMenu<'a> {
 fn no_row_in_hand_runs_its_value_into_its_label_in_pixel_mode() {
     let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     std::env::remove_var("SLOT_LANG");
-    set_pixel(true);
+
     let mut faults = Vec::new();
     let mut checked = 0;
     for lang in [Lang::Fr, Lang::En] {
@@ -314,7 +359,7 @@ fn no_row_in_hand_runs_its_value_into_its_label_in_pixel_mode() {
             }
         }
     }
-    set_pixel(false);
+
     assert!(checked > 10_000, "only {checked} rows measured");
     assert!(
         faults.is_empty(),
@@ -329,7 +374,7 @@ fn narrow_french_lists_scroll_the_name_and_keep_the_value_at_its_size() {
     let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     std::env::remove_var("SLOT_LANG");
     set_lang(Lang::Fr);
-    set_pixel(true);
+
     let title = "Échapper au dernier gardien et réveiller le château oublié";
     let label = pair(LABEL, |lit| quick_list_label_face(title, lit));
     let points = pair(VALUE, |lit| quick_value_face("25", lit));
@@ -377,7 +422,6 @@ fn narrow_french_lists_scroll_the_name_and_keep_the_value_at_its_size() {
     let mut later_cheats = Vec::new();
     sheet.draw_at(&mut later_achievements, 2000);
     list.draw_with_scrolling_label(&mut later_cheats, 2000);
-    set_pixel(false);
 
     for (out, later, value, gap) in [
         (&achievements, &later_achievements, points[1], 12.0),
@@ -409,7 +453,7 @@ fn a_long_wallpaper_name_stays_inside_the_narrow_pixel_menu() {
     let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     std::env::remove_var("SLOT_LANG");
     set_lang(Lang::Fr);
-    set_pixel(true);
+
     let faces = faces();
     let row = QuickRow::Wallpaper;
     let wallpaper = pair(BOUND, |lit| quick_value_face(&"M".repeat(60), lit));
@@ -423,7 +467,7 @@ fn a_long_wallpaper_name_stays_inside_the_narrow_pixel_menu() {
     menu.wallpaper = Some(wallpaper);
     let mut out = Vec::new();
     menu.draw(&mut out);
-    set_pixel(false);
+
     let (end, start, whole) = measure(&out, id(LABEL + 2 * row.index() + 1), wallpaper[1])
         .expect("wallpaper label and value");
     assert!(start > 52.0 && start - end >= 24.0 && whole);
@@ -434,7 +478,7 @@ fn recording_at_640_leaves_room_for_the_entire_ellipsis() {
     let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     std::env::remove_var("SLOT_LANG");
     set_lang(Lang::Fr);
-    set_pixel(true);
+
     let faces = faces();
     let row = QuickRow::ScFastForwardToggle;
     let binding = pair(BOUND, |lit| quick_warning_value_face("Recording", lit));
@@ -442,7 +486,7 @@ fn recording_at_640_leaves_room_for_the_entire_ellipsis() {
     bound[row.index()] = Some(binding);
     let mut out = Vec::new();
     menu(&faces, row, None, Some(&bound), 640.0).draw(&mut out);
-    set_pixel(false);
+
     let label = id(LABEL + 2 * row.index() + 1);
     let (end, start, whole) = measure(&out, label, binding[1]).expect("label and recording");
     let right_dot = out
@@ -508,7 +552,7 @@ fn a_long_name_in_a_list_ends_after_a_whole_letter_with_three_dots() {
     let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     std::env::remove_var("SLOT_LANG");
     set_lang(Lang::Fr);
-    set_pixel(true);
+
     let short = "Premier pas";
     let long = "Échapper au dernier gardien et réveiller le château oublié";
     let canvas = Canvas { w: 640.0, h: 480.0 };
@@ -561,7 +605,7 @@ fn a_long_name_in_a_list_ends_after_a_whole_letter_with_three_dots() {
         label: name_face,
         cuts: quick_name_cuts(name),
         count: Some(count),
-        on: true,
+        on: Some(true),
     }];
     let mut cases: Vec<Case> = Vec::new();
     for (when, ms) in [
@@ -642,7 +686,7 @@ fn a_long_name_in_a_list_ends_after_a_whole_letter_with_three_dots() {
             24.0,
         ));
     }
-    set_pixel(false);
+
     let mut faults = Vec::new();
     for (what, out, face, size, value, text, gap) in &cases {
         let lit = what.starts_with("selected") as usize;

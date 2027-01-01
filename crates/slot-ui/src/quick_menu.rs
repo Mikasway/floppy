@@ -4,12 +4,12 @@ use crate::icon::{gold_ink, CHECK_INK, Icon, WARNING_INK};
 use crate::lettering;
 use crate::list_parts::LabelCuts;
 use crate::plate::{
-    blit, old_word, pixel_footer_word, word_face, word_ink, UndoFace, HINT_EDGE,
+    blit, old_word, pixel_footer_word, word_face, UndoFace, HINT_EDGE,
 };
 use crate::power_menu::{MENU_H, MENU_INK, MENU_MIN_PX, MENU_PAD, MENU_PX};
 use crate::slot_chrome::{opening, MOUTH_H};
-use crate::text;
-use slot_store::{CarouselAction, GameButton, Platform, Shortcut};
+use crate::{readable, text, tone};
+use slot_store::{CarouselAction, GameButton, MenuColors, Platform, Shortcut};
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum QuickRow {
@@ -32,13 +32,19 @@ pub enum QuickRow {
     Recents,
     ShelfMode,
     ShowTitles,
+    YearReview,
+    ShelfTv,
     KidMode,
     KidShelf,
+    /// The list of the games the parent picks for the child.
+    KidGames,
     WallpaperTint,
     GbcShader,
     GbcColourCorrection,
     Resume,
     Disc,
+    PlayerOne,
+    PhonePad,
     States,
     Screenshots,
     Settings,
@@ -92,8 +98,6 @@ pub enum QuickRow {
     ScFastForward,
     ScFastForwardToggle,
     ScRewind,
-    ScSunlightUp,
-    ScSunlightDown,
     ScReset,
     LidOff,
     FetchArt,
@@ -144,6 +148,7 @@ pub enum QuickRow {
     RommSelfSigned,
     RommPair,
     RommStatus,
+    NasCopy,
     RommPairedServer,
     RommDisconnect,
     Sync,
@@ -158,7 +163,6 @@ pub enum QuickRow {
     Overlay,
     BatteryDisplay,
     Language,
-    PixelMode,
     BootScreen,
     Finished,
     SnesCore,
@@ -173,6 +177,7 @@ pub enum QuickRow {
     ScreenSms,
     ScreenGg,
     ScreenPs1,
+    ScreenDc,
     ScreenPsp,
     ScreenNeoGeo,
     ConsoleShader,
@@ -182,15 +187,23 @@ pub enum QuickRow {
     GameFilter,
     GameFraming,
     RestoreGameScreen,
+    GbaProfile,
+    GbcProfile,
+    GbProfile,
+    ConsoleProfile,
+    GameProfile,
     Achievements,
     NeoGeoBios,
     NeoGeoRegion,
+    GameLanguage,
     Preemptive,
     Ra,
     RaAccount,
     RaSignIn,
     RaSignOut,
-    AutoCollections,
+    RaHardcore,
+    RaHardcoreInfo,
+    GameHardcore,
     Search,
     Save,
     Load,
@@ -198,6 +211,12 @@ pub enum QuickRow {
     CheckGames,
     Notes,
     SortBy,
+    /// How the shelf behind the menu is shown.
+    ShelfView,
+    Accessibility,
+    LargeText,
+    HighContrast,
+    ReducedMotion,
     KeptCopies,
     /// [`QuickRow::Notes`] of the game in front, on the shelf.
     GameNotes,
@@ -205,10 +224,48 @@ pub enum QuickRow {
     Booklet,
     /// [`QuickRow::Booklet`] of the game in front, on the shelf.
     GameBooklet,
+    /// [`QuickRow::Guide`] of the game in front, on the shelf.
+    GameGuide,
+    /// The pictures of the box of the game in front, only there when it has some.
+    GameBox,
+    /// What the game in front looks like, only there when it has pictures.
+    GamePreview,
+    GameDescription,
+    ShelfDescription,
+    MysteryBox,
+    Ambience,
+    MenuColors,
+    CartSounds,
+    ButtonSounds,
+    ShelfMusic,
+    SilentStart,
+    GameControls,
+    LocalScope,
+    LocalLayout,
+    LocalScale,
+    LocalSwitch,
+    LocalTouch,
+    LocalStick,
+    LocalDrawing,
+    LocalRumble,
+    RestoreLocalControls,
+    LocalUp,
+    LocalDown,
+    LocalLeft,
+    LocalRight,
+    LocalA,
+    LocalB,
+    LocalSelect,
+    LocalStart,
+    LocalL,
+    LocalR,
+    LocalTurboA,
+    LocalTurboB,
+    TurnOffMusic,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 187 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 239 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -228,13 +285,18 @@ impl QuickRow {
         QuickRow::Recents,
         QuickRow::ShelfMode,
         QuickRow::ShowTitles,
+        QuickRow::YearReview,
+        QuickRow::ShelfTv,
         QuickRow::KidMode,
         QuickRow::KidShelf,
+        QuickRow::KidGames,
         QuickRow::WallpaperTint,
         QuickRow::GbcShader,
         QuickRow::GbcColourCorrection,
         QuickRow::Resume,
         QuickRow::Disc,
+        QuickRow::PlayerOne,
+        QuickRow::PhonePad,
         QuickRow::States,
         QuickRow::Screenshots,
         QuickRow::Settings,
@@ -288,8 +350,6 @@ impl QuickRow {
         QuickRow::ScFastForward,
         QuickRow::ScFastForwardToggle,
         QuickRow::ScRewind,
-        QuickRow::ScSunlightUp,
-        QuickRow::ScSunlightDown,
         QuickRow::ScReset,
         QuickRow::LidOff,
         QuickRow::FetchArt,
@@ -340,6 +400,7 @@ impl QuickRow {
         QuickRow::RommSelfSigned,
         QuickRow::RommPair,
         QuickRow::RommStatus,
+        QuickRow::NasCopy,
         QuickRow::RommPairedServer,
         QuickRow::RommDisconnect,
         QuickRow::Sync,
@@ -354,7 +415,6 @@ impl QuickRow {
         QuickRow::Overlay,
         QuickRow::BatteryDisplay,
         QuickRow::Language,
-        QuickRow::PixelMode,
         QuickRow::BootScreen,
         QuickRow::Finished,
         QuickRow::SnesCore,
@@ -369,6 +429,7 @@ impl QuickRow {
         QuickRow::ScreenSms,
         QuickRow::ScreenGg,
         QuickRow::ScreenPs1,
+        QuickRow::ScreenDc,
         QuickRow::ScreenPsp,
         QuickRow::ScreenNeoGeo,
         QuickRow::ConsoleShader,
@@ -378,15 +439,23 @@ impl QuickRow {
         QuickRow::GameFilter,
         QuickRow::GameFraming,
         QuickRow::RestoreGameScreen,
+        QuickRow::GbaProfile,
+        QuickRow::GbcProfile,
+        QuickRow::GbProfile,
+        QuickRow::ConsoleProfile,
+        QuickRow::GameProfile,
         QuickRow::Achievements,
         QuickRow::NeoGeoBios,
         QuickRow::NeoGeoRegion,
+        QuickRow::GameLanguage,
         QuickRow::Preemptive,
         QuickRow::Ra,
         QuickRow::RaAccount,
         QuickRow::RaSignIn,
         QuickRow::RaSignOut,
-        QuickRow::AutoCollections,
+        QuickRow::RaHardcore,
+        QuickRow::RaHardcoreInfo,
+        QuickRow::GameHardcore,
         QuickRow::Search,
         QuickRow::Save,
         QuickRow::Load,
@@ -394,13 +463,53 @@ impl QuickRow {
         QuickRow::CheckGames,
         QuickRow::Notes,
         QuickRow::SortBy,
+        QuickRow::ShelfView,
+        QuickRow::Accessibility,
+        QuickRow::LargeText,
+        QuickRow::HighContrast,
+        QuickRow::ReducedMotion,
         QuickRow::KeptCopies,
         QuickRow::GameNotes,
         QuickRow::Booklet,
         QuickRow::GameBooklet,
+        QuickRow::GameGuide,
+        QuickRow::GameBox,
+        QuickRow::GamePreview,
+        QuickRow::GameDescription,
+        QuickRow::ShelfDescription,
+        QuickRow::MysteryBox,
+        QuickRow::Ambience,
+        QuickRow::MenuColors,
+        QuickRow::CartSounds,
+        QuickRow::ButtonSounds,
+        QuickRow::ShelfMusic,
+        QuickRow::SilentStart,
+        QuickRow::GameControls,
+        QuickRow::LocalScope,
+        QuickRow::LocalLayout,
+        QuickRow::LocalScale,
+        QuickRow::LocalSwitch,
+        QuickRow::LocalTouch,
+        QuickRow::LocalStick,
+        QuickRow::LocalDrawing,
+        QuickRow::LocalRumble,
+        QuickRow::RestoreLocalControls,
+        QuickRow::LocalUp,
+        QuickRow::LocalDown,
+        QuickRow::LocalLeft,
+        QuickRow::LocalRight,
+        QuickRow::LocalA,
+        QuickRow::LocalB,
+        QuickRow::LocalSelect,
+        QuickRow::LocalStart,
+        QuickRow::LocalL,
+        QuickRow::LocalR,
+        QuickRow::LocalTurboA,
+        QuickRow::LocalTurboB,
+        QuickRow::TurnOffMusic,
     ];
 
-    pub const MAIN: [QuickRow; 7] = [
+    pub const MAIN: [QuickRow; 8] = [
         QuickRow::Search,
         QuickRow::General,
         QuickRow::Game,
@@ -408,24 +517,45 @@ impl QuickRow {
         QuickRow::Screen,
         QuickRow::Network,
         QuickRow::System,
+        // There only with a track in the music player.
+        QuickRow::TurnOffMusic,
     ];
 
     /// The Shelf page, in the order its rows show.
-    pub const GENERAL: [QuickRow; 11] = [
+    pub const GENERAL: [QuickRow; 16] = [
         QuickRow::Theme,
-        QuickRow::PixelMode,
         QuickRow::Wallpaper,
         QuickRow::WallpaperTint,
         QuickRow::ShelfMode,
-        QuickRow::AutoCollections,
         QuickRow::SortBy,
+        QuickRow::ShelfView,
+        QuickRow::MysteryBox,
         QuickRow::Recents,
         QuickRow::ShowTitles,
+        QuickRow::YearReview,
+        QuickRow::ShelfTv,
+        QuickRow::Ambience,
+        QuickRow::Accessibility,
         QuickRow::KidMode,
         QuickRow::KidShelf,
+        QuickRow::KidGames,
     ];
 
-    pub const SYSTEM: [QuickRow; 13] = [
+    pub const AMBIENCE: [QuickRow; 5] = [
+        QuickRow::MenuColors,
+        QuickRow::CartSounds,
+        QuickRow::ButtonSounds,
+        QuickRow::ShelfMusic,
+        QuickRow::SilentStart,
+    ];
+
+    pub const ACCESSIBILITY: [QuickRow; 3] = [
+        QuickRow::LargeText,
+        QuickRow::HighContrast,
+        QuickRow::ReducedMotion,
+    ];
+
+    pub const SYSTEM: [QuickRow; 17] = [
         QuickRow::Wifi,
         QuickRow::DateTime,
         QuickRow::Nickname,
@@ -434,6 +564,10 @@ impl QuickRow {
         QuickRow::LidOff,
         QuickRow::BatteryDisplay,
         QuickRow::GameNotes,
+        QuickRow::ShelfDescription,
+        QuickRow::GameBox,
+        QuickRow::GamePreview,
+        QuickRow::GameGuide,
         QuickRow::GameBooklet,
         QuickRow::KeptCopies,
         QuickRow::CheckGames,
@@ -443,7 +577,7 @@ impl QuickRow {
 
     pub const WIFI: [QuickRow; 2] = [QuickRow::WifiPower, QuickRow::Networks];
 
-    pub const NETWORK: [QuickRow; 6 + cfg!(feature = "nds") as usize] = [
+    pub const NETWORK: [QuickRow; 7 + cfg!(feature = "nds") as usize] = [
         QuickRow::Server,
         QuickRow::Romm,
         QuickRow::Ra,
@@ -452,6 +586,7 @@ impl QuickRow {
         QuickRow::Sync,
         #[cfg(feature = "nds")]
         QuickRow::FetchBoxArt,
+        QuickRow::NasCopy,
     ];
 
     pub const ROMM: [QuickRow; 8] = [
@@ -495,10 +630,12 @@ impl QuickRow {
     ];
 
     /// The RetroAchievements account: Sign In until signed in, then the account and Sign Out.
-    pub const RA: [QuickRow; 3] = [
+    pub const RA: [QuickRow; 5] = [
         QuickRow::RaAccount,
         QuickRow::RaSignIn,
         QuickRow::RaSignOut,
+        QuickRow::RaHardcore,
+        QuickRow::RaHardcoreInfo,
     ];
 
     pub const RA_SIGNED_IN: [QuickRow; 2] = [QuickRow::RaAccount, QuickRow::RaSignOut];
@@ -535,7 +672,7 @@ impl QuickRow {
         QuickRow::GameTurboB,
     ];
 
-    pub const SHORTCUTS: [QuickRow; 19] = [
+    pub const SHORTCUTS: [QuickRow; 17] = [
         QuickRow::ScSave,
         QuickRow::ScLoad,
         QuickRow::ScReset,
@@ -553,11 +690,9 @@ impl QuickRow {
         QuickRow::ScPaletteNext,
         QuickRow::ScShaderBack,
         QuickRow::ScShaderNext,
-        QuickRow::ScSunlightDown,
-        QuickRow::ScSunlightUp,
     ];
 
-    pub const SCREEN: [QuickRow; 13] = [
+    pub const SCREEN: [QuickRow; 14] = [
         QuickRow::ScreenGeneral,
         QuickRow::ScreenGba,
         QuickRow::ScreenGbc,
@@ -568,12 +703,14 @@ impl QuickRow {
         QuickRow::ScreenSms,
         QuickRow::ScreenGg,
         QuickRow::ScreenPs1,
+        QuickRow::ScreenDc,
         QuickRow::ScreenPsp,
         QuickRow::ScreenNeoGeo,
         QuickRow::ScreenThisGame,
     ];
 
-    pub const SCREEN_CONSOLE: [QuickRow; 2] = [QuickRow::ConsoleShader, QuickRow::ConsoleScale];
+    pub const SCREEN_CONSOLE: [QuickRow; 3] =
+        [QuickRow::ConsoleProfile, QuickRow::ConsoleShader, QuickRow::ConsoleScale];
     pub const LANGUAGE_SETUP: [QuickRow; 2] = [QuickRow::ChooseFrench, QuickRow::ChooseEnglish];
 
     pub fn screen_console(self) -> Option<Platform> {
@@ -584,6 +721,7 @@ impl QuickRow {
             QuickRow::ScreenSms => Platform::Sms,
             QuickRow::ScreenGg => Platform::Gg,
             QuickRow::ScreenPs1 => Platform::Ps1,
+            QuickRow::ScreenDc => Platform::Dc,
             QuickRow::ScreenPsp => Platform::Psp,
             QuickRow::ScreenNeoGeo => Platform::NeoGeo,
             _ => return None,
@@ -597,7 +735,8 @@ impl QuickRow {
         QuickRow::Contrast,
     ];
 
-    pub const SCREEN_GBA: [QuickRow; 6] = [
+    pub const SCREEN_GBA: [QuickRow; 7] = [
+        QuickRow::GbaProfile,
         QuickRow::GbaShader,
         QuickRow::GbaOverlay,
         QuickRow::GbaColourCorrection,
@@ -606,7 +745,8 @@ impl QuickRow {
         QuickRow::GbaScale,
     ];
 
-    pub const SCREEN_GBC: [QuickRow; 7] = [
+    pub const SCREEN_GBC: [QuickRow; 8] = [
+        QuickRow::GbcProfile,
         QuickRow::GbcShader,
         QuickRow::GbcOverlay,
         QuickRow::GbcColourCorrection,
@@ -616,7 +756,8 @@ impl QuickRow {
         QuickRow::GbcStretch,
     ];
 
-    pub const SCREEN_GB: [QuickRow; 8] = [
+    pub const SCREEN_GB: [QuickRow; 9] = [
+        QuickRow::GbProfile,
         QuickRow::GbShader,
         QuickRow::GbOverlay,
         QuickRow::GbColourCorrection,
@@ -627,7 +768,7 @@ impl QuickRow {
         QuickRow::GbStretch,
     ];
 
-    pub const GAME: [QuickRow; 11] = [
+    pub const GAME: [QuickRow; 12] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Rewind,
@@ -635,6 +776,7 @@ impl QuickRow {
         QuickRow::SnesCore,
         QuickRow::NeoGeoBios,
         QuickRow::NeoGeoRegion,
+        QuickRow::GameLanguage,
         QuickRow::Rumble,
         QuickRow::LeftStick,
         QuickRow::ResumeInsert,
@@ -651,7 +793,7 @@ impl QuickRow {
     ];
 
     /// Behind More: the undo while there is one, the rows every game has, then those only some have.
-    pub const MORE: [QuickRow; 13] = [
+    pub const MORE: [QuickRow; 18] = [
         QuickRow::UndoSave,
         QuickRow::UndoLoad,
         QuickRow::UndoReset,
@@ -661,10 +803,15 @@ impl QuickRow {
         QuickRow::Guide,
         QuickRow::Booklet,
         QuickRow::Notes,
+        QuickRow::GameDescription,
         QuickRow::Cheats,
         QuickRow::Disc,
+        QuickRow::PlayerOne,
+        QuickRow::PhonePad,
         QuickRow::Screenshots,
         QuickRow::Achievements,
+        QuickRow::GameHardcore,
+        QuickRow::GameControls,
     ];
 
     /// The rows that stay in their place when they cannot be used, drawn hollow.
@@ -699,9 +846,10 @@ impl QuickRow {
         QuickRow::PlayScreenThisGame,
     ];
 
-    pub const THIS_GAME_SCREEN: [QuickRow; 3] = [
+    pub const THIS_GAME_SCREEN: [QuickRow; 4] = [
         QuickRow::GameFilter,
         QuickRow::GameFraming,
+        QuickRow::GameProfile,
         QuickRow::RestoreGameScreen,
     ];
 
@@ -709,12 +857,40 @@ impl QuickRow {
         self as usize
     }
 
+    const LOCAL_BUTTONS: [QuickRow; 12] = [QuickRow::LocalUp, QuickRow::LocalDown, QuickRow::LocalLeft, QuickRow::LocalRight, QuickRow::LocalA, QuickRow::LocalB, QuickRow::LocalSelect, QuickRow::LocalStart, QuickRow::LocalL, QuickRow::LocalR, QuickRow::LocalTurboA, QuickRow::LocalTurboB];
+
+    const LOCAL_CONTROLS: [QuickRow; 21] = [QuickRow::LocalScope,
+        QuickRow::LocalLayout, QuickRow::LocalScale, QuickRow::LocalSwitch, QuickRow::LocalTouch, QuickRow::LocalStick, QuickRow::LocalDrawing,
+        QuickRow::LocalUp, QuickRow::LocalDown, QuickRow::LocalLeft, QuickRow::LocalRight, QuickRow::LocalA, QuickRow::LocalB, QuickRow::LocalSelect, QuickRow::LocalStart, QuickRow::LocalL, QuickRow::LocalR, QuickRow::LocalTurboA, QuickRow::LocalTurboB, QuickRow::LocalRumble, QuickRow::RestoreLocalControls];
+
+    pub fn local_game_button(self) -> Option<GameButton> {
+        let at = Self::LOCAL_BUTTONS.iter().position(|row| *row == self)?;
+        Self::CONTROLS[at].game_button()
+    }
+
+    /// A row of the game's own controls that takes a button: one of its console's, or one of the
+    /// two that the screens of a DS game take.
+    pub fn local_binds(self) -> bool {
+        self.local_game_button().is_some()
+            || matches!(self, QuickRow::LocalSwitch | QuickRow::LocalTouch)
+    }
+
+    pub fn local_controls(self) -> bool {
+        Self::LOCAL_CONTROLS.contains(&self)
+    }
+
     pub fn page(self) -> &'static [QuickRow] {
         match self {
-            QuickRow::GameFilter | QuickRow::GameFraming | QuickRow::RestoreGameScreen => &QuickRow::THIS_GAME_SCREEN,
+            r if r.local_controls() => &Self::LOCAL_CONTROLS,
+            QuickRow::GameFilter
+            | QuickRow::GameFraming
+            | QuickRow::GameProfile
+            | QuickRow::RestoreGameScreen => &QuickRow::THIS_GAME_SCREEN,
             QuickRow::ScreenThisGame => &QuickRow::SCREEN,
             QuickRow::ChooseFrench | QuickRow::ChooseEnglish => &QuickRow::LANGUAGE_SETUP,
-            QuickRow::ConsoleShader | QuickRow::ConsoleScale => &QuickRow::SCREEN_CONSOLE,
+            QuickRow::ConsoleProfile | QuickRow::ConsoleShader | QuickRow::ConsoleScale => {
+                &QuickRow::SCREEN_CONSOLE
+            },
             QuickRow::ShelfFinish => &QuickRow::SHELF_KEYS,
             r if r.screen_console().is_some() => &QuickRow::SCREEN,
             QuickRow::ScreenGeneral
@@ -729,20 +905,23 @@ impl QuickRow {
             | QuickRow::PlayBlueLight
             | QuickRow::PlaySaturation
             | QuickRow::PlayContrast => &QuickRow::PLAY_SCREEN,
-            QuickRow::GbaShader
+            QuickRow::GbaProfile
+            | QuickRow::GbaShader
             | QuickRow::GbaOverlay
             | QuickRow::GbaColourCorrection
             | QuickRow::GbaBlending
             | QuickRow::GbaBezel
             | QuickRow::GbaScale => &QuickRow::SCREEN_GBA,
-            QuickRow::GbcShader
+            QuickRow::GbcProfile
+            | QuickRow::GbcShader
             | QuickRow::GbcOverlay
             | QuickRow::GbcColourCorrection
             | QuickRow::GbcBlending
             | QuickRow::GbcBezel
             | QuickRow::GbcScale
             | QuickRow::GbcStretch => &QuickRow::SCREEN_GBC,
-            QuickRow::GbShader
+            QuickRow::GbProfile
+            | QuickRow::GbShader
             | QuickRow::GbOverlay
             | QuickRow::GbColourCorrection
             | QuickRow::GbBlending
@@ -756,6 +935,7 @@ impl QuickRow {
             | QuickRow::SnesCore
             | QuickRow::NeoGeoBios
             | QuickRow::NeoGeoRegion
+            | QuickRow::GameLanguage
             | QuickRow::Preemptive
             | QuickRow::Rumble
             | QuickRow::LeftStick
@@ -764,14 +944,25 @@ impl QuickRow {
             QuickRow::Wallpaper
             | QuickRow::WallpaperTint
             | QuickRow::Theme
-            | QuickRow::PixelMode
             | QuickRow::Recents
             | QuickRow::ShelfMode
-            | QuickRow::AutoCollections
             | QuickRow::SortBy
+            | QuickRow::ShelfView
+            | QuickRow::MysteryBox
             | QuickRow::ShowTitles
+            | QuickRow::YearReview
+            | QuickRow::ShelfTv
+            | QuickRow::Ambience
+            | QuickRow::Accessibility
             | QuickRow::KidMode
-            | QuickRow::KidShelf => &QuickRow::GENERAL,
+            | QuickRow::KidShelf
+            | QuickRow::KidGames => &QuickRow::GENERAL,
+            QuickRow::LargeText | QuickRow::HighContrast | QuickRow::ReducedMotion => &QuickRow::ACCESSIBILITY,
+            QuickRow::MenuColors
+            | QuickRow::CartSounds
+            | QuickRow::ButtonSounds
+            | QuickRow::ShelfMusic
+            | QuickRow::SilentStart => &QuickRow::AMBIENCE,
             QuickRow::Wifi
             | QuickRow::DateTime
             | QuickRow::LidOff
@@ -779,6 +970,10 @@ impl QuickRow {
             | QuickRow::Language
             | QuickRow::BootScreen
             | QuickRow::GameNotes
+            | QuickRow::ShelfDescription
+            | QuickRow::GameBox
+            | QuickRow::GamePreview
+            | QuickRow::GameGuide
             | QuickRow::GameBooklet
             | QuickRow::KeptCopies
             | QuickRow::CheckGames
@@ -789,6 +984,7 @@ impl QuickRow {
             QuickRow::FetchArt
             | QuickRow::ReplaceArt
             | QuickRow::Romm
+            | QuickRow::NasCopy
             | QuickRow::Ra
             | QuickRow::Sync
             | QuickRow::Server => &QuickRow::NETWORK,
@@ -807,7 +1003,7 @@ impl QuickRow {
             | QuickRow::RommStatus
             | QuickRow::RommPairedServer
             | QuickRow::RommDisconnect => &QuickRow::ROMM,
-            QuickRow::RaAccount | QuickRow::RaSignIn | QuickRow::RaSignOut => &QuickRow::RA,
+            QuickRow::RaAccount | QuickRow::RaSignIn | QuickRow::RaSignOut | QuickRow::RaHardcore | QuickRow::RaHardcoreInfo => &QuickRow::RA,
             QuickRow::ControlsShelf
             | QuickRow::ControlsCollections
             | QuickRow::Shortcuts
@@ -818,6 +1014,8 @@ impl QuickRow {
             | QuickRow::More
             | QuickRow::ExitGame => &QuickRow::PLAY,
             QuickRow::Disc
+            | QuickRow::PlayerOne
+            | QuickRow::PhonePad
             | QuickRow::UndoSave
             | QuickRow::UndoLoad
             | QuickRow::UndoReset
@@ -826,8 +1024,11 @@ impl QuickRow {
             | QuickRow::Guide
             | QuickRow::Booklet
             | QuickRow::Notes
+            | QuickRow::GameDescription
             | QuickRow::Cheats
             | QuickRow::Achievements
+            | QuickRow::GameHardcore
+            | QuickRow::GameControls
             | QuickRow::Finished
             | QuickRow::Settings => &QuickRow::MORE,
             QuickRow::PlayScreen | QuickRow::PlayGameplay | QuickRow::PlayControls => {
@@ -855,9 +1056,9 @@ impl QuickRow {
             QuickRow::GameFilter => Some(QuickRow::ScreenThisGame),
             QuickRow::ScreenGeneral => Some(QuickRow::Screen),
             QuickRow::Brightness => Some(QuickRow::ScreenGeneral),
-            QuickRow::GbaShader => Some(QuickRow::ScreenGba),
-            QuickRow::GbcShader => Some(QuickRow::ScreenGbc),
-            QuickRow::GbShader => Some(QuickRow::ScreenGb),
+            QuickRow::GbaProfile => Some(QuickRow::ScreenGba),
+            QuickRow::GbcProfile => Some(QuickRow::ScreenGbc),
+            QuickRow::GbProfile => Some(QuickRow::ScreenGb),
             QuickRow::FastForward => Some(QuickRow::Game),
             QuickRow::UndoSave => Some(QuickRow::More),
             QuickRow::PlayScreen => Some(QuickRow::Settings),
@@ -865,6 +1066,8 @@ impl QuickRow {
             QuickRow::GameUp => Some(QuickRow::ControlsInGame),
             QuickRow::ScSave => Some(QuickRow::Shortcuts),
             QuickRow::Theme => Some(QuickRow::General),
+            QuickRow::LargeText => Some(QuickRow::Accessibility),
+            QuickRow::MenuColors => Some(QuickRow::Ambience),
             QuickRow::Wifi => Some(QuickRow::System),
             QuickRow::Server => Some(QuickRow::Network),
             QuickRow::RommProtocol => Some(QuickRow::Romm),
@@ -880,6 +1083,8 @@ impl QuickRow {
     }
 
     pub fn parent_in_game(self) -> Option<QuickRow> {
+        if self.local_controls() { return Some(Self::GameControls); }
+        if self == Self::GameControls { return Some(Self::More); }
         match self.parent() {
             Some(QuickRow::ScreenThisGame) => Some(QuickRow::PlayScreenThisGame),
             Some(QuickRow::Game) => Some(QuickRow::PlayGameplay),
@@ -906,10 +1111,11 @@ impl QuickRow {
 
     pub fn child(self) -> Option<QuickRow> {
         match self {
-            r if r.screen_console().is_some() => Some(QuickRow::ConsoleShader),
+            r if r.screen_console().is_some() => Some(QuickRow::SCREEN_CONSOLE[0]),
             QuickRow::Screen => Some(QuickRow::SCREEN[0]),
             QuickRow::Game => Some(QuickRow::GAME[0]),
             QuickRow::More => Some(QuickRow::MORE[0]),
+            QuickRow::GameControls => Some(QuickRow::LocalScope),
             QuickRow::Settings => Some(QuickRow::SETTINGS[0]),
             QuickRow::PlayScreen => Some(QuickRow::PLAY_SCREEN[0]),
             QuickRow::ScreenThisGame | QuickRow::PlayScreenThisGame => Some(QuickRow::GameFilter),
@@ -917,6 +1123,8 @@ impl QuickRow {
             QuickRow::PlayControls => Some(QuickRow::CONTROLS[0]),
             QuickRow::Shortcuts => Some(QuickRow::SHORTCUTS[0]),
             QuickRow::General => Some(QuickRow::GENERAL[0]),
+            QuickRow::Accessibility => Some(QuickRow::LargeText),
+            QuickRow::Ambience => Some(QuickRow::AMBIENCE[0]),
             QuickRow::System => Some(QuickRow::SYSTEM[0]),
             QuickRow::Network => Some(QuickRow::NETWORK[0]),
             QuickRow::Romm => Some(QuickRow::ROMM[0]),
@@ -952,6 +1160,27 @@ impl QuickRow {
 
     pub fn label(self) -> &'static str {
         match self {
+            QuickRow::LocalUp => QuickRow::GameUp.label(),
+            QuickRow::LocalDown => QuickRow::GameDown.label(),
+            QuickRow::LocalLeft => QuickRow::GameLeft.label(),
+            QuickRow::LocalRight => QuickRow::GameRight.label(),
+            QuickRow::LocalA => QuickRow::GameA.label(),
+            QuickRow::LocalB => QuickRow::GameB.label(),
+            QuickRow::LocalSelect => QuickRow::GameSelect.label(),
+            QuickRow::LocalStart => QuickRow::GameStart.label(),
+            QuickRow::LocalL => QuickRow::GameL.label(),
+            QuickRow::LocalR => QuickRow::GameR.label(),
+            QuickRow::LocalTurboA => QuickRow::GameTurboA.label(),
+            QuickRow::LocalTurboB => QuickRow::GameTurboB.label(),
+            QuickRow::GameControls => "Game controls",
+            QuickRow::LocalScope => "Apply to",
+            QuickRow::LocalLayout => "Layout",
+            QuickRow::LocalSwitch => "Switch Screens",
+            QuickRow::LocalTouch => "Touch (Stylus)",
+            QuickRow::LocalDrawing => "Skip Stylus Drawing",
+            QuickRow::LocalStick => "Move with Stick",
+            QuickRow::LocalRumble => "Rumble",
+            QuickRow::RestoreLocalControls => "Restore controls",
             QuickRow::FastForward => "Fast Forward",
             QuickRow::FastForwardSound => "Fast Forward Sound",
             QuickRow::Screen => "Screen",
@@ -978,21 +1207,39 @@ impl QuickRow {
             QuickRow::Theme => "Theme",
             QuickRow::Wallpaper => "Wallpaper",
             QuickRow::Recents => "Recents",
+            QuickRow::MysteryBox => "Mystery Box",
             QuickRow::ShelfMode => "Shelf Mode",
-            QuickRow::AutoCollections => "Auto Collections",
             QuickRow::SortBy => "Sort By",
+            QuickRow::ShelfView => "Shelf View",
             QuickRow::ShowTitles => "Game Titles",
+            QuickRow::YearReview => "Year Review",
+            QuickRow::ShelfTv => "Idle TV",
+            QuickRow::Accessibility => "Accessibility",
+            QuickRow::Ambience => "Ambience",
+            QuickRow::MenuColors => "Menu Colors",
+            QuickRow::CartSounds => "Cartridge Sounds",
+            QuickRow::ButtonSounds => "Button Sounds",
+            QuickRow::ShelfMusic => "Shelf Music",
+            QuickRow::SilentStart => "Silent Start",
+            QuickRow::LargeText => "Larger Text",
+            QuickRow::HighContrast => "High Contrast",
+            QuickRow::ReducedMotion => "Reduced Motion",
             QuickRow::WallpaperTint => "Wallpaper Tint",
             QuickRow::Resume => "Resume",
             QuickRow::Disc => "Disc",
+            QuickRow::PlayerOne => "Player 1",
+            QuickRow::PhonePad => "Phone as Gamepad",
             QuickRow::UndoSave => "Undo Save",
             QuickRow::UndoLoad => "Undo Load",
             QuickRow::UndoReset => "Undo Reset",
             QuickRow::States => "States",
             QuickRow::Screenshots => "Screenshots",
-            QuickRow::Guide => "Guide",
+            QuickRow::Guide | QuickRow::GameGuide => "Guide",
             QuickRow::Notes | QuickRow::GameNotes => "Notes",
+            QuickRow::GameDescription | QuickRow::ShelfDescription => "Description",
             QuickRow::Booklet | QuickRow::GameBooklet => "Booklet",
+            QuickRow::GameBox => "Box",
+            QuickRow::GamePreview => "Preview",
             QuickRow::Finished => "Game Status",
             QuickRow::Cheats => "Cheats",
             QuickRow::Achievements => "Achievements",
@@ -1002,25 +1249,29 @@ impl QuickRow {
             QuickRow::More => "More",
             QuickRow::ExitGame => "Eject",
             QuickRow::Search => "Search",
+            QuickRow::TurnOffMusic => "Turn Off Music",
             QuickRow::KeptCopies => "Kept Copies",
             QuickRow::CheckGames => "Check Games",
             QuickRow::General => "Shelf",
             QuickRow::System => "System",
             QuickRow::BatteryDisplay => "Battery Display",
             QuickRow::Language => "Language",
-            QuickRow::PixelMode => "Pixel Mode",
             QuickRow::BootScreen => "Boot Screen",
             QuickRow::SnesCore => "SNES Core",
             QuickRow::NeoGeoBios => "Neo Geo BIOS",
             QuickRow::NeoGeoRegion => "Neo Geo Region",
+            QuickRow::GameLanguage => "Game Language",
             QuickRow::Preemptive => "Preemptive Frames",
             QuickRow::Ra => "RetroAchievements",
             QuickRow::RaAccount => "Account",
             QuickRow::RaSignIn => "Sign In",
             QuickRow::RaSignOut => "Sign Out",
+            QuickRow::RaHardcore | QuickRow::GameHardcore => "Local Hardcore",
+            QuickRow::RaHardcoreInfo => "Casual points only",
             QuickRow::LidOff => "Lid Power Off",
             QuickRow::KidMode => "Kid Mode",
             QuickRow::KidShelf => "Kid Shelf",
+            QuickRow::KidGames => "Choose Games",
             QuickRow::FetchArt => "Fetch Missing Art",
             QuickRow::ReplaceArt => "Replace All Art",
             #[cfg(feature = "nds")]
@@ -1032,6 +1283,7 @@ impl QuickRow {
             QuickRow::Server => "Gamebit",
             QuickRow::Nickname => "Nickname",
             QuickRow::Romm => "RomM",
+            QuickRow::NasCopy => "NAS copy",
             QuickRow::Sync => "Sync",
             QuickRow::SyncPeers => "Linked Consoles",
             QuickRow::SyncNow => "Sync Now",
@@ -1079,8 +1331,6 @@ impl QuickRow {
             | QuickRow::ScFastForward
             | QuickRow::ScFastForwardToggle
             | QuickRow::ScRewind
-            | QuickRow::ScSunlightUp
-            | QuickRow::ScSunlightDown
             | QuickRow::ScReset
             | QuickRow::ScGuide => self.shortcut().map_or("", Shortcut::label),
             QuickRow::ShelfPrev
@@ -1098,11 +1348,17 @@ impl QuickRow {
             QuickRow::ScreenSms => "Master System",
             QuickRow::ScreenGg => "Game Gear",
             QuickRow::ScreenPs1 => "PlayStation",
+            QuickRow::ScreenDc => "Dreamcast",
             QuickRow::ScreenPsp => "PSP",
             QuickRow::ScreenNeoGeo => "Neo Geo",
             QuickRow::ConsoleShader => "Shader",
-            QuickRow::ConsoleScale => "Scale",
+            QuickRow::ConsoleScale | QuickRow::LocalScale => "Scale",
             QuickRow::ScreenThisGame | QuickRow::PlayScreenThisGame => "This game's screen",
+            QuickRow::GbaProfile
+            | QuickRow::GbcProfile
+            | QuickRow::GbProfile
+            | QuickRow::ConsoleProfile => "Picture profile",
+            QuickRow::GameProfile => "Game profile",
             QuickRow::GameFilter => "Game filter",
             QuickRow::GameFraming => "Game framing",
             QuickRow::RestoreGameScreen => "Restore console settings",
@@ -1164,6 +1420,8 @@ impl QuickRow {
                 | QuickRow::Save
                 | QuickRow::Load
                 | QuickRow::More
+                | QuickRow::GameControls
+                | QuickRow::RestoreLocalControls
                 | QuickRow::UndoSave
                 | QuickRow::UndoLoad
                 | QuickRow::UndoReset
@@ -1172,8 +1430,14 @@ impl QuickRow {
                 | QuickRow::Guide
                 | QuickRow::Notes
                 | QuickRow::GameNotes
+                | QuickRow::GameDescription
+                | QuickRow::PhonePad
+                | QuickRow::ShelfDescription
                 | QuickRow::Booklet
                 | QuickRow::GameBooklet
+                | QuickRow::GameGuide
+                | QuickRow::GameBox
+                | QuickRow::GamePreview
                 | QuickRow::Cheats
                 | QuickRow::Achievements
                 | QuickRow::Finished
@@ -1185,9 +1449,14 @@ impl QuickRow {
                 | QuickRow::RestoreGameScreen
                 | QuickRow::PlayGameplay
                 | QuickRow::Search
+                | QuickRow::TurnOffMusic
                 | QuickRow::KeptCopies
                 | QuickRow::CheckGames
+                | QuickRow::MysteryBox
+                | QuickRow::KidGames
                 | QuickRow::General
+                | QuickRow::Accessibility
+                | QuickRow::Ambience
                 | QuickRow::System
                 | QuickRow::Controls
                 | QuickRow::ControlsShelf
@@ -1205,6 +1474,7 @@ impl QuickRow {
                 | QuickRow::CheckUpdates
                 | QuickRow::Server
                 | QuickRow::Romm
+                | QuickRow::NasCopy
                 | QuickRow::Nickname
                 | QuickRow::RommServer
                 | QuickRow::RommPort
@@ -1226,9 +1496,9 @@ impl QuickRow {
                 | QuickRow::ScreenSms
                 | QuickRow::ScreenGg
                 | QuickRow::ScreenPs1
+                | QuickRow::ScreenDc
                 | QuickRow::ScreenPsp
                 | QuickRow::ScreenNeoGeo
-                | QuickRow::AutoCollections
         )
     }
 
@@ -1267,8 +1537,6 @@ impl QuickRow {
             QuickRow::ScFastForward => Shortcut::FastForward,
             QuickRow::ScFastForwardToggle => Shortcut::FastForwardToggle,
             QuickRow::ScRewind => Shortcut::Rewind,
-            QuickRow::ScSunlightUp => Shortcut::SunlightUp,
-            QuickRow::ScSunlightDown => Shortcut::SunlightDown,
             QuickRow::ScReset => Shortcut::Reset,
             QuickRow::ScGuide => Shortcut::Guide,
             _ => return None,
@@ -1289,6 +1557,7 @@ impl QuickRow {
 
     pub fn binds(self) -> bool {
         self.game_button().is_some()
+            || self.local_binds()
             || self.shortcut().is_some()
             || self.carousel_action().is_some()
     }
@@ -1370,8 +1639,22 @@ pub enum QuickValue {
     Crt,
     Lcd1x,
     Lcd1xPsp,
+    OldTvLow,
+    OldTvMedium,
+    OldTvHigh,
+    ClearPixelsLow,
+    ClearPixelsMedium,
+    ClearPixelsHigh,
+    ProfileHandheld,
+    ProfileLivingRoom,
+    ProfileVivid,
+    ProfileEvening,
     French,
     English,
+    German,
+    Spanish,
+    Italian,
+    LikeFloppy,
     Snes9x2005,
     Snes9x,
     Auto,
@@ -1385,15 +1668,29 @@ pub enum QuickValue {
     LastPlayed,
     PlayTime,
     RecentlyAdded,
+    Cartridges,
+    List,
     NoStatus,
     ToTry,
     Playing,
     OnHold,
     Finished,
+    Original,
+    Ocean,
+    Forest,
+    Ember,
+    Plum,
+    ControlGame,
+    ControlConsole,
+    TopScreen,
+    BottomScreen,
+    BothScreens,
+    Controller,
+    NoMusic,
 }
 
 impl QuickValue {
-    pub const ALL: [QuickValue; 84] = [
+    pub const ALL: [QuickValue; 112] = [
         QuickValue::Speed1_5,
         QuickValue::Speed2,
         QuickValue::Speed3,
@@ -1458,8 +1755,22 @@ impl QuickValue {
         QuickValue::Crt,
         QuickValue::Lcd1x,
         QuickValue::Lcd1xPsp,
+        QuickValue::OldTvLow,
+        QuickValue::OldTvMedium,
+        QuickValue::OldTvHigh,
+        QuickValue::ClearPixelsLow,
+        QuickValue::ClearPixelsMedium,
+        QuickValue::ClearPixelsHigh,
+        QuickValue::ProfileHandheld,
+        QuickValue::ProfileLivingRoom,
+        QuickValue::ProfileVivid,
+        QuickValue::ProfileEvening,
         QuickValue::French,
         QuickValue::English,
+        QuickValue::German,
+        QuickValue::Spanish,
+        QuickValue::Italian,
+        QuickValue::LikeFloppy,
         QuickValue::Snes9x2005,
         QuickValue::Snes9x,
         QuickValue::Auto,
@@ -1473,11 +1784,25 @@ impl QuickValue {
         QuickValue::LastPlayed,
         QuickValue::PlayTime,
         QuickValue::RecentlyAdded,
+        QuickValue::Cartridges,
+        QuickValue::List,
         QuickValue::NoStatus,
         QuickValue::ToTry,
         QuickValue::Playing,
         QuickValue::OnHold,
         QuickValue::Finished,
+        QuickValue::Original,
+        QuickValue::Ocean,
+        QuickValue::Forest,
+        QuickValue::Ember,
+        QuickValue::Plum,
+        QuickValue::ControlGame,
+        QuickValue::ControlConsole,
+        QuickValue::TopScreen,
+        QuickValue::BottomScreen,
+        QuickValue::BothScreens,
+        QuickValue::Controller,
+        QuickValue::NoMusic,
     ];
 
     pub const LEVELS: [QuickValue; 16] = [
@@ -1533,8 +1858,22 @@ impl QuickValue {
             QuickValue::Crt => "CRT",
             QuickValue::Lcd1x => "LCD 1x",
             QuickValue::Lcd1xPsp => "LCD PSP",
+            QuickValue::OldTvLow => "Old TV 1",
+            QuickValue::OldTvMedium => "Old TV 2",
+            QuickValue::OldTvHigh => "Old TV 3",
+            QuickValue::ClearPixelsLow => "Clear pixels 1",
+            QuickValue::ClearPixelsMedium => "Clear pixels 2",
+            QuickValue::ClearPixelsHigh => "Clear pixels 3",
+            QuickValue::ProfileHandheld => "Handheld",
+            QuickValue::ProfileLivingRoom => "Living room",
+            QuickValue::ProfileVivid => "Vivid",
+            QuickValue::ProfileEvening => "Evening",
             QuickValue::French => "Français",
             QuickValue::English => "English",
+            QuickValue::German => "Deutsch",
+            QuickValue::Spanish => "Español",
+            QuickValue::Italian => "Italiano",
+            QuickValue::LikeFloppy => "Same as Floppy",
             QuickValue::Snes9x2005 => "Snes9x 2005",
             QuickValue::Snes9x => "Snes9x",
             QuickValue::Auto => "Auto",
@@ -1548,11 +1887,25 @@ impl QuickValue {
             QuickValue::LastPlayed => "Last Played",
             QuickValue::PlayTime => "Play Time",
             QuickValue::RecentlyAdded => "Recently Added",
+            QuickValue::Cartridges => "Cartridges",
+            QuickValue::List => "List",
             QuickValue::NoStatus => "None",
             QuickValue::ToTry => "To Try",
             QuickValue::Playing => "Playing",
             QuickValue::OnHold => "On Hold",
             QuickValue::Finished => "Finished",
+            QuickValue::Original => "Original",
+            QuickValue::Ocean => "Ocean",
+            QuickValue::Forest => "Forest",
+            QuickValue::Ember => "Ember",
+            QuickValue::Plum => "Plum",
+            QuickValue::ControlGame => "This game",
+            QuickValue::ControlConsole => "This console",
+            QuickValue::TopScreen => "Top Screen",
+            QuickValue::BottomScreen => "Bottom Screen",
+            QuickValue::BothScreens => "Both (70%)",
+            QuickValue::Controller => "Controller",
+            QuickValue::NoMusic => "No Music",
             QuickValue::Dark => "Dark",
             QuickValue::Light => "Light",
             QuickValue::Show => "Show",
@@ -1617,6 +1970,21 @@ impl QuickValue {
         }
     }
 
+    pub fn colors(colors: MenuColors) -> QuickValue {
+        match colors {
+            MenuColors::Original => QuickValue::Original,
+            MenuColors::Ocean => QuickValue::Ocean,
+            MenuColors::Forest => QuickValue::Forest,
+            MenuColors::Ember => QuickValue::Ember,
+            MenuColors::Plum => QuickValue::Plum,
+        }
+    }
+
+    /// The menu colours it names, for its word to be written in them.
+    fn names_colors(self) -> Option<MenuColors> {
+        MenuColors::ALL.into_iter().find(|c| QuickValue::colors(*c) == self)
+    }
+
     pub fn minutes(self) -> Option<u8> {
         Some(match self {
             QuickValue::Min1 => 1,
@@ -1642,29 +2010,29 @@ pub const QUICK_PITCH: f32 = 52.0;
 pub const QUICK_EDGE: f32 = 32.0;
 pub const QUICK_LABEL_X: f32 = 53.0;
 pub const QUICK_VALUE_GAP: f32 = 24.0;
-pub(crate) const VALUE_MIN_SCALE: f32 = 0.6;
 /// The least a row's name keeps beside a long value.
 const LABEL_MIN_W: f32 = 64.0;
 pub(crate) const POINTER_GAP: f32 = 17.0;
-const POINTER_SCALE: usize = 3;
-const POINTER: [&str; 11] = [
-    "X.....", "XX....", "XoX...", "XooX..", "XoooX.", "XooooX", "XoooX.", "XooX..", "XoX...",
-    "XX....", "X.....",
-];
 pub(crate) const POINTER_BLEED: u32 = 4;
-const GROUND_SCRIM: f32 = 0.65;
 const GAME_SCRIM: f32 = 0.8;
 pub(crate) const TYPE_DROP: f32 = 4.0;
 pub(crate) const LEGEND_Y: f32 = 427.0;
 pub(crate) const DIM_INK: [u8; 3] = [0x9a, 0x9a, 0xa4];
 
-/// The ink of a row: grey, and for the chosen one the finished check's gold in the pixel style,
-/// white in the normal one.
+/// The ink of a row: [`plain_row_ink`], and for the chosen one the menu colours' when they are
+/// not the original ones.
 pub(crate) fn row_ink(lit: bool) -> [u8; 3] {
-    match (lit, text::pixel()) {
-        (true, true) => CHECK_INK,
-        (true, false) => MENU_INK,
-        (false, _) => DIM_INK,
+    match lit {
+        true => tone::lit_ink(tone::current()),
+        false => DIM_INK,
+    }
+}
+
+/// Grey, and for the chosen row the finished check's gold.
+pub(crate) fn plain_row_ink(lit: bool) -> [u8; 3] {
+    match lit {
+        true => CHECK_INK,
+        false => DIM_INK,
     }
 }
 const DESCRIPTION_PX: f32 = 16.0;
@@ -1676,14 +2044,12 @@ const WARNING_GAP: u32 = 10;
 /// A value in pixel mode: T2 x2, 16 px capitals, against the labels' T3 x2 (20 px).
 pub(crate) const PIXEL_VALUE: lettering::Size = lettering::Size::T2X2;
 
-/// A value's one line: T2 x2 in pixel mode, the menu's size in the label mode.
-fn value_layout(font: &fontdue::Font, s: &str, verbatim: bool) -> text::Layout {
+/// A value's one line, in T2 x2.
+fn value_layout(_font: &fontdue::Font, s: &str, verbatim: bool) -> text::Layout {
     let max_w = OUT_W as f32;
-    match (text::pixel(), verbatim) {
-        (true, false) => pixel_value_layout(&crate::i18n::tr(s)),
-        (true, true) => lettering::fit_verbatim_at(s, max_w, PIXEL_VALUE),
-        (false, false) => text::fit(font, s, max_w, 1, MENU_PX, MENU_PX),
-        (false, true) => text::fit_verbatim(font, s, max_w, 1, MENU_PX, MENU_PX),
+    match verbatim {
+        false => pixel_value_layout(&crate::i18n::tr(s)),
+        true => lettering::fit_verbatim_at(s, max_w, PIXEL_VALUE),
     }
 }
 
@@ -1711,9 +2077,6 @@ pub(crate) fn label_layout(font: &fontdue::Font, row: QuickRow) -> text::Layout 
 
 /// The name column of a list whose other column uses `quick_value_face`.
 pub fn quick_list_label_face(label: &str, lit: bool) -> UndoFace {
-    if !text::pixel() {
-        return quick_value_face(label, lit);
-    }
     let Some(font) = text::label_font() else {
         return quick_text_face("", MENU_INK);
     };
@@ -1722,10 +2085,7 @@ pub fn quick_list_label_face(label: &str, lit: bool) -> UndoFace {
 
 /// Where [`quick_list_label_face`]'s name may be cut short.
 pub fn quick_list_label_cuts(label: &str) -> LabelCuts {
-    match text::pixel() {
-        true => LabelCuts::of(&list_label_layout(label)),
-        false => LabelCuts::default(),
-    }
+    LabelCuts::of(&list_label_layout(label))
 }
 
 fn list_label_layout(label: &str) -> text::Layout {
@@ -1757,67 +2117,32 @@ pub fn quick_name_cuts(name: &str) -> LabelCuts {
     })
 }
 
-fn cap_centre(label: &fontdue::Font, h: u32, size: lettering::Size) -> f32 {
-    if text::pixel() {
-        return lettering::cap_centre(size, h);
-    }
-    match label.horizontal_line_metrics(MENU_PX) {
-        Some(v) => {
-            (h as f32 - v.new_line_size) / 2.0 + v.ascent
-                - label.metrics('H', MENU_PX).height as f32 / 2.0
-        }
-        None => h as f32 / 2.0,
-    }
+fn cap_centre(_label: &fontdue::Font, h: u32, size: lettering::Size) -> f32 {
+    lettering::cap_centre(size, h)
 }
 
 /// The pointer beside a row of the menus.
 pub fn quick_pointer_face() -> UndoFace {
-    if text::pixel() {
-        return lettering::pointer(lettering::size_for(MENU_PX), MENU_H, POINTER_BLEED);
-    }
-    let s = POINTER_SCALE;
-    let w = POINTER[0].len() * s;
-    let h = (MENU_H + 2 * POINTER_BLEED) as usize;
-    let centre = match text::label_font() {
-        Some(label) => cap_centre(label, MENU_H, lettering::size_for(MENU_PX)),
-        None => MENU_H as f32 / 2.0,
-    } + POINTER_BLEED as f32;
-    let tip = POINTER.len() / 2 * s + s / 2;
-    let top = (centre - tip as f32).round() as usize;
-    let mut rgba = vec![0u8; w * h * 4];
-    for (y, row) in POINTER.iter().enumerate() {
-        for (x, _) in row.chars().enumerate().filter(|(_, ch)| *ch != '.') {
-            for py in top + y * s..top + (y + 1) * s {
-                for px in x * s..(x + 1) * s {
-                    let at = (py * w + px) * 4;
-                    rgba[at..at + 4].copy_from_slice(&[
-                        MENU_INK[0],
-                        MENU_INK[1],
-                        MENU_INK[2],
-                        0xff,
-                    ]);
-                }
-            }
-        }
-    }
-    UndoFace {
-        rgba,
-        w: w as u32,
-        h: h as u32,
-    }
+    lettering::pointer(lettering::size_for(MENU_PX), MENU_H, POINTER_BLEED)
 }
 
 /// The pointer beside a list whose names are drawn at a value's size: the networks and the
 /// collections.
 pub fn quick_name_pointer_face() -> UndoFace {
-    match text::pixel() {
-        true => lettering::pointer(PIXEL_VALUE, MENU_H, POINTER_BLEED),
-        false => quick_pointer_face(),
-    }
+    lettering::pointer(PIXEL_VALUE, MENU_H, POINTER_BLEED)
 }
 
 pub fn quick_value_face(text: &str, lit: bool) -> UndoFace {
     quick_value_face_ink(text, row_ink(lit))
+}
+
+/// [`quick_value_face`] of one of the menu's own values. The name of menu colours, chosen, wears
+/// them: the ground changes at once, and the other rows only when slot starts again.
+pub fn quick_choice_face(value: QuickValue, lit: bool) -> UndoFace {
+    match value.names_colors().filter(|_| lit) {
+        Some(colors) => quick_value_face_ink(value.text(), tone::lit_ink(colors)),
+        None => quick_value_face(value.text(), lit),
+    }
 }
 
 /// A value the player typed (an account's name): drawn as it is, never translated.
@@ -1826,14 +2151,11 @@ pub fn quick_name_face(name: &str, lit: bool) -> UndoFace {
 }
 
 /// [`quick_name_face`] in another size and ink. The pixel style has the one size.
-pub(crate) fn quick_name_face_at(name: &str, px: f32, colour: [u8; 3]) -> UndoFace {
+pub(crate) fn quick_name_face_at(name: &str, _px: f32, colour: [u8; 3]) -> UndoFace {
     let Some(font) = text::label_font() else {
         return quick_text_face("", MENU_INK);
     };
-    let layout = match text::pixel() {
-        true => value_layout(font, name, true),
-        false => text::fit_verbatim(font, name, OUT_W as f32, 1, px, px),
-    };
+    let layout = value_layout(font, name, true);
     quick_layout_face(font, &layout, colour)
 }
 
@@ -1842,10 +2164,7 @@ pub(crate) const FAINT_INK: [u8; 3] = [0x6c, 0x6c, 0x76];
 /// A value still to be set. The pixel style draws it like any other: the fainter grey is lost on
 /// the ground, and the chosen row is gold from end to end.
 pub fn quick_placeholder_face(text: &str, lit: bool) -> UndoFace {
-    if text::pixel() {
-        return quick_value_face(text, lit);
-    }
-    quick_value_face_ink(text, if lit { DIM_INK } else { FAINT_INK })
+    quick_value_face(text, lit)
 }
 
 pub fn quick_warning_value_face(text: &str, lit: bool) -> UndoFace {
@@ -1940,6 +2259,10 @@ pub fn quick_legend_faces(ink: [u8; 3]) -> [UndoFace; 8] {
         with_hint(button_face(ButtonLegend::X), "Clear", hint, false),
         with_hint(button_face(ButtonLegend::Y), reset_word(), hint, true),
     ]
+}
+
+pub fn capture_cancel_legend(ink: [u8; 3]) -> UndoFace {
+    with_hint(button_face(ButtonLegend::Menu), "Cancel", Some(ink), true)
 }
 
 /// The way out of a screen that has a second legend on its left: Retour leaves no room for one.
@@ -2172,12 +2495,10 @@ pub(crate) fn with_hint(
     ink: Option<[u8; 3]>,
     hint_on_right: bool,
 ) -> UndoFace {
-    let word = match (text::pixel(), button.h, ink) {
-        (true, SLOT_H, Some(ink)) => pixel_footer_word(&crate::i18n::tr(label).to_uppercase(), ink),
-        (true, _, Some(ink)) => old_word(&crate::i18n::tr(label).to_uppercase(), ink),
-        (_, _, Some(ink)) => word_ink(label, ink),
-        // No caller passes no ink: such a word keeps the plain face, pixel mode or not.
-        (_, _, None) => word_face(label),
+    let word = match (button.h, ink) {
+        (SLOT_H, Some(ink)) => pixel_footer_word(&crate::i18n::tr(label).to_uppercase(), ink),
+        (_, Some(ink)) => old_word(&crate::i18n::tr(label).to_uppercase(), ink),
+        (_, None) => word_face(label),
     };
     let gap = crate::plate::footer_gap(button.h);
     let w = button.w + gap + word.w + HINT_EDGE;
@@ -2188,24 +2509,9 @@ pub(crate) fn with_hint(
         false => (word.w + gap, 0),
     };
     blit(&mut rgba, w, &button.rgba, button.w, button.h, button_x, 0);
-    let text_y = match (text::pixel(), button.h, ink) {
-        // The normal word's box keeps its line height: centre its capitals on the button instead.
-        (false, SLOT_H, Some(ink)) => capitals_on_button(&button, word.h, ink),
-        _ => None,
-    }
-    .unwrap_or(h.saturating_sub(word.h) / 2);
+    let text_y = h.saturating_sub(word.h) / 2;
     blit(&mut rgba, w, &word.rgba, word.w, word.h, text_x, text_y);
     UndoFace { rgba, w, h }
-}
-
-/// Where a normal-style word `word_h` tall goes so its capitals stand centred on the button's
-/// ink: the capitals of an H in the same face, so accents and descenders keep the baseline.
-fn capitals_on_button(button: &UndoFace, word_h: u32, ink: [u8; 3]) -> Option<u32> {
-    let cap = word_ink("H", ink);
-    let (button, cap) = (alpha_rows(&button.rgba, button.w)?, alpha_rows(&cap.rgba, cap.w)?);
-    let y = (button.start + button.end) as i32 - (cap.start + cap.end) as i32;
-    let y = (y + y.signum()) / 2;
-    (y >= 0 && y as u32 + word_h <= SLOT_H).then_some(y as u32)
 }
 
 pub(crate) fn button_face(which: ButtonLegend) -> UndoFace {
@@ -2313,10 +2619,28 @@ pub struct QuickMenu<'a> {
 
 impl QuickMenu<'_> {
     pub fn draw(&self, out: &mut Vec<Draw>) {
+        self.draw_with_large_text(false, out);
+    }
+
+    pub fn draw_with_large_text(&self, large_text: bool, out: &mut Vec<Draw>) {
+        self.draw_with_accessibility(large_text, false, out);
+    }
+
+    pub fn draw_with_accessibility(&self, large_text: bool, high_contrast: bool, out: &mut Vec<Draw>) {
+        let pitch = if large_text { readable::LARGE_PITCH } else { pitch_of(self.canvas, self.row, self.hidden) };
+        let row_top = |row| quick_row_top_with_pitch(self.canvas, row, self.row, self.hidden, pitch);
         match (self.over_game, self.row.page() == QuickRow::PLAY_SCREEN) {
+            (false, _) if high_contrast => out.push(Draw::Rect {
+                x: 0.0, y: 0.0, w: self.canvas.w, h: self.footer_top.clamp(0.0, self.canvas.h),
+                colour: [0.0, 0.0, 0.0, 1.0],
+            }),
             (false, _) => draw_menu_ground(self.canvas, self.ground, out),
             (true, panel) => {
                 let y = match panel {
+                    true if large_text => {
+                        let (start, _) = quick_window_with_pitch(self.canvas, self.row, self.hidden, pitch);
+                        row_top(self.row.shown(self.hidden)[start]) - PANEL_GAP
+                    }
                     true => quick_row_top(self.canvas, self.row.page()[0], self.hidden) - PANEL_GAP,
                     false => 0.0,
                 };
@@ -2326,7 +2650,7 @@ impl QuickMenu<'_> {
                     y,
                     w: self.canvas.w,
                     h: bottom - y,
-                    colour: [0.0, 0.0, 0.0, GAME_SCRIM],
+                    colour: if high_contrast { [0.0, 0.0, 0.0, 1.0] } else { tone::veil(GAME_SCRIM) },
                 });
             }
         }
@@ -2335,27 +2659,37 @@ impl QuickMenu<'_> {
         };
         if self.row.page() == QuickRow::LANGUAGE_SETUP {
             let (tex, w, h) = faces.language_heading;
-            let top = quick_row_top(self.canvas, self.row.page()[0], self.hidden) - QUICK_PITCH;
+            let top = row_top(self.row.page()[0]) - pitch;
             push(out, tex, self.canvas.centred(w as f32), top, w, h);
         }
         let pad = MENU_PAD as f32;
         let shown = self.row.shown(self.hidden);
         let (left, right) = self.columns(faces, &shown);
         let room = right - left - QUICK_VALUE_GAP;
-        let (start, len) = quick_window(self.canvas, self.row, self.hidden);
+        let (start, len) = quick_window_with_pitch(self.canvas, self.row, self.hidden, pitch);
         for row in shown.into_iter().skip(start).take(len) {
-            let y = quick_row_top_at(self.canvas, row, self.row, self.hidden) + TYPE_DROP;
+            let y = row_top(row) + TYPE_DROP + readable::lead(pitch);
             let lit = row == self.row;
             let hollow = self.off.iter().find(|(r, _)| *r == row).map(|&(_, face)| face);
             let label = hollow.or(faces.labels.get(row.index()).map(|l| l[lit as usize]));
-            let label_w = label.map_or(0.0, |(_, w, _)| w as f32 - 2.0 * pad);
+            let value = self.value(faces, row, lit);
+            let ink = |face: Option<(TexId, u32, u32)>| {
+                face.map_or(0.0, |(_, w, _)| (w as f32 - 2.0 * pad).max(0.0))
+            };
+            let available = if value.is_some() { room } else { right - left };
+            let max_h = label.into_iter().chain(value).map(|(_, _, h)| h).max().unwrap_or(0) as f32;
+            let grown = |w: f32, room: f32| match large_text {
+                true => readable::grown(w, max_h, room, readable::row_room(pitch)),
+                false => 1.0,
+            };
+            let scale = grown(ink(label) + ink(value), available);
+            // Too long together, the name still grows alone.
+            let label_scale = grown(ink(label), available - ink(value) * scale);
+            let label_w = ink(label) * label_scale;
             let mut label_room = f32::INFINITY;
-            if let Some((tex, w, h)) = self.value(faces, row, lit) {
+            if let Some((tex, w, h)) = value {
                 let ink = w as f32 - 2.0 * pad;
-                let s = match text::pixel() {
-                    true => 1.0,
-                    false => ((room - label_w) / ink).clamp(VALUE_MIN_SCALE, 1.0),
-                };
+                let s = scale;
                 // A value longer than its smallest size allows ends where the label's least
                 // room starts.
                 let shown = (ink * s).min(room - LABEL_MIN_W);
@@ -2392,7 +2726,8 @@ impl QuickMenu<'_> {
                     out, (tex, w, h), cuts, left, y, label_room, lit,
                 );
             } else {
-                push(out, tex, left - pad, y, w, h);
+                let x = left - pad * label_scale;
+                crate::list_parts::draw_grown(out, (tex, w, h), x, y, label_scale);
             }
             if lit {
                 let (tex, pw, ph) = faces.pointer;
@@ -2400,7 +2735,7 @@ impl QuickMenu<'_> {
                 push(out, tex, px, y - POINTER_BLEED as f32, pw, ph);
             }
         }
-        if let Some(bar) = quick_scroll(self.canvas, self.row, self.hidden) {
+        if let Some(bar) = quick_scroll_with_pitch(self.canvas, self.row, self.hidden, pitch) {
             let x = self.canvas.w - SCROLL_INSET - SCROLL_W;
             let ink = DIM_INK.map(|c| f32::from(c) / 255.0);
             out.push(Draw::Rect {
@@ -2420,8 +2755,20 @@ impl QuickMenu<'_> {
             });
         }
         if let Some((tex, w, h)) = self.description {
-            let y = self.canvas.h - MOUTH_H - h as f32 - DESCRIPTION_GAP;
-            push(out, tex, self.canvas.centred(w as f32), y, w, h);
+            let (w, h) = (w as f32, h as f32);
+            // Under the rows of the panel over a game, there is no room for more.
+            let s = match large_text && self.row.page() != QuickRow::PLAY_SCREEN {
+                true => readable::grown(w, h, self.canvas.w - 2.0 * DESCRIPTION_GAP, f32::INFINITY),
+                false => 1.0,
+            };
+            out.push(Draw::Tex {
+                x: self.canvas.centred(w * s).round(),
+                y: (self.canvas.h - MOUTH_H - h * s - DESCRIPTION_GAP).round(),
+                w: w * s,
+                h: h * s,
+                tex,
+                alpha: 1.0,
+            });
         }
     }
 
@@ -2512,9 +2859,12 @@ pub struct MenuGround {
 
 pub fn draw_menu_ground(canvas: Canvas, ground: Option<MenuGround>, out: &mut Vec<Draw>) {
     let (w, h) = (canvas.w, canvas.h);
+    if readable::opaque() {
+        return out.push(Draw::Rect { x: 0.0, y: 0.0, w, h, colour: [0.0, 0.0, 0.0, 1.0] });
+    }
     // As dark as over a game in the pixel style, whose grey rows shade down to a fainter grey:
     // on a white wallpaper they keep 3.4 to 1 over the letter, 4.5 on its top row.
-    let scrim = if text::pixel() { GAME_SCRIM } else { GROUND_SCRIM };
+    let scrim = GAME_SCRIM;
     match ground {
         Some(ground) => {
             out.push(Draw::Part {
@@ -2540,7 +2890,7 @@ pub fn draw_menu_ground(canvas: Canvas, ground: Option<MenuGround>, out: &mut Ve
                 y: 0.0,
                 w,
                 h,
-                colour: [0.0, 0.0, 0.0, scrim],
+                colour: tone::veil(scrim),
             });
         }
         None => out.push(Draw::Rect {
@@ -2548,7 +2898,7 @@ pub fn draw_menu_ground(canvas: Canvas, ground: Option<MenuGround>, out: &mut Ve
             y: 0.0,
             w,
             h,
-            colour: opening(),
+            colour: tone::bare(opening()),
         }),
     }
 }
@@ -2586,9 +2936,25 @@ fn visible(canvas: Canvas, page: &[QuickRow]) -> usize {
     }
 }
 
+/// The first page with the music's row holds one more than there is room for: closer together,
+/// they keep clear of the legend over the bar.
+fn pitch_of(canvas: Canvas, selected: QuickRow, hidden: &[QuickRow]) -> f32 {
+    const CLOSE_PITCH: f32 = 46.0;
+    let main = selected.page() == QuickRow::MAIN;
+    match main && selected.shown(hidden).len() > visible_rows(canvas) + 1 {
+        true => CLOSE_PITCH,
+        false => QUICK_PITCH,
+    }
+}
+
 pub fn quick_window(canvas: Canvas, selected: QuickRow, hidden: &[QuickRow]) -> (usize, usize) {
+    quick_window_with_pitch(canvas, selected, hidden, pitch_of(canvas, selected, hidden))
+}
+
+fn quick_window_with_pitch(canvas: Canvas, selected: QuickRow, hidden: &[QuickRow], pitch: f32) -> (usize, usize) {
     let count = selected.shown(hidden).len();
-    let fits = visible(canvas, selected.page());
+    let standard = visible(canvas, selected.page());
+    let fits = if pitch == QUICK_PITCH { standard } else { (standard as f32 * QUICK_PITCH / pitch) as usize }.max(1);
     if count <= fits {
         return (0, count);
     }
@@ -2602,13 +2968,17 @@ pub fn quick_scroll(
     selected: QuickRow,
     hidden: &[QuickRow],
 ) -> Option<QuickScroll> {
+    quick_scroll_with_pitch(canvas, selected, hidden, pitch_of(canvas, selected, hidden))
+}
+
+fn quick_scroll_with_pitch(canvas: Canvas, selected: QuickRow, hidden: &[QuickRow], pitch: f32) -> Option<QuickScroll> {
     let shown = selected.shown(hidden);
-    let (start, len) = quick_window(canvas, selected, hidden);
+    let (start, len) = quick_window_with_pitch(canvas, selected, hidden, pitch);
     if len >= shown.len() {
         return None;
     }
-    let y = quick_row_top_at(canvas, shown[start], selected, hidden);
-    let h = QUICK_PITCH * len as f32;
+    let y = quick_row_top_with_pitch(canvas, shown[start], selected, hidden, pitch);
+    let h = pitch * len as f32;
     let thumb_h = h / shown.len() as f32;
     let along = selected.position(hidden) as f32 / (shown.len() - 1) as f32;
     Some(QuickScroll {
@@ -2625,17 +2995,21 @@ pub fn quick_row_top_at(
     selected: QuickRow,
     hidden: &[QuickRow],
 ) -> f32 {
-    let (start, len) = quick_window(canvas, selected, hidden);
+    quick_row_top_with_pitch(canvas, row, selected, hidden, pitch_of(canvas, selected, hidden))
+}
+
+fn quick_row_top_with_pitch(canvas: Canvas, row: QuickRow, selected: QuickRow, hidden: &[QuickRow], pitch: f32) -> f32 {
+    let (start, len) = quick_window_with_pitch(canvas, selected, hidden, pitch);
     let held = match row.page() == QuickRow::WIFI {
         true => QuickRow::WIFI.len(),
         false => len,
     };
-    let rows = QUICK_PITCH * held as f32;
+    let rows = pitch * held as f32;
     let top = match row.page() == QuickRow::PLAY_SCREEN {
         true => canvas.h - MOUTH_H - PANEL_GAP - rows,
         false => (legend_y(canvas) - rows) / 2.0,
     };
-    top + QUICK_PITCH * (row.position(hidden) as f32 - start as f32)
+    top + pitch * (row.position(hidden) as f32 - start as f32)
 }
 
 pub fn quick_row_top(canvas: Canvas, row: QuickRow, hidden: &[QuickRow]) -> f32 {

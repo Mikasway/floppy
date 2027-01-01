@@ -10,7 +10,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use common::{app_booting_at, connect, tmp_root_with_carts, write_hack_header, CLOCK_IS_SET};
 use slot::app::{App, LinkRow, NetLegends};
-use slot::auto_collections::AutoListFaces;
+use slot::collection_shelves::TickListFaces;
 use slot::check_games::Page;
 use slot::check_games_faces::CheckSync;
 use slot::fetch_art::choice_xs;
@@ -27,7 +27,7 @@ use slot::studio_faces::legends;
 use slot::update::{Kind, Release, UpdateEvent, UpdateJob, UpdateJobs};
 use slot_input::{Action, Btn};
 use slot_store::{
-    write_slot_state, Appearance, Blocker, CardCheck, CardReport, Core, Fault, Language, Moment, Platform,
+    write_slot_state, Appearance, Blocker, CardCheck, CardReport, Core, Fault, Language, Moment, Platform, Recent,
     Problem, SlotState, StateRing,
 };
 use slot_ui::i18n::{set_lang, tr, Lang};
@@ -55,7 +55,6 @@ thread_local! {
 struct Look {
     w: u32,
     lang: Lang,
-    pixel: bool,
 }
 
 /// Runs `check` in every look, and fails with all it found wrong.
@@ -65,15 +64,11 @@ fn in_every_look(check: impl Fn(Look) -> Vec<String>) {
     let mut wrong = Vec::new();
     for w in [640, 720] {
         for lang in [Lang::Fr, Lang::En] {
-            for pixel in [true, false] {
-                let look = Look { w, lang, pixel };
-                set_lang(lang);
-                text::set_pixel(pixel);
-                wrong.extend(check(look).into_iter().map(|e| format!("{look:?}: {e}")));
-            }
+            let look = Look { w, lang };
+            set_lang(lang);
+            wrong.extend(check(look).into_iter().map(|e| format!("{look:?}: {e}")));
         }
     }
-    text::set_pixel(false);
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
 }
 
@@ -88,6 +83,8 @@ fn booted_with(look: Look, stems: &[&str]) -> (TempDir, App) {
         d.path(),
         &SlotState {
             clock_set: true,
+            // The rows of the date and of the time show.
+            network_time: false,
             language: match look.lang {
                 Lang::Fr => Language::French,
                 Lang::En => Language::English,
@@ -101,7 +98,6 @@ fn booted_with(look: Look, stems: &[&str]) -> (TempDir, App) {
     std::fs::write(d.path().join("Config/wifi.conf"), b"network={}\n").unwrap();
     let (mut a, _clock) = app_booting_at(d.path(), CLOCK_IS_SET);
     a.set_panel((look.w, 480));
-    text::set_pixel(look.pixel);
     assert_eq!(slot_ui::i18n::lang(), look.lang);
     (d, a)
 }
@@ -293,7 +289,7 @@ fn a_keyboard_has_the_footer_to_itself() {
             for help in [false, true] {
                 let (_d, mut a) = booted(look);
                 connect(&mut a);
-                // RomM is a feature of its own, and the nickname has no row on the RG DS+.
+                // RomM is a feature of its own.
                 if path.iter().any(|r| a.hidden_rows().contains(r)) {
                     continue;
                 }
@@ -330,15 +326,15 @@ fn a_keyboard_has_the_footer_to_itself() {
                     wrong.push(format!("{row:?}, help {help}: off the screen: {i:?}"));
                 }
                 foot.retain(|i| i.top >= 480.0 - MOUTH_H);
-                for i in foot.iter().filter(|_| !help) {
+                for i in &foot {
                     let edge = i.left.min(look.w as f32 - i.right);
                     let air = (look.w as f32 / 2.0 - i.right).max(i.left - look.w as f32 / 2.0) - MOUTH_W / 2.0;
                     if edge < EDGE || air < AIR {
                         wrong.push(format!("{row:?}: {edge} px from the edge, {air} px from the slot"));
                     }
                 }
-                if !help && !slot_is_drawn(&a) {
-                    wrong.push(format!("{row:?}: no slot on the bar"));
+                if !slot_is_drawn(&a) {
+                    wrong.push(format!("{row:?}, help {help}: no slot on the bar"));
                 }
                 let found = overflows(&foot, look, Some(MOUTH_W / 2.0));
                 wrong.extend(
@@ -346,12 +342,14 @@ fn a_keyboard_has_the_footer_to_itself() {
                         .into_iter()
                         .map(|e| format!("{row:?}, help {help}: {e}")),
                 );
-                if foot.iter().any(|i| i.name.starts_with("menu legend")) {
-                    wrong.push(format!("{row:?}, help {help}: the menu's footer shows"));
+                // The help has the way out alone.
+                let menu = foot.iter().filter(|i| i.name.starts_with("menu legend")).count();
+                if (menu, foot.len()) != if help { (1, 1) } else { (0, 2) } {
+                    wrong.push(format!("{row:?}, help {help}: {menu} of the menu's legends, {} in all", foot.len()));
                 }
             }
         }
-        let rows = 3 + usize::from(cfg!(feature = "romm")) + usize::from(!cfg!(feature = "nds"));
+        let rows = 4 + usize::from(cfg!(feature = "romm"));
         assert_eq!(measured, 2 * rows, "a keyboard was not measured");
         wrong
     });
@@ -711,6 +709,9 @@ fn dress(a: &mut App) -> Faces {
     });
     a.set_clock_legend_faces(pick(&both(&|ink| slot_ui::clock_legend_faces(ink).into())));
     a.set_picking_faces(pick(&both(&|ink| slot_ui::picking_legend_faces(ink).into())));
+    a.set_moving_faces(pick(&both(&|ink| prompt_legends(ink, "Cancel", "Put Down").into())));
+    let options = pick::<1>(&both(&|_| vec![slot_ui::album_legend_face("START", slot::collection_list::OPTIONS, true)]));
+    a.set_collection_options(options[0][0]);
     let [dark, light] = both(&slot_ui::core_button_legends);
     a.set_core_legend_faces(dark, light);
     let fetch: [[(TexId, u32); 6]; 2] = pick(&both(&|ink| {
@@ -734,13 +735,13 @@ fn dress(a: &mut App) -> Faces {
         })));
         one.map(|o| o[0])
     };
-    let net = ["Join", "Scan", "Connect", "Retry", "Disconnect", "Forget"].map(&mut right);
+    let net = ["Join", "Scan", "Connect", "Retry", "Disconnect", "Forget", "Turn Off"].map(&mut right);
     let cancel = pick::<1>(&both(&|ink| {
         let [no, _] = prompt_legends(ink, "Cancel", "Join");
         vec![no]
     }))
     .map(|o| o[0]);
-    let [join, scan, connect, retry, disconnect, forget] = net;
+    let [join, scan, connect, retry, disconnect, forget, turn_off] = net;
     a.set_network_legends(NetLegends {
         join,
         scan,
@@ -749,11 +750,14 @@ fn dress(a: &mut App) -> Faces {
         retry,
         disconnect,
         forget,
+        turn_off,
     });
     let tick = pick(&both(&|ink| prompt_legends(ink, "Back", "Tick").into()));
-    a.set_auto_list_faces(AutoListFaces {
+    let create = pick::<2>(&both(&|ink| prompt_legends(ink, "Back", "Create").into()));
+    a.set_tick_list_faces(TickListFaces {
         legends: Some(tick),
-        ..AutoListFaces::default()
+        create: Some(create.map(|[_, create]| create)),
+        ..TickListFaces::default()
     });
     let show = pick(&both(&|ink| prompt_legends(ink, "Back", "Show").into()));
     a.set_search_faces(slot::search::Faces {
@@ -780,7 +784,6 @@ fn dress(a: &mut App) -> Faces {
             legends,
             help: none,
             help_title: none.0,
-            help_back: (none.0, none.1),
         });
     }
     dress_prompts(a, &mut faces);
@@ -802,6 +805,7 @@ fn dress_prompts(a: &mut App, faces: &mut Faces) {
     a.set_forget_faces(ask(1, &|ink| prompt_legends(ink, "Cancel", "Forget")));
     a.set_reset_faces(ask(6, &|ink| prompt_legends(ink, "Cancel", "Reset")));
     a.set_delete_faces(ask(2, &slot_ui::delete_legends));
+    a.set_delete_collection_faces(ask(2, &slot_ui::delete_legends));
     a.set_update_legends([(DARK, false), (LIGHT, true)].map(|(name, light)| {
         let set = faces.all(name, slot_ui::update_legends(footer_ink(light)).into());
         std::array::from_fn(|i| (set[i].0, set[i].1))
@@ -869,6 +873,27 @@ type Opened = (TempDir, App);
 
 fn on_shelf(look: Look, more: impl FnOnce(&mut App)) -> Opened {
     let (d, mut a) = booted(look);
+    more(&mut a);
+    (d, a)
+}
+
+/// On the shelf of a collection of two games.
+fn on_collection(look: Look, more: impl FnOnce(&mut App)) -> Opened {
+    let (d, a) = booted(look);
+    a.flush_state();
+    drop(a);
+    std::fs::create_dir_all(d.path().join("Collections")).unwrap();
+    std::fs::write(d.path().join("Collections/Mix.txt"), "gba/Emerald\ngba/Zzz\n").unwrap();
+    let front = Recent { platform: Platform::Gba, stem: "Emerald".into() };
+    let state = SlotState {
+        shelf: Some("collection/Mix".into()),
+        shelf_cart: Some(front),
+        ..slot_store::read_slot_state(d.path())
+    };
+    write_slot_state(d.path(), &state).unwrap();
+    let (mut a, _clock) = app_booting_at(d.path(), CLOCK_IS_SET);
+    a.set_panel((look.w, 480));
+    assert_eq!(a.shelf_key(), "collection/Mix");
     more(&mut a);
     (d, a)
 }
@@ -942,19 +967,24 @@ fn the_lists_in_small_letters_wear_their_own_pointer() {
 
         let (_d, mut a) = booted(look);
         let _faces = dress(&mut a);
-        open_at(&mut a, &[QuickRow::General, QuickRow::AutoCollections]);
+        open_at(&mut a, &[QuickRow::General, QuickRow::SortBy]);
         points(&a, "a page", POINTER);
-        press(&mut a, Btn::A);
+
+        let (_d, mut a) = booted(look);
+        let _faces = dress(&mut a);
+        a.apply(Action::FavoriteHold);
+        assert!(a.tick_list_view().is_some());
         let line = slot_ui::CheckLine {
             label: pair,
             cuts: Default::default(),
             count: Some(pair),
-            on: false,
+            on: Some(false),
         };
-        a.set_auto_list_faces(AutoListFaces {
+        a.set_tick_list_faces(TickListFaces {
             lines: vec![line; 6],
             boxes: Some([pair; 2]),
             legends: None,
+            create: None,
         });
         points(&a, "collections", NAME_POINTER);
 
@@ -1078,9 +1108,12 @@ fn footed_screens(look: Look) -> Vec<(&'static str, usize, Opened)> {
         ("the shelves' order", 2, on_shelf(look, |a| {
             open_at(a, &[Q::General, Q::SortBy]);
         })),
+        ("the shelf's view", 2, on_shelf(look, |a| {
+            open_at(a, &[Q::General, Q::ShelfView]);
+        })),
         ("the collections' list", 2, on_shelf(look, |a| {
-            open_at(a, &[Q::General, Q::AutoCollections]);
-            press(a, Btn::A);
+            a.apply(Action::FavoriteHold);
+            assert!(a.tick_list_view().is_some());
         })),
         ("the found games", 2, {
             let (d, mut a) = booted_with(look, &FOUND);
@@ -1111,6 +1144,39 @@ fn footed_screens(look: Look) -> Vec<(&'static str, usize, Opened)> {
         ("one picked", 3, on_shelf(look, |a| {
             common::hold(a, Btn::Select, 800);
             common::through(a, Btn::A);
+        })),
+        ("a game of a collection in hand", 2, on_collection(look, |a| {
+            common::hold(a, Btn::Select, 800);
+            assert!(matches!(a.edit(), Some(slot::editing::Edit::Moving { .. })));
+        })),
+        ("the player's collections", 2, on_collection(look, |a| a.apply(Action::FavoriteHold))),
+        ("the player's collections, more than fit", 2, {
+            let (d, a) = on_collection(look, |_| {});
+            a.flush_state();
+            drop(a);
+            for i in 0..12 {
+                std::fs::write(d.path().join(format!("Collections/More {i:02}.txt")), "gba/Emerald\n").unwrap();
+            }
+            let (mut a, _clock) = app_booting_at(d.path(), CLOCK_IS_SET);
+            a.set_panel((look.w, 480));
+            a.apply(Action::FavoriteHold);
+            (0..6).for_each(|_| press(&mut a, Btn::Down));
+            (d, a)
+        }),
+        ("a new collection", 2, on_collection(look, |a| {
+            a.apply(Action::FavoriteHold);
+            press(a, Btn::Up);
+        })),
+        ("a collection's page", 2, on_collection(look, |a| {
+            a.apply(Action::FavoriteHold);
+            press(a, Btn::Start);
+        })),
+        ("a deleted collection", 2, on_collection(look, |a| {
+            a.apply(Action::FavoriteHold);
+            for btn in [Btn::Start, Btn::Down, Btn::A] {
+                press(a, btn);
+            }
+            assert!(a.asks_to_delete_collection());
         })),
         ("visibility", 3, on_shelf(look, in_visibility)),
         ("visibility, one checked", 3, on_shelf(look, |a| {
@@ -1327,7 +1393,7 @@ fn check_ended(a: &mut App, end: CardCheck) {
 fn the_check_of_the_games_keeps_to_the_screen() {
     in_every_look(|look| {
         let mut wrong = Vec::new();
-        let (_d, mut a) = on_check(look);
+        let (d, mut a) = on_check(look);
         let mut faces = Faces::default();
         let hud = |faces: &mut Faces, word: &str| {
             let face = slot_ui::hud_word(word, [255; 3]);
@@ -1387,6 +1453,39 @@ fn the_check_of_the_games_keeps_to_the_screen() {
                 press(&mut a, Btn::Down);
             }
         }
+        // A sheet to mend, its name and its file's as long as a card holds.
+        let folder = d.path().join("Games/PS1");
+        let long = |mark: &str| format!("{}{mark}.bin", "W".repeat(120));
+        let cue = format!("{}.cue", "W".repeat(120));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(long("\u{e9}")), b"data").unwrap();
+        std::fs::write(folder.join(&cue), format!("FILE \"{}\" BINARY\n", long("e\u{301}"))).unwrap();
+        let blocker = Blocker::CueFile {
+            cue,
+            file: long("e\u{301}"),
+            track: Some(1),
+            folder: "Games/PS1/".into(),
+        };
+        let problem = Problem {
+            fault: Fault::Missing,
+            blocker,
+            platform: Platform::Ps1,
+            games: vec!["W".into()],
+            count: 1,
+            starts: false,
+        };
+        check_ended(&mut a, CardCheck::Done(CardReport { games: 1, problems: vec![problem], capped: false }));
+        press(&mut a, Btn::A);
+        look_at(&mut a, &mut faces, "a repair told", 3, 1);
+        press(&mut a, Btn::A);
+        // Two rows, two corners, two legends and the count over the rows.
+        look_at(&mut a, &mut faces, "a repair's lines", 7, 1);
+        press(&mut a, Btn::A);
+        look_at(&mut a, &mut faces, "a repair's question", 7, 1);
+        press(&mut a, Btn::Down);
+        press(&mut a, Btn::A);
+        assert_eq!(a.check_games().words()[0], "File repaired");
+        look_at(&mut a, &mut faces, "a repair done", 3, 2);
         wrong
     });
 }
@@ -1565,8 +1664,12 @@ fn what_the_card_refused_keeps_to_the_screen() {
                 }
             }
         }
-        use slot_ui::Toast::{OldestStateLost, OnlyCopy, StateLoadedNoWayBack, StateWaits, SyncWaits};
-        let said = [SyncWaits, StateWaits, OldestStateLost, StateLoadedNoWayBack, OnlyCopy];
+        use slot_ui::Toast::{
+            OldestStateLost, OnlyCopy, StateLoading, StateLoadedNoWayBack, StateSaving, StateWaits, SyncWaits,
+        };
+        let said = [
+            SyncWaits, StateWaits, OldestStateLost, StateLoadedNoWayBack, OnlyCopy, StateSaving, StateLoading,
+        ];
         for said in said {
             measure(format!("{said:?}"), said, slot_ui::toast_face(said), None);
         }
@@ -1698,6 +1801,8 @@ fn the_menu_shows_its_seven_rows_at_once() {
             language_heading: (id(7), 200, 40),
             name_pointer: (id(NAME_POINTER), 32, 48),
         });
+        let rows = QuickRow::MAIN[0].shown(&a.hidden_rows());
+        assert_eq!(rows.len(), 7);
         let mut clock = 0;
         let word = slot_ui::hud_word("88:88 PM", [255; 3]);
         let w = word.w;
@@ -1705,15 +1810,15 @@ fn the_menu_shows_its_seven_rows_at_once() {
         a.set_shelf_clock_face(word, w);
         open_at(&mut a, &[QuickRow::Search]);
         let mut wrong = Vec::new();
-        for _ in QuickRow::MAIN {
+        for _ in &rows {
             let inks = faces.drawn(&a);
             clock += inks.iter().filter(|i| i.name == "clock").count();
-            assert_eq!(inks.len(), QuickRow::MAIN.len() + 1, "{look:?}: {inks:?}");
+            assert_eq!(inks.len(), rows.len() + 1, "{look:?}: {inks:?}");
             wrong.extend(overflows(&inks, look, None));
             wrong.extend(inks.iter().filter(|i| i.bottom > 480.0 - MOUTH_H).map(|i| format!("over the bar: {i:?}")));
             press(&mut a, Btn::Down);
         }
-        assert_eq!(clock, QuickRow::MAIN.len());
+        assert_eq!(clock, rows.len());
         wrong
     });
 }
@@ -1771,6 +1876,12 @@ fn the_album_titles_keep_to_their_plate() {
 
 #[test]
 fn every_footer_leaves_the_same_mark() {
+    // A whole App for each screen, all in one frame: more than the 2 MB a test has.
+    let run = std::thread::Builder::new().stack_size(8 << 20).spawn(footers_are_the_same);
+    run.unwrap().join().expect("the footers differ");
+}
+
+fn footers_are_the_same() {
     in_every_look(|look| {
         let mut wrong = Vec::new();
         // The theme changes the ink, not the places: one width tells.
@@ -1808,7 +1919,6 @@ fn a_pixel_legend_is_twelve_pixels_tall_and_centred_on_its_button() {
     let _turn = turn();
     std::env::remove_var("SLOT_LANG");
     set_lang(Lang::En);
-    text::set_pixel(true);
     for light in [false, true] {
         let ink = footer_ink(light);
         let button = studio_legend(slot_ui::StudioGlyph::A, "", ink, true).w;
@@ -1819,5 +1929,4 @@ fn a_pixel_legend_is_twelve_pixels_tall_and_centred_on_its_button() {
             assert_eq!(word_rows(&face, button - HINT_EDGE, first), want, "{word}");
         }
     }
-    text::set_pixel(false);
 }

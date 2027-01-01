@@ -3,7 +3,8 @@ mod common;
 use std::path::Path;
 
 use common::tmp_root_with_carts;
-use slot::app::{App, Phase};
+use slot::app::{App, Phase, EJECT_S};
+use slot::audio::Sfx;
 use slot_store::{read_slot_state, write_slot_state, Platform, SlotState};
 
 fn psp_card(with_ppsspp: bool) -> tempfile::TempDir {
@@ -146,7 +147,20 @@ fn the_note_is_never_written_through_what_was_left_in_its_place() {
     assert!(handed_over(d.path()));
     assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "kept");
     let rom = d.path().join("Games").join("PSP").join("Game.iso");
-    assert_eq!(std::fs::read_to_string(&note).unwrap(), format!("psp\n{}\n\n", rom.display()));
+    assert_eq!(std::fs::read_to_string(&note).unwrap(), format!("psp\n{}\n\n{}\n", rom.display(), SlotState::default().zone.posix()));
+}
+
+#[test]
+fn ppsspp_gets_the_picture_of_the_game_for_its_menu() {
+    let _alone = run_dir_lock();
+    let d = psp_card(true);
+    let run = RunDir::set();
+    let picture = run.0.path().join("slot-game.png");
+    std::fs::write(&picture, "the last game's").unwrap();
+    assert!(handed_over(d.path()));
+    let png = std::fs::File::open(&picture).unwrap();
+    let info = png::Decoder::new(std::io::BufReader::new(png)).read_info().unwrap();
+    assert!(info.info().width > 200 && info.info().height > 200, "{:?}", info.info());
 }
 
 #[test]
@@ -217,4 +231,47 @@ fn a_game_played_in_ppsspp_heads_the_file_and_its_time_is_added_at_the_return() 
     // Once.
     drop(App::boot(d.path()));
     assert_eq!(secs(played()), first);
+}
+
+#[test]
+fn back_from_ppsspp_the_umd_leaves_the_slot_once() {
+    let _alone = run_dir_lock();
+    let d = psp_card(true);
+    let run = RunDir::set();
+    assert!(handed_over(d.path()));
+    std::fs::remove_file(run.0.path().join("slot-external")).unwrap();
+
+    let mut a = App::boot(d.path());
+    assert!(matches!(a.phase(), Phase::Ejecting { cart, .. } if cart == "Game"), "{:?}", a.phase());
+    assert_eq!(a.seat(), 1.0);
+    // The first picture of slot takes longer than the whole eject on the console.
+    a.update(0.6);
+    assert!(matches!(a.phase(), Phase::Ejecting { .. }) && a.seat() > 0.8, "skipped: {:?}", a.phase());
+    let mut heard: Vec<Sfx> = a.take_sfx().into_iter().collect();
+    let frames = (1..200).find(|_| {
+        a.update(1.0 / 60.0);
+        heard.extend(a.take_sfx());
+        matches!(a.phase(), Phase::Shelf)
+    });
+    assert_eq!(heard, [Sfx::Eject]);
+    let long = (EJECT_S * 60.0).ceil() as u32;
+    assert!(frames.is_some_and(|n| n <= long + 1), "{frames:?} frames for an eject of {long}");
+    assert!(!a.relaunching() && !a.hands_over(), "back, it started again");
+    assert_eq!(a.selected_cart().map(|c| c.stem.as_str()), Some("Game"));
+    // The console turned on again.
+    assert!(matches!(App::boot(d.path()).phase(), Phase::Shelf));
+}
+
+#[test]
+fn a_psp_game_that_never_started_does_not_come_out_of_the_slot() {
+    let _alone = run_dir_lock();
+    let d = psp_card(true);
+    let _run = RunDir::set();
+    assert!(handed_over(d.path()));
+    let broken = d.path().join("System/PPSSPP/broken");
+    std::fs::write(&broken, b"exit 127").unwrap();
+    assert!(matches!(App::boot(d.path()).phase(), Phase::Shelf));
+    // Nor later, once PPSSPP is repaired.
+    std::fs::remove_file(&broken).unwrap();
+    assert!(matches!(App::boot(d.path()).phase(), Phase::Shelf));
 }

@@ -8,9 +8,13 @@ Put a `.txt` file in the `Guides/` folder for the system, named the same as the 
 |-------------------------|--------------------------|
 | `Games/GBA/Pokemon Emerald.gba` | `Guides/GBA/Pokemon Emerald.txt` |
 
+The file is plain text, in UTF-8 or Windows-1252, up to 4 MB. slot says so when it can't read one. Links aren't followed.
+
 ## Opening a guide
 
 Open the in-game menu and pick More → Guide. The row is only an outline if the game has no guide.
+
+To read it without starting the game, pick Guide in Settings → System on the shelf: it opens the guide of the game in front. For PSP games and ports, that is the way in. The row only shows when the game has a guide, and Kid Mode hides the one on the shelf.
 
 You can also set a Guide shortcut under Controls. This is unbound by default.
 
@@ -26,7 +30,7 @@ You can also set a Guide shortcut under Controls. This is unbound by default.
 | <kbd>MENU</kbd>                 | Help         |
 | <kbd>Y</kbd>                    | Close        |
 
-A guide opens at the largest size that shows 80 columns. Each guide remembers your place, size and wrap setting.
+A guide opens at the largest size that shows 80 columns, and wraps by itself if a line is longer than the screen. Each guide remembers your place, size and wrap setting.
 
 ## Booklets
 
@@ -51,3 +55,32 @@ Open the in-game menu and pick More → Booklet. To read it without starting the
 | <kbd>Y</kbd>                    | Close              |
 
 Each booklet opens on the page you left.
+
+## Boxes
+
+slot can also show the box a game came in: its front, its back and its spine. Put the pictures in a `Boxes/` folder on the card, in a folder for the system, named the same as the game:
+
+| Game                    | Box                        |
+|-------------------------|----------------------------|
+| `Games/GBA/Pokemon Emerald.gba` | `Boxes/GBA/Pokemon Emerald.front.jpg`, `Pokemon Emerald.back.jpg`, `Pokemon Emerald.spine.jpg` |
+
+- Pictures are `.jpg`, `.png` or `.webp`, with the same limits as the pages of a booklet.
+- One side is enough. The ones that are missing are left out.
+
+On the shelf, pick Box in Settings → System: it opens on the front of the box of the game in front. The buttons are those of a booklet. Each side shows whole first, then you can zoom in to read it. The row only shows when the game has a picture, and Kid Mode hides it.
+
+PlayStation and Dreamcast games are shown in their CD case, with the front of their box on it. Fetch Missing Art saves it as `<game>.front.png`, and never replaces one that is there: to choose your own, put it in `Boxes/PS1/` or `Boxes/DC/` under that name. The picture in `Labels/` is the one on the disc.
+
+## Previews
+
+See what a game looks like before you play it. Put its title screen and up to four pictures of the game in a `Previews/` folder on the card, in a folder for the system, named the same as the game:
+
+| Game                    | Previews                   |
+|-------------------------|----------------------------|
+| `Games/GBA/Pokemon Emerald.gba` | `Previews/GBA/Pokemon Emerald.title.png`, `Pokemon Emerald.game.png`, then `.game2.png`, `.game3.png` and `.game4.png` |
+
+- Pictures are `.jpg`, `.png` or `.webp`, with the same limits as the pages of a booklet.
+- One is enough. The ones that are missing are left out.
+- Your own [screenshots](screenshots.md) of the game follow, the latest first, 20 at most.
+
+On the shelf, pick Preview in Settings → System. The buttons are those of a booklet. The row only shows when the game has a picture or a screenshot, and Kid Mode hides it. slot doesn't download these pictures, and shows no video.

@@ -44,21 +44,40 @@ so `assets-1.20.4/` is the first place it looks, before `<exe>/assets`. That old
 folder, PPSSPP v1.19.3's, makes v1.20.4 rebuild its UI atlas on every frame (no
 `ui_images/buttons.svg`), which leaves games at about 40 % speed.
 
-`floppy-pause-menu.patch` adds a lab mode to the same executable. Create
-`Config/psp-pause-menu` on a test card and launch a PSP game from Floppy.
-MENU opens the panel with Resume focused. MENU or Back resumes the game.
-Save State and Load State use PPSSPP's normal slots in `Saves/PSP/PPSSPP_STATE`.
-The load list shows existing states. Saving over an existing state asks for
-confirmation. Eject uses PPSSPP's normal exit path, including any unsaved-progress
-confirmation, to return to the shelf.
+`floppy-menu.patch` and the files of `floppy/` give it Floppy's menus. `floppy/` is laid out as
+PPSSPP's own tree and copied into it; the patch only holds the lines that call it, the French
+words and the colours PPSSPP has in its code.
 
-PPSSPP menu opens the full pause interface. It includes the native state
-backup and undo controls, cheats when enabled in Settings, and the shader
-picker under Display layout & effects. State slot backups use PPSSPP's
-Savestate slot backups setting and live beside the manual states.
+- `UI/FloppyMenuView`: the menu MENU opens, drawn as Floppy's in-game menu (Resume, Save, Load,
+  More, Eject), the slots with their date and picture, and the question before a state is
+  overwritten. PPSSPP's pause screen keeps every rule: which states can be used, how they are
+  written, how the game is left. More opens PPSSPP's full pause menu, with its cheats, its undo
+  and its settings; the states it lists open on their picture, and saving over one asks there too. Nothing of it exists while the menu is closed.
+- `UI/FloppyCanvas`, `UI/FloppyStatus`: rectangles and letters on whole pixels, battery and clock.
+- `UI/FloppyResume`: the state Eject leaves for the next launch (below).
+- `UI/FloppyHold`: MENU held for a second.
+- `Common/Render/Text/FloppyTextDrawer`: PPSSPP's own pages in Floppy's letters, each pixel of a
+  letter on whole pixels of the screen. A text Floppy has no letters for (Japanese) keeps PPSSPP's.
+- `assets/themes/defaultthemes.ini`: Floppy's colours, the only theme shipped.
+- `Common/Render/Text/FloppyFont.inc` and `assets/floppy-menu.png` are generated from Floppy's own
+  letters, PSP slot and buttons (this repository's, GPL-3.0; PPSSPP is GPL-2.0 or later). After one of
+  them changes, run `cargo run -p slot-ui --example export_ppsspp`; the test of the same example
+  fails until then.
 
-Resume is off unless the card has both `Config/psp-pause-menu` and
-`Config/psp-resume-state`, and Floppy's "resume on insert" setting is on
+`psp.sh` tells the menu Floppy's look through the environment: `FLOPPY_APPEARANCE`,
+`FLOPPY_BATTERY`, `FLOPPY_CLOCK_24H`, `TZ`, and `FLOPPY_GAME_PICTURE`, the picture of the game slot
+leaves in `/run/slot-game.png`. Any of them may be missing.
+
+States are PPSSPP's normal slots, in `Saves/PSP/PPSSPP_STATE`. Their backups follow PPSSPP's
+Savestate slot backups setting.
+
+Eject leaves at once when it has just written the state the next launch goes on from (below). It
+asks PPSSPP's own question (over five minutes without a save, by default) when resume is off, when a state cannot be
+used (hardcore mode, a network game) or is not recommended by PPSSPP for this game, and when the card refused the state: the menu then comes back
+and says so. MENU held for a second during the game does what Eject does, and always asks when no
+state was written.
+
+Resume is off unless the card has `Config/psp-resume-state` and Floppy's "resume on insert" setting is on
 (`resume_insert=1` in `Config/slot.state`). Then Eject first writes Floppy's own
 state for the game, `<game>.floppy-resume.ppst` in `PPSSPP_STATE`, apart from the
 numbered slots: the player's states are never written or loaded by it. The next
@@ -67,7 +86,7 @@ that ends another way (power cut, crash) starts the game as usual. A missing or
 unreadable state also starts the game as usual, never from another state. With
 resume off, `psp.sh` deletes those files, so an old one is never resumed later.
 slot does not tell `psp.sh` when it asks for a clean start of one game, so PPSSPP
-still resumes then. Without the panel marker, PPSSPP is unchanged.
+still resumes then.
 
 The cmake options that are not obvious:
 

@@ -17,6 +17,7 @@ pub const DIRS: &[&str] = &[
     "Games/GB",
     "Games/GBC",
     "Games/PS1",
+    "Games/DC",
     "Games/SNES",
     "Games/NES",
     "Games/PSP",
@@ -34,6 +35,7 @@ pub const DIRS: &[&str] = &[
     "Labels/GB",
     "Labels/GBC",
     "Labels/PS1",
+    "Labels/DC",
     "Labels/SNES",
     "Labels/NES",
     "Labels/PSP",
@@ -53,6 +55,7 @@ pub const DIRS: &[&str] = &[
     "Saves/GB",
     "Saves/GBC",
     "Saves/PS1",
+    "Saves/DC",
     "Saves/SNES",
     "Saves/NES",
     "Saves/PSP",
@@ -65,6 +68,7 @@ pub const DIRS: &[&str] = &[
     "States/GB",
     "States/GBC",
     "States/PS1",
+    "States/DC",
     "States/SNES",
     "States/NES",
     "States/PSP",
@@ -83,6 +87,7 @@ pub fn ensure(root: &Path) {
     crate::save_backup::whole::sweep(root);
     move_label_cache(root);
     crate::romm::install::sweep(root);
+    crate::patch::on_card::sweep(root);
     crate::server::sweep_uploads(root);
     // All of the card is about to be read.
     crate::server::clear_applied(root);
@@ -105,7 +110,7 @@ pub fn move_label_cache(root: &Path) {
 }
 
 pub fn sweep_temps(root: &Path) {
-    for sub in ["Config", "Saves", "States", crate::save_backup::daily::PLAY] {
+    for sub in ["Config", "Saves", "States", slot_store::COLLECTIONS_DIR, "Wallpapers/Collections", crate::save_backup::daily::PLAY] {
         slot_store::sweep_temps(&root.join(sub));
     }
 }

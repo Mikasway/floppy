@@ -1,68 +1,74 @@
 # Collections
 
-A collection is a shelf of games you pick yourself. It can mix Game Boy, Game Boy Color and Game Boy Advance games, and you can have as many as you like.
+A collection is a shelf of games you pick yourself. It can mix games from any system, PSP games and ports included, and you can have up to 64.
 
-## Browsing
+## Adding games
 
-Collections stack up behind Favorites. On the Favorites shelf, press <kbd>R2</kbd> for the next collection and <kbd>L2</kbd> for the previous one. The stack wraps around.
+Hold <kbd>Y</kbd> on a game. The list of your collections opens: a tick says the game is in it, and the number counts its games on the card. Press <kbd>A</kbd> to add the game or take it out. The list stays open until you press <kbd>B</kbd>.
 
-slot remembers which collection you were looking at. Switch away with <kbd>L1</kbd> / <kbd>R1</kbd> and come back, or power off, and you land on the same one.
+A quick tap of <kbd>Y</kbd> still favorites the game.
 
-Empty collections are skipped. If you have no favorites, your first collection takes the Favorites spot.
+The last row, New Collection, opens the keyboard. Type a name and press <kbd>START</kbd>: the collection is made with the game already in it.
+
+Games stay in the order you added them, until you change it.
+
+## Changing the order
+
+On the collection's shelf, hold <kbd>SELECT</kbd>: the game in front is in your hand. Left and right move it, <kbd>A</kbd> puts it down and <kbd>B</kbd> puts it back where it was. It takes two games or more.
+
+## Renaming and deleting
+
+On the Collections shelf, or in the list, press <kbd>START</kbd> on a collection. Rename opens the keyboard with its name. Delete asks first, and only takes the shelf away: the games stay on the card, and a copy of the collection's file goes to `Backups/collections/`.
+
+## The Collections shelf
+
+Favorites and all your collections are in one place: the Collections shelf, after Recents. Favorites is the banner at the top, and your collections stand below it, three to a row, by name. Each one shows its cover, or its first games if it has none, and how many of its games are on the card.
+
+| Button | What it does |
+|---|---|
+| D-pad | Go from one to another |
+| <kbd>L2</kbd> / <kbd>R2</kbd> | Previous / next one |
+| <kbd>A</kbd> | Open it |
+| <kbd>START</kbd> | Rename it, delete it or change its cover |
+| <kbd>L1</kbd> / <kbd>R1</kbd> | Go to another shelf |
+
+Opened, a collection is a shelf like any other, with its own view: cartridges, list or grid. Press <kbd>B</kbd> to come back to where you were. Hold <kbd>B</kbd> to get one of its games at random. <kbd>L2</kbd> / <kbd>R2</kbd> go straight to the previous or next collection that has a game.
+
+The last place, New Collection, makes an empty one. Press <kbd>A</kbd> on an empty collection to tick the games that go in it.
+
+slot remembers where you were, on the Collections shelf or in one of them, even after you turn the console off. When you eject a game, you are back in the collection you started it from.
+
+With no favorite and no collection, the shelf isn't there. It comes with the first one.
+
+If you set <kbd>B</kbd> to something else on the shelf, in a shortcut that starts with it for example, a short press still goes back. If <kbd>B</kbd> alone does something else, use <kbd>L1</kbd> then <kbd>R1</kbd>.
 
 ## Shelf Mode
 
 Settings → Shelf → Shelf Mode has two choices:
 
-- **All**: the system shelves as usual, with your collections stacked behind Favorites.
-- **Collections**: the system shelves are hidden and each collection gets its own spot in the <kbd>L1</kbd> / <kbd>R1</kbd> row, after Recents and Favorites. <kbd>L2</kbd> / <kbd>R2</kbd> do nothing.
+- **All**: every shelf.
+- **Collections**: the system shelves are hidden. Recents, Collections and Music stay.
 
-## Adding games
+## Kid Mode
 
-Hold <kbd>Y</kbd> on a game. It starts to jiggle, and a moment later your collections appear as stacks of their own carts. Press <kbd>Left</kbd> / <kbd>Right</kbd> to pick one and <kbd>A</kbd> to add the game. <kbd>B</kbd> goes back.
+Kid Mode set to Shelves doesn't show your collections: Favorites is a shelf of its own there. One collection, or Favorites, can be the child's one shelf. The Collections shelf never opens in Kid Mode.
 
-A quick tap of <kbd>Y</kbd> still favorites the game.
-
-Collections that already have the game aren't shown. The last one you added to is picked first. The stack at the end, New Collection, opens the keyboard to name a new one. Press <kbd>START</kbd> when you're done, or <kbd>Y</kbd> to go back.
-
-### Several at once
-
-1. Hold <kbd>SELECT</kbd> on the shelf. Games you check jiggle gently.
-2. Move around as usual and press <kbd>A</kbd> to check or uncheck the cart in front of you. You can check games on any shelf.
-3. Press <kbd>START</kbd>, then pick a collection and press <kbd>A</kbd>.
-
-Games already in that collection are skipped. <kbd>B</kbd> on the collections goes back to your checked games.
-
-On a collection shelf, hold <kbd>SELECT</kbd> and check games with <kbd>A</kbd>.
-Highlight an unchecked cart and press <kbd>X</kbd> to place the group immediately
-before it, in its existing order. Hold <kbd>Y</kbd> to remove the checked games
-from this collection. The ROMs and saves stay on the card. <kbd>B</kbd> exits editing.
-The Finished Games collection follows your finished marks.
-
-## Removing a game
-
-On a collection's shelf, hold <kbd>Y</kbd> on the game, then press <kbd>A</kbd> to remove it or <kbd>B</kbd> to keep it. Removing the last game hides the collection until you add something to it again.
-
-## Moving things around
-
-On a collection's shelf:
-
-- Press <kbd>X</kbd> to pick up the game you're on. Use <kbd>Left</kbd> / <kbd>Right</kbd> to move it, holding to keep going, then <kbd>A</kbd> to drop it or <kbd>B</kbd> to put it back.
-- Keep holding <kbd>X</kbd> to pick up the whole collection instead and move it among your other collections the same way.
-
-Renaming or deleting a collection is done on the card.
+slot used to make shelves for series and statuses. If one of those was the child's one shelf, that shelf is now empty and Kid Mode stays locked. A parent unlocks it by holding <kbd>START + SELECT + L2 + R2</kbd> while turning the console on, then picks another shelf in Settings.
 
 ## On the card
 
 ```
 Collections/
-  order.txt        the stack order, one name per line
   Puzzlers.txt     one game per line
 Wallpapers/
   Collections/
     Puzzlers.png
 ```
 
-Each line in a collection file is the system and the file name without its extension, like `gba/Apotris` or `gb/Catrap (USA)`. The shelf shows games in the order they're listed.
+Each line in a collection file is the system and the file name without its extension, like `gba/Apotris` or `gb/Catrap (USA)`. The shelf shows games in the order they're listed, so you can reorder them on a computer too.
 
-A collection with a picture in `Wallpapers/Collections/` named after it shows that picture behind its shelf, whatever your Wallpaper setting is.
+A name has 40 letters at most, and a file 5,000 lines and 1 MB. slot leaves a file it can't read as it is and doesn't show it. The old `Finished Games.txt` (`Jeux terminés.txt` in French) is left alone and not shown either: hold <kbd>X</kbd> to see or change a game's status.
+
+When you rename a game on the web page, or delete it for good, your collections follow. They stay on their card: Sync doesn't copy them.
+
+A collection with a picture in `Wallpapers/Collections/` named after it shows that picture behind its shelf, whatever your Wallpaper setting is. When you rename the collection, rename its picture too.

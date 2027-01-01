@@ -19,7 +19,7 @@ use slot::screen::Screen;
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Core, Language, Moment, Platform, SlotState, StateRing};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
+
 use slot_ui::{
     album_legend_face, album_title_face, hud_word, photo_face, protect_tag_face, toast_face, Draw, TexId, Toast, LEGEND,
     PLATE_H, TITLE_W,
@@ -69,7 +69,6 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     let state = SlotState {
         cart: Some("Emerald".into()),
         clock_set: true,
-        pixel_ui: pixel,
         language: if fr { Language::French } else { Language::English },
         language_picked: true,
         ..SlotState::default()
@@ -84,7 +83,7 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     a.set_game_ready(true);
     a.set_two_panels(panel.0 == 1024);
     a.set_panel(panel);
-    set_pixel(pixel);
+
     set_lang(lang);
     let size = (a.canvas().w as u32, a.canvas().h as u32);
     let mut r = Raster::new();
@@ -189,9 +188,8 @@ fn the_album_names_and_dates_what_slot_kept_by_itself() {
     };
     for &panel in panels {
         for lang in [Lang::Fr, Lang::En] {
-            for pixel in [false, true] {
-                check(lang, pixel, panel);
-            }
+            let pixel = true;
+            check(lang, pixel, panel);
         }
     }
 }

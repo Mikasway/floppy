@@ -147,11 +147,14 @@ pub struct Guide {
 impl Guide {
     pub fn new(lines: Vec<String>, spot: Option<GuideSpot>, canvas: Canvas) -> Self {
         let widest = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0);
+        let zoom = fitting_zoom(canvas);
+        // Nothing past the edge the first time. Lines that fit, drawings and tables, stay as they are.
+        let shown = (page_box(canvas).2 as f32 / cell(GUIDE_ZOOMS[zoom as usize]).0) as usize;
         let spot = spot.unwrap_or(GuideSpot {
             line: 0,
             col: 0,
-            zoom: fitting_zoom(canvas),
-            wrap: false,
+            zoom,
+            wrap: widest > shown,
         });
         let mut g = Guide {
             lines,
@@ -456,6 +459,8 @@ impl Guide {
     }
 }
 
+/// A page of help. With `back` it ends on the album screens' plate; without, the bar of the slot
+/// is drawn over it.
 pub(crate) fn draw_help_screen(
     canvas: Canvas,
     title: Option<TexId>,
@@ -474,8 +479,10 @@ pub(crate) fn draw_help_screen(
             alpha: 1.0,
         });
     }
-    out.push(plate(canvas, canvas.h - PLATE_H));
-    draw_album_legends(canvas, back.as_slice(), false, out);
+    if back.is_some() {
+        out.push(plate(canvas, canvas.h - PLATE_H));
+        draw_album_legends(canvas, back.as_slice(), false, out);
+    }
     let Some((tex, w, h)) = face else {
         return;
     };

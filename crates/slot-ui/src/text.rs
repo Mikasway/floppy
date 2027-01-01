@@ -1,4 +1,3 @@
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
 use fontdue::{Font, FontSettings, Metrics};
@@ -6,16 +5,9 @@ use fontdue::{Font, FontSettings, Metrics};
 const LABEL_TTF: &[u8] = include_bytes!("../assets/label.ttf");
 const PIXEL_TTF: &[u8] = include_bytes!("../assets/pixel.ttf");
 
-static PIXEL: AtomicBool = AtomicBool::new(false);
-
-/// Pixel mode draws every label in a pixel font with hard edges. Faces already drawn keep the
-/// old letters, so slot starts again when the setting changes.
-pub fn set_pixel(on: bool) {
-    PIXEL.store(on, Ordering::Relaxed);
-}
-
-pub fn pixel() -> bool {
-    PIXEL.load(Ordering::Relaxed)
+/// The font itself, for a page that writes as the screen does.
+pub fn pixel_ttf() -> &'static [u8] {
+    PIXEL_TTF
 }
 
 /// The pixel font's em is this many of its pixels: drawn at this size each lands on one screen
@@ -24,18 +16,12 @@ pub const PIXEL_EM: f32 = 14.0;
 
 /// `px`, in pixel mode the nearest size at which every pixel of the font is a whole square.
 pub fn whole_px(px: f32) -> f32 {
-    match pixel() {
-        true => (px / PIXEL_EM).round().max(1.0) * PIXEL_EM,
-        false => px,
-    }
+    (px / PIXEL_EM).round().max(1.0) * PIXEL_EM
 }
 
 /// A glyph of the label font. In pixel mode it is drawn at the font's own pixel size and blown
 /// up square by square, so its edges stay hard at any size instead of blurring or closing up.
 pub fn glyph(font: &Font, ch: char, px: f32) -> (Metrics, Vec<u8>) {
-    if !pixel() {
-        return font.rasterize(ch, px);
-    }
     let (nm, native) = font.rasterize(ch, PIXEL_EM);
     let m = font.metrics(ch, px);
     (m, blown_up(&nm, &native, &m, px / PIXEL_EM))
@@ -80,13 +66,14 @@ pub fn pixel_font() -> Option<&'static Font> {
 }
 
 pub fn label_font() -> Option<&'static Font> {
+    pixel_font()
+}
+
+/// The music sheet’s fallback for letters its bitmap font cannot draw.
+pub(crate) fn plain_font() -> Option<&'static Font> {
     static LABEL: OnceLock<Option<Font>> = OnceLock::new();
-    static PIXEL_FONT: OnceLock<Option<Font>> = OnceLock::new();
-    let (cell, ttf) = match pixel() {
-        true => (&PIXEL_FONT, PIXEL_TTF),
-        false => (&LABEL, LABEL_TTF),
-    };
-    cell.get_or_init(|| Font::from_bytes(ttf, FontSettings::default()).ok())
+    LABEL
+        .get_or_init(|| Font::from_bytes(LABEL_TTF, FontSettings::default()).ok())
         .as_ref()
 }
 

@@ -4,7 +4,7 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -22,6 +22,8 @@ const REFUSE_WAIT: Duration = Duration::from_millis(500);
 pub struct Body {
     reader: Box<dyn Read + Send>,
     remaining: u64,
+    /// When the connection stops giving, once what is left is no longer wanted.
+    until: Arc<OnceLock<Instant>>,
 }
 
 impl Body {
@@ -29,7 +31,14 @@ impl Body {
         Body {
             reader,
             remaining: length,
+            until: Arc::default(),
         }
+    }
+
+    /// Throws away what is left, up to `most` bytes and for `time` at most, silences included.
+    pub(super) fn drain(&mut self, most: u64, time: Duration) {
+        let _ = self.until.set(Instant::now() + time);
+        let _ = io::copy(&mut self.take(most), &mut io::sink());
     }
 
     pub fn from_bytes(bytes: Vec<u8>) -> Body {
@@ -175,6 +184,7 @@ struct StopReader {
     stream: TcpStream,
     stop: Arc<AtomicBool>,
     last: Instant,
+    until: Arc<OnceLock<Instant>>,
 }
 
 impl Read for StopReader {
@@ -185,6 +195,9 @@ impl Read for StopReader {
                     io::ErrorKind::ConnectionAborted,
                     "server stopping",
                 ));
+            }
+            if self.until.get().is_some_and(|end| Instant::now() >= *end) {
+                return Err(io::ErrorKind::TimedOut.into());
             }
             match self.stream.read(buf) {
                 Ok(n) => {
@@ -219,10 +232,12 @@ fn read_line(r: &mut impl BufRead, budget: &mut usize) -> io::Result<String> {
 }
 
 fn parse_request(stream: &TcpStream, stop: &Arc<AtomicBool>) -> io::Result<Request> {
+    let until = Arc::default();
     let reader = StopReader {
         stream: stream.try_clone()?,
         stop: stop.clone(),
         last: Instant::now(),
+        until: Arc::clone(&until),
     };
     let mut reader = BufReader::new(reader);
     let mut budget = MAX_HEAD;
@@ -255,7 +270,11 @@ fn parse_request(stream: &TcpStream, stop: &Arc<AtomicBool>) -> io::Result<Reque
         path,
         query,
         headers,
-        body: Body::new(Box::new(reader), length),
+        body: Body {
+            reader: Box::new(reader),
+            remaining: length,
+            until,
+        },
         stop: stop.clone(),
     })
 }
@@ -614,4 +633,39 @@ pub(super) fn sent(reply: Reply) -> Vec<u8> {
     let mut got = Vec::new();
     page.read_to_end(&mut got).unwrap();
     got
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How long the end of a body is waited for, its page sending `drip` every 50 ms for 3 s.
+    fn drained(drip: &'static [u8]) -> Duration {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let mut page = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (stream, _) = listener.accept().unwrap();
+        stream.set_read_timeout(Some(POLL)).unwrap();
+        page.write_all(b"POST / HTTP/1.1\r\nContent-Length: 1000000\r\n\r\n")
+            .unwrap();
+        let sending = thread::spawn(move || {
+            for _ in 0..60 {
+                thread::sleep(Duration::from_millis(50));
+                let _ = page.write_all(drip);
+            }
+        });
+        let mut req = parse_request(&stream, &Arc::default()).unwrap();
+        let from = Instant::now();
+        req.body.drain(u64::MAX, Duration::from_millis(500));
+        let took = from.elapsed();
+        sending.join().unwrap();
+        took
+    }
+
+    #[test]
+    fn what_is_left_is_not_waited_for_past_its_time() {
+        for drip in [&b"x"[..], b""] {
+            let took = drained(drip);
+            assert!((500..2000).contains(&took.as_millis()), "{took:?}");
+        }
+    }
 }

@@ -116,9 +116,6 @@ fn two_lines(font: &fontdue::Font, label: &str, px: f32) -> Vec<String> {
 
 /// `label` as `draw` sets it; in the pixel style over two lines when the frame is too narrow.
 fn in_the_frame(label: &str, px: f32, draw: fn(&str) -> UndoFace) -> UndoFace {
-    if !text::pixel() {
-        return draw(label);
-    }
     // A reason can come without an end: never drawn whole to learn that it is too wide.
     if label.chars().nth(LETTERS_MAX).is_none() {
         let whole = draw(label);

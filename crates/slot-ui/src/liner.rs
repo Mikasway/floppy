@@ -1,65 +1,62 @@
-use crate::lettering::{self, Face, Size};
-use crate::plate::{word_ink, UndoFace};
+use crate::pixel_brand::FLOPPY;
+use crate::plate::UndoFace;
 
 const PAPER: [u8; 3] = [0xf4, 0xf0, 0xe6];
 const INK: [u8; 3] = [120, 108, 88];
-const TILE_W: f32 = 46.0;
-const TILE_H: f32 = 24.0;
-const SHRINK: f32 = 0.6;
+/// How much of the ink the paper takes.
+const FAINT: f32 = 0.22;
 
 /// The pixel liner's side, wider and taller than any slip, and the height its pattern repeats at.
 pub const PIXEL_SIDE: u32 = 400;
 pub const PIXEL_PERIOD: u32 = 40;
 
-/// The backing paper in the pixel style: the name in small capitals, level, every other row
-/// shifted. Slips show a part of it at its own size.
+/// Whether the mark has ink at this square, counted from its top left.
+fn inked(x: f32, y: f32) -> bool {
+    x >= 0.0
+        && y >= 0.0
+        && FLOPPY.get(y as usize).and_then(|row| row.as_bytes().get(x as usize)) == Some(&b'#')
+}
+
+fn paper(cover: f32) -> [u8; 4] {
+    let [r, g, b] = std::array::from_fn(|c| {
+        (PAPER[c] as f32 + (INK[c] as f32 - PAPER[c] as f32) * FAINT * cover) as u8
+    });
+    [r, g, b, 255]
+}
+
+/// The backing paper in the pixel style: the mark, level, every other row shifted. Slips show a
+/// part of it at its own size.
 pub fn pixel_liner_face() -> UndoFace {
-    let size = Size { face: Face::Small, scale: 1 };
-    let layout = lettering::fit_verbatim_at("FLOPPY.", f32::INFINITY, size);
     let (tw, th) = (56, PIXEL_PERIOD / 2);
-    let word = lettering::mask(tw, th, &layout, size, None);
-    let ink: [u8; 3] =
-        std::array::from_fn(|c| (PAPER[c] as f32 + (INK[c] as f32 - PAPER[c] as f32) * 0.22) as u8);
+    let (left, top) = ((tw - FLOPPY[0].len() as u32) / 2, (th - FLOPPY.len() as u32) / 2);
     let mut rgba = Vec::with_capacity((PIXEL_SIDE * PIXEL_SIDE * 4) as usize);
     for y in 0..PIXEL_SIDE {
         for x in 0..PIXEL_SIDE {
             let tx = (x + y / th % 2 * tw / 2) % tw;
-            let on = word[(y % th * tw + tx) as usize] > 0;
-            let [r, g, b] = if on { ink } else { PAPER };
-            rgba.extend_from_slice(&[r, g, b, 255]);
+            let on = inked(tx as f32 - left as f32, (y % th) as f32 - top as f32);
+            rgba.extend_from_slice(&paper(if on { 1.0 } else { 0.0 }));
         }
     }
     UndoFace { rgba, w: PIXEL_SIDE, h: PIXEL_SIDE }
 }
 
-pub fn liner_face(w: u32, h: u32) -> UndoFace {
-    let word = word_ink("floppy.", INK);
-    let (sin, cos) = (-0.35f32).sin_cos();
-    let mut rgba = Vec::with_capacity((w * h * 4) as usize);
-    for y in 0..h {
-        for x in 0..w {
-            let (tx, ty) = (
-                (x as f32).rem_euclid(TILE_W) - TILE_W / 2.0,
-                (y as f32).rem_euclid(TILE_H) - TILE_H / 2.0,
-            );
-            let (rx, ry) = (tx * cos + ty * sin, -tx * sin + ty * cos);
-            let (sx, sy) = (
-                rx / SHRINK + word.w as f32 / 2.0,
-                ry / SHRINK + word.h as f32 / 2.0,
-            );
-            let inside = sx >= 0.0 && sy >= 0.0 && sx < word.w as f32 && sy < word.h as f32;
-            let cover = match inside {
-                true => {
-                    let i = (sy as u32 * word.w + sx as u32) as usize * 4 + 3;
-                    word.rgba[i] as f32 / 255.0 * 0.22
-                }
-                false => 0.0,
-            };
-            for c in 0..3 {
-                rgba.push((PAPER[c] as f32 + (INK[c] as f32 - PAPER[c] as f32) * cover) as u8);
-            }
-            rgba.push(255);
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The first mark of the pixel liner reads as the mark, with nothing after it.
+    #[test]
+    fn the_pixel_paper_shows_the_mark_without_a_dot() {
+        let f = pixel_liner_face();
+        let row = |y: u32| -> String {
+            let inked = |x: u32| f.rgba[((y * f.w + x) * 4) as usize] != PAPER[0];
+            (0..56).map(|x| if inked(x) { '#' } else { '.' }).collect()
+        };
+        for y in 0..20 {
+            let word = (y as usize).checked_sub(6).and_then(|r| FLOPPY.get(r));
+            assert_eq!(row(y).get(7..48), Some(word.copied().unwrap_or(&".".repeat(41))), "row {y}");
+            assert_eq!(row(y)[48..], ".".repeat(8), "row {y}");
         }
     }
-    UndoFace { rgba, w, h }
+
 }

@@ -6,7 +6,7 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::Path;
 
-use slot_store::list_line;
+use slot_store::{collection_name_ok, list_line, COLLECTIONS_DIR, COLLECTIONS_MAX};
 
 use super::check::safe;
 use super::Fault;
@@ -26,15 +26,20 @@ pub const LISTS: [&str; 3] = [
 ];
 /// What was played, joined too: by the time and the date of each game.
 pub const PLAYED: &str = "Config/played.txt";
+/// The statuses of the games, for those that have none on the card. One that does not read, or too
+/// big, is left out of a bag that comes in, and stops nothing.
+pub const STATUS: &str = "Config/status.txt";
+/// The automatic collections an older slot ticked: no longer read, passed over in a bag from then.
+pub const OLD_SERIES: &str = "Config/series.txt";
 /// Every file a bag holds beside the saves.
-pub const CONFIG_FILES: [&str; 16] = [
+pub const CONFIG_FILES: [&str; 18] = [
     LISTS[0],
     LISTS[1],
     LISTS[2],
     PLAYED,
+    STATUS,
     STATE,
     VISIBILITY,
-    "Config/series.txt",
     "Config/controls.txt",
     "Config/shortcuts.txt",
     "Config/carousel.txt",
@@ -42,6 +47,8 @@ pub const CONFIG_FILES: [&str; 16] = [
     "Config/video_mode.txt",
     "Config/cart_shell.txt",
     "Config/game_screen.json",
+    crate::picture_profile::FILE,
+    crate::game_controls::FILE,
     "Config/guides.txt",
     // The shells the player chose: the only file of Labels/.
     "Labels/cart_shell.txt",
@@ -69,8 +76,24 @@ pub fn accepts(path: &str) -> bool {
     let left = |end: &&str| path.to_ascii_lowercase().ends_with(*end);
     match path.strip_prefix("Saves/") {
         Some(rest) => !achievements(rest) && allowed(path) && !LEFTOVERS.iter().any(left),
-        None => CONFIG_FILES.contains(&path),
+        None => CONFIG_FILES.contains(&path) || collection_name(path).is_some(),
     }
+}
+
+pub fn collection_name(path: &str) -> Option<&str> {
+    let file = path.strip_prefix("Collections/")?;
+    let (name, ext) = file.rsplit_once('.')?;
+    (ext.eq_ignore_ascii_case("txt") && collection_name_ok(name)).then_some(name)
+}
+
+pub fn collection_bytes(root: &Path, path: &str) -> io::Result<Vec<u8>> {
+    let file = root.join(path);
+    if collection_name(path).is_none() || !fs::symlink_metadata(root.join(COLLECTIONS_DIR))?.is_dir()
+        || !fs::symlink_metadata(&file)?.is_file()
+    {
+        return Err(io::Error::new(ErrorKind::InvalidInput, "not a plain collection file"));
+    }
+    slot_store::plain_file::read(&file, MAX_CONFIG)
 }
 
 /// The folder of RetroAchievements, whose service holds its files in memory and writes them back.
@@ -90,7 +113,11 @@ fn short_name(saves: &str) -> bool {
 /// Whether a file of `Config` is the text it should be. A list may be in ANSI, as a PC saves it:
 /// what reads the lists of a card takes both.
 pub fn text(path: &str, bytes: &[u8]) -> bool {
-    std::str::from_utf8(bytes).is_ok() || ((LISTS.contains(&path) || path == PLAYED) && ansi(bytes))
+    if collection_name(path).is_some() {
+        return ansi(bytes);
+    }
+    let list = LISTS.contains(&path) || path == PLAYED || path == STATUS;
+    std::str::from_utf8(bytes).is_ok() || (list && ansi(bytes))
 }
 
 /// Whether what is not UTF-8 is a list in ANSI, and not one in UTF-16 or a damaged one: no game
@@ -106,7 +133,7 @@ fn ansi(bytes: &[u8]) -> bool {
 pub fn too_long(path: &str, bytes: &[u8]) -> bool {
     let ended = bytes.iter().filter(|b| **b == b'\n').count();
     let last = bytes.last().is_some_and(|b| *b != b'\n');
-    LISTS.contains(&path) && ended + usize::from(last) > MAX_LINES
+    (LISTS.contains(&path) || collection_name(path).is_some()) && ended + usize::from(last) > MAX_LINES
 }
 
 /// What this card would put in a bag, and how many of its files no bag can hold: too big, or a
@@ -115,6 +142,7 @@ pub fn too_long(path: &str, bytes: &[u8]) -> bool {
 pub fn entries(root: &Path) -> Result<(Vec<BagFile>, usize), Fault> {
     let mut found = Found::default();
     found.walk(root, "Saves")?;
+    found.collections(root)?;
     for name in CONFIG_FILES {
         let path = root.join(name);
         let unread = |e: io::Error| Fault::unread(name, &e);
@@ -149,6 +177,48 @@ impl Found {
             true => self.files.push(BagFile { name, size }),
             false => self.skipped += 1,
         }
+    }
+
+    fn collections(&mut self, root: &Path) -> Result<(), Fault> {
+        let dir = root.join(COLLECTIONS_DIR);
+        let unread = |e: io::Error| Fault::unread(COLLECTIONS_DIR, &e);
+        match fs::symlink_metadata(&dir) {
+            Ok(meta) if !meta.is_dir() => return Ok(()),
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(unread(e)),
+            _ => {}
+        }
+        let mut files = fs::read_dir(&dir).map_err(unread)?
+            .collect::<Result<Vec<_>, _>>().map_err(unread)?;
+        files.sort_by_cached_key(|e| (e.file_name().to_string_lossy().to_lowercase(), e.file_name()));
+        let mut count = 0;
+        for file in files {
+            let Ok(name) = file.file_name().into_string() else { continue; };
+            let path = format!("{COLLECTIONS_DIR}/{name}");
+            if collection_name(&path).is_none() || !file.file_type().map_err(unread)?.is_file() {
+                continue;
+            }
+            if !accepts(&path) || count >= COLLECTIONS_MAX || file.metadata().map_err(unread)?.len() > MAX_CONFIG {
+                self.skipped += 1;
+                continue;
+            }
+            let bytes = match collection_bytes(root, &path) {
+                Ok(bytes) => bytes,
+                Err(e) if matches!(e.kind(), ErrorKind::InvalidData | ErrorKind::InvalidInput | ErrorKind::NotFound) => {
+                    self.skipped += 1;
+                    continue;
+                }
+                Err(e) => return Err(Fault::unread(&path, &e)),
+            };
+            if text(&path, &bytes) && !too_long(&path, &bytes) && bytes.len() as u64 <= MAX_CONFIG {
+                let before = self.files.len();
+                self.add(path, bytes.len() as u64);
+                count += self.files.len() - before;
+            } else {
+                self.skipped += 1;
+            }
+        }
+        Ok(())
     }
 
     fn walk(&mut self, root: &Path, dir: &str) -> Result<(), Fault> {

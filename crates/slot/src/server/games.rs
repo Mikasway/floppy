@@ -1,23 +1,28 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use serde_json::{json, Value};
 use slot_store::{
-    listing, scan_platform, Cart, Core, Platform, StateRing, CARD_PHOTO_SUFFIX, CHEATS_DIR,
-    NOTES_DIR, SCREENSHOTS_DIR,
+    listing, scan_platform, Cart, Core, Platform, StateRing, ABOUT_DIR, BOXES_DIR,
+    BOX_ENDINGS, CARD_PHOTO_SUFFIX, CHEATS_DIR, NOTES_DIR, PREVIEWS_DIR, PREVIEW_ENDINGS,
+    SCREENSHOTS_DIR,
 };
 
 use super::files::same_inode;
 use super::follow::not_kept;
 use super::game_settings::{self, Game};
 use super::paths::{card_name, resolve, Refused};
+use super::pictures::{keep_label, pictures};
 use super::refs::{self, GuideMove};
 use super::space::Measure;
+use super::systems;
 use super::transfer;
 use super::{Body, Reply, Request};
+use crate::art::make::logo_label;
+use crate::art::source::{self, Source};
+use crate::art::whole::whole_label;
 use crate::save_backup::exclusive;
 
 pub(super) const IMMUTABLE: &str = "public, max-age=31536000, immutable";
@@ -34,20 +39,6 @@ pub(super) fn ok() -> Reply {
     Reply::json(json!({ "ok": true }))
 }
 
-fn served() -> impl Iterator<Item = Platform> {
-    // The web manager knows the handhelds' carts; the home consoles are managed on the card.
-    #[cfg(feature = "nds")]
-    return Platform::ALL
-        .into_iter()
-        .filter(|p| *p != Platform::Nds && !p.is_console());
-    #[cfg(not(feature = "nds"))]
-    Platform::ALL.into_iter().filter(|p| !p.is_console())
-}
-
-fn platform_for(tag: &str) -> Option<Platform> {
-    served().find(|p| p.dir_name().eq_ignore_ascii_case(tag))
-}
-
 fn parse_id(text: &str) -> Option<usize> {
     let plain = !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
     if plain && (text == "0" || !text.starts_with('0')) {
@@ -61,7 +52,7 @@ pub fn tags(req: Request) -> Reply {
     if req.method != "GET" && req.method != "HEAD" {
         return Reply::error(405, "method not allowed");
     }
-    let tags: Vec<&str> = served().map(|p| p.dir_name()).collect();
+    let tags: Vec<&str> = systems::managed().map(|p| p.dir_name()).collect();
     Reply::json(json!({ "tags": tags, "groups": {} }))
 }
 
@@ -99,6 +90,8 @@ pub(super) fn modified_ms(path: &Path) -> u64 {
 struct Index {
     saves: HashMap<String, Vec<String>>,
     guides: HashMap<String, String>,
+    /// The files of the descriptions, in lower case.
+    abouts: HashMap<String, String>,
     states: Vec<(Core, HashSet<String>)>,
 }
 
@@ -132,6 +125,9 @@ impl Index {
             .into_iter()
             .filter_map(|(lower, name)| lower.strip_suffix(".txt").map(|s| (s.to_string(), name)))
             .collect();
+        let abouts = at(root, &[ABOUT_DIR, tag])
+            .map(|d| listing(&d))
+            .unwrap_or_default();
         let states = Core::ALL
             .iter()
             .filter(|c| c.runs(platform))
@@ -150,6 +146,7 @@ impl Index {
         Index {
             saves,
             guides,
+            abouts,
             states,
         }
     }
@@ -163,6 +160,11 @@ impl Index {
 
     fn guide(&self, stem: &str) -> Option<&str> {
         self.guides.get(&stem.to_lowercase()).map(String::as_str)
+    }
+
+    fn has_about(&self, stem: &str) -> bool {
+        self.abouts
+            .contains_key(&format!("{stem}.txt").to_lowercase())
     }
 
     fn state_count(&self, root: &Path, cart: &Cart) -> usize {
@@ -188,14 +190,14 @@ fn resume_cores(root: &Path, cart: &Cart) -> Vec<&'static str> {
         .collect()
 }
 
-fn carts(root: &Path, platform: Platform) -> Vec<Cart> {
+pub(super) fn carts(root: &Path, platform: Platform) -> Vec<Cart> {
     scan_platform(root, platform).unwrap_or_default()
 }
 
 fn row(root: &Path, index: &Index, cart: &Cart, id: usize) -> Value {
     let tag = cart.platform.dir_name();
     let rom = file_name(&cart.rom);
-    json!({
+    let mut row = json!({
         "id": id,
         "rom": rom,
         "displayName": cart.stem,
@@ -203,7 +205,7 @@ fn row(root: &Path, index: &Index, cart: &Cart, id: usize) -> Value {
         "path": format!("{tag}/{rom}"),
         "folder": "",
         "hasArt": cart.label.is_some(),
-        "cartUrl": format!("/api/games/{tag}/{id}/cart?v={}", super::carts::key(cart)),
+        "hasAbout": index.has_about(&cart.stem),
         "savesCount": index.saves(&cart.stem).len(),
         "statesCount": index.state_count(root, cart),
         "guidesCount": usize::from(index.guide(&cart.stem).is_some()),
@@ -211,7 +213,13 @@ fn row(root: &Path, index: &Index, cart: &Cart, id: usize) -> Value {
             slot_store::find_cheats(root, cart.platform, &cart.stem).is_some(),
         ),
         "multiDisc": false,
-    })
+    });
+    // The picture of the others is not served.
+    if systems::is_managed(cart.platform) {
+        let key = super::carts::key(root, cart);
+        row["cartUrl"] = json!(format!("/api/games/{tag}/{id}/cart?v={key}"));
+    }
+    row
 }
 
 fn detail(root: &Path, index: &Index, cart: &Cart, id: usize) -> Value {
@@ -225,7 +233,7 @@ fn detail(root: &Path, index: &Index, cart: &Cart, id: usize) -> Value {
 }
 
 pub fn games(root: &Path, mut req: Request, measure: Measure) -> Reply {
-    let Some(platform) = req.path.get(2).and_then(|t| platform_for(t)) else {
+    let Some(platform) = systems::asked(&req) else {
         return Reply::error(404, "platform not found");
     };
     // Before the name of the game is checked: `v` already says which picture, whatever the place.
@@ -301,6 +309,10 @@ pub fn games(root: &Path, mut req: Request, measure: Measure) -> Reply {
             }
         }
         Some("saves") => saves(root, &index(), cart, &mut req, measure),
+        Some("about") => super::about::about(root, cart, &mut req, measure),
+        Some("pictures") => pictures(root, cart, &req, measure, &|cart, from| {
+            crate::art::jobs::find_label(root, cart, from)
+        }),
         Some("copies") => super::copies::copies(root, cart, &req, measure),
         Some("guides") => guides(root, &index(), cart, &mut req, measure),
         Some("states") => super::states::states(root, cart, &req),
@@ -348,12 +360,44 @@ fn asked_for<'a>(
     }
 }
 
+/// Refuses to put a file beside a game that has another name since it was found: for who holds
+/// [`exclusive`], as a rename does.
+pub(super) fn still_there(cart: &Cart) -> Result<(), Refused> {
+    match cart.rom.is_file() {
+        true => Ok(()),
+        false => Err(Refused::new(409, "the game at that id has changed")),
+    }
+}
+
+/// Refuses a label sent as new when the game has one, whatever its case.
+fn no_label_yet(root: &Path, cart: &Cart) -> Result<(), Refused> {
+    match label_name(root, cart)? {
+        Some(_) => Err(Refused::new(409, "a file with that name exists")),
+        None => Ok(()),
+    }
+}
+
+/// The game's label as the card spells it now, whatever its case.
+pub(super) fn label_name(root: &Path, cart: &Cart) -> Result<Option<String>, Refused> {
+    let mut labels = listing(&at(root, &["Labels", cart.platform.dir_name()])?);
+    Ok(labels.remove(&format!("{}.png", cart.stem).to_lowercase()))
+}
+
+/// A label was written at `dest`: the shelf draws it anew.
+pub(super) fn placed(root: &Path, cart: &Cart, dest: PathBuf) {
+    let mut labeled = cart.clone();
+    labeled.label = Some(dest);
+    labeled.read_header();
+    let _ = fs::remove_file(crate::label_cache::cache_path(root, &labeled));
+    let _ = crate::label_cache::label_art(root, &labeled);
+}
+
 fn take_body(req: &mut Request) -> Body {
     std::mem::replace(&mut req.body, Body::from_bytes(Vec::new()))
 }
 
-fn drain(req: &mut Request) {
-    let _ = io::copy(&mut req.body, &mut io::sink());
+pub(super) fn drain(req: &mut Request) {
+    transfer::drain_whole(&mut req.body);
 }
 
 fn art(root: &Path, cart: &Cart, req: &mut Request, measure: Measure) -> Reply {
@@ -378,6 +422,17 @@ fn art(root: &Path, cart: &Cart, req: &mut Request, measure: Measure) -> Reply {
                 drain(req);
                 return refused(r);
             }
+            let [new, logo, whole] =
+                ["new", "logo", "whole"].map(|how| req.query.contains_key(how));
+            if whole && (logo || !new) {
+                drain(req);
+                return Reply::error(400, "bad request");
+            }
+            if req.body.len() > MAX_ART as u64 {
+                // All of it: the page reads this answer, and only this one.
+                drain(req);
+                return Reply::error(413, "image too large");
+            }
             let bytes = match take_body(req).read_all(MAX_ART) {
                 Ok(b) => b,
                 Err(_) => return Reply::error(413, "image too large"),
@@ -385,19 +440,33 @@ fn art(root: &Path, cart: &Cart, req: &mut Request, measure: Measure) -> Reply {
             if !bytes.starts_with(PNG_MAGIC) {
                 return Reply::error(400, "label must be a png");
             }
+            let laid = match (logo, whole) {
+                (true, _) => logo_label(&bytes, None, &cart.stem, cart.platform),
+                (_, true) => whole_label(&bytes, cart),
+                _ => Some(bytes),
+            };
+            let Some(bytes) = laid else {
+                return Reply::error(400, "label must be a png");
+            };
             let mut body = Body::from_bytes(bytes);
-            match transfer::receive_whole(
-                root,
-                &card_path("Labels", tag, &name),
-                &mut body,
-                measure,
-            ) {
+            let segs = card_path("Labels", tag, &name);
+            let sent = {
+                // From this look to the end of the write.
+                let _one = exclusive();
+                still_there(cart)
+                    .and_then(|()| match new {
+                        true => no_label_yet(root, cart),
+                        false => keep_label(root, cart).map(|_| ()),
+                    })
+                    .and_then(|()| transfer::receive_whole(root, &segs, &mut body, measure))
+            };
+            match sent {
                 Ok(dest) => {
-                    let mut labeled = cart.clone();
-                    labeled.label = Some(dest);
-                    labeled.read_header();
-                    let _ = fs::remove_file(crate::label_cache::cache_path(root, &labeled));
-                    let _ = crate::label_cache::label_art(root, &labeled);
+                    // Only once it is taken: a refused one leaves nothing on the card.
+                    if let Ok(png) = fs::read(&dest) {
+                        source::note(root, &png, Source::Player, None);
+                    }
+                    placed(root, cart, dest);
                     ok()
                 }
                 Err(r) => refused(r),
@@ -407,7 +476,9 @@ fn art(root: &Path, cart: &Cart, req: &mut Request, measure: Measure) -> Reply {
             let Some(label) = &cart.label else {
                 return Reply::error(404, "not found");
             };
-            match at(root, &["Labels", tag, &file_name(label)]) {
+            let _one = exclusive();
+            let kept = keep_label(root, cart);
+            match kept.and_then(|_| at(root, &["Labels", tag, &file_name(label)])) {
                 Ok(p) => match fs::remove_file(p) {
                     Ok(()) => ok(),
                     Err(_) => Reply::error(500, "delete failed"),
@@ -454,20 +525,31 @@ fn game_of(cart: &Cart) -> Game<'_> {
     Game { platform: cart.platform, stem: &cart.stem }
 }
 
-/// The game's cheats, its notes and its card photo, as the card spells them: folder, ending and
-/// name. None when another file is a game of that name too: it still uses them.
+/// The game's cheats, its notes, its description, its card photo, its box and its previews, as the
+/// card spells them: folder, ending and name. None when another file is a game of that name too: it
+/// still uses them.
 fn named_files(root: &Path, cart: &Cart) -> Vec<(&'static str, &'static str, String)> {
     if game_of(cart).has_twin(root) {
         return Vec::new();
     }
     let (tag, stem) = (cart.platform.dir_name(), &cart.stem);
-    [(CHEATS_DIR, ".cht"), (NOTES_DIR, ".txt"), ("Labels", CARD_PHOTO_SUFFIX)]
-        .into_iter()
-        .filter_map(|(folder, ending)| {
-            let mut names = listing(&at(root, &[folder, tag]).ok()?);
-            Some((folder, ending, names.remove(&format!("{stem}{ending}").to_lowercase())?))
-        })
-        .collect()
+    let mut found = Vec::new();
+    for (folder, endings) in [
+        (CHEATS_DIR, &[".cht"][..]),
+        (NOTES_DIR, &[".txt"]),
+        (ABOUT_DIR, &[".txt"]),
+        ("Labels", &[CARD_PHOTO_SUFFIX]),
+        (BOXES_DIR, &BOX_ENDINGS),
+        (PREVIEWS_DIR, &PREVIEW_ENDINGS),
+    ] {
+        let mut names = at(root, &[folder, tag]).map(|d| listing(&d)).unwrap_or_default();
+        for ending in endings {
+            if let Some(name) = names.remove(&format!("{stem}{ending}").to_lowercase()) {
+                found.push((folder, *ending, name));
+            }
+        }
+    }
+    found
 }
 
 fn delete(root: &Path, index: &Index, cart: &Cart, req: &Request) -> Reply {
@@ -628,7 +710,7 @@ fn rename(root: &Path, cart: &Cart, name: &str) -> Result<(), Refused> {
     // game's first, or take one of the names, and a bag writes the same lists.
     let _one = exclusive();
     // They are found by the game's name: the cartridges they make would go, and leave their saves.
-    if crate::patch::shelf::has_patches(root, cart.platform, &cart.stem) {
+    if crate::patch::shelf::has_patches(root, cart) {
         return Err(Refused::new(409, "this game has patches, it was not renamed"));
     }
     let index = Index::new(root, cart.platform);
@@ -717,6 +799,7 @@ fn rename(root: &Path, cart: &Cart, name: &str) -> Result<(), Refused> {
     };
     refs::carry(root, cart.platform, &cart.stem, &new_stem, guide_move);
     forget_gift(root, cart.platform, &cart.stem, Some(&new_stem));
+    crate::art::kept::follow(root, cart.platform, &cart.stem, &new_stem);
     super::carts::forget(root, cart.platform, &cart.stem);
     Ok(())
 }

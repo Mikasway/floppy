@@ -1,11 +1,10 @@
 use slot_gfx::{Canvas, Draw, TexId};
-use slot_store::{BLUE_LIGHT_MAX, BRIGHTNESS_MAX, DIM_MAX, SUNLIGHT_MAX, VOLUME_MAX};
+use slot_store::{BLUE_LIGHT_MAX, BRIGHTNESS_MAX, DIM_MAX, VOLUME_MAX};
 
 use crate::icon::icon_box;
 use crate::message_frame::{draw_message_frame, FRAME_BORDER, FRAME_SIDE, TOP_FRAME_H, TOP_FRAME_Y};
-use crate::text::pixel;
 use crate::toast::{alarm_rect, toast_band, toast_ink_width, toast_lines, toast_rect_lines};
-use crate::{Badge, Icon, Toast};
+use crate::{readable, Badge, Icon, Toast};
 
 pub type Millis = u64;
 
@@ -16,10 +15,18 @@ const PULSE_MS: Millis = 500;
 pub const PLATE_H: f32 = 40.0;
 pub const PLATE: [f32; 4] = [0.0, 0.0, 0.0, 0.72];
 pub const ALARM_BAND_H: f32 = 120.0;
+/// The plate under words: [`PLATE`], or opaque with more contrast.
+pub(crate) fn plate_colour() -> [f32; 4] {
+    opaque(PLATE)
+}
+
+fn opaque([r, g, b, a]: [f32; 4]) -> [f32; 4] {
+    [r, g, b, readable::veil(a)]
+}
+
 const ALARM_BRIGHT: [f32; 4] = [0.82, 0.10, 0.10, 0.94];
+const REFUSED_BORDER: f32 = 6.0;
 const ALARM_DIM: [f32; 4] = [0.40, 0.03, 0.03, 0.94];
-/// Behind the words of a game that cannot start: dark enough to read them over any shelf.
-const NOTICE_BAND: [f32; 4] = [0.0, 0.0, 0.0, 0.86];
 
 pub const HUD_ICON_PX: f32 = 24.0;
 pub const HUD_INK: [u8; 3] = [0xf5, 0xf2, 0xef];
@@ -47,9 +54,6 @@ pub fn low_badge_at() -> (f32, f32) {
     (BADGE_MARGIN, ((PLATE_H - crate::LOW_BADGE_H) / 2.0).round())
 }
 
-const BAR_W: f32 = 320.0;
-const BAR_H: f32 = 6.0;
-const BAR_Y: f32 = (PLATE_H - BAR_H) / 2.0;
 pub(crate) const TRACK: [f32; 4] = [1.0, 1.0, 1.0, 0.18];
 pub(crate) const FILL: [f32; 4] = [
     HUD_INK[0] as f32 / 255.0,
@@ -73,7 +77,6 @@ pub enum HudKind {
     BlueLight,
     Volume,
     Rewind,
-    Sunlight,
 }
 
 impl HudKind {
@@ -87,7 +90,6 @@ impl HudKind {
             HudKind::Volume if value == 0 => Icon::VolumeZero,
             HudKind::Volume => Icon::Volume,
             HudKind::Rewind => Icon::Rewind,
-            HudKind::Sunlight => Icon::Sunlight,
         }
     }
 
@@ -97,7 +99,6 @@ impl HudKind {
             HudKind::BlueLight => BLUE_LIGHT_MAX,
             HudKind::Volume => VOLUME_MAX,
             HudKind::Rewind => 100,
-            HudKind::Sunlight => SUNLIGHT_MAX,
         }
     }
 
@@ -175,6 +176,7 @@ pub struct Hud {
     pub value: u8,
     pub shown_at: Option<Millis>,
     held: bool,
+    reduced_motion: bool,
     muted: bool,
     headphones: bool,
     ff: FfState,
@@ -191,11 +193,16 @@ pub struct Hud {
     link: LinkBadge,
     link_faces: Vec<TexId>,
     low_battery: bool,
+    refused: Option<Millis>,
 }
 
 impl Hud {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn set_reduced_motion(&mut self, enabled: bool) {
+        self.reduced_motion = enabled;
     }
 
     pub fn set_icons(&mut self, icons: Vec<TexId>) {
@@ -222,6 +229,18 @@ impl Hud {
 
     pub fn hush(&mut self) {
         self.said = None;
+    }
+
+    /// What was said or refused at `from` counts from `to`. Whether something was refused.
+    pub fn restamp(&mut self, from: Millis, to: Millis) -> bool {
+        if let Some((_, at)) = self.said.as_mut().filter(|(_, at)| *at == from) {
+            *at = to;
+        }
+        let refused = self.refused == Some(from);
+        if refused {
+            self.refused = Some(to);
+        }
+        refused
     }
 
     pub fn set_alarm(&mut self, on: bool, now: Millis) {
@@ -261,7 +280,7 @@ impl Hud {
 
     fn notice_alpha(&self, now: Millis) -> f32 {
         self.notice
-            .map_or(0.0, |shown| fade_over(shown, now, crate::NOTICE_HOLD_MS))
+            .map_or(0.0, |shown| self.fade_over(shown, now, crate::NOTICE_HOLD_MS))
     }
 
     pub fn alarm_toast(&self) -> Option<Toast> {
@@ -331,6 +350,11 @@ impl Hud {
         self.low_battery = on;
     }
 
+    /// Something was just refused: without movement, a frame says it where the screen would shake.
+    pub fn refuse(&mut self, now: Millis) {
+        self.refused = Some(now);
+    }
+
     pub fn low_battery(&self) -> bool {
         self.low_battery
     }
@@ -342,12 +366,8 @@ impl Hud {
     /// The plate a screen lays over its own top, under the HUD: as the HUD's plate comes and goes
     /// over it, the two together stay as dark as [`PLATE`]. The pixel style's HUD has a frame
     /// and no plate across the screen: nothing to make up for.
-    pub fn plate_under(&self, now: Millis) -> [f32; 4] {
-        if pixel() {
-            return PLATE;
-        }
-        let shown = self.alpha(now).max(self.toast_alpha(now));
-        faded(PLATE, (1.0 - shown) / (1.0 - PLATE[3] * shown))
+    pub fn plate_under(&self, _now: Millis) -> [f32; 4] {
+        plate_colour()
     }
 
     /// Whether `draws` has the message being said.
@@ -358,39 +378,16 @@ impl Hud {
 
     /// The message being said, alone.
     pub fn draw_message(&self, canvas: Canvas, now: Millis, out: &mut Vec<Draw>) {
-        let alpha = self.toast_alpha(now);
-        if alpha > 0.0 && !pixel() {
-            let h = toast_band(self.said_lines);
-            out.push(Draw::Rect { x: 0.0, y: 0.0, w: canvas.w, h, colour: faded(PLATE, alpha) });
-        }
         self.draw_toast(canvas, now, out);
     }
 
     pub fn draw(&self, canvas: Canvas, now: Millis, out: &mut Vec<Draw>) {
         let alpha = self.alpha(now);
         let toast = self.toast_alpha(now);
-        if pixel() {
-            if toast > 0.0 {
-                self.draw_toast(canvas, now, out);
-            } else if alpha > 0.0 {
-                self.draw_cubes(canvas, alpha, out);
-            }
-        } else if alpha > 0.0 || toast > 0.0 {
-            out.push(Draw::Rect {
-                x: 0.0,
-                y: 0.0,
-                w: canvas.w,
-                h: match toast > 0.0 {
-                    true => toast_band(self.said_lines),
-                    false => PLATE_H,
-                },
-                colour: faded(PLATE, alpha.max(toast)),
-            });
-            if toast > 0.0 {
-                self.draw_toast(canvas, now, out);
-            } else {
-                self.draw_bar(canvas, alpha, out);
-            }
+        if toast > 0.0 {
+            self.draw_toast(canvas, now, out);
+        } else if alpha > 0.0 {
+            self.draw_cubes(canvas, alpha, out);
         }
         let link = self
             .link
@@ -400,9 +397,12 @@ impl Hud {
         if let Some(tex) = link.or(ff) {
             self.place_badge(canvas, tex, out);
         }
-        if self.low_battery && crate::low_badge_lit(now) {
+        if self.low_battery && (self.reduced_motion || crate::low_badge_lit(now)) {
             let (x, y) = low_badge_at();
             crate::draw_low_badge(x, y, out);
+        }
+        if self.reduced_motion && self.refused.is_some_and(|at| crate::Refusal::started(at).active(now)) {
+            draw_refused(canvas, out);
         }
         self.draw_notice(canvas, now, out);
         if let Some(since) = self.alarm {
@@ -416,16 +416,7 @@ impl Hud {
             return;
         };
         let (x, y, w, h) = crate::launch_notice_rect(canvas);
-        match pixel() {
-            true => draw_message_frame(band_frame(canvas, w), None, alpha, out),
-            false => out.push(Draw::Rect {
-                x: 0.0,
-                y: (canvas.h - ALARM_BAND_H) / 2.0,
-                w: canvas.w,
-                h: ALARM_BAND_H,
-                colour: faded(NOTICE_BAND, alpha),
-            }),
-        }
+        draw_message_frame(band_frame(canvas, w), None, alpha, out);
         out.push(Draw::Tex {
             x,
             y,
@@ -436,34 +427,6 @@ impl Hud {
         });
     }
 
-    fn draw_bar(&self, canvas: Canvas, alpha: f32, out: &mut Vec<Draw>) {
-        let x = canvas.centred(BAR_W);
-        if let Some(tex) = self.icon() {
-            let (w, h) = icon_box(HUD_ICON_PX);
-            out.push(Draw::Tex {
-                x: x - ICON_GAP - w as f32,
-                y: (PLATE_H - h as f32) / 2.0,
-                w: w as f32,
-                h: h as f32,
-                tex,
-                alpha,
-            });
-        }
-        out.push(Draw::Rect {
-            x,
-            y: BAR_Y,
-            w: BAR_W,
-            h: BAR_H,
-            colour: faded(TRACK, alpha),
-        });
-        out.push(Draw::Rect {
-            x,
-            y: BAR_Y,
-            w: BAR_W * self.fraction(),
-            h: BAR_H,
-            colour: faded(FILL, alpha),
-        });
-    }
 
     fn draw_cubes(&self, canvas: Canvas, alpha: f32, out: &mut Vec<Draw>) {
         let (icon_w, icon_h) = icon_box(HUD_ICON_PX);
@@ -521,16 +484,8 @@ impl Hud {
     fn draw_alarm(&self, canvas: Canvas, age: Millis, out: &mut Vec<Draw>) {
         let alarm = self.alarm_toast.unwrap_or(Toast::CardUnwritable);
         let (x, y, w, h) = alarm_rect(canvas, alarm, self.alarm_file);
-        match pixel() {
-            true => draw_message_frame(band_frame(canvas, w), Some(solid(pulse(age))), 1.0, out),
-            false => out.push(Draw::Rect {
-                x: 0.0,
-                y: (canvas.h - ALARM_BAND_H) / 2.0,
-                w: canvas.w,
-                h: ALARM_BAND_H,
-                colour: pulse(age),
-            }),
-        }
+        let colour = if self.reduced_motion { ALARM_BRIGHT } else { pulse(age) };
+        draw_message_frame(band_frame(canvas, w), Some(solid(colour)), 1.0, out);
         let Some(tex) = self.toasts.get(alarm.index()).copied() else {
             return;
         };
@@ -560,13 +515,11 @@ impl Hud {
             return;
         };
         let (x, mut y, w, h) = toast_rect_lines(canvas, said, self.said_lines);
-        if pixel() {
-            let frame_w = self.said_w + 2.0 * FRAME_SIDE;
-            let frame_h = toast_band(self.said_lines) + FRAME_BORDER;
-            let rect = (canvas.centred(frame_w), TOP_FRAME_Y, frame_w, frame_h);
-            draw_message_frame(rect, None, alpha, out);
-            y += TOAST_DROP;
-        }
+        let frame_w = self.said_w + 2.0 * FRAME_SIDE;
+        let frame_h = toast_band(self.said_lines) + FRAME_BORDER;
+        let rect = (canvas.centred(frame_w), TOP_FRAME_Y, frame_w, frame_h);
+        draw_message_frame(rect, None, alpha, out);
+        y += TOAST_DROP;
         out.push(Draw::Tex {
             x,
             y,
@@ -596,14 +549,25 @@ impl Hud {
         if self.held {
             return 1.0;
         }
-        fade(shown, now)
+        self.fade_over(shown, now, HUD_MS)
     }
 
     fn toast_alpha(&self, now: Millis) -> f32 {
         match self.said {
-            Some((toast, shown)) => fade_over(shown, now, toast.hold_ms()),
+            Some((toast, shown)) => self.fade_over(shown, now, toast.hold_ms()),
             None => 0.0,
         }
+    }
+
+    fn fade_over(&self, shown: Millis, now: Millis, hold: Millis) -> f32 {
+        let age = now.saturating_sub(shown);
+        if age >= hold {
+            return 0.0;
+        }
+        if self.reduced_motion {
+            return 1.0;
+        }
+        ((hold - age) as f32 / FADE_MS as f32).min(1.0)
     }
 }
 
@@ -613,16 +577,17 @@ fn band_frame(canvas: Canvas, w: f32) -> (f32, f32, f32, f32) {
     (canvas.centred(w), (canvas.h - ALARM_BAND_H) / 2.0, w, ALARM_BAND_H)
 }
 
-fn fade(shown: Millis, now: Millis) -> f32 {
-    fade_over(shown, now, HUD_MS)
-}
-
-fn fade_over(shown: Millis, now: Millis, hold: Millis) -> f32 {
-    let age = now.saturating_sub(shown);
-    if age >= hold {
-        return 0.0;
+/// The edge of the whole screen, in the alarm's red.
+fn draw_refused(canvas: Canvas, out: &mut Vec<Draw>) {
+    let (w, h, b) = (canvas.w, canvas.h, REFUSED_BORDER);
+    for (x, y, w, h) in [
+        (0.0, 0.0, w, b),
+        (0.0, h - b, w, b),
+        (0.0, b, b, h - 2.0 * b),
+        (w - b, b, b, h - 2.0 * b),
+    ] {
+        out.push(Draw::Rect { x, y, w, h, colour: solid(ALARM_BRIGHT) });
     }
-    ((hold - age) as f32 / FADE_MS as f32).min(1.0)
 }
 
 fn pulse(age: Millis) -> [f32; 4] {

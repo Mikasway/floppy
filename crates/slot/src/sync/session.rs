@@ -12,6 +12,7 @@
 //! caller: FORGET <list>                   called: OK  or NO (not a list, or an older version)
 //! caller: BASE [<list>...]                called: OK   (both note the last sync: the lists as
 //!                                         they passed, less those left out, and the saves)
+//! caller: CHOICES ...                     the notes, the statuses and the rest ([`super::choices`])
 //! caller: BYE                             (the only end of a sync that is done)
 //! ```
 //!
@@ -56,6 +57,7 @@
 //! - it is called and cannot read an achievement image: it answers NO to the PUT, which stops the
 //!   sync, each time until the image can be read.
 
+use super::choices;
 use super::clash::Clashes;
 use super::conf::SyncConf;
 use super::files::{self, Kind, Manifest, Texts};
@@ -81,7 +83,7 @@ pub struct Outcome {
     pub pushed: usize,
     /// Files changed on both sides: the newer won, the older is in Backups/sync.
     pub conflicts: usize,
-    /// Favorites, Finished or collections changed here: the shelf rereads them.
+    /// A list of the shelf changed here, Favorites or what is hidden: it rereads them.
     pub lists: bool,
 }
 
@@ -103,9 +105,9 @@ impl From<std::io::Error> for Failure {
     }
 }
 
-struct Wire {
+pub(super) struct Wire {
     r: BufReader<TcpStream>,
-    w: TcpStream,
+    pub(super) w: TcpStream,
 }
 
 impl Wire {
@@ -119,7 +121,7 @@ impl Wire {
         })
     }
 
-    fn line(&mut self) -> Result<String, Failure> {
+    pub(super) fn line(&mut self) -> Result<String, Failure> {
         let mut buf = Vec::new();
         let n = (&mut self.r)
             .take(LINE_MAX as u64)
@@ -131,12 +133,12 @@ impl Wire {
         String::from_utf8(buf).map_err(|_| Failure::Garbled)
     }
 
-    fn say(&mut self, line: &str) -> std::io::Result<()> {
+    pub(super) fn say(&mut self, line: &str) -> std::io::Result<()> {
         self.w.write_all(line.as_bytes())?;
         self.w.write_all(b"\n")
     }
 
-    fn bytes(&mut self, size: u64) -> Result<Vec<u8>, Failure> {
+    pub(super) fn bytes(&mut self, size: u64) -> Result<Vec<u8>, Failure> {
         if size > files::MAX_FILE {
             return Err(Failure::Garbled);
         }
@@ -375,6 +377,7 @@ pub(super) fn call_into(
     // It may read again by now: skipped all the same.
     left_out.extend(saves.iter().map(|save| save.as_str()));
     files::write_base(root, &peer, &left_out, &agreed)?;
+    choices::call(&mut wire, root, &peer, out)?;
     let _ = wire.say("BYE");
     Ok(())
 }
@@ -496,6 +499,7 @@ pub(super) fn answer_into(
     // The lists as the caller last had them from here, or sent them. It says no word of one that
     // is the same there.
     let mut agreed = Texts::new();
+    let mut choices = choices::Called::default();
     let mut clashes = Clashes::new(conf, peer, &Manifest::new(), &Default::default());
     loop {
         // The link ending is no BYE: the caller gave up, and does not say so.
@@ -596,6 +600,8 @@ pub(super) fn answer_into(
                 files::write_base(root, peer, &left_out, &agreed)?;
                 wire.say("OK")?;
             }
+            "CHOICES" => choices.list(&mut wire, root, peer)?,
+            "CHOICE" => choices.hear(&mut wire, root, peer, rest, out)?,
             "BYE" => return Ok(()),
             _ => wire.say("NO")?,
         }

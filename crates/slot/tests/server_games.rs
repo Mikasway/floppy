@@ -21,7 +21,8 @@ fn call_full(port: u16, method: &str, target: &str, body: &[u8]) -> (u16, String
     .into_bytes();
     raw.extend_from_slice(body);
     let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    // The tests of this file wait for one another at the saves' lock.
+    s.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
     s.write_all(&raw).unwrap();
     let mut out = Vec::new();
     let _ = s.read_to_end(&mut out);
@@ -659,6 +660,14 @@ fn art_upload_replaces_the_label_and_delete_removes_it() {
     let (status, _) = call(p, "DELETE", "/api/games/GBA/0/art?rom=Alpha.gba", b"");
     assert_eq!(status, 200);
     assert!(!d.path().join("Labels/GBA/Alpha.png").exists());
+    // The page can put it back.
+    let (status, body) = call(p, "GET", "/api/games/GBA/0/pictures?rom=Alpha.gba", b"");
+    assert_eq!(status, 200, "{body}");
+    let id = json(&body)["previous"][0]["id"].as_str().unwrap().to_string();
+    let back = format!("/api/games/GBA/0/pictures?rom=Alpha.gba&use={id}");
+    assert_eq!(call(p, "POST", &back, b"").0, 200);
+    assert_eq!(std::fs::read(d.path().join("Labels/GBA/Alpha.png")).unwrap(), b"png-bytes");
+    assert_eq!(call(p, "DELETE", "/api/games/GBA/0/art?rom=Alpha.gba", b"").0, 200);
     let (status, _) = call(p, "DELETE", "/api/games/GBA/0/art?rom=Alpha.gba", b"");
     assert_eq!(status, 404);
     server.stop();
@@ -721,9 +730,9 @@ fn collections(root: &Path) {
     put(root, "Collections/order.txt", b"Puzzlers\nOther\n");
 }
 
-/// Hand-made collections are no longer read: a rename or a purge leaves their files as they are.
+/// The other files of the folder are left as they are.
 #[test]
-fn rename_and_purge_leave_collections_alone() {
+fn collections_follow_a_rename_and_a_purge() {
     let (d, server) = start();
     library(d.path());
     collections(d.path());
@@ -747,17 +756,18 @@ fn rename_and_purge_leave_collections_alone() {
     assert_eq!(status, 200, "{body}");
     assert_eq!(
         read(d2.path(), "Collections/Puzzlers.txt"),
-        "gba/Alpha\ngb/Beta\n"
+        "gb/Beta\n"
     );
     assert_eq!(
         read(d.path(), "Collections/Puzzlers.txt"),
-        "gba/Alpha\ngb/Beta\n"
+        "gba/Gamma\ngb/Beta\n"
     );
     assert_eq!(read(d.path(), "Collections/Other.txt"), "gb/Beta\n");
     assert_eq!(read(d.path(), "Collections/order.txt"), "Puzzlers\nOther\n");
     server.stop();
 }
 
+#[cfg(not(feature = "nds"))]
 #[test]
 fn gamebit_does_not_serve_ds_games() {
     let (d, server) = start();
@@ -888,6 +898,8 @@ fn writes() -> Vec<(&'static str, String, &'static [u8])> {
         ("DELETE", "/saves?file=Alpha.sav", b""),
         ("POST", "/guides?name=a.txt", b"new"),
         ("DELETE", "/guides?file=Alpha.txt", b""),
+        ("POST", "/about?new", b"new"),
+        ("DELETE", "/about?", b""),
         ("DELETE", "/states/mgba/resume?", b""),
         ("DELETE", "?", b""),
         ("DELETE", "?purge=true", b""),

@@ -520,3 +520,98 @@ fn the_rows_on_screen_wear_their_own_words_and_no_others_are_made() {
         );
     }
 }
+
+/// A sheet that writes an accent as a letter and its mark, which the file's own name joins.
+const APART: &str = "FILE \"Poke\u{301}mon.bin\" BINARY\r\n  TRACK 01 MODE2/2352\r\n";
+const SHEET_AT: &str = "Games/PS1/Pok\u{e9}mon Disc.cue";
+
+fn misspelled() -> TempDir {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    put(&d, SHEET_AT, APART.as_bytes());
+    put(&d, "Games/PS1/Pok\u{e9}mon.bin", b"data");
+    d
+}
+
+/// Where the copies of the sheets are, and what they hold.
+fn copies(d: &TempDir) -> Vec<Vec<u8>> {
+    let mut all = BTreeMap::new();
+    let kept = d.path().join("Backups/repair");
+    if kept.is_dir() {
+        files(&kept, &mut all);
+    }
+    all.into_values().collect()
+}
+
+#[test]
+fn a_misspelled_name_is_shown_before_and_after_then_repaired_on_a_yes() {
+    let d = misspelled();
+    let sheet = d.path().join(SHEET_AT);
+    let mut a = boot(d.path());
+    checked(&mut a);
+    assert_eq!(a.check_games().words(), ["1 problem"]);
+    press(&mut a, Btn::A);
+    assert_eq!(a.check_games().page(), Some(Page::Detail));
+    assert_eq!(a.check_games().notice().unwrap().title, "A file name is misspelled");
+    assert_eq!(a.check_games().legend_words(), ["Back", "Repair"]);
+    press(&mut a, Btn::A);
+    assert_eq!(a.check_games().page(), Some(Page::Repair));
+    assert_eq!(a.check_games().words(), ["1 line to repair"]);
+    assert_eq!(
+        rows(&a),
+        [
+            pair("Poke\u{301}mon.bin", "Line 1 \u{b7} Before \u{b7} split accents"),
+            pair("Pok\u{e9}mon.bin", "Line 1 \u{b7} After \u{b7} joined accents"),
+        ]
+    );
+    // The question stands on doing nothing: A pressed all along writes nothing.
+    press(&mut a, Btn::A);
+    assert_eq!(a.check_games().words(), ["Repair this file?"]);
+    assert_eq!(a.check_games().place(), Some((2, 0)));
+    press(&mut a, Btn::A);
+    assert_eq!(a.check_games().page(), Some(Page::Detail));
+    assert_eq!(std::fs::read(&sheet).unwrap(), APART.as_bytes());
+    assert_eq!(copies(&d), Vec::<Vec<u8>>::new());
+
+    press(&mut a, Btn::A);
+    press(&mut a, Btn::A);
+    press(&mut a, Btn::Down);
+    press(&mut a, Btn::A);
+    assert_eq!(a.check_games().words()[0], "File repaired");
+    assert_eq!(std::fs::read_to_string(&sheet).unwrap(), APART.replace("e\u{301}", "\u{e9}"));
+    assert_eq!(copies(&d), [APART.as_bytes()]);
+    // The card is read again: the list would tell what is no more.
+    press(&mut a, Btn::B);
+    wait_for_check(&mut a);
+    assert_eq!(a.check_games().words(), ["Nothing is missing", "2 games checked"]);
+}
+
+#[test]
+fn b_leaves_a_repair_one_page_at_a_time() {
+    let d = misspelled();
+    let mut a = boot(d.path());
+    checked(&mut a);
+    for _ in 0..3 {
+        press(&mut a, Btn::A);
+    }
+    for page in [Page::Repair, Page::Detail, Page::List] {
+        press(&mut a, Btn::B);
+        assert_eq!(a.check_games().page(), Some(page));
+    }
+    assert_eq!(copies(&d), Vec::<Vec<u8>>::new());
+}
+
+#[test]
+fn a_sheet_that_can_not_be_copied_is_not_repaired() {
+    let d = misspelled();
+    let mut a = boot(d.path());
+    checked(&mut a);
+    put(&d, "Backups/repair", b"in the way");
+    for btn in [Btn::A, Btn::A, Btn::A, Btn::Down, Btn::A] {
+        press(&mut a, btn);
+    }
+    assert_eq!(
+        a.check_games().words(),
+        ["Nothing was changed", "The original could not be copied"]
+    );
+    assert_eq!(std::fs::read(d.path().join(SHEET_AT)).unwrap(), APART.as_bytes());
+}

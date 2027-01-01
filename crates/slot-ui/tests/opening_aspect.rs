@@ -33,6 +33,7 @@ fn boxed() -> Vec<Platform> {
     #[cfg_attr(not(feature = "nds"), allow(unused_mut))]
     let mut all = vec![
         Platform::Ps1,
+        Platform::Dc,
         Platform::Psp,
         Platform::Nes,
         Platform::Snes,
@@ -48,7 +49,7 @@ fn boxed() -> Vec<Platform> {
 
 fn shelf_of(canvas: Canvas, p: Platform) -> Placed {
     let b = cart_box(p);
-    shelf_cart_boxed(canvas, b, (OUT_W - b.0) as f32 / 2.0, 1.0)
+    shelf_cart_boxed(canvas, p, (OUT_W - b.0) as f32 / 2.0, 1.0)
 }
 
 /// Within one pixel, the board's height for its width at the shape it is drawn at.
@@ -138,6 +139,7 @@ fn the_front_keeps_its_shape_and_clears_the_board() {
     let canvas = Canvas::FRAMED;
     for p in [
         Platform::Ps1,
+        Platform::Dc,
         Platform::Psp,
         Platform::Nes,
         Platform::Snes,
@@ -257,6 +259,7 @@ fn the_cart_opening_frames_render() {
         (Platform::Snes, "snes"),
         (Platform::Md, "md"),
         (Platform::NeoGeo, "neogeo"),
+        (Platform::Dc, "dc"),
     ] {
         for (step, t) in [("0-shut", 0.0), ("1-half", 0.5), ("2-open", 1.0)] {
             write_png(&opening(p, t), &format!("open-{name}-{step}"));

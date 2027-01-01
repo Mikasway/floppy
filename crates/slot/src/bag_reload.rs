@@ -4,24 +4,26 @@
 use std::path::Path;
 
 use slot_store::{
-    known_slot_state, read_carousel, read_controls, read_shortcuts, read_slot_state, CarouselKeys,
-    Controls, ShortcutKeys, SlotState, Visibility,
+    known_slot_state, read_carousel, read_collections, read_controls, read_shortcuts, read_slot_state, CarouselKeys,
+    Collection, Controls, GameStatuses, ShortcutKeys, SlotState, Visibility,
 };
 
-use crate::auto_collections::AutoCollections;
 use crate::game_screen::GameScreens;
+use crate::picture_profile::Profiles;
 use crate::server::{applied, clear_applied, keep_card_keys};
 
 /// What the application holds of the files a bag may replace. The others are read from the card
 /// each time they are asked for.
 pub(crate) struct Memory<'a> {
     pub state: &'a mut SlotState,
+    pub statuses: &'a mut GameStatuses,
+    pub collections: &'a mut Vec<Collection>,
     pub visibility: &'a mut Visibility,
-    pub auto: &'a mut AutoCollections,
     pub controls: &'a mut Controls,
     pub shortcuts: &'a mut ShortcutKeys,
     pub carousel: &'a mut CarouselKeys,
     pub screens: &'a mut GameScreens,
+    pub profiles: &'a mut Profiles,
 }
 
 /// True when `slot.state` changed: part of it (language, letters, zone, cores) is only taken up
@@ -46,12 +48,14 @@ pub(crate) fn read_again(root: &Path, memory: Memory) -> bool {
     memory.state.finished = lists.finished;
     memory.state.unread = lists.unread;
     memory.state.known = lists.known;
+    *memory.statuses = GameStatuses::read(root);
+    *memory.collections = read_collections(root);
     *memory.visibility = Visibility::load(root);
-    memory.auto.read_ticks(root, &memory.state.finished);
     *memory.controls = read_controls(root);
     *memory.shortcuts = read_shortcuts(root);
     *memory.carousel = read_carousel(root);
     *memory.screens = GameScreens::load(root);
+    *memory.profiles = Profiles::load(root);
     clear_applied(root);
     changed
 }
@@ -75,21 +79,22 @@ impl NewStart {
 mod tests {
     use super::*;
     use crate::server::{mark_applied, BAG_CONFIG_FILES};
-    use slot_store::{Appearance, Cart, Platform, FINISHED_CHECK};
+    use slot_store::{Appearance, Cart, Platform};
 
     /// Every file of a bag, with a value the application does not have at its start.
     fn text(name: &str) -> &'static str {
         match name {
             "Config/favorites.txt" | "Config/finished.txt" | "Config/recents.txt" => "gba/Alpha\n",
             "Config/slot.state" => "",
+            "Config/status.txt" => "hold gba/Alpha\n",
             "Config/visibility.txt" => "game=gba/Alpha\n",
-            "Config/series.txt" => "Finished Games\n",
             "Config/controls.txt" | "Config/shortcuts.txt" | "Config/carousel.txt" => "",
             "Config/game_screen.json" => r#"{"GBA":{"Alpha":["grid","fill"]}}"#,
+            "Config/picture_profiles.json" => r#"{"GBA":{"Alpha":"evening"}}"#,
             // Read from the card each time.
             "Config/selected_core.txt" | "Config/video_mode.txt" | "Config/guides.txt" => "",
             // Read when the page closes, bag or not.
-            "Config/played.txt" => "",
+            "Config/played.txt" | crate::game_controls::FILE => "",
             // Read by the scan that ends the server.
             "Config/cart_shell.txt" | "Labels/cart_shell.txt" => "",
             other => panic!("{other} is in the bag: is it read again?"),
@@ -106,12 +111,13 @@ mod tests {
         std::fs::write(root.join("Games/GBA/Alpha.gba"), b"rom").unwrap();
         let cart: Cart = slot_store::scan(root).unwrap().remove(0);
         let mut state = SlotState::default();
+        let mut statuses = GameStatuses::default();
         let mut visibility = Visibility::default();
-        let mut auto = AutoCollections::load(Some(root), &[]);
         let mut controls = Controls::default();
         let mut shortcuts = ShortcutKeys::default();
         let mut carousel = CarouselKeys::default();
         let mut screens = GameScreens::default();
+        let mut profiles = Profiles::default();
 
         for name in BAG_CONFIG_FILES {
             std::fs::write(root.join(name), text(name)).unwrap();
@@ -137,17 +143,22 @@ mod tests {
         other_carousel.set(slot_store::CarouselAction::Favorite, None);
         slot_store::write_carousel(root, &other_carousel).unwrap();
 
+        std::fs::create_dir_all(root.join("Collections")).unwrap();
+        std::fs::write(root.join("Collections/Mix.txt"), b"gba/Alpha\n").unwrap();
+        let mut collections = Vec::new();
         let mut again = |state: &mut SlotState| {
             let changed = read_again(
                 root,
                 Memory {
                     state,
+                    statuses: &mut statuses,
+                    collections: &mut collections,
                     visibility: &mut visibility,
-                    auto: &mut auto,
                     controls: &mut controls,
                     shortcuts: &mut shortcuts,
                     carousel: &mut carousel,
                     screens: &mut screens,
+                    profiles: &mut profiles,
                 },
             );
             (changed, visibility.game_hidden(Platform::Gba, "Alpha"))
@@ -177,10 +188,12 @@ mod tests {
         slot_store::write_slot_state(root, &state).unwrap();
         assert_eq!(std::fs::read_to_string(&finished).unwrap(), "");
 
-        assert!(auto.finished_checked(), "{FINISHED_CHECK}");
+        assert_eq!(statuses.of(Platform::Gba, "Alpha"), Some(slot_store::GameStatus::OnHold));
         assert_eq!(controls, other_controls);
         assert_eq!(shortcuts, other_shortcuts);
         assert_eq!(carousel, other_carousel);
         assert!(screens.get(&cart).shader.is_some());
+        assert!(profiles.own(&cart).is_some());
+        assert_eq!(collections.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Mix"]);
     }
 }

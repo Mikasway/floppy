@@ -36,12 +36,6 @@ pub struct GameStatuses {
     games: Vec<(Recent, GameStatus)>,
 }
 
-/// Held from the read to the end of the write: the page and the console each have their thread.
-fn hold() -> MutexGuard<'static, ()> {
-    static ONE: Mutex<()> = Mutex::new(());
-    ONE.lock().unwrap_or_else(|e| e.into_inner())
-}
-
 fn path(root: &Path) -> PathBuf {
     root.join(crate::CONFIG_DIR).join(STATUS_FILE)
 }
@@ -57,6 +51,13 @@ fn is(line: &str, platform: Platform, stem: &str) -> bool {
 }
 
 impl GameStatuses {
+    /// Held from the read to the end of the write: the page, a sync and the console each have
+    /// their thread.
+    pub fn hold() -> MutexGuard<'static, ()> {
+        static ONE: Mutex<()> = Mutex::new(());
+        ONE.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// Nothing is known when the file does not read.
     pub fn read(root: &Path) -> GameStatuses {
         let lines = lines(root).unwrap_or_else(|e| {
@@ -94,6 +95,29 @@ impl GameStatuses {
         Ok(GameStatuses::read(root))
     }
 
+    /// Those of another card for the games that have none here. One finished here has one, and so has
+    /// one whose word this slot does not know.
+    pub fn coming(root: &Path, theirs: &GameStatuses, finished: &[Recent]) -> Result<GameStatuses> {
+        Ok(theirs.without(&lines(root)?, finished))
+    }
+
+    /// Puts [`coming`](Self::coming) at the end of the file, and says how many that was.
+    pub fn join(root: &Path, theirs: &GameStatuses, finished: &[Recent]) -> Result<usize> {
+        let mut added = 0;
+        change(root, |lines| {
+            let coming = theirs.without(lines, finished).games;
+            added = coming.len();
+            lines.extend(coming.iter().map(|(g, s)| line(s.word(), g.platform, &g.stem)));
+        })?;
+        Ok(added)
+    }
+
+    fn without(&self, lines: &[String], finished: &[Recent]) -> GameStatuses {
+        let mut here: HashSet<Recent> = lines.iter().filter_map(|l| Some(parts(l)?.1)).collect();
+        here.extend(finished.iter().cloned());
+        GameStatuses { games: self.games.iter().filter(|(g, _)| !here.contains(g)).cloned().collect() }
+    }
+
     /// The game named `stem` goes by `to`, in its place, or leaves the file. A line already there
     /// under that name was of a game that is gone.
     pub fn follow(root: &Path, platform: Platform, stem: &str, to: Option<&str>) -> Result<()> {
@@ -121,7 +145,7 @@ fn line(word: &str, platform: Platform, stem: &str) -> String {
 
 /// The file with `edit` made to its lines, left alone when that changes none or it does not read.
 fn change(root: &Path, edit: impl FnOnce(&mut Vec<String>)) -> Result<()> {
-    let _one = hold();
+    let _one = GameStatuses::hold();
     let had = lines(root)?;
     let mut now = had.clone();
     edit(&mut now);

@@ -55,8 +55,7 @@ fn a_space_before_the_extension_is_swept_and_everything_follows() {
     assert!(root.join("Labels/GB/Super Mario Land.png").is_file());
     assert_eq!(
         std::fs::read(root.join("Collections/Platformers.txt")).unwrap(),
-        b"gb/Super Mario Land \n",
-        "hand-made collections are no longer read nor rewritten"
+        b"gb/Super Mario Land\n"
     );
     assert_eq!(stems(&a), ["Super Mario Land"]);
     assert_eq!(

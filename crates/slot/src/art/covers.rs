@@ -11,6 +11,7 @@ use std::time::{Duration, SystemTime};
 
 use slot_store::{best_match, libretro_name, Cart, Platform};
 
+use super::source::{self, Source};
 use crate::update::UpdateFail;
 
 pub const THUMBS: &str = "https://thumbnails.libretro.com/";
@@ -27,6 +28,7 @@ pub fn system(platform: Platform) -> Option<&'static str> {
         Platform::Nes => Some("Nintendo - Nintendo Entertainment System"),
         Platform::Snes => Some("Nintendo - Super Nintendo Entertainment System"),
         Platform::Ps1 => Some("Sony - PlayStation"),
+        Platform::Dc => Some("Sega - Dreamcast"),
         Platform::Psp => Some("Sony - PlayStation Portable"),
         Platform::Md => Some("Sega - Mega Drive - Genesis"),
         Platform::Sms => Some("Sega - Master System - Mark III"),
@@ -49,12 +51,14 @@ pub fn missing(root: &Path) -> Vec<Cart> {
     targets(root, false)
 }
 
-/// The console games a run fetches for: those with no picture, or every one when it replaces.
+/// The console games a run fetches for: those with no picture, or every one when it replaces. A disc
+/// console's game has two, its disc's and its case's.
 pub fn targets(root: &Path, replace: bool) -> Vec<Cart> {
     slot_store::scan(root)
         .unwrap_or_default()
         .into_iter()
-        .filter(|c| (replace || c.label.is_none()) && c.platform.is_console() && c.platform != Platform::Port)
+        .filter(|c| replace || c.label.is_none() || super::fronts::wanted(root, c))
+        .filter(|c| c.platform.is_console() && c.platform != Platform::Port)
         .collect()
 }
 
@@ -222,47 +226,58 @@ pub fn fetch_one(
     root: &Path,
     cart: &Cart,
     names: &[String],
+    replace: bool,
     fetch: &dyn Fn(&str) -> Result<Vec<u8>, UpdateFail>,
 ) -> Got {
-    let bytes = match cover(cart, names, fetch) {
+    let bytes = match cover(root, cart, names, fetch) {
         Ok(Some(bytes)) => bytes,
         Ok(None) => return Got::Missed,
         Err(e) => return Got::Lost(e),
     };
-    let dir = root.join("Labels").join(cart.platform.dir_name());
-    let path = dir.join(format!("{}.png", cart.stem));
-    if std::fs::create_dir_all(&dir).is_err()
-        || super::make::write_replacing(&path, &bytes).is_err()
-    {
-        return Got::Lost(UpdateFail::Space);
+    match super::kept::write(root, cart, &bytes, replace) {
+        Ok(_) => Got::Landed(super::make::label_path(root, cart)),
+        Err(_) => Got::Lost(UpdateFail::Space),
     }
-    Got::Landed(path)
 }
 
 /// The cover of one game, as a PNG: none when the server has no picture under its name.
 pub fn cover(
+    root: &Path,
     cart: &Cart,
     names: &[String],
     fetch: &dyn Fn(&str) -> Result<Vec<u8>, UpdateFail>,
 ) -> Result<Option<Vec<u8>>, UpdateFail> {
-    let Some(sys) = system(cart.platform) else {
-        return Ok(None);
-    };
-    let Some(name) = best_match(&cart.stem, names) else {
+    match best_match(&cart.stem, names) {
+        Some(name) => named(root, cart.platform, name, fetch),
+        None => Ok(None),
+    }
+}
+
+/// The console's picture of that name, as a PNG, from the server then from its mirror.
+pub fn named(
+    root: &Path,
+    platform: Platform,
+    name: &str,
+    fetch: &dyn Fn(&str) -> Result<Vec<u8>, UpdateFail>,
+) -> Result<Option<Vec<u8>>, UpdateFail> {
+    let Some(sys) = system(platform) else {
         return Ok(None);
     };
     let file = encode(&libretro_name(name));
     let urls = [
-        format!("{THUMBS}{}/{}/{file}.png", encode(sys), folder(cart.platform)),
+        format!("{THUMBS}{}/{}/{file}.png", encode(sys), folder(platform)),
         format!(
             "{MIRROR_RAW}{}/master/{}/{file}.png",
             mirror_repo(sys),
-            folder(cart.platform)
+            folder(platform)
         ),
     ];
     for url in urls {
         match fetch(&url) {
-            Ok(bytes) if is_png(&bytes) => return Ok(Some(bytes)),
+            Ok(bytes) if is_png(&bytes) => {
+                source::note(root, &bytes, Source::Libretro, source::region_named(name).as_deref());
+                return Ok(Some(bytes));
+            }
             Ok(_) | Err(UpdateFail::Download) => {}
             Err(e) => return Err(e),
         }

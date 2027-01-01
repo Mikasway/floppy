@@ -18,7 +18,7 @@ use slot::held_saves::{HeldSaves, Job, Resume};
 use slot::persist::Snapshot;
 use slot::save_shelter::Place;
 use slot::session::Session;
-use slot_input::Action;
+use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Core, Platform, SlotState, StateRing};
 
 const NAME: &str = "Saves/Zelda.sav";
@@ -207,6 +207,48 @@ fn the_core_has_the_cards_disk_and_the_card_gets_it_back_once_it_is_closed() {
     assert_eq!(c.on_card(), Some(save(6)));
     assert!(!c.work().exists(), "left in memory");
     assert_eq!(std::fs::read(c.root().join("Saves/NES/Zelda.sav")).unwrap(), [3; 64]);
+    assert!(c.copies().is_empty());
+}
+
+/// Opening a game for two loads it again: what the core writes as it closes is the newest.
+#[test]
+fn a_disk_loaded_again_to_host_goes_on_from_what_the_core_wrote_as_it_closed() {
+    let c = Console::new();
+    let _link = common::link_port_lock();
+    c.put(NAME, &save(5));
+    let mut s = c.playing();
+    let launches = s.launches();
+    s.app_mut().apply(Action::GameMenu);
+    s.app_mut().apply(Action::GbaDown(Btn::A));
+    until(&mut s, "loaded again", |s| s.launches() > launches && s.has_core());
+    assert_eq!(c.on_card(), Some(save(6)), "lost as the game was loaded again");
+    until(&mut s, "given back", |_| c.work().join("Zelda.sav").exists());
+    assert_eq!(std::fs::read(c.work().join("Zelda.sav")).unwrap(), save(6));
+}
+
+/// The joiner's core plays the host's machine. Given up, the game is loaded again as its own.
+#[test]
+fn the_joiner_of_a_game_for_two_keeps_nothing_of_it_on_its_disk() {
+    let c = Console::new();
+    let _link = common::link_port_lock();
+    c.put(NAME, &save(5));
+    let mut s = c.playing();
+    s.app_mut().apply(Action::GameMenu);
+    s.app_mut().apply(Action::GbaDown(Btn::Right));
+    s.app_mut().apply(Action::GbaDown(Btn::A));
+    until(&mut s, "loaded to join", |s| s.launches() == 2 && s.has_core());
+    assert_eq!(s.app().link_player(), Some(1));
+    assert_eq!(c.on_card(), Some(save(6)), "lost as the game was loaded to join");
+    for _ in 0..60 {
+        std::thread::sleep(Duration::from_millis(5));
+        s.update(1.0 / 60.0);
+        assert!(!c.work().join("Zelda.sav").exists(), "the joiner's own save in the host's game");
+    }
+    s.app_mut().apply(Action::GbaDown(Btn::B));
+    until(&mut s, "its own again", |s| s.launches() == 3 && s.has_core());
+    assert_eq!(c.on_card(), Some(save(6)), "the host's game on the joiner's card");
+    until(&mut s, "given back", |_| c.work().join("Zelda.sav").exists());
+    assert_eq!(std::fs::read(c.work().join("Zelda.sav")).unwrap(), save(6));
     assert!(c.copies().is_empty());
 }
 
