@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::OnceLock;
 
-use slot_store::{Cart, Platform};
+use slot_store::{form_of, Cart, CartForm, Platform};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::art::decode_png_bytes;
@@ -403,7 +403,7 @@ fn name_regions(stem: &str) -> Option<(bool, bool, bool)> {
 /// Famicom carts, EA, Accolade and Codemasters on the Mega Drive) and the game's colour where it
 /// is known. The bool is a glitter finish.
 pub fn home_pick(platform: Platform, stem: &str) -> Option<(HomeMould, [u8; 3], bool)> {
-    pick(platform, stem, None)
+    pick(platform, stem, None, None)
 }
 
 /// `home_pick` for a game with its real label: a Super Nintendo, NES or Mega Drive cart takes
@@ -419,12 +419,21 @@ pub fn home_pick_labelled(
         Platform::Snes => snes_mould_of_scan,
         Platform::Nes => nes_mould_of_scan,
         Platform::Md => md_mould_of_scan,
-        _ => return pick(platform, stem, None),
+        _ => return pick(platform, stem, None, None),
     };
     let scanned = label
         .and_then(crate::label_shape::label_dims)
         .and_then(of_scan);
-    pick(platform, stem, scanned)
+    pick(platform, stem, scanned, None)
+}
+
+/// A cart's shell: the form the player chose for it, else the automatic one. A publisher's own cart
+/// stays where the form is that of its region.
+pub fn home_pick_of(cart: &Cart) -> Option<(HomeMould, [u8; 3], bool)> {
+    match form_of(cart.shell).filter(|form| CartForm::of(cart.platform).contains(form)) {
+        Some(form) => pick(cart.platform, &cart.stem, None, Some(form)),
+        None => home_pick_labelled(cart.platform, &cart.stem, cart.label.as_deref()),
+    }
 }
 
 /// The Super Nintendo mould a label's shape was scanned from: a US label (600x257, 2.33) is
@@ -469,10 +478,23 @@ fn pick(
     platform: Platform,
     stem: &str,
     scan: Option<HomeMould>,
+    form: Option<CartForm>,
 ) -> Option<(HomeMould, [u8; 3], bool)> {
     let (japan_only, usa) = match name_regions(stem) {
         Some((j, u, e)) => (j && !u && !e, u),
         None => (false, false),
+    };
+    // A form chosen speaks as a scan of its shape would.
+    let scan = match form {
+        Some(CartForm::Nes) => Some(HomeMould::Nes),
+        Some(CartForm::Famicom) => Some(HomeMould::Famicom),
+        Some(CartForm::SnesUs) => Some(HomeMould::SnesUs),
+        Some(CartForm::Snes) => Some(HomeMould::Snes),
+        Some(CartForm::MegaDrive) => Some(HomeMould::MegaDrive),
+        Some(CartForm::MegaDriveJp) => Some(HomeMould::MegaDriveJp),
+        Some(CartForm::MasterSystem) => Some(HomeMould::MasterSystem),
+        Some(CartForm::MasterSystemJp) => Some(HomeMould::MasterSystemJp),
+        None => scan,
     };
     // The scan's own region, where its shape tells one: the Famicom or the Japanese Mega Drive.
     let japan_cart = match scan {
@@ -525,7 +547,9 @@ fn pick(
             .unwrap_or(HomeMould::MegaDrive)
         }),
         Platform::Sms => own(
-            if japan_only || own_shell(HomeMould::MasterSystemJp, &key, usa).is_some() {
+            if let Some(mould) = scan {
+                mould
+            } else if japan_only || own_shell(HomeMould::MasterSystemJp, &key, usa).is_some() {
                 HomeMould::MasterSystemJp
             } else {
                 HomeMould::MasterSystem
@@ -544,7 +568,7 @@ fn pick(
 
 /// The mould a home console cart is drawn with.
 pub fn home_mould_of(cart: &Cart) -> Option<HomeMould> {
-    home_pick_labelled(cart.platform, &cart.stem, cart.label.as_deref()).map(|(m, _, _)| m)
+    home_pick_of(cart).map(|(m, _, _)| m)
 }
 
 #[cfg(test)]

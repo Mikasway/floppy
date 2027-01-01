@@ -5,6 +5,7 @@ pub mod choices;
 pub mod covers;
 pub mod disc_key;
 pub mod floppy_set;
+pub mod front_choices;
 pub mod fronts;
 pub mod index;
 pub mod jobs;
