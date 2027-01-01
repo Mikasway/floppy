@@ -11,6 +11,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use slot_store::{same_title_match, Cart, Platform};
 use slot_ui::HomeMould;
@@ -194,6 +195,15 @@ pub fn specs(cart: &Cart) -> &'static [&'static CartPhoto] {
     }
 }
 
+// LaunchBox lists files in UUID order, including soundtracks and bonus discs.
+// Keep verified numbers separate so regenerating the indexes preserves them.
+static DISC_PRINTS: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
+    include_str!("disc-prints.txt")
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .collect()
+});
+
 /// Cart pictures by name, "Title (Region)".
 #[derive(Default)]
 pub struct PhotoIndex {
@@ -228,8 +238,35 @@ impl PhotoIndex {
     /// The pictures of the game `stem` names: the same title only, as the lists hold many
     /// hacks whose names begin with a real game's.
     pub fn files_for(&self, stem: &str) -> Option<(&str, &[String])> {
-        let name = same_title_match(stem, &self.names)?;
-        Some((name, self.files.get(name)?.as_slice()))
+        let mut name = same_title_match(stem, &self.names)?;
+        if stem.contains("(France)") && !name.contains("(France)") {
+            let pal = stem.replace("(France)", "(Europe)");
+            if let Some(europe) = same_title_match(&pal, &self.names) {
+                if europe.contains("(Europe)") && self.has_prints(europe) {
+                    name = europe;
+                }
+            }
+        }
+        let files = self.files.get(name)?.as_slice();
+        if !self.has_prints(name) {
+            return Some((name, files));
+        }
+        // A playlist has no number. Use the first game disc for it.
+        let tag = stem
+            .split('(')
+            .filter_map(|part| part.split_once(')').map(|(tag, _)| tag))
+            .find(|tag| tag.starts_with("Disc ") || *tag == "Shenmue Passport")
+            .unwrap_or("Disc 1");
+        let file = files
+            .iter()
+            .find(|f| DISC_PRINTS.get(f.as_str()) == Some(&tag))?;
+        Some((name, std::slice::from_ref(file)))
+    }
+
+    fn has_prints(&self, name: &str) -> bool {
+        self.files[name]
+            .iter()
+            .any(|f| DISC_PRINTS.contains_key(f.as_str()))
     }
 }
 
@@ -620,6 +657,24 @@ mod tests {
         let (w, h) = (300u32, 400u32);
         let rgba = vec![90u8; (w * h * 4) as usize];
         assert!(label_from_photo(&png_of(&rgba, w, h), &SNES_PHOTO).is_err());
+    }
+
+    #[test]
+    fn disc_prints_follow_the_disc_number_and_skip_bonus_audio() {
+        let ps = PhotoIndex::parse(include_str!("../../../../card/System/ps1-disc-labels.txt"));
+        let dc = PhotoIndex::parse(include_str!("../../../../card/System/dc-disc-labels.txt"));
+        for (index, stem, prefix) in [
+            (&ps, "Final Fantasy IX (France) (Disc 2)", "60c85e85"),
+            (&ps, "Driver 2 - Back on the Streets (France) (Disc 2)", "r2_908c31"),
+            (&dc, "Shenmue (Europe) (En,Fr,De,Es)", "a065a4a1"),
+            (&dc, "Grandia II (Europe)", "ef27afdc"),
+            (&dc, "Shenmue (Europe) (En,Fr,De,Es) (Shenmue Passport)", "acc9015d"),
+        ] {
+            let (_, files) = index.files_for(stem).unwrap();
+            assert_eq!(files.len(), 1);
+            assert!(files[0].starts_with(prefix), "{stem}: {files:?}");
+        }
+        assert!(ps.files_for("Metal Gear Solid (France) (Disc 2)").is_none());
     }
 
     #[test]
