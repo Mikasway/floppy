@@ -96,7 +96,7 @@ impl Stream {
     pub fn levels(&self) -> Bars {
         let levels = self.shared.levels.lock().unwrap_or_else(PoisonError::into_inner);
         let given = levels.back().map_or(0, |(end, _)| *end);
-        let out = given.saturating_sub(self.ring.queued_frames() as u64);
+        let out = given.saturating_sub(self.ring.fed_frames() as u64);
         levels.iter().find(|(end, _)| *end > out).or(levels.back()).map(|(_, bars)| *bars).unwrap_or_default()
     }
 
@@ -175,7 +175,7 @@ fn feed(rx: &Receiver<Step>, shared: &Shared, ring: &Ring, from_ms: u64) {
         };
         resampler.process(&sound, &mut out);
         while shared.paused.load(Ordering::Relaxed)
-            || ring.queued_frames() + out.len() / 2 > ring.capacity_frames()
+            || ring.fed_frames() + out.len() / 2 > ring.capacity_frames()
         {
             if stopped() {
                 return;

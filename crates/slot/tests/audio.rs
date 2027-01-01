@@ -531,7 +531,7 @@ fn a_cart_sound_longer_than_the_queue_leaves_no_hole_in_the_music() {
     let r = Ring::new(ring_capacity(48_000));
     let chunk = vec![100i16; 512 * 2];
     let feed = || {
-        while r.queued_frames() + 512 <= r.capacity_frames() {
+        while r.fed_frames() + 512 <= r.capacity_frames() {
             r.push(&chunk);
         }
     };

@@ -14,6 +14,8 @@ struct Inner {
     buf: Vec<i16>,
     head: usize,
     len: usize,
+    /// How much of `len` was pushed. The rest is a clip alone, which a push is mixed into.
+    fed: usize,
     pending: Vec<i16>,
     placed: usize,
     pending_at: u64,
@@ -43,6 +45,7 @@ impl Ring {
                 buf: vec![0; capacity_frames * 2],
                 head: 0,
                 len: 0,
+                fed: 0,
                 pending: Vec::new(),
                 placed: 0,
                 pending_at: 0,
@@ -73,6 +76,7 @@ impl Ring {
         i.pending_at = 0;
         i.drained = 0;
         i.len = drc_target(frames) * 2;
+        i.fed = i.len;
         self.queued.store(i.len, Ordering::Relaxed);
         self.capacity.store(frames, Ordering::Relaxed);
         self.rate.store(sample_rate, Ordering::Relaxed);
@@ -142,7 +146,7 @@ impl Ring {
         i.pending = merged;
         i.placed = 0;
         i.pending_at = i.drained;
-        lay_pending(&mut i, 0);
+        lay_pending(&mut i);
         self.queued.store(i.len, Ordering::Relaxed);
     }
 
@@ -169,7 +173,7 @@ impl Ring {
 
     pub fn fill(&self, out: &mut [i16]) {
         let mut i = self.lock();
-        lay_pending(&mut i, out.len());
+        lay_pending(&mut i);
         let cap = i.buf.len();
         let holding = self.priming.load(Ordering::Relaxed) && cap > 0 && i.len < cap / 2;
         self.priming.store(holding, Ordering::Relaxed);
@@ -180,6 +184,7 @@ impl Ring {
             out[first..n].copy_from_slice(&i.buf[..n - first]);
             i.head = (i.head + n) % cap;
             i.len -= n;
+            i.fed = i.fed.saturating_sub(n);
             i.drained += n as u64;
         }
         out[n..].fill(0);
@@ -199,6 +204,11 @@ impl Ring {
 
     pub fn queued_frames(&self) -> usize {
         self.queued.load(Ordering::Relaxed) / 2
+    }
+
+    /// What was pushed and not played yet, without the clip that may run past it.
+    pub fn fed_frames(&self) -> usize {
+        self.lock().fed / 2
     }
 
     pub fn capacity_frames(&self) -> usize {
@@ -261,10 +271,7 @@ impl Ring {
     }
 }
 
-/// Mixes the clip over what is queued. It fills the ring on its own only when nothing else covers
-/// the `want` samples about to play: otherwise it would take the room of the music, which then
-/// stops until the clip is heard.
-fn lay_pending(i: &mut Inner, want: usize) {
+fn lay_pending(i: &mut Inner) {
     let cap = i.buf.len();
     if cap == 0 || i.placed >= i.pending.len() {
         return;
@@ -278,9 +285,8 @@ fn lay_pending(i: &mut Inner, want: usize) {
     if off >= cap {
         return;
     }
+    let n = (i.pending.len() - i.placed).min(cap - off);
     let len = i.len;
-    let end = if len <= want { cap } else { len };
-    let n = (i.pending.len() - i.placed).min(end.saturating_sub(off));
     for k in 0..n {
         let s = i.pending[i.placed + k];
         let at = (i.head + off + k) % cap;
@@ -304,11 +310,16 @@ fn write_into<'a>(i: &mut Inner, samples: &'a [i16]) -> &'a [i16] {
     if cap == 0 {
         return samples;
     }
-    let n = samples.len().min(cap - i.len);
-    let start = (i.head + i.len) % cap;
-    let first = n.min(cap - start);
-    i.buf[start..start + first].copy_from_slice(&samples[..first]);
-    i.buf[..n - first].copy_from_slice(&samples[first..n]);
-    i.len += n;
+    let n = samples.len().min(cap - i.fed);
+    for (k, s) in samples[..n].iter().enumerate() {
+        let at = (i.head + i.fed + k) % cap;
+        i.buf[at] = if i.fed + k < i.len {
+            i.buf[at].saturating_add(*s)
+        } else {
+            *s
+        };
+    }
+    i.fed += n;
+    i.len = i.len.max(i.fed);
     &samples[n..]
 }
