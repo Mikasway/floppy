@@ -194,6 +194,12 @@ MISES À JOUR
   s'il y a une nouvelle version peu après le démarrage puis toutes les 6 heures, et la
   propose : A pour l'installer, B pour plus tard (elle ne la repropose pas avant le
   prochain démarrage). Pas en Mode Enfant.
+  La taille est toujours affichée, et rien n'est téléchargé avant que tu appuies sur A.
+  Versions de test, juste en dessous (éteint au départ), propose aussi les versions
+  publiées pour essai, et le dit. Pour revenir à la version stable : éteins ce réglage,
+  puis ouvre Mises à jour. Les sauvegardes restent, mais les réglages récents sont perdus
+  et les états récents peuvent ne plus s'ouvrir. Tes réglages, listes et collections sont
+  copiés avant dans Backups/return/.
 
 SYNCHRO ENTRE CONSOLES (Réglages > Outils > Synchro)
   Pour retrouver tes sauvegardes, tes favoris et tes jeux terminés sur

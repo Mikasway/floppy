@@ -262,10 +262,12 @@ pub enum QuickRow {
     LocalTurboA,
     LocalTurboB,
     TurnOffMusic,
+    /// Whether Check for Updates also looks for the test versions.
+    TestVersions,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 239 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 240 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -507,6 +509,7 @@ impl QuickRow {
         QuickRow::LocalTurboA,
         QuickRow::LocalTurboB,
         QuickRow::TurnOffMusic,
+        QuickRow::TestVersions,
     ];
 
     pub const MAIN: [QuickRow; 8] = [
@@ -555,7 +558,7 @@ impl QuickRow {
         QuickRow::ReducedMotion,
     ];
 
-    pub const SYSTEM: [QuickRow; 17] = [
+    pub const SYSTEM: [QuickRow; 18] = [
         QuickRow::Wifi,
         QuickRow::DateTime,
         QuickRow::Nickname,
@@ -572,6 +575,7 @@ impl QuickRow {
         QuickRow::KeptCopies,
         QuickRow::CheckGames,
         QuickRow::CheckUpdates,
+        QuickRow::TestVersions,
         QuickRow::About,
     ];
 
@@ -978,6 +982,7 @@ impl QuickRow {
             | QuickRow::KeptCopies
             | QuickRow::CheckGames
             | QuickRow::CheckUpdates
+            | QuickRow::TestVersions
             | QuickRow::About
             | QuickRow::Nickname => &QuickRow::SYSTEM,
             QuickRow::WifiPower | QuickRow::Networks => &QuickRow::WIFI,
@@ -1280,6 +1285,7 @@ impl QuickRow {
             QuickRow::Wifi | QuickRow::WifiPower => "Wi-Fi",
             QuickRow::Networks => "Network",
             QuickRow::CheckUpdates => "Check for Updates",
+            QuickRow::TestVersions => "Test Versions",
             QuickRow::Server => "Gamebit",
             QuickRow::Nickname => "Nickname",
             QuickRow::Romm => "RomM",

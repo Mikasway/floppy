@@ -172,6 +172,7 @@ pub mod thumb;
 pub mod unwrap_scene;
 pub mod sync;
 pub mod update;
+pub mod update_channel;
 pub mod stylus;
 pub mod update_trial;
 pub mod video_mode;

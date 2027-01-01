@@ -611,6 +611,8 @@ enum UpdateState {
     Checking,
     Available(Vec<Release>, usize),
     Battery(Release),
+    /// An older version was picked: what that costs is said before anything is downloaded.
+    Return(Release),
     UpToDate,
     Downloading(Release, u64),
     Cancelling(Release, u64),
@@ -3460,6 +3462,7 @@ impl App {
             QuickRow::ButtonSounds => Some(sound_value(self.state.button_sounds)),
             QuickRow::ShelfMusic => Some(self.shelf_music_value()),
             QuickRow::SilentStart => Some(QuickValue::flag(self.state.silent_start)),
+            QuickRow::TestVersions => Some(QuickValue::flag(self.state.test_versions)),
             QuickRow::YearReview => Some(QuickValue::flag(self.habits.review.enabled())),
             QuickRow::ShelfTv => Some(QuickValue::flag(self.state.shelf_tv)),
             QuickRow::ShowTitles => Some(if self.state.show_titles {
@@ -4976,7 +4979,7 @@ impl App {
             hidden.push(QuickRow::ShelfView);
         }
         if self.kid_locked() {
-            hidden.push(QuickRow::Nickname);
+            hidden.extend([QuickRow::Nickname, QuickRow::TestVersions]);
         }
         if !own {
             hidden.push(QuickRow::WallpaperTint);
@@ -9075,6 +9078,7 @@ impl App {
             | QuickRow::ButtonSounds
             | QuickRow::ShelfMusic
             | QuickRow::SilentStart
+            | QuickRow::TestVersions
             | QuickRow::BatteryDisplay
             | QuickRow::Language
             | QuickRow::Disc
@@ -9530,6 +9534,7 @@ impl App {
             }
             QuickRow::Theme => s.appearance = s.appearance.toggle(),
             QuickRow::BatteryDisplay => s.battery_display = s.battery_display.step(right),
+            QuickRow::TestVersions => s.test_versions = !s.test_versions,
             QuickRow::Language => s.language = s.language.toggle(),
             QuickRow::SnesCore => {
                 s.snes_core = match s.snes_core {
@@ -17841,13 +17846,19 @@ impl App {
         let retry = "Nothing was changed. Try again later.";
         let (title, detail) = match self.update.as_ref()? {
             UpdateState::Checking => ("Checking for updates".into(), String::new()),
-            UpdateState::Available(offers, _) => (
-                match offers.len() {
-                    1 => "An update is available",
+            UpdateState::Available(offers, i) => (
+                match &offers[..] {
+                    [r] if r.test => "A test version is available",
+                    [r] if r.returns() => "Back to the stable version",
+                    [_] => "An update is available",
                     _ => "Updates are available",
                 }
                 .into(),
-                String::new(),
+                offers.get(*i).map(Release::summary).unwrap_or_default(),
+            ),
+            UpdateState::Return(r) => (
+                format!("Go back to version {}?", r.version),
+                "Game saves stay. Newer settings are lost, and recent states may not load.".into(),
             ),
             UpdateState::Battery(_) => (
                 "Battery is low".into(),
@@ -17940,9 +17951,16 @@ impl App {
         Some((title, detail))
     }
 
+    fn update_look(&self) -> UpdateJob {
+        match self.state.test_versions {
+            true => UpdateJob::CheckTests,
+            false => UpdateJob::Check,
+        }
+    }
+
     fn check_for_update(&mut self) {
         self.hold_wifi();
-        self.update_jobs.ask(UpdateJob::Check);
+        self.update_jobs.ask(self.update_look());
         self.update_busy = true;
         self.set_update(Some(UpdateState::Checking));
     }
@@ -17966,12 +17984,18 @@ impl App {
             }
             (Some(UpdateState::Available(offers, i)), Action::GbaDown(Btn::A)) => {
                 let r = offers[*i].clone();
-                match r.kind == Kind::BaseOs && !self.charged_to_repair() {
-                    true => self.set_update(Some(UpdateState::Battery(r))),
-                    false => self.install_update(r),
+                match r.kind {
+                    Kind::BaseOs if !self.charged_to_repair() => {
+                        self.set_update(Some(UpdateState::Battery(r)))
+                    }
+                    Kind::Slot if r.returns() => self.set_update(Some(UpdateState::Return(r))),
+                    _ => self.install_update(r),
                 }
             }
-            (Some(UpdateState::Battery(r)), Action::GbaDown(Btn::A)) => {
+            (
+                Some(UpdateState::Battery(r) | UpdateState::Return(r)),
+                Action::GbaDown(Btn::A),
+            ) => {
                 let r = r.clone();
                 self.install_update(r);
             }
@@ -18033,7 +18057,7 @@ impl App {
         }
         self.auto_checking = true;
         self.update_busy = true;
-        self.update_jobs.ask(UpdateJob::Check);
+        self.update_jobs.ask(self.update_look());
     }
 
     /// What the look found: a version not offered yet this boot opens the update screen on the
@@ -18048,9 +18072,11 @@ impl App {
                 _ => AUTO_UPDATE_EVERY_MS,
             },
         );
-        let UpdateEvent::Available(offers) = event else {
+        let UpdateEvent::Available(mut offers) = event else {
             return;
         };
+        // An older version is only for who asks.
+        offers.retain(|r| !r.returns());
         let seen = |r: &Release| (r.kind, r.version.clone());
         let fresh = offers.iter().any(|r| !self.auto_offered.contains(&seen(r)));
         self.auto_offered.extend(offers.iter().map(seen));
@@ -18317,6 +18343,11 @@ impl App {
                 tex,
                 alpha: 1.0,
             });
+            if let Some(&(tex, w, under)) = self.update_faces.get(1) {
+                let y = y + h as f32;
+                let (w, h) = (w as f32, under as f32);
+                out.push(Draw::Tex { x: canvas.centred(w).floor(), y, w, h, tex, alpha: 1.0 });
+            }
         }
         let Some([cancel, install, _]) = self.update_legends.map(|l| l[self.light() as usize]) else {
             return;
@@ -18468,7 +18499,7 @@ impl App {
                 self.draw_side_legend(cancel, false, self.legend_y(), out);
                 self.draw_side_legend(install, true, self.legend_y(), out);
             }
-            Some(UpdateState::Battery(_)) => {
+            Some(UpdateState::Battery(_) | UpdateState::Return(_)) => {
                 self.draw_side_legend(cancel, false, self.legend_y(), out);
                 self.draw_side_legend(install, true, self.legend_y(), out);
             }

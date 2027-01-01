@@ -309,6 +309,18 @@ msgstr ""
 msgid "Check Wi-Fi in the System menu."
 msgstr ""
 
+msgid "Test Versions"
+msgstr ""
+
+msgid "A test version is available"
+msgstr ""
+
+msgid "Back to the stable version"
+msgstr ""
+
+msgid "Game saves stay. Newer settings are lost, and recent states may not load."
+msgstr ""
+
 msgid "Check for Updates"
 msgstr ""
 
@@ -1761,6 +1773,26 @@ msgstr ""
 
 #. template
 msgid "{} wants to play"
+msgstr ""
+
+#. template
+msgid "Floppy {}, {} MB"
+msgstr ""
+
+#. template
+msgid "Test version {}, {} MB"
+msgstr ""
+
+#. template
+msgid "Stable version {}, {} MB"
+msgstr ""
+
+#. template
+msgid "BaseOS {}, {} MB"
+msgstr ""
+
+#. template
+msgid "Go back to version {}?"
 msgstr ""
 
 #. template
