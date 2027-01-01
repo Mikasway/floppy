@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { getGames, request, type GameRef, type GameRow } from '@/api/client'
 import { listCollections } from '@/api/collections'
+import { isNamed } from '@/lib/names'
 
 interface Platform {
   tag: string
@@ -37,8 +38,8 @@ const writeFailed = ref(false)
 let listRequest = 0
 
 const filtered = computed(() => {
-  const match = search.value.trim().toLocaleLowerCase()
-  return games.value.filter(game => game.displayName.toLocaleLowerCase().includes(match))
+  const match = search.value.trim().toLowerCase()
+  return games.value.filter(game => isNamed(game, match))
 })
 const key = (tag: string, id: number, rom: string) => JSON.stringify([tag, id, rom])
 

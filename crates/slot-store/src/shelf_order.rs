@@ -25,7 +25,7 @@ pub fn order(carts: &[Cart], sort: ShelfSort, log: &PlayLog, added: &Arrivals) -
     };
     let rank = |c: &Cart| ranks.get(&(c.platform, c.stem.as_str())).copied().unwrap_or(u64::MAX);
     let mut order: Vec<usize> = (0..carts.len()).collect();
-    order.sort_by_cached_key(|&i| (rank(&carts[i]), sort_key(&carts[i].stem), carts[i].platform as u8));
+    order.sort_by_cached_key(|&i| (rank(&carts[i]), sort_key(carts[i].name()), carts[i].platform as u8));
     let known = carts.iter().filter(|c| rank(c) != u64::MAX).count();
     (order, known)
 }

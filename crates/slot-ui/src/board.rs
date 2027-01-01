@@ -124,14 +124,14 @@ pub fn board_face(cart: &Cart) -> CartFace {
     #[cfg(feature = "nds")]
     if cart.platform == Platform::Nds {
         let (x, y, w, h) = DS_ROM;
-        over(&mut face, &marking_face_in(&rom_marking(&cart.stem), w, h), x, y);
+        over(&mut face, &marking_face_in(&rom_marking(cart.name()), w, h), x, y);
         return face;
     }
     if let Some((x, y, w, h)) = console_rom(cart.platform) {
-        over(&mut face, &marking_face_in(&rom_marking(&cart.stem), w, h), x, y);
+        over(&mut face, &marking_face_in(&rom_marking(cart.name()), w, h), x, y);
         return face;
     }
-    over(&mut face, &rom_marking_face(&cart.stem), ROM_X, ROM_Y);
+    over(&mut face, &rom_marking_face(cart.name()), ROM_X, ROM_Y);
     face
 }
 

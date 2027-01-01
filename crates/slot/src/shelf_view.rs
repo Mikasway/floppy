@@ -124,7 +124,7 @@ impl App {
             place: {
                 let console = if mixed { cart.platform.name() } else { "" };
                 let why = self.reason_of(cart);
-                place(why.as_deref().unwrap_or(console), &label_tags(&cart.stem))
+                place(why.as_deref().unwrap_or(console), &label_tags(cart.name()))
             },
         };
         self.shelf().carts.iter().skip(start).take(len).map(row).collect()

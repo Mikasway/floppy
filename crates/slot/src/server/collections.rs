@@ -41,7 +41,7 @@ fn serve_path(
             let collections: Vec<_> = read_collections(root).iter().map(summary).collect();
             Ok(Reply::json(json!({ "collections": collections })))
         }
-        ("GET", [name]) => Ok(detail(&read_collection(root, name).map_err(card)?)),
+        ("GET", [name]) => Ok(detail(root, &read_collection(root, name).map_err(card)?)),
         ("PATCH", [name]) => rename(root, name, req),
         ("DELETE", [name]) => {
             let _one = exclusive();
@@ -58,7 +58,7 @@ fn serve_path(
             let had = read_collection(root, name).map_err(card)?.cover;
             let collection = slot_store::set_collection_cover(root, name, None).map_err(card)?;
             covers::drop_unnamed(root, had);
-            Ok(detail(&collection))
+            Ok(detail(root, &collection))
         }
         (_, [] | [_]) => Err(Refused::new(405, "method not allowed")),
         _ => Err(Refused::new(404, "not found")),
@@ -69,13 +69,13 @@ fn summary(collection: &Collection) -> Value {
     json!({ "name": collection.name, "cover": collection.cover, "count": collection.games.len() })
 }
 
-fn detail(collection: &Collection) -> Reply {
+fn detail(root: &Path, collection: &Collection) -> Reply {
     let mut value = summary(collection);
     value["games"] = json!(collection
         .games
         .iter()
         .map(|game| json!({
-            "name": game.stem,
+            "name": slot_store::name_on_card(root, game.platform, &game.stem),
             "system": game.platform.dir_name(),
         }))
         .collect::<Vec<_>>());
@@ -153,7 +153,7 @@ fn upload(root: &Path, name: &str, req: &mut Request, measure: Measure) -> Resul
     match slot_store::set_collection_cover(root, name, Some(&file)) {
         Ok(collection) => {
             covers::drop_unnamed(root, had);
-            Ok(detail(&collection))
+            Ok(detail(root, &collection))
         }
         Err(error) => {
             let _ = fs::remove_file(path);

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { getGames, request, type GameRef, type GameRow } from '@/api/client'
 import { accepted } from '@/api/refusal'
+import { isNamed } from '@/lib/names'
 import PicturesDialog from '@/components/game/PicturesDialog.vue'
 
 /** The pictures of every console's games: only the handhelds' have a page of their own. */
@@ -14,8 +15,8 @@ const failed = ref(false)
 const chosen = ref<GameRef & { name: string }>()
 
 const shown = computed(() => {
-  const wanted = search.value.trim().toLocaleLowerCase()
-  return games.value.filter((game) => game.displayName.toLocaleLowerCase().includes(wanted))
+  const wanted = search.value.trim().toLowerCase()
+  return games.value.filter((game) => isNamed(game, wanted))
 })
 
 onMounted(async () => {

@@ -107,7 +107,7 @@ impl CopiesScreen {
         let copies = copies.map(|c| SaveRow { name: before(c.origin), date: date(c.time) });
         let rows = [SaveRow { name: "In place", date: here }].into_iter().chain(copies).collect();
         self.ids = listed.copies.into_iter().map(|c| c.id).collect();
-        let game = slot_store::clean_label(&self.cart.stem);
+        let game = slot_ui::label_text(&self.cart);
         self.shown = Some(SaveList { game, rows, picked: 0 });
     }
 

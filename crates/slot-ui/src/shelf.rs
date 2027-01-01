@@ -482,7 +482,7 @@ impl Shelf {
 
     /// What the jumps go by: the letter, none for the games that were played.
     fn letter(&self, i: usize) -> Option<char> {
-        (i >= self.played).then(|| slot_store::initial(&self.carts[i].stem))
+        (i >= self.played).then(|| slot_store::initial(self.carts[i].name()))
     }
 
     fn start_of_letter(&self, from: usize) -> usize {

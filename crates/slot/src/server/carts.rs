@@ -56,7 +56,7 @@ pub(super) fn key(root: &Path, cart: &Cart) -> String {
     let shell = cart
         .shell
         .map_or_else(|| "auto".to_string(), |c| c.to_value());
-    let state = format!("{RENDER_VERSION}\0{}\0{mtime}\0{front}\0{shell}", cart.stem);
+    let state = format!("{RENDER_VERSION}\0{}\0{mtime}\0{front}\0{shell}", cart.name());
     format!("{}{:016x}", stem_prefix(&cart.stem), fnv(state.as_bytes()))
 }
 
