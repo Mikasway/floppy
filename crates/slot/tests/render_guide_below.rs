@@ -204,10 +204,13 @@ fn what_a_gesture_costs() {
     println!("a page turned: median {:?}, worst {:?}", times[100], times[199]);
     for (what, by) in [("larger", 1), ("smaller", -1)] {
         let began = Instant::now();
-        guide.zoom_by(by, canvas);
-        let wrapped = began.elapsed();
+        let lay = guide.resized(by, canvas).expect("another size");
+        let asked = began.elapsed();
+        guide = lay();
+        let laid = began.elapsed() - asked;
+        let began = Instant::now();
         std::hint::black_box(guide.render(canvas, &mut glyphs));
-        println!("{what}: wrapped again {wrapped:?}, with its page {:?}", began.elapsed());
+        println!("{what}: asked {asked:?}, laid out on its own thread {laid:?}, its page {:?}", began.elapsed());
     }
     let began = Instant::now();
     for _ in 0..100 {

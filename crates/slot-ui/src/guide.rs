@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use crate::battery::Gauge;
 use fontdue::{Font, FontSettings, Metrics};
@@ -133,12 +133,12 @@ fn wrap_rows(lines: &[String], cols: usize) -> Vec<Row> {
 }
 
 pub struct Guide {
-    lines: Vec<String>,
+    lines: Arc<Vec<String>>,
     wrap: bool,
     wrapped: Vec<Row>,
     widest: usize,
     /// The lines its chapters start at.
-    chapters: Vec<u32>,
+    chapters: Arc<Vec<u32>>,
     /// The line marked.
     mark: Option<u32>,
     line: usize,
@@ -164,8 +164,20 @@ impl Guide {
             wrap: widest > shown,
             mark: None,
         });
+        let chapters = Arc::new(slot_store::guide_chapters(&lines));
+        Guide::laid(Arc::new(lines), chapters, widest, spot, canvas)
+    }
+
+    /// The text laid out at `spot`, its lines and chapters already known.
+    fn laid(
+        lines: Arc<Vec<String>>,
+        chapters: Arc<Vec<u32>>,
+        widest: usize,
+        spot: GuideSpot,
+        canvas: Canvas,
+    ) -> Self {
         let mut g = Guide {
-            chapters: slot_store::guide_chapters(&lines),
+            chapters,
             mark: spot.mark.filter(|line| (*line as usize) < lines.len()),
             lines,
             wrap: spot.wrap,
@@ -325,6 +337,15 @@ impl Guide {
         }
         self.clamp(canvas);
         true
+    }
+
+    /// The same place at the next size, laid out by whoever calls what comes back: a long guide
+    /// takes more than a frame. None at the last size.
+    pub fn resized(&self, by: i8, canvas: Canvas) -> Option<impl FnOnce() -> Guide + Send + 'static> {
+        let zoom = self.zoom.checked_add_signed(by).filter(|z| usize::from(*z) < GUIDE_ZOOMS.len())?;
+        let (lines, chapters, widest) = (self.lines.clone(), self.chapters.clone(), self.widest);
+        let spot = GuideSpot { zoom, ..self.spot() };
+        Some(move || Guide::laid(lines, chapters, widest, spot, canvas))
     }
 
     pub fn set_hint_faces(&mut self, faces: Vec<(TexId, u32)>) {

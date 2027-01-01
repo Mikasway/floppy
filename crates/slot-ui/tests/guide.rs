@@ -335,6 +335,22 @@ fn chapters_and_the_mark_are_found_again_at_any_size() {
 }
 
 #[test]
+fn a_guide_laid_out_apart_is_the_one_zoomed_in_place() {
+    let text: Vec<String> = (0..100).map(|i| format!("{i} {}", prose(60))).collect();
+    let mut g = unwrapped(text, WIDE);
+    g.toggle_wrap(WIDE);
+    g.scroll(90, WIDE);
+    g.toggle_mark();
+    for by in [1, -1, -1] {
+        let apart = g.resized(by, WIDE).expect("another size")();
+        assert!(g.zoom_by(by, WIDE));
+        assert_eq!((apart.view(WIDE), apart.spot()), (g.view(WIDE), g.spot()));
+    }
+    while g.zoom_by(1, WIDE) {}
+    assert!(g.resized(1, WIDE).is_none());
+}
+
+#[test]
 fn a_mark_past_the_end_of_a_guide_made_shorter_is_gone() {
     let spot = GuideSpot { mark: Some(40), ..GuideSpot::default() };
     assert!(Guide::new(lines(50, 10), Some(spot), WIDE).has_mark());

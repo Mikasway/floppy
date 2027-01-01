@@ -327,10 +327,23 @@ impl App {
             }
             _ => {}
         }
-        if let Some((guide, _)) = &mut below.text {
+        // The place would be lost to the text that comes.
+        if below.coming.is_some() {
+            return self.below_changed();
+        }
+        if let Some((guide, path)) = &mut below.text {
             match key {
-                PadKey::Smaller => drop(guide.zoom_by(-1, canvas)),
-                PadKey::Larger => drop(guide.zoom_by(1, canvas)),
+                PadKey::Smaller | PadKey::Larger => {
+                    let by = if key == PadKey::Larger { 1 } else { -1 };
+                    if let Some(lay) = guide.resized(by, canvas) {
+                        let (tell, coming) = channel();
+                        let (path, both) = (path.clone(), below.both);
+                        below.coming = Some(coming);
+                        self.guide_desk.give(Box::new(move || {
+                            let _ = tell.send((Loaded::Text(Box::new(lay()), path), both));
+                        }));
+                    }
+                }
                 PadKey::Mark => guide.toggle_mark(),
                 PadKey::Marked => drop(guide.go_to_mark(canvas)),
                 PadKey::ChapterBack => drop(guide.chapter(-1, canvas)),
