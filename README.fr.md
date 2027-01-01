@@ -395,9 +395,9 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 3.0.4 : ça arrivera avec la prochaine. Il n’y a pas de dates ici, et la liste peut changer en route.
 
 <!-- roadmap:start -->
-**Mise à jour : 31 décembre 2026**
+**Mise à jour : 1 janvier 2027**
 
-✅ **44 faits**, dans la prochaine version · 🔨 **17 en cours** · 📝 **12 à venir**
+✅ **45 faits**, dans la prochaine version · 🔨 **17 en cours** · 📝 **12 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 6 · 🔨 1</summary>
@@ -408,7 +408,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - ✅ **Des mises à jour avec retour arrière.** Si une nouvelle version ne démarre pas, la précédente revient toute seule.
 - ✅ **Le sac de déménagement.** Sauvegardes, favoris, jeux terminés, historique, temps de jeu et réglages dans un seul fichier, à sortir et à rentrer par la page web.
 - ✅ **Reprendre une ancienne carte.** Récupérer favoris, historique et sauvegardes d’une autre carte, sans rien y écrire.
-- 🔨 **Savoir quelle sauvegarde a échoué.** Si la carte refuse une sauvegarde, l’alarme dit de quel jeu il s’agit et pourquoi.<br>*Déjà là :* l’alarme dit quel jeu et pourquoi, nomme chaque sauvegarde refusée l’une après l’autre et te dit quand la carte est retirée ; un jeu PSP ou un jeu PC prévient avant de partir si la carte est pleine ou bloquée, et dit au retour si une sauvegarde manque ; les jeux Neo Geo, les disquettes Famicom et les jeux DS disent aussi une sauvegarde laissée vide ou coupée ; une copie ancienne ne passe plus pour la dernière ; un état rapide que la carte refuse est gardé en mémoire et réessayé ; Floppy ne s’éteint pas sur la seule copie d’une sauvegarde ou d’un état rapide. *Reste :* empêcher la perte quand un émulateur écrit lui-même ses sauvegardes.
+- 🔨 **Savoir quelle sauvegarde a échoué.** Si la carte refuse une sauvegarde, l’alarme dit de quel jeu il s’agit et pourquoi.<br>*Déjà là :* l’alarme dit quel jeu et pourquoi, nomme chaque sauvegarde refusée l’une après l’autre et te dit quand la carte est retirée ; un jeu PSP ou un jeu PC prévient avant de partir si la carte est pleine ou bloquée, et dit au retour si une sauvegarde manque ; la sauvegarde d’un jeu Neo Geo en `.zip` est gardée si la carte est pleine, puis écrite dès que la place revient ; les jeux Neo Geo en `.neo`, les disquettes Famicom et les jeux DS disent aussi une sauvegarde laissée vide ou coupée ; une copie ancienne ne passe plus pour la dernière ; un état rapide que la carte refuse est gardé en mémoire et réessayé ; Floppy ne s’éteint pas sur la seule copie d’une sauvegarde ou d’un état rapide. *Reste :* la même protection pour les jeux Neo Geo en `.neo`.
 
 </details>
 
@@ -470,9 +470,10 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>Nouvelles consoles et nouveaux jeux</b> · ✅ 1 · 🔨 2 · 📝 2</summary>
+<summary><b>Nouvelles consoles et nouveaux jeux</b> · ✅ 2 · 🔨 2 · 📝 2</summary>
 
 - ✅ **Savoir ce que ta console peut lire.** Les formats acceptés et les fichiers à ajouter, console par console.
+- ✅ **Jouer à la Nintendo DS sur un seul écran.** Les deux écrans tiennent sur celui de la console, et L2 les échange. Sans écran tactile, un stick déplace une flèche et R2 touche. Sur une console à deux sticks, certains jeux prévus pour le stylet, comme Zelda Phantom Hourglass, se jouent au stick. Les jeux qui ont plusieurs langues suivent celle de Floppy.
 - 🔨 **Jeux PC et jeux indépendants.** Des jeux portés sur la console, avec retour à l’étagère quand tu les quittes.<br>*Déjà là :* l’étagère PortMaster et un premier jeu. *Reste :* d’autres jeux, les jeux d’aventure et les petites consoles imaginaires.
 - 🔨 **Ajouter la Dreamcast sur H700.** Intégrer le cœur libretro Nodosumi, lancer les jeux depuis l’étagère et valider sur RG34XX SP les commandes, les sauvegardes et les performances.<br>*Déjà là :* le moteur Nodosumi, l’étagère, les jeux dans leur boîtier, et une carte mémoire gardée pour chaque jeu. *Reste :* vérifier sur RG34XX SP de vrais jeux, les commandes, les sauvegardes et la fluidité.
 - 📝 **Mesurer les consoles 3D.** Essayer les consoles 3D de la fin des années 90, et ne garder que les jeux qui tournent bien.

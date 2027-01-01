@@ -390,9 +390,9 @@ Everything planned for Floppy, idea by idea, and how far along each one is. What
 it will come with the next one. There are no dates here, and the list can change along the way.
 
 <!-- roadmap:start -->
-**Updated: 31 December 2026**
+**Updated: 1 January 2027**
 
-✅ **44 done**, in the next version · 🔨 **17 in progress** · 📝 **12 to come**
+✅ **45 done**, in the next version · 🔨 **17 in progress** · 📝 **12 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 6 · 🔨 1</summary>
@@ -403,7 +403,7 @@ it will come with the next one. There are no dates here, and the list can change
 - ✅ **Updates with a way back.** If a new version does not start, the previous one comes back by itself.
 - ✅ **The moving bag.** Saves, favorites, finished games, history, play time and settings in one file, packed and unpacked from the web page.
 - ✅ **Bring over an old card.** Get favorites, history and saves from another card, without writing anything to it.
-- 🔨 **Know which save failed.** If the card refuses a save, the alarm says which game it is and why.<br>*Already there:* the alarm says which game and why, names every refused save one after the other and tells you when the card is out; a PSP game or a PC game warns before it starts if the card is full or locked, and says on the way back if a save is missing; Neo Geo games, Famicom disks and DS games also tell you when a save was left empty or cut short; an old copy no longer passes for the latest; a quick state the card refuses is kept in memory and tried again; Floppy does not shut down on the only copy of a save or of a save state. *Still to do:* preventing the loss when an emulator writes its saves itself.
+- 🔨 **Know which save failed.** If the card refuses a save, the alarm says which game it is and why.<br>*Already there:* the alarm says which game and why, names every refused save one after the other and tells you when the card is out; a PSP game or a PC game warns before it starts if the card is full or locked, and says on the way back if a save is missing; the save of a Neo Geo game in `.zip` is kept if the card is full, then written once there is room again; Neo Geo games in `.neo`, Famicom disks and DS games also tell you when a save was left empty or cut short; an old copy no longer passes for the latest; a quick state the card refuses is kept in memory and tried again; Floppy does not shut down on the only copy of a save or of a save state. *Still to do:* the same protection for Neo Geo games in `.neo`.
 
 </details>
 
@@ -465,9 +465,10 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>New consoles and new games</b> · ✅ 1 · 🔨 2 · 📝 2</summary>
+<summary><b>New consoles and new games</b> · ✅ 2 · 🔨 2 · 📝 2</summary>
 
 - ✅ **Know what your console can play.** Accepted formats and the files to add, console by console.
+- ✅ **Play Nintendo DS on a single screen.** Both screens fit on the console’s own, and L2 switches them. Without a touch screen, a stick moves an arrow and R2 touches. On a console with two sticks, some games made for the stylus, like Zelda Phantom Hourglass, play with the stick. Games with several languages follow Floppy’s.
 - 🔨 **PC games and indie games.** Games brought to the console, with a return to the shelf when you quit them.<br>*Already there:* the PortMaster shelf and a first game. *Still to do:* more games, adventure games and small fantasy consoles.
 - 🔨 **Add Dreamcast on H700.** Integrate the Nodosumi libretro core, launch games from the shelf, and validate controls, saves, and performance on RG34XX SP.<br>*Already there:* the Nodosumi core, the shelf, games in their case, and a memory card kept for each game. *Still to do:* test real games, controls, saves and performance on RG34XX SP.
 - 📝 **Measure the 3D consoles.** Try the 3D consoles of the late 90s, and keep only the games that run well.
