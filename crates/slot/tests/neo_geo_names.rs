@@ -16,10 +16,11 @@ use raster::Raster;
 use slot::app::App;
 use slot::shelf_header_faces::HeaderKey;
 use slot::shelf_list_faces::ShelfListSync;
+use slot::video_mode::{video_mode_for, write_video_mode, VideoMode};
 use slot_gfx::OUT_W;
 use slot_input::Btn;
 use slot_store::{
-    read_slot_state, scan_platform, write_slot_state, Core, Platform, Recent, ShelfView, ShotDir,
+    read_slot_state, scan_platform, write_slot_state, Core, Platform, PlayLog, Recent, ShelfView, ShotDir,
     SlotState, StateRing,
 };
 use slot_ui::i18n::{set_lang, Lang};
@@ -72,6 +73,7 @@ fn what_is_kept_for_a_game_stays_under_its_file_s_name() {
     put(root, "Labels/NEOGEO/BLAZSTAR.png", b"png");
     put(root, "Config/played.txt", b"600 1735689600 NEOGEO/BLAZSTAR\n");
     put(root, "Screenshots/NEOGEO/BLAZSTAR/20260101-120000.png", b"png");
+    write_video_mode(root, "BLAZSTAR", VideoMode::Stretch).unwrap();
     StateRing::new(root, Platform::NeoGeo, Core::Fbneo, "BLAZSTAR").write_resume(b"state").unwrap();
 
     let carts = scan_platform(root, Platform::NeoGeo).unwrap();
@@ -91,6 +93,8 @@ fn what_is_kept_for_a_game_stays_under_its_file_s_name() {
     assert_eq!(cart.label.as_deref(), Some(&*root.join("Labels/NEOGEO/BLAZSTAR.png")));
     assert!(StateRing::new(root, cart.platform, Core::Fbneo, &cart.stem).has_resume());
     assert!(ShotDir::new(root, cart.platform, &cart.stem).path("x").starts_with(root.join("Screenshots/NEOGEO/BLAZSTAR")));
+    assert_eq!(PlayLog::read(root, &[]).of(cart.platform, &cart.stem).games()[0].secs, 600);
+    assert_eq!(video_mode_for(root, &cart.stem), VideoMode::Stretch);
 
     let (mut a, _) = app_booting_at(root, CLOCK_IS_SET);
     to_shelf(&mut a, "Favorites");
