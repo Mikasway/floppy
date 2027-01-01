@@ -2702,6 +2702,7 @@ msgstr ""
 msgid "Waiting for first copy"
 msgstr ""
 
+#. template
 msgid "Last copy: {}"
 msgstr ""
 
@@ -2714,6 +2715,7 @@ msgstr ""
 msgid "Paused. It goes on from the shelf."
 msgstr ""
 
+#. template
 msgid "Partial copy. Files left out: {}"
 msgstr ""
 
@@ -2773,4 +2775,43 @@ msgstr ""
 
 #. template
 msgid "Vol. {n}"
+msgstr ""
+
+msgid "Bluetooth Headset"
+msgstr ""
+
+msgid "Bluetooth"
+msgstr ""
+
+msgid "Starting"
+msgstr ""
+
+msgid "Searching"
+msgstr ""
+
+msgid "Search for a Headset"
+msgstr ""
+
+msgid "Turn on Bluetooth to use a headset"
+msgstr ""
+
+msgid "Put your headset in pairing mode"
+msgstr ""
+
+msgid "No headset found"
+msgstr ""
+
+msgid "The headset did not connect"
+msgstr ""
+
+msgid "Bluetooth did not start"
+msgstr ""
+
+msgid "Loading State"
+msgstr ""
+
+msgid "Saving State"
+msgstr ""
+
+msgid "Link stopped: unreadable data"
 msgstr ""

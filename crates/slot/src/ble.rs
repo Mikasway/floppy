@@ -479,6 +479,7 @@ mod device {
     }
 
     fn bt(verb: &str) -> bool {
+        let _one = crate::headset::RADIO.lock().unwrap_or_else(|e| e.into_inner());
         let root = std::env::var_os("SLOT_ROOT").unwrap_or_else(|| "/mnt/sdcard".into());
         Command::new("/bin/sh")
             .arg(Path::new(&root).join("System/slotlink.sh"))

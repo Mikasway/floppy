@@ -1,5 +1,6 @@
 mod alsa;
 mod click;
+pub mod headset;
 #[cfg(feature = "host")]
 mod host;
 mod jack;
