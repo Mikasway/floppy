@@ -392,7 +392,7 @@ it will come with the next one. There are no dates here, and the list can change
 <!-- roadmap:start -->
 **Updated: 1 January 2027**
 
-✅ **45 done**, in the next version · 🔨 **17 in progress** · 📝 **12 to come**
+✅ **45 done**, in the next version · 🔨 **18 in progress** · 📝 **11 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 6 · 🔨 1</summary>
@@ -403,7 +403,7 @@ it will come with the next one. There are no dates here, and the list can change
 - ✅ **Updates with a way back.** If a new version does not start, the previous one comes back by itself.
 - ✅ **The moving bag.** Saves, favorites, finished games, history, play time and settings in one file, packed and unpacked from the web page.
 - ✅ **Bring over an old card.** Get favorites, history and saves from another card, without writing anything to it.
-- 🔨 **Know which save failed.** If the card refuses a save, the alarm says which game it is and why.<br>*Already there:* the alarm says which game and why, names every refused save one after the other and tells you when the card is out; a PSP game or a PC game warns before it starts if the card is full or locked, and says on the way back if a save is missing; the save of a Neo Geo game in `.zip` is kept if the card is full, then written once there is room again; Neo Geo games in `.neo`, Famicom disks and DS games also tell you when a save was left empty or cut short; an old copy no longer passes for the latest; a quick state the card refuses is kept in memory and tried again; Floppy does not shut down on the only copy of a save or of a save state. *Still to do:* the same protection for Neo Geo games in `.neo`.
+- 🔨 **Know which save failed.** If the card refuses a save, the alarm says which game it is and why.<br>*Already there:* the alarm says which game and why, names every refused save one after the other and tells you when the card is out; a PSP game or a PC game warns before it starts if the card is full or locked, and says on the way back if a save is missing; the save of a Neo Geo game, in `.zip` or `.neo`, is kept if the card is full, then written once there is room again; Famicom disks and DS games also tell you when a save was left empty or cut short; an old copy no longer passes for the latest; a quick state the card refuses is kept in memory and tried again; Floppy does not shut down on the only copy of a save or of a save state. *Still to do:* a test on the console with a Neo Geo game in `.neo`.
 
 </details>
 
@@ -448,7 +448,7 @@ it will come with the next one. There are no dates here, and the list can change
 - ✅ **Help when you are stuck.** A guide kept on the card first. Nothing is sent without your OK.
 - 🔨 **Play a translation without touching the game.** The translated or modified version stands next to the original, with its own saves.<br>*Already there:* cartridge consoles, DS and Neo Geo (`.neo`), with the `.bps`, `.ups` and `.ips` formats; the translated version has its own achievements. *Still to do:* a test with real DS and Neo Geo translations.
 - 🔨 **Settings ready for each game.** Demanding games start with the right settings. Your choice always comes first.<br>*Already there:* starting settings for PSP. *Still to do:* settings for each game, with a “Tuned for this game” label.
-- 🔨 **Achievements in disc games.** PlayStation first, then PSP, DS and Dreamcast.<br>*Already there:* PlayStation, DS and Dreamcast games. *Still to do:* a test in a real game with a real account, then PSP.
+- 🔨 **Achievements in disc games.** PlayStation first, then PSP, DS and Dreamcast.<br>*Already there:* PlayStation, PSP, DS and Dreamcast games. *Still to do:* a test in a real game with a real account.
 
 </details>
 
@@ -505,20 +505,20 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>The console and its accessories</b> · ✅ 3 · 🔨 2 · 📝 7</summary>
+<summary><b>The console and its accessories</b> · ✅ 3 · 🔨 3 · 📝 6</summary>
 
 - ✅ **A report for when you need help.** Download it from the web page, with no password or account name in it.
 - ✅ **Sleep that recovers.** If sleep gets stuck, the screen, sound and Wi-Fi come back by themselves.
 - ✅ **A finer kids mode.** A parent ticks the allowed games one by one, and the settings are protected.
 - 🔨 **An easier first start.** Language, time, Wi-Fi and adding games, step by step.<br>*Already there:* Wi-Fi and adding games are offered after the clock. *Still to do:* a full test on device.
 - 🔨 **Buttons and rumble for each game.** Choose the buttons and the rumble for one game or a whole console.<br>*Already there:* buttons and rumble for each game or console, put back in one press. *Still to do:* a test in the hand.
+- 🔨 **Try test versions.** For the curious, with a way back to the stable version.<br>*Already there:* a setting offers the test versions, and turning it off brings you back to the stable one, with your settings copied first. *Still to do:* publish a first test version.
 - 📝 **Reliable sleep and resume.** Close the lid, open it and carry on, checked model by model.
 - 📝 **Startup and battery.** Measure both, then start faster and last longer.
 - 📝 **Bluetooth headphones.** Connect them, find them again, and go back to the speaker when they turn off.
 - 📝 **Play on the TV.** Check picture, sound and controllers, model by model.
 - 📝 **TV mode when you plug in.** Plug in and the text grows and the sound moves to the TV. Unplug and it all comes back.
 - 📝 **Guide and map on the second screen.** On a console with two screens: the guide, the game’s map and a bookmark.
-- 📝 **Try test versions.** For the curious, with a way back to the stable version.
 
 </details>
 <!-- roadmap:end -->

@@ -397,7 +397,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 1 janvier 2027**
 
-✅ **45 faits**, dans la prochaine version · 🔨 **17 en cours** · 📝 **12 à venir**
+✅ **45 faits**, dans la prochaine version · 🔨 **18 en cours** · 📝 **11 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 6 · 🔨 1</summary>
@@ -408,7 +408,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - ✅ **Des mises à jour avec retour arrière.** Si une nouvelle version ne démarre pas, la précédente revient toute seule.
 - ✅ **Le sac de déménagement.** Sauvegardes, favoris, jeux terminés, historique, temps de jeu et réglages dans un seul fichier, à sortir et à rentrer par la page web.
 - ✅ **Reprendre une ancienne carte.** Récupérer favoris, historique et sauvegardes d’une autre carte, sans rien y écrire.
-- 🔨 **Savoir quelle sauvegarde a échoué.** Si la carte refuse une sauvegarde, l’alarme dit de quel jeu il s’agit et pourquoi.<br>*Déjà là :* l’alarme dit quel jeu et pourquoi, nomme chaque sauvegarde refusée l’une après l’autre et te dit quand la carte est retirée ; un jeu PSP ou un jeu PC prévient avant de partir si la carte est pleine ou bloquée, et dit au retour si une sauvegarde manque ; la sauvegarde d’un jeu Neo Geo en `.zip` est gardée si la carte est pleine, puis écrite dès que la place revient ; les jeux Neo Geo en `.neo`, les disquettes Famicom et les jeux DS disent aussi une sauvegarde laissée vide ou coupée ; une copie ancienne ne passe plus pour la dernière ; un état rapide que la carte refuse est gardé en mémoire et réessayé ; Floppy ne s’éteint pas sur la seule copie d’une sauvegarde ou d’un état rapide. *Reste :* la même protection pour les jeux Neo Geo en `.neo`.
+- 🔨 **Savoir quelle sauvegarde a échoué.** Si la carte refuse une sauvegarde, l’alarme dit de quel jeu il s’agit et pourquoi.<br>*Déjà là :* l’alarme dit quel jeu et pourquoi, nomme chaque sauvegarde refusée l’une après l’autre et te dit quand la carte est retirée ; un jeu PSP ou un jeu PC prévient avant de partir si la carte est pleine ou bloquée, et dit au retour si une sauvegarde manque ; la sauvegarde d’un jeu Neo Geo, en `.zip` ou en `.neo`, est gardée si la carte est pleine, puis écrite dès que la place revient ; les disquettes Famicom et les jeux DS disent aussi une sauvegarde laissée vide ou coupée ; une copie ancienne ne passe plus pour la dernière ; un état rapide que la carte refuse est gardé en mémoire et réessayé ; Floppy ne s’éteint pas sur la seule copie d’une sauvegarde ou d’un état rapide. *Reste :* un essai sur la console avec un jeu Neo Geo en `.neo`.
 
 </details>
 
@@ -453,7 +453,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - ✅ **De l’aide quand tu es bloqué.** Un guide gardé sur la carte d’abord. Rien n’est envoyé sans ton accord.
 - 🔨 **Jouer une traduction sans toucher au jeu.** La version traduite ou modifiée se pose à côté de l’original, avec ses propres sauvegardes.<br>*Déjà là :* les consoles à cartouche, la DS et la Neo Geo (`.neo`), avec les formats `.bps`, `.ups` et `.ips` ; la version traduite a ses propres succès. *Reste :* un essai avec de vraies traductions DS et Neo Geo.
 - 🔨 **Des réglages prêts pour chaque jeu.** Les jeux exigeants démarrent avec les bons réglages. Ton choix passe toujours avant.<br>*Déjà là :* des réglages de départ pour la PSP. *Reste :* des réglages par jeu, avec la mention « Réglé pour ce jeu ».
-- 🔨 **Des succès sur les jeux en disque.** La PlayStation d’abord, puis la PSP, la DS et la Dreamcast.<br>*Déjà là :* les jeux PlayStation, DS et Dreamcast. *Reste :* un essai en jeu avec un vrai compte, puis la PSP.
+- 🔨 **Des succès sur les jeux en disque.** La PlayStation d’abord, puis la PSP, la DS et la Dreamcast.<br>*Déjà là :* les jeux PlayStation, PSP, DS et Dreamcast. *Reste :* un essai en jeu avec un vrai compte.
 
 </details>
 
@@ -510,20 +510,20 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>La console et ses accessoires</b> · ✅ 3 · 🔨 2 · 📝 7</summary>
+<summary><b>La console et ses accessoires</b> · ✅ 3 · 🔨 3 · 📝 6</summary>
 
 - ✅ **Un rapport pour demander de l’aide.** Il se télécharge depuis la page web, sans mot de passe ni nom de compte.
 - ✅ **Une veille qui se rattrape.** Si la veille se bloque, l’écran, le son et le Wi-Fi reviennent tout seuls.
 - ✅ **Un mode enfant plus précis.** Le parent coche les jeux autorisés un par un, et les réglages sont protégés.
 - 🔨 **Un premier démarrage plus simple.** Langue, heure, Wi-Fi et ajout de jeux, étape par étape.<br>*Déjà là :* le Wi-Fi et l’ajout de jeux sont proposés après l’heure. *Reste :* l’essai complet sur console.
 - 🔨 **Boutons et vibrations par jeu.** Choisir les boutons et les vibrations pour un jeu ou pour toute une console.<br>*Déjà là :* les boutons et les vibrations par jeu ou par console, avec retour en un appui. *Reste :* un essai manette en main.
+- 🔨 **Essayer les versions de test.** Pour les curieux, avec un retour possible à la version stable.<br>*Déjà là :* un réglage propose les versions d’essai, et l’éteindre ramène à la version stable, tes réglages copiés avant. *Reste :* publier une première version d’essai.
 - 📝 **Veille et reprise sûres.** Fermer le capot, rouvrir et reprendre, vérifié modèle par modèle.
 - 📝 **Démarrage et batterie.** Mesurer les deux, puis allumer plus vite et tenir plus longtemps.
 - 📝 **Un casque Bluetooth.** Le connecter, le retrouver, et revenir au haut-parleur quand il s’éteint.
 - 📝 **Jouer sur la télé.** Vérifier l’image, le son et les manettes, modèle par modèle.
 - 📝 **Le mode télé à la prise.** Au branchement, le texte grossit et le son passe sur la télé. Au débranchement, tout revient.
 - 📝 **Guide et carte sur le second écran.** Sur une console à deux écrans : le guide, la carte du jeu et un marque-page.
-- 📝 **Essayer les versions de test.** Pour les curieux, avec un retour possible à la version stable.
 
 </details>
 <!-- roadmap:end -->
