@@ -109,7 +109,7 @@ pub fn layout(canvas_w: f32, platform: Platform) -> Layout {
         | Platform::Psp
         | Platform::Md
         | Platform::Sms
-        | Platform::Gg | Platform::NeoGeo | Platform::Port => {
+        | Platform::Gg | Platform::NeoGeo | Platform::Port | Platform::Tic80 => {
             // Drawn at the narrow screens' size everywhere: a Super Nintendo cart is wider than
             // a GBA one, and at full size it pushes the studio's rows off the screen.
             let (cw, ch) = match platform {
@@ -127,6 +127,7 @@ pub fn layout(canvas_w: f32, platform: Platform) -> Layout {
         Platform::Gba
         | Platform::Gbav
         | Platform::Port
+        | Platform::Tic80
         | Platform::Ps1
         | Platform::Dc
         | Platform::Snes
@@ -153,7 +154,7 @@ pub fn layout(canvas_w: f32, platform: Platform) -> Layout {
                 .map_or(0.5, |m| m.label().2 as f32 / m.size().0 as f32)
         }
         Platform::Psp => slot_ui::UMD_LABEL_W as f32 / slot_ui::UMD_W as f32,
-        Platform::Port => slot_ui::CASE_WELL.2 as f32 / slot_ui::CASE_W as f32,
+        Platform::Port | Platform::Tic80 => slot_ui::CASE_WELL.2 as f32 / slot_ui::CASE_W as f32,
     };
     let printer = w * sticker + 2.0 * (SLIP_PAD + PRINTER_LIP);
     let margin = ((canvas_w - wide - printer) / 3.0).floor().max(EDGE);

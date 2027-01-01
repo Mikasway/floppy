@@ -49,9 +49,9 @@ const COVERAGE_SIZE: usize = 0x40000;
 
 /// RetroAchievements console IDs Floppy evaluates: Mega Drive 1, Super Nintendo 3, Game Boy 4,
 /// GBA 5, Game Boy Color 6, NES 7, Master System 11, PlayStation 12, Game Gear 15,
-/// Nintendo DS 18, Arcade 27 (Neo Geo), Dreamcast 40, and PSP 41.
+/// Nintendo DS 18, Arcade 27 (Neo Geo), Dreamcast 40, PSP 41, and TIC-80 65.
 pub fn supported_console(console: u32) -> bool {
-    matches!(console, 1 | 3..=7 | 11 | 12 | 15 | 18 | 27 | 40 | 41)
+    matches!(console, 1 | 3..=7 | 11 | 12 | 15 | 18 | 27 | 40 | 41 | 65)
 }
 
 /// Whether a ROM run as `rom` can play `game`'s set: the same console, or a
