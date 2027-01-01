@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use slot_gfx::Draw;
 use slot_input::{Action, Btn};
 use slot_store::{
-    clean_label, make_collection, put_in_collection, read_collections, Collection, NotMade, Platform, KID_GAMES,
+    make_collection, put_in_collection, read_collections, Collection, NotMade, Platform, KID_GAMES,
     KID_SHELF_ALL, KID_SHELF_PICKED,
 };
 use slot_ui::QuickRow;
@@ -92,7 +92,7 @@ impl App {
 
     pub(super) fn open_game_ticks(&mut self, of: Option<String>) {
         let mut games: Vec<(String, Platform, String)> =
-            self.carts().map(|c| (clean_label(&c.stem), c.platform, c.stem.clone())).collect();
+            self.carts().map(|c| (slot_ui::label_text(c), c.platform, c.stem.clone())).collect();
         if games.is_empty() {
             return self.refuse();
         }

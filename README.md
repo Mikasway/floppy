@@ -399,7 +399,8 @@ nouvelles consoles, les menus et la synchronisation. Il s’appuie aussi sur le 
   [PCSX ReARMed](https://github.com/libretro/pcsx_rearmed),
   [DSperate](https://github.com/beebono/DSperate) (Nintendo DS, compilé pour le H700),
   [melonDS](https://github.com/libretro/melonDS),
-  [Nodosumi](https://github.com/cloudwithax/nodosumi) v1.4.0 (Dreamcast, issu de Redream),
+  [Nodosumi](https://github.com/cloudwithax/nodosumi) v1.4.0 (Dreamcast, issu de Redream,
+  compilé pour le H700 avec les correctifs de `cores/nodosumi`),
   [PPSSPP](https://github.com/hrydgard/ppsspp) v1.20.4 (compilé pour le H700, avec les correctifs de
   `cores/ppsspp` : le cœur libretro et le PPSSPP autonome).
 - Images : la [LaunchBox Games Database](https://gamesdb.launchbox-app.com) (photos de cartouches,

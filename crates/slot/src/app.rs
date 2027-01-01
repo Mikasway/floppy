@@ -2203,7 +2203,7 @@ impl App {
         if self.shelf().index == before || self.in_list() {
             return;
         }
-        let Some(letter) = self.selected_stem().map(slot_store::initial) else {
+        let Some(letter) = self.selected_cart().map(|c| slot_store::initial(c.name())) else {
             return;
         };
         if self.slot_letter != Some(letter) {
@@ -11447,7 +11447,8 @@ impl App {
                 alpha: 1.0,
             }),
             None => {
-                let c = slot_ui::label_colour(&slot_ui::clean_label(stem));
+                let title = self.shelf().find(stem).map(|(cart, _)| slot_ui::label_text(cart));
+                let c = slot_ui::label_colour(&title.unwrap_or_else(|| slot_ui::clean_label(stem)));
                 let colour = [
                     c[0] as f32 / 255.0,
                     c[1] as f32 / 255.0,
@@ -15962,7 +15963,8 @@ impl App {
                 ],
                 Some(scene) => vec![
                     "Applying Labels".into(),
-                    slot_ui::clean_label(&scene.cart.stem),
+                    self.fetch_cart(scene.cart.platform, &scene.cart.stem)
+                        .map_or_else(|| slot_ui::clean_label(&scene.cart.stem), |cart| slot_ui::label_text(&cart)),
                     format!("{} of {}", scene.number, run.total.max(scene.number)),
                 ],
                 None if run.stopping => vec!["Stopping".into()],

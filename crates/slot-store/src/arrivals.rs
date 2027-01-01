@@ -54,7 +54,7 @@ impl Arrivals {
         if new.is_empty() {
             return Arrivals { games, unread: false };
         }
-        new.sort_by_cached_key(|c| (sort_key(&c.stem), c.platform as u8));
+        new.sort_by_cached_key(|c| (sort_key(c.name()), c.platform as u8));
         let at = (!starts).then_some(now);
         let come = |c: &Cart| Arrival { game: Recent { platform: c.platform, stem: c.stem.clone() }, at };
         let games: Vec<Arrival> = new.into_iter().map(come).chain(games).collect();

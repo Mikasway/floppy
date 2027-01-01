@@ -1,7 +1,8 @@
-System/nodosumi_libretro.so (Dreamcast) is Nodosumi 1.4.0, shipped as its authors built it for the
-H700: https://github.com/cloudwithax/nodosumi/releases/tag/v1.4.0
-Its whole source, dependencies included, is at https://github.com/cloudwithax/nodosumi at commit
-70c5be7b (tag v1.4.0).
+System/nodosumi_libretro.so (Dreamcast) is Nodosumi 1.4.0 with the patches of cores/nodosumi/patches,
+built for the H700 by cores/nodosumi/build.sh of https://github.com/Mikasway/floppy.
+Its whole source, dependencies included and patches applied, is next to this file on the card, in
+nodosumi-COMMIT.tar.gz, and the recipe is in nodosumi-patches.tar.gz. It comes from
+https://github.com/cloudwithax/nodosumi at commit 70c5be7b (tag v1.4.0).
 
 Copyright (C) 2026 the Nodosumi contributors.
 Copyright (C) Anthony Pesch and the Redream contributors.

@@ -8,6 +8,7 @@ import type { Mine } from '@/lib/library/match'
 import { makePlan, type Gift, type Plan } from '@/lib/library/plan'
 import { readFolder } from '@/lib/library/read'
 import { emptyTally, sendGifts, type Halt, type Tally } from '@/lib/library/send'
+import { fileStem } from '@/lib/names'
 import { toast } from '@/lib/toast'
 
 /** The way of a library to the console: read here, looked at, then sent game by game. */
@@ -46,7 +47,7 @@ export function useLibraryImport() {
         const list = await libraryGames(tag).catch((e: unknown) => { throw refusalOf(e) ? e : new Error('console') })
         if (!list) continue
         names.set(tag, list.displayName)
-        for (const { id, rom, displayName, hasArt, hasAbout } of list.games) games.push({ tag, id, rom, name: displayName, hasArt, hasAbout })
+        for (const { id, rom, hasArt, hasAbout } of list.games) games.push({ tag, id, rom, name: fileStem(rom), hasArt, hasAbout })
       }
       const made = await makePlan(offers, games, names, files, leftLists)
       // The page was left while the folder was read: nothing is asked behind the user's back.
