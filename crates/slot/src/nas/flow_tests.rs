@@ -9,6 +9,8 @@ enum Act {
     Take,
     /// Takes the whole body, then answers this late.
     Late(Duration),
+    /// Takes the body, then answers this.
+    Say(&'static str),
     /// Never answers.
     Mute,
 }
@@ -54,13 +56,16 @@ impl Nas {
                     if io::copy(&mut (&mut reader).take(length), &mut io::sink()).ok() != Some(length) {
                         return;
                     }
+                    let mut reply = "201 Created";
                     match act {
                         Act::Take => {}
+                        Act::Say(words) => reply = words,
                         Act::Late(wait) => std::thread::sleep(wait),
                         Act::Mute => return std::thread::sleep(Duration::from_secs(60)),
                     }
-                    let _ = reader.get_mut().write_all(
-                        b"HTTP/1.1 201 Created\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    let _ = write!(
+                        reader.get_mut(),
+                        "HTTP/1.1 {reply}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                     );
                 });
             }
@@ -143,6 +148,34 @@ fn a_copy_stopped_by_a_game_goes_on_the_same_day_without_sending_twice() {
     let first = format!("PUT /dav/Floppy/{}/", today());
     assert_eq!(nas.sent(&first), 3, "a once, b twice");
     assert_eq!(nas.sent("GB/a.sav"), 1, "a is not sent again");
+}
+
+/// Apache sends a folder it already has, asked for without its last slash, to the same with it.
+#[test]
+fn a_second_copy_reaches_a_nas_that_redirects_known_folders() {
+    let known = Mutex::new(BTreeSet::new());
+    let nas = Nas::new(move |line| {
+        let Some(path) = line
+            .strip_prefix("MKCOL ")
+            .and_then(|l| l.split(' ').next())
+        else {
+            return Act::Take;
+        };
+        if lock(&known).insert(path.trim_end_matches('/').to_owned()) {
+            Act::Take
+        } else if path.ends_with('/') {
+            Act::Say("405 Method Not Allowed")
+        } else {
+            Act::Say("301 Moved Permanently")
+        }
+    });
+    nas.save("a.sav", b"first");
+    nas.run();
+    assert_eq!(nas.said()["lastGood"], today());
+    nas.save("a.sav", b"second");
+    run(nas.root.path(), true, &AtomicBool::new(false));
+    assert_eq!(nas.said()["error"], Value::Null);
+    assert_eq!(nas.sent("PUT "), 2);
 }
 
 #[test]

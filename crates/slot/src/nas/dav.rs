@@ -272,7 +272,9 @@ impl Dav {
         existing_ok: bool,
         stopped: &dyn Fn() -> bool,
     ) -> Result<(), Fault> {
-        match self.send("MKCOL", path, None, Vec::new(), PATIENCE, stopped)? {
+        // Without its last slash, Apache redirects a folder it already has.
+        let path = format!("{path}/");
+        match self.send("MKCOL", &path, None, Vec::new(), PATIENCE, stopped)? {
             201 => Ok(()),
             405 if existing_ok => Ok(()),
             _ => Err(Fault::Refused),
