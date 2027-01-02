@@ -808,17 +808,18 @@ fn a_damaged_playlist_does_not_have_the_others_read_over_and_over() {
     let mut files: Vec<(&str, &[u8])> = names.iter().map(|n| (&n[..], &b"gone.chd\n"[..])).collect();
     files.push(("Games/SNES/Good.sfc", b"rom"));
     let card = card(&files);
-    let opened = Cell::new(0);
-    let began = std::time::Instant::now();
+    // Counted, not timed: how long a question takes is the machine's affair.
+    let (asked, opened) = (Cell::new(0), Cell::new(0));
     let said = told(broken(card.path(), &|ask, path| {
+        asked.set(asked.get() + 1);
         opened.set(opened.get() + usize::from(ask == Ask::Open));
         // At once: read over and over, they would take hours.
         assert!(opened.get() <= 5 * MANY + 10);
+        assert!(asked.get() <= 22 * MANY + 100);
         ask == Ask::Read && path.ends_with("00000.m3u")
     }));
-    println!("10 000 playlists: {:?}, {} opened", began.elapsed(), opened.get());
+    println!("10 000 playlists: {} questions, {} opened", asked.get(), opened.get());
     assert_eq!(said, ["Missing games/ps1/gone.chd x9999", "Unreadable games/ps1/00000.m3u x1"]);
-    assert!(began.elapsed().as_secs() < 60);
 }
 
 /// A name is one file however it is written, and only so many are kept.

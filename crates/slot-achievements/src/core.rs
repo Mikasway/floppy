@@ -197,6 +197,9 @@ impl RetroCore for Tracked {
     fn set_cheats(&mut self, codes: &[String]) {
         self.core.set_cheats(codes);
     }
+    fn option_cheats(&self) -> Vec<(String, String, Vec<String>)> {
+        self.core.option_cheats()
+    }
     fn takes_xy(&self) -> bool {
         self.core.takes_xy()
     }
