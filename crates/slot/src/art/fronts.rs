@@ -13,6 +13,8 @@ use super::{blocked, covers, floppy_set, front_fetch, front_list, front_make, ma
 use crate::update::UpdateFail;
 
 type Fetch<'a> = &'a dyn Fn(&str) -> Result<Vec<u8>, UpdateFail>;
+/// A picture, and the name of its file at libretro's.
+type Named = (Vec<u8>, String);
 
 /// Names tried for one game: its own, then the same game of other regions.
 pub(super) const TRIES: usize = 4;
@@ -50,15 +52,15 @@ pub struct Pass {
     left: bool,
 }
 
-/// What a game's card says: None without a card, and the front it names when there is one to be had.
-/// Err only when the network went away.
+/// What a game's card says: None without a card, and the front it names, with the name of its file at
+/// libretro's, when there is one to be had. Err only when the network went away.
 pub(super) fn carded(
     root: &Path,
     cart: &Cart,
     left: &mut bool,
     ask: Fetch,
     pin: Fetch,
-) -> Result<Option<Option<Vec<u8>>>, UpdateFail> {
+) -> Result<Option<Option<Named>>, UpdateFail> {
     let Some(cards) = front_list::cards(root, cart.platform, ask) else {
         return Ok(None);
     };
@@ -75,7 +77,7 @@ pub(super) fn carded(
     if let Some(png) = &front {
         source::note(root, png, Source::Libretro, picture.region.as_deref());
     }
-    Ok(Some(front))
+    Ok(Some(front.map(|png| (png, picture.file.clone()))))
 }
 
 /// The front its card names, else the set's, else, for a game without a card only, libretro's of the
@@ -91,7 +93,7 @@ pub fn fetch(
         return Ok(false);
     }
     let card = carded(root, cart, &mut pass.left, ask, pin)?;
-    if let Some(Some(png)) = &card {
+    if let Some(Some((png, _))) = &card {
         return save(root, cart, png);
     }
     if let Some(png) =

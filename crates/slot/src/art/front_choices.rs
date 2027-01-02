@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use slot_store::{box_front, cover_names, listing, Cart, Platform, BOXES_DIR, BOX_ENDINGS};
+use slot_store::{box_front, cover_names, libretro_name, listing, Cart, Platform, BOXES_DIR, BOX_ENDINGS};
 use slot_ui::house_label::{glance, looks_same};
 
 use super::source::{self, Source};
@@ -144,8 +144,8 @@ pub fn follow(root: &Path, platform: Platform, stem: &str, to: &str) {
 }
 
 /// [`on_card`], then the front the game's card names and what the servers have under its name, but
-/// for libretro when the card gave none. One that does not answer does not keep the others from
-/// being offered. `pin` downloads what a card names.
+/// for libretro when the card gave none, and never the file the card's comes from. One that does not
+/// answer does not keep the others from being offered. `pin` downloads what a card names.
 pub fn with_servers(
     root: &Path,
     cart: &Cart,
@@ -162,7 +162,13 @@ pub fn with_servers(
         true => covers::names(root, cart.platform, ask).unwrap_or_default(),
         false => Vec::new(),
     };
+    let (given, file) = card.flatten().unzip();
+    let same_file = |name: &str| {
+        let name = format!("{}.png", libretro_name(name)).to_lowercase();
+        file.as_ref().is_some_and(|file| libretro_name(file).to_lowercase() == name)
+    };
     let others = cover_names(&cart.stem, &names).into_iter().take(fronts::TRIES);
+    let others = others.filter(|name| !same_file(name));
     let others = others.filter_map(|name| covers::named(root, cart.platform, name, ask).ok()?);
     let dir = root.join(make::STUDIO_CACHE);
     let _ = std::fs::create_dir_all(&dir);
@@ -170,7 +176,7 @@ pub fn with_servers(
         let file = dir.join(format!("front-{at}.png"));
         make::write_replacing(&file, &png).is_ok().then_some(file)
     };
-    let found = card.flatten().into_iter().chain(set).chain(others).enumerate().filter_map(save).collect();
+    let found = given.into_iter().chain(set).chain(others).enumerate().filter_map(save).collect();
     listed(root, cart, Some(found))
 }
 
@@ -319,6 +325,29 @@ mod tests {
             assert_eq!(held(&offered), expected);
             assert!(offered.iter().all(|f| f.name == "French"));
         }
+    }
+
+    /// What the card trims no longer looks like the whole file it comes from.
+    #[test]
+    fn the_file_the_card_names_is_not_offered_again_whole() {
+        let (whole, american) = (png_of((60, 60)), png_of((90, 60)));
+        let mut card = good("alundra (france).png", &whole, (60, 60), (30, 60));
+        card["crop"] = json!([0, 0, 30, 60]);
+        let ask = |url: &str| match url.rsplit('/').next().unwrap() {
+            "PS1.json" if url.contains("fronts/") => Ok(cards(json!({"Alundra (France)": card}))),
+            ".index" => Ok(b"Alundra (France).png\nAlundra (USA).png\n".to_vec()),
+            "Alundra%20%28France%29.png" => Ok(whole.clone()),
+            "Alundra%20%28USA%29.png" => Ok(american.clone()),
+            _ => Err(UpdateFail::Download),
+        };
+        let offered = |pin: &dyn Fn(&str) -> Result<Vec<u8>, UpdateFail>| {
+            let _alone = floppy_set::alone_with_the_set();
+            let d = tempfile::tempdir().unwrap();
+            held(&with_servers(d.path(), &game(d.path()), &ask, pin))
+        };
+        let given = offered(&|_| Ok(whole.clone()));
+        assert!(given.len() == 2 && given[0] != whole && given[1] == american, "{}", given.len());
+        assert_eq!(offered(&|_| Err(UpdateFail::Offline)), [whole.clone(), american.clone()]);
     }
 
     #[test]
