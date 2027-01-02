@@ -44,7 +44,8 @@ struct Skin {
     /// The open case's rim.
     tray: [u8; 3],
     format: &'static str,
-    spine_name: Option<&'static str>,
+    /// The console's own lettering, as on its boxes, read from bottom to top: a grey PNG, white is ink.
+    spine_name: Option<&'static [u8]>,
     matte_spine: bool,
 }
 
@@ -67,7 +68,7 @@ const PS1: Skin = Skin {
     ridge: [44, 44, 50],
     tray: [18, 18, 20],
     format: "PLAYSTATION",
-    spine_name: Some("PlayStation"),
+    spine_name: Some(include_bytes!("../../../assets/case_names/ps1.png")),
     matte_spine: true,
 };
 const DC: Skin = Skin {
@@ -77,7 +78,7 @@ const DC: Skin = Skin {
     ridge: [70, 138, 214],
     tray: [28, 92, 176],
     format: "DREAMCAST",
-    spine_name: Some("Dreamcast"),
+    spine_name: Some(include_bytes!("../../../assets/case_names/dc.png")),
     matte_spine: false,
 };
 
@@ -313,57 +314,23 @@ fn empty_case(skin: &'static Skin) -> &'static CartFace {
             rect(&mut face, (4, y, 10, 1), skin.ridge);
         }
         if let Some(name) = skin.spine_name {
-            spine_name(&mut face, skin, name);
+            spine_name(&mut face, skin.spine, name);
         }
         rect(&mut face, (SLEEVE_X, SLEEVE_Y, SLEEVE, SLEEVE), SLEEVE_INK);
         face
     })
 }
 
-/// What is moulded into the left edge, read from bottom to top.
-fn spine_name(face: &mut CartFace, skin: &Skin, name: &str) {
-    let Some(font) = text::plain_font() else {
+/// The console's name on the left edge, halfway up, in a gap of the ridges.
+fn spine_name(face: &mut CartFace, spine: [u8; 3], name: &[u8]) {
+    let Some((ink, w, h)) = crate::art::decode_png_bytes(name) else {
         return;
     };
-    let px = 13.0;
-    let name_width = text::line_width(font, name, px, 0.0);
-    let panel_height = name_width.ceil() as u32 + 12;
-    let panel_top = (CASE_H - panel_height) / 2;
-    rect(face, (3, panel_top, HINGE - 5, panel_height), skin.spine);
-
-    let mut pen = (CASE_H as f32 - name_width) / 2.0;
-    let shadow = skin.spine.map(|c| c / 3);
-    let shine = skin.ridge.map(|c| c.saturating_add(16));
-    let mut ink = Vec::new();
-    for ch in name.chars() {
-        let (glyph, cover) = font.rasterize(ch, px);
-        for (i, &cover) in cover.iter().enumerate().filter(|(_, cover)| **cover != 0) {
-            let x = i as i32 / glyph.width as i32 - glyph.height as i32 - glyph.ymin;
-            let y = CASE_H as i32 - 1 - pen.round() as i32 - glyph.xmin
-                - (i % glyph.width) as i32;
-            if (3..CASE_H as i32 - 4).contains(&y) {
-                ink.push((x, y as u32, cover as f32 / 255.0));
-            }
-        }
-        pen += glyph.advance_width;
-    }
-    let across = || ink.iter().map(|(x, _, _)| *x);
-    let (Some(left), Some(right)) = (across().min(), across().max()) else {
-        return;
-    };
-    // Centre the ink and its one-pixel highlight between the spine's outer edges.
-    let shift = (HINGE as i32 - (left + right + 1)).div_euclid(2);
-    let pixels = || {
-        ink.iter()
-            .map(|&(x, y, cover)| (x + shift, y, cover))
-            .filter(|(x, _, _)| (2..HINGE as i32 - 1).contains(x))
-    };
-    let down = u32::from(!skin.matte_spine);
-    for (x, y, cover) in pixels() {
-        over(face, x as u32 + 1, y + down, shine, cover);
-    }
-    for (x, y, cover) in pixels() {
-        over(face, x as u32, y, shadow, cover);
+    // The spine is 14 wide, from x = 2.
+    let (left, top) = (2 + (14 - w) / 2, (CASE_H - h) / 2);
+    rect(face, (2, top - 7, 14, h + 14), spine);
+    for (i, px) in (0..).zip(ink.chunks_exact(4)) {
+        over(face, left + i % w, top + i / w, WHITE, px[0] as f32 / 255.0);
     }
 }
 

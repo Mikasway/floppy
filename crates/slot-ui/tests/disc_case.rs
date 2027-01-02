@@ -132,3 +132,18 @@ fn the_disc_in_the_case_wears_its_own_picture() {
         assert!(b > 150 && r < 90, "at {x},{y}: {:?}", at(&inside, x, y));
     }
 }
+
+/// Each console's name is read in white on its spine, halfway up and clear of the edges.
+#[test]
+fn the_console_is_named_in_white_on_its_spine() {
+    for (platform, height) in [(Platform::Ps1, 57), (Platform::Dc, 59)] {
+        let face = case_face(&game(platform), None);
+        let white = |x: u32, y: u32| at(&face, x, y).iter().all(|c| *c > 150);
+        let rows: Vec<u32> = (10..face.h - 10).filter(|y| (3..15).any(|x| white(x, *y))).collect();
+        assert!(!rows.is_empty(), "{platform:?}: no name");
+        let (top, bottom) = (rows[0], rows[rows.len() - 1]);
+        assert!((bottom - top + 1).abs_diff(height) <= 2, "{platform:?}: {top}..{bottom}");
+        assert!((top + bottom).abs_diff(face.h - 1) <= 2, "{platform:?}: not halfway up");
+        assert!((top..=bottom).all(|y| !white(2, y)), "{platform:?}: touches the edge");
+    }
+}
