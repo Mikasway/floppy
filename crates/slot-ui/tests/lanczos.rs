@@ -80,7 +80,7 @@ fn a_ramp_stays_monotonic() {
 }
 
 #[test]
-fn only_the_playstation_disc_takes_lanczos() {
+fn every_label_takes_lanczos_but_a_psp_title_screen() {
     let d = tempfile::tempdir().unwrap();
     let path = d.path().join("label.png");
     let src = ramp(320, 240);
@@ -90,13 +90,23 @@ fn only_the_playstation_disc_takes_lanczos() {
         label_art_from(&cart(Platform::Ps1, &path), &path, w, h),
         cover_lanczos(&src, 320, 240, w, h)
     );
-    for platform in [Platform::Gba, Platform::Snes, Platform::Psp] {
+    for platform in [Platform::Gba, Platform::Snes] {
         assert_eq!(
             label_art_from(&cart(platform, &path), &path, w, h),
-            cover(&path, w, h),
+            cover_lanczos(&src, 320, 240, w, h),
+            "{platform:?}"
+        );
+        // A picture smaller than its label has nothing to shrink: filled as before.
+        assert_eq!(
+            label_art_from(&cart(platform, &path), &path, 400, 300),
+            cover(&path, 400, 300),
             "{platform:?}"
         );
     }
+    assert_eq!(
+        label_art_from(&cart(Platform::Psp, &path), &path, w, h),
+        cover(&path, w, h)
+    );
     // The block average is untouched: a 2x2 block of 0, 0, 255, 255 still gives 128.
     let tiny = [[0u8, 0, 0, 255], [255, 255, 255, 255]].concat().repeat(2);
     let tiny_path = d.path().join("tiny.png");

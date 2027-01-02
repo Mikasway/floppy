@@ -262,27 +262,35 @@ fn old_cache(root: &Path, cart: &Cart, rgb: [u8; 3]) -> std::path::PathBuf {
 }
 
 #[test]
-fn a_current_old_cache_is_converted_without_decoding_the_label() {
+fn an_old_raw_cache_is_block_averaged_and_drawn_again() {
     let d = tempfile::tempdir().unwrap();
     let cart = cart_with_label(d.path(), [200, 10, 10]);
     let old = old_cache(d.path(), &cart, [10, 10, 200]);
-    let art = label_art(d.path(), &cart).unwrap();
-    assert_eq!(
-        &art[..4],
-        &[10, 10, 200, 255],
-        "the label was decoded instead of converted"
-    );
+    assert_eq!(&label_art(d.path(), &cart).unwrap()[..3], &[200, 10, 10]);
     assert!(!old.exists(), "the old cache was left behind");
-    assert_eq!(label_art(d.path(), &cart), Some(art));
 }
 
+/// Every cartridge's label was block-averaged before, on the form the player chose too.
 #[test]
-fn an_out_of_date_old_cache_is_not_converted() {
-    let d = tempfile::tempdir().unwrap();
-    let cart = cart_with_label(d.path(), [200, 10, 10]);
-    old_cache(d.path(), &cart, [10, 10, 200]);
-    label_png(cart.label.as_ref().unwrap(), 600, 330, [10, 200, 10]);
-    assert_eq!(&label_art(d.path(), &cart).unwrap()[..3], &[10, 200, 10]);
+fn a_cartridge_label_cached_block_averaged_is_redrawn_once_and_the_picture_stays() {
+    for platform in Platform::ALL {
+        if slot_ui::in_case(platform) || slot_ui::disc_case(platform) || platform == Platform::Psp {
+            continue;
+        }
+        let d = tempfile::tempdir().unwrap();
+        let mut cart = cart_with_label(d.path(), [30, 60, 200]);
+        cart.platform = platform;
+        let label = cart.label.clone().unwrap();
+        let picture = std::fs::read(&label).unwrap();
+        let old = d.path().join("Cache/Labels").join(platform.dir_name()).join("Emerald.lz4");
+        std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+        std::fs::write(&old, block_averaged_cache(&cart, [1, 2, 3])).unwrap();
+        assert_eq!(stale(d.path(), [&cart].into_iter()).len(), 1, "{platform:?}: not made again at boot");
+        assert_eq!(&label_art(d.path(), &cart).unwrap()[..3], &[30, 60, 200], "{platform:?}");
+        assert!(cache_path(d.path(), &cart).exists() && !old.exists(), "{platform:?}");
+        assert!(stale(d.path(), [&cart].into_iter()).is_empty(), "{platform:?}: made again at each boot");
+        assert_eq!(std::fs::read(&label).unwrap(), picture, "{platform:?}: the player's picture changed");
+    }
 }
 
 #[test]

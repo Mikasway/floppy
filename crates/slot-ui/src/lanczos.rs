@@ -1,5 +1,5 @@
-//! Lanczos3 resampling, for the PlayStation disc's label photo: the same crop as
-//! `art::cover_rgba`, but sharper than its block average.
+//! Lanczos3 resampling, for the label pictures: the same crop as `art::cover_rgba`, but sharper
+//! than its block average.
 
 use std::f32::consts::PI;
 
@@ -53,6 +53,27 @@ pub fn cover_lanczos(src: &[u8], sw: u32, sh: u32, w: u32, h: u32) -> Option<Vec
     let ox = (sw as f32 - w as f32 / scale) / 2.0;
     let oy = (sh as f32 - h as f32 / scale) / 2.0;
     lanczos_rect(src, sw, sh, (ox, oy), scale, w, h)
+}
+
+/// A cartridge's label picture at its sticker's size, cropped like `art::cover_rgba_at`. One smaller
+/// than its sticker is filled as it always was: there is nothing to shrink.
+pub(crate) fn label_rgba_at(src: &[u8], sw: u32, sh: u32, w: u32, h: u32, top: f32) -> Option<Vec<u8>> {
+    if sw == 0 || sh == 0 {
+        return None;
+    }
+    let scale = (w as f32 / sw as f32).max(h as f32 / sh as f32);
+    if scale >= 1.0 {
+        return crate::art::cover_rgba_at(src, sw, sh, w, h, top);
+    }
+    let ox = (sw as f32 - w as f32 / scale) / 2.0;
+    let oy = (sh as f32 - h as f32 / scale) * top;
+    lanczos_rect(src, sw, sh, (ox, oy), scale, w, h)
+}
+
+/// `label_rgba_at` of a picture file, centred.
+pub fn label_cover(path: &std::path::Path, w: u32, h: u32) -> Option<Vec<u8>> {
+    let (src, sw, sh) = crate::art::decode(path)?;
+    label_rgba_at(&src, sw, sh, w, h, 0.5)
 }
 
 /// `src` (RGBA, `sw`x`sh`) read from `(ox, oy)` (source pixels) at `scale`, into `w`x`h`;
