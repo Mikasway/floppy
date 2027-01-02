@@ -436,7 +436,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - ✅ **Gérer tes jeux depuis le téléphone.** Donner un statut, mettre en favori ou ranger dans une collection plusieurs jeux à la fois depuis la page web.
 - ✅ **Importer une bibliothèque existante.** Reprendre les images et les descriptions préparées pour une autre interface.
 - 🔨 **Synchroniser tes choix.** Tes listes et tes notes te suivent d’une console à l’autre.<br>*Déjà là :* les favoris, les jeux terminés, les notes, les statuts, les jeux masqués et le temps de jeu. *Reste :* un essai entre deux consoles.
-- 🔨 **Sauvegarder sur un ordinateur.** Tes parties copiées automatiquement vers un ordinateur ou un disque de la maison.<br>*Déjà là :* la copie vers un disque réseau WebDAV, à régler dans Gamebit, essayée sur un ordinateur avec trois vrais logiciels de serveur. *Reste :* un essai depuis la console.
+- 🔨 **Sauvegarder sur un ordinateur.** Tes parties copiées automatiquement vers un ordinateur ou un disque de la maison.<br>*Déjà là :* la copie vers un disque réseau WebDAV, à régler dans Gamebit, essayée depuis la console vers un serveur d’essai sur un ordinateur : 139 fichiers copiés, tous identiques, et la copie a repris toute seule après une pause. *Reste :* un essai avec un vrai disque réseau du commerce.
 
 </details>
 
@@ -451,7 +451,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - ✅ **Des boutons réactifs sans ralentir.** Floppy réduit de lui-même le réglage de réactivité si un jeu n’arrive plus à suivre.
 - ✅ **Un rembobinage plus léger.** Revenir en arrière sans ralentir le jeu. S’il est trop lourd, Floppy le dit.
 - ✅ **De l’aide quand tu es bloqué.** Un guide gardé sur la carte d’abord. Rien n’est envoyé sans ton accord.
-- 🔨 **Jouer une traduction sans toucher au jeu.** La version traduite ou modifiée se pose à côté de l’original, avec ses propres sauvegardes.<br>*Déjà là :* les consoles à cartouche, la DS et la Neo Geo (`.neo`), avec les formats `.bps`, `.ups` et `.ips` ; la version traduite a ses propres succès. *Reste :* un essai avec de vraies traductions DS et Neo Geo.
+- 🔨 **Jouer une traduction sans toucher au jeu.** La version traduite ou modifiée se pose à côté de l’original, avec ses propres sauvegardes.<br>*Déjà là :* les consoles à cartouche, la DS et la Neo Geo (`.neo`), avec les formats `.bps`, `.ups` et `.ips` ; la version traduite a ses propres succès. La DS et la Neo Geo ont été essayées sur la console avec des patchs d’essai sur des jeux amateurs libres. *Reste :* un essai avec de vraies traductions DS et Neo Geo.
 - 🔨 **Des réglages prêts pour chaque jeu.** Les jeux exigeants démarrent avec les bons réglages. Ton choix passe toujours avant.<br>*Déjà là :* des réglages de départ pour la PSP. *Reste :* des réglages par jeu, avec la mention « Réglé pour ce jeu ».
 - 🔨 **Des succès sur les jeux en disque.** La PlayStation d’abord, puis la PSP, la DS et la Dreamcast.<br>*Déjà là :* les jeux PlayStation, PSP, DS et Dreamcast ; un succès PSP gagné en jeu sur la console. *Reste :* l’envoi au site avec un vrai compte.
 
@@ -477,7 +477,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - ✅ **Jouer à la Nintendo DS sur un seul écran.** Les deux écrans tiennent sur celui de la console, et L2 les échange. Sans écran tactile, un stick déplace une flèche et R2 touche. Sur une console à deux sticks, certains jeux prévus pour le stylet, comme Zelda Phantom Hourglass, se jouent au stick. Les jeux qui ont plusieurs langues suivent celle de Floppy.
 - ✅ **Le vrai nom des jeux Neo Geo.** L’étagère affiche « Blazing Star » au lieu du nom de fichier `BLAZSTAR`. Le fichier, lui, ne change pas.
 - 🔨 **Jeux PC et jeux indépendants.** Des jeux portés sur la console, avec retour à l’étagère quand tu les quittes.<br>*Déjà là :* l’étagère PortMaster et deux jeux, et une étagère pour les jeux TIC-80, essayée sur la console. *Reste :* les jeux d’aventure et d’autres petites consoles imaginaires.
-- 🔨 **Ajouter la Dreamcast sur H700.** Intégrer le cœur libretro Nodosumi, lancer les jeux depuis l’étagère et valider sur RG34XX SP les commandes, les sauvegardes et les performances.<br>*Déjà là :* le moteur Nodosumi, l’étagère, les jeux dans leur boîtier, une carte mémoire gardée pour chaque jeu, et trois jeux essayés en jeu à 59 images par seconde, sauvegardes comprises. Les trous de son au chargement sont plus courts. *Reste :* la demi-seconde de son qui manque encore au démarrage de certains jeux.
+- 🔨 **Ajouter la Dreamcast sur H700.** Intégrer le cœur libretro Nodosumi, lancer les jeux depuis l’étagère et valider sur RG34XX SP les commandes, les sauvegardes et les performances.<br>*Déjà là :* le moteur Nodosumi, l’étagère, les jeux dans leur boîtier, une carte mémoire gardée pour chaque jeu, et trois jeux essayés en jeu à 59 images par seconde, sauvegardes comprises. Les trous de son au chargement sont plus courts, et presque tout ce qui reste tombe quand le jeu est muet. *Reste :* une coupure d’environ 0,1 seconde au départ d’une course de Crazy Taxi, et une écoute au haut-parleur de la console.
 - 📝 **Mesurer les consoles 3D.** Essayer les consoles 3D de la fin des années 90, et ne garder que les jeux qui tournent bien.
 
 </details>
