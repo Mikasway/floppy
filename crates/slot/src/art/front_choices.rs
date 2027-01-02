@@ -143,18 +143,25 @@ pub fn follow(root: &Path, platform: Platform, stem: &str, to: &str) {
     kept::rename(copies(root, platform, stem).into_iter(), stem, to);
 }
 
-/// [`on_card`], then what the servers have under the game's name. One that does not answer does
-/// not keep the others from being offered.
+/// [`on_card`], then the front the game's card names and what the servers have under its name, but
+/// for libretro when the card gave none. One that does not answer does not keep the others from
+/// being offered. `pin` downloads what a card names.
 pub fn with_servers(
     root: &Path,
     cart: &Cart,
     ask: &dyn Fn(&str) -> Result<Vec<u8>, UpdateFail>,
+    pin: &dyn Fn(&str) -> Result<Vec<u8>, UpdateFail>,
 ) -> Vec<Front> {
     if !slot_ui::disc_case(cart.platform) || blocked::is_blocked(cart.platform, &cart.stem) {
         return on_card(root, cart);
     }
+    let card = fronts::carded(root, cart, &mut false, ask, pin).unwrap_or(None);
+    let by_name = !matches!(card, Some(None));
     let set = floppy_set::front(root, cart, &mut |url| ask(url)).ok().flatten();
-    let names = covers::names(root, cart.platform, ask).unwrap_or_default();
+    let names = match by_name {
+        true => covers::names(root, cart.platform, ask).unwrap_or_default(),
+        false => Vec::new(),
+    };
     let others = cover_names(&cart.stem, &names).into_iter().take(fronts::TRIES);
     let others = others.filter_map(|name| covers::named(root, cart.platform, name, ask).ok()?);
     let dir = root.join(make::STUDIO_CACHE);
@@ -163,7 +170,7 @@ pub fn with_servers(
         let file = dir.join(format!("front-{at}.png"));
         make::write_replacing(&file, &png).is_ok().then_some(file)
     };
-    let found = set.into_iter().chain(others).enumerate().filter_map(save).collect();
+    let found = card.flatten().into_iter().chain(set).chain(others).enumerate().filter_map(save).collect();
     listed(root, cart, Some(found))
 }
 
@@ -197,7 +204,9 @@ pub fn wear(root: &Path, cart: &Cart, file: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::art::front_card::tests::{cards, good};
     use crate::cart_workers_tests::{cart, png_of};
+    use serde_json::json;
     use slot_store::Platform;
 
     fn game(root: &Path) -> Cart {
@@ -280,11 +289,36 @@ mod tests {
             "Alundra%20%28USA%29.png" => Ok(png_of((90, 60))),
             _ => Err(UpdateFail::Download),
         };
-        let offered = with_servers(d.path(), &game, &ask);
+        let offered = with_servers(d.path(), &game, &ask, &ask);
         assert_eq!(held(&offered)[0], png_of((60, 60)));
         assert_eq!(offered[0].name, "French");
         assert!(offered.len() <= 2, "{offered:?}");
         assert!(offered[1..].iter().all(|f| f.name == "American"), "{offered:?}");
+    }
+
+    #[test]
+    fn the_cards_front_is_offered_first_and_a_refused_one_asks_libretro_for_nothing() {
+        let ours = png_of((60, 60));
+        for (card, libretro) in [
+            (good("A.png", &ours, (60, 60), (60, 60)), true),
+            (json!({"verdict": "refused", "why": "fake"}), false),
+        ] {
+            let _alone = floppy_set::alone_with_the_set();
+            let d = tempfile::tempdir().unwrap();
+            let asked = std::cell::Cell::new(false);
+            let ask = |url: &str| {
+                asked.set(asked.get() || url.contains("libretro"));
+                match url.strip_prefix(floppy_set::FLOPPY_ART) {
+                    Some("fronts/PS1.json") => Ok(cards(json!({"Alundra (France)": card}))),
+                    _ => Err(UpdateFail::Download),
+                }
+            };
+            let offered = with_servers(d.path(), &game(d.path()), &ask, &|_| Ok(ours.clone()));
+            assert_eq!(asked.get(), libretro);
+            let expected: &[Vec<u8>] = if libretro { std::slice::from_ref(&ours) } else { &[] };
+            assert_eq!(held(&offered), expected);
+            assert!(offered.iter().all(|f| f.name == "French"));
+        }
     }
 
     #[test]
@@ -293,9 +327,9 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let game = game(d.path());
         let offline = |_: &str| Err(UpdateFail::Offline);
-        assert_eq!(with_servers(d.path(), &game, &offline), []);
+        assert_eq!(with_servers(d.path(), &game, &offline, &offline), []);
         put(d.path(), ".front.jpg", &jpg());
-        let offered = with_servers(d.path(), &game, &offline);
+        let offered = with_servers(d.path(), &game, &offline, &offline);
         assert_eq!((offered.len(), offered[0].name), (1, "Current One"));
     }
 }

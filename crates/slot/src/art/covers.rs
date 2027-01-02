@@ -18,7 +18,7 @@ pub const THUMBS: &str = "https://thumbnails.libretro.com/";
 /// libretro's thumbnails also live on GitHub, one repository per console: used when the
 /// thumbnail server answers with nothing (it served empty listings and 404s in December 2026).
 const MIRROR_API: &str = "https://api.github.com/repos/libretro-thumbnails/";
-const MIRROR_RAW: &str = "https://raw.githubusercontent.com/libretro-thumbnails/";
+pub(super) const MIRROR_RAW: &str = "https://raw.githubusercontent.com/libretro-thumbnails/";
 const CACHE: &str = "Cache/art/covers";
 const LIST_FRESH: Duration = Duration::from_secs(30 * 24 * 3600);
 
@@ -286,7 +286,7 @@ pub fn named(
 }
 
 /// The console's repository on GitHub: its server folder with `_` for spaces.
-fn mirror_repo(sys: &str) -> String {
+pub(super) fn mirror_repo(sys: &str) -> String {
     sys.replace(' ', "_")
 }
 
