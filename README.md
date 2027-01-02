@@ -390,9 +390,9 @@ Everything planned for Floppy, idea by idea, and how far along each one is. What
 it will come with the next one. There are no dates here, and the list can change along the way.
 
 <!-- roadmap:start -->
-**Updated: 1 January 2027**
+**Updated: 2 January 2027**
 
-✅ **47 done**, in the next version · 🔨 **21 in progress** · 📝 **6 to come**
+✅ **48 done**, in the next version · 🔨 **22 in progress** · 📝 **4 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 6 · 🔨 1</summary>
@@ -465,14 +465,14 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>New consoles and new games</b> · ✅ 2 · 🔨 2 · 📝 2</summary>
+<summary><b>New consoles and new games</b> · ✅ 3 · 🔨 2 · 📝 1</summary>
 
 - ✅ **Know what your console can play.** Accepted formats and the files to add, console by console.
 - ✅ **Play Nintendo DS on a single screen.** Both screens fit on the console’s own, and L2 switches them. Without a touch screen, a stick moves an arrow and R2 touches. On a console with two sticks, some games made for the stylus, like Zelda Phantom Hourglass, play with the stick. Games with several languages follow Floppy’s.
-- 🔨 **PC games and indie games.** Games brought to the console, with a return to the shelf when you quit them.<br>*Already there:* the PortMaster shelf and a first game, and a shelf for TIC-80 games, tested on the console. *Still to do:* adventure games and other small fantasy consoles.
-- 🔨 **Add Dreamcast on H700.** Integrate the Nodosumi libretro core, launch games from the shelf, and validate controls, saves, and performance on RG34XX SP.<br>*Already there:* the Nodosumi core, the shelf, games in their case, a memory card kept for each game, and three games tested in play at 59 frames per second, saves included. *Still to do:* reduce the short sound gaps during loading.
+- ✅ **The real names of Neo Geo games.** The shelf shows “Blazing Star” instead of the file name `BLAZSTAR`. The file itself does not change.
+- 🔨 **PC games and indie games.** Games brought to the console, with a return to the shelf when you quit them.<br>*Already there:* the PortMaster shelf and two games, and a shelf for TIC-80 games, tested on the console. *Still to do:* adventure games and other small fantasy consoles.
+- 🔨 **Add Dreamcast on H700.** Integrate the Nodosumi libretro core, launch games from the shelf, and validate controls, saves, and performance on RG34XX SP.<br>*Already there:* the Nodosumi core, the shelf, games in their case, a memory card kept for each game, and three games tested in play at 59 frames per second, saves included. The sound gaps during loading are shorter. *Still to do:* the half second of sound still missing when some games start.
 - 📝 **Measure the 3D consoles.** Try the 3D consoles of the late 90s, and keep only the games that run well.
-- 📝 **An arcade cabinet.** Arcade games live on a small cabinet.
 
 </details>
 
@@ -492,7 +492,7 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>Playing together</b> · ✅ 2 · 🔨 3 · 📝 2</summary>
+<summary><b>Playing together</b> · ✅ 2 · 🔨 4 · 📝 1</summary>
 
 - ✅ **Protected linked games.** Each player’s save is copied and checked. If the link drops, Floppy tells you.
 - ✅ **Your phone as a controller.** Player 2 plays from their browser, with nothing to install.
@@ -500,7 +500,7 @@ it will come with the next one. There are no dates here, and the list can change
 - 🔨 **Two players, a console each.** On NES, Super Nintendo and Neo Geo.<br>*Already there:* the two-player game, over the same link as Game Boy. *Still to do:* a test with a real game, on two consoles.
 - 🔨 **Play with a computer.** A GBA game between Floppy and RetroArch, on the same Wi-Fi.<br>*Already there:* Floppy joins a game hosted by RetroArch, or hosts its own. *Still to do:* a test with a real RetroArch.
 - 📝 **Link two consoles with a cable.** Over USB-C, if the model allows it. Wi-Fi stays available.
-- 📝 **Invite friends online.** Private rooms and friend codes. Showing up online stays optional.
+- 🔨 **Invite a friend who is far away.** A GBA game with a friend who is not at your place.<br>*Already there:* Floppy joins your friend’s private address, written in a file on the card; it takes a private network between your two homes. *Still to do:* a test with a real friend far away.
 
 </details>
 

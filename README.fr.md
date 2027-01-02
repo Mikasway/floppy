@@ -395,9 +395,9 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 3.0.4 : ça arrivera avec la prochaine. Il n’y a pas de dates ici, et la liste peut changer en route.
 
 <!-- roadmap:start -->
-**Mise à jour : 1 janvier 2027**
+**Mise à jour : 2 janvier 2027**
 
-✅ **47 faits**, dans la prochaine version · 🔨 **21 en cours** · 📝 **6 à venir**
+✅ **48 faits**, dans la prochaine version · 🔨 **22 en cours** · 📝 **4 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 6 · 🔨 1</summary>
@@ -470,14 +470,14 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>Nouvelles consoles et nouveaux jeux</b> · ✅ 2 · 🔨 2 · 📝 2</summary>
+<summary><b>Nouvelles consoles et nouveaux jeux</b> · ✅ 3 · 🔨 2 · 📝 1</summary>
 
 - ✅ **Savoir ce que ta console peut lire.** Les formats acceptés et les fichiers à ajouter, console par console.
 - ✅ **Jouer à la Nintendo DS sur un seul écran.** Les deux écrans tiennent sur celui de la console, et L2 les échange. Sans écran tactile, un stick déplace une flèche et R2 touche. Sur une console à deux sticks, certains jeux prévus pour le stylet, comme Zelda Phantom Hourglass, se jouent au stick. Les jeux qui ont plusieurs langues suivent celle de Floppy.
-- 🔨 **Jeux PC et jeux indépendants.** Des jeux portés sur la console, avec retour à l’étagère quand tu les quittes.<br>*Déjà là :* l’étagère PortMaster et un premier jeu, et une étagère pour les jeux TIC-80, essayée sur la console. *Reste :* les jeux d’aventure et d’autres petites consoles imaginaires.
-- 🔨 **Ajouter la Dreamcast sur H700.** Intégrer le cœur libretro Nodosumi, lancer les jeux depuis l’étagère et valider sur RG34XX SP les commandes, les sauvegardes et les performances.<br>*Déjà là :* le moteur Nodosumi, l’étagère, les jeux dans leur boîtier, une carte mémoire gardée pour chaque jeu, et trois jeux essayés en jeu à 59 images par seconde, sauvegardes comprises. *Reste :* réduire les petits trous de son pendant les chargements.
+- ✅ **Le vrai nom des jeux Neo Geo.** L’étagère affiche « Blazing Star » au lieu du nom de fichier `BLAZSTAR`. Le fichier, lui, ne change pas.
+- 🔨 **Jeux PC et jeux indépendants.** Des jeux portés sur la console, avec retour à l’étagère quand tu les quittes.<br>*Déjà là :* l’étagère PortMaster et deux jeux, et une étagère pour les jeux TIC-80, essayée sur la console. *Reste :* les jeux d’aventure et d’autres petites consoles imaginaires.
+- 🔨 **Ajouter la Dreamcast sur H700.** Intégrer le cœur libretro Nodosumi, lancer les jeux depuis l’étagère et valider sur RG34XX SP les commandes, les sauvegardes et les performances.<br>*Déjà là :* le moteur Nodosumi, l’étagère, les jeux dans leur boîtier, une carte mémoire gardée pour chaque jeu, et trois jeux essayés en jeu à 59 images par seconde, sauvegardes comprises. Les trous de son au chargement sont plus courts. *Reste :* la demi-seconde de son qui manque encore au démarrage de certains jeux.
 - 📝 **Mesurer les consoles 3D.** Essayer les consoles 3D de la fin des années 90, et ne garder que les jeux qui tournent bien.
-- 📝 **Une borne d’arcade.** Les jeux d’arcade se rangent sur une petite borne.
 
 </details>
 
@@ -497,7 +497,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>Jouer à plusieurs</b> · ✅ 2 · 🔨 3 · 📝 2</summary>
+<summary><b>Jouer à plusieurs</b> · ✅ 2 · 🔨 4 · 📝 1</summary>
 
 - ✅ **Des parties liées protégées.** La sauvegarde de chaque joueur est copiée et vérifiée. Si le lien se coupe, Floppy le dit.
 - ✅ **Ton téléphone comme manette.** Le joueur 2 joue depuis son navigateur, sans rien installer.
@@ -505,7 +505,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - 🔨 **Jouer à deux, chacun sa console.** Sur NES, Super Nintendo et Neo Geo.<br>*Déjà là :* la partie à deux, par le même lien que la Game Boy. *Reste :* un essai avec un vrai jeu, sur deux consoles.
 - 🔨 **Jouer avec un ordinateur.** Une partie GBA entre Floppy et RetroArch, sur le même Wi-Fi.<br>*Déjà là :* Floppy rejoint une partie ouverte par RetroArch, ou ouvre la sienne. *Reste :* un essai avec un vrai RetroArch.
 - 📝 **Relier deux consoles par câble.** En USB-C, si le modèle le permet. Le Wi-Fi reste possible.
-- 📝 **Inviter des amis en ligne.** Des salons privés et des codes amis. Se montrer en ligne reste facultatif.
+- 🔨 **Inviter un ami à distance.** Une partie GBA avec un ami qui n’est pas chez toi.<br>*Déjà là :* Floppy rejoint l’adresse privée de ton ami, écrite dans un fichier de la carte ; il faut un réseau privé entre vos deux maisons. *Reste :* un essai avec un vrai ami à distance.
 
 </details>
 
