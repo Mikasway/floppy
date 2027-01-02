@@ -586,7 +586,7 @@ fn art_upload_caches_the_label_for_the_shelf() {
         b"\x89PNG\r\n\x1a\nrest",
     );
     assert_eq!(status, 200);
-    assert!(d.path().join("Cache/Labels/GBA/Shelved.lz4").exists());
+    assert!(d.path().join("Cache/Labels/GBA/Lanczos3/Shelved.lz4").exists());
     server.stop();
 }
 

@@ -8,7 +8,7 @@ pub use art::{
     collection_cover, cover, cover_bytes, decodable, decode_png_bytes, sound_palette, upright, MAX_PICTURE_BYTES,
 };
 mod lanczos;
-pub use lanczos::cover_lanczos;
+pub use lanczos::{cover_lanczos, label_cover};
 mod bitmaps;
 mod booklet;
 mod save_summary;

@@ -24,7 +24,7 @@ const LABEL_RATIO: std::ops::Range<f32> = 2.0..4.5;
 /// `art::cover` for a label: centred, or from the top edge (see `TOP_CUT_MAX`).
 pub(crate) fn label_cover(path: &Path, w: u32, h: u32) -> Option<Vec<u8>> {
     let (src, sw, sh) = art::decode(path)?;
-    art::cover_rgba_at(&src, sw, sh, w, h, top(sw, sh, w, h))
+    crate::lanczos::label_rgba_at(&src, sw, sh, w, h, top(sw, sh, w, h))
 }
 
 /// Where the kept rows sit, for `art::cover_rgba_at`: 0.5 centred, 0.0 from the top edge.

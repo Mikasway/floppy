@@ -5,7 +5,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use slot_store::{form_of, with_form, Cart, Outline, ShellChoice, ShellFinish};
 use slot_ui::house_label::{pale_for, Label};
 use slot_ui::{
-    bare_face, cart_backing, cart_face_with, cart_interior, cover, gb_shell_of, home_mould_of,
+    bare_face, cart_backing, cart_face_with, cart_interior, gb_shell_of, home_mould_of, label_cover,
     label_size, leave_word, reset_word, shell_for, shell_presets, shows_interior, whole_cover_bytes, whole_rgba, CartFace,
     Finish, HomeMould, StudioGlyph,
 };
@@ -137,7 +137,7 @@ fn worn_face(
         }
         None => {
             let size = label_size(cart);
-            let art = cover(path, size.0, size.1)?;
+            let art = label_cover(path, size.0, size.1)?;
             Worn {
                 mould,
                 face: cart_face_with(cart, Some(art.clone())),
@@ -171,7 +171,7 @@ fn logo_art(job: &PreviewJob, size: (u32, u32), cache: &mut Cache) -> Option<Vec
     if let (None, Some(logo)) = (tint, job.logo.as_deref()) {
         return match form_of(job.cart.shell) {
             Some(_) => slot_ui::label_art_from(&job.cart, logo, size.0, size.1),
-            None => cover(logo, size.0, size.1),
+            None => label_cover(logo, size.0, size.1),
         };
     }
     if cache.logo.is_none() {
@@ -236,7 +236,7 @@ pub fn build(job: PreviewJob, cache: &mut Cache) -> StudioFaces {
                 _ if form_of(job.cart.shell).is_some() => {
                     slot_ui::label_art_from(&job.cart, path, size.0, size.1)
                 }
-                _ => cover(path, size.0, size.1),
+                _ => label_cover(path, size.0, size.1),
             };
             if let Some(art) = art {
                 slot.insert(art);
