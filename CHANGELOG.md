@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Box art of PlayStation and Dreamcast games: a front that is almost square, as with Crash Bandicoot 3 - Warped (Europe), now fills its case. A thin dark band was left on each side. At most 3% of the picture is cut, as before. Not tried on the console yet.
 - Copy to a WebDAV share: on an Apache server, every copy after the first was refused. Later copies now go through. Tried from a computer against Apache, lighttpd and rclone; not tried on the console yet.
 - Sharper cartridge labels on every console that has cartridges, Nintendo DS included: a label bigger than its place is now shrunk the way the PlayStation discs are. Small print and thin lines are clearer. Floppy makes your labels again once, at the first start, and your own pictures are not touched. Not tried on the console yet.
 - Box art of PlayStation and Dreamcast games: on the Box Art row, a front that Floppy trims is no longer offered a second time untrimmed, as with Crash Bandicoot 3 - Warped (Europe). Not tried on the console yet.

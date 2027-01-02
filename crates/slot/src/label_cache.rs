@@ -16,7 +16,9 @@ const OLD_EXT: &str = "rgba";
 const LANCZOS_DIR: &str = "Lanczos3";
 const UMD_DIR: &str = "Umd";
 const CD_DIR: &str = "Cd";
-const FRONT_DIR: &str = "Front";
+/// A new name each time a front is drawn another way.
+const FRONT_DIR: &str = "Front2";
+const OLD_FRONT_DIR: &str = "Front";
 const MAGIC: &[u8; 4] = b"SLC3";
 const HEAD: usize = 32;
 const STALL: Duration = Duration::from_secs(20);
@@ -242,6 +244,8 @@ fn label_art_with(
 pub fn front_art(root: &Path, cart: &Cart) -> Option<Vec<u8>> {
     let src = slot_store::box_front(root, cart.platform, &cart.stem)?;
     let render = |_: &Cart, src: &Path, _, _| {
+        let old = root.join(DIR).join(cart.platform.dir_name()).join(OLD_FRONT_DIR);
+        let _ = std::fs::remove_file(old.join(format!("{}.{EXT}", cart.stem)));
         let bytes = crate::art::make::read_art(src).ok()?;
         slot_ui::front_art(&crate::art::make::as_png(&bytes)?)
     };
