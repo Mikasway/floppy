@@ -10,6 +10,7 @@ use super::blocked;
 use super::cart_photos;
 use super::covers;
 use super::floppy_set;
+use super::front_fetch;
 use super::fronts;
 use super::index::{ArtIndex, Entry, Look};
 use super::kept;
@@ -134,7 +135,7 @@ fn make_one(kind: Kind, bytes: &[u8], look: Option<&Look>, cart: &Cart) -> Optio
     }
 }
 
-fn lost(e: &UpdateFail) -> bool {
+pub(super) fn lost(e: &UpdateFail) -> bool {
     matches!(
         e,
         UpdateFail::Offline | UpdateFail::Clock | UpdateFail::NoWifi
@@ -265,7 +266,7 @@ fn one_cart(
 }
 
 pub fn fetch_one(root: &Path, cart: Cart, index: &ArtIndex, agent: &ureq::Agent) -> bool {
-    fronts::complete(root, &cart, &|url| fetch_art(agent, url));
+    fronts::complete(root, &cart, &|url| fetch_art(agent, url), &|url| front_fetch::get(agent, url));
     let outcome = one_cart(root, cart, Kind::Real, false, index, &|url| {
         fetch_art(agent, url)
     });
@@ -703,7 +704,8 @@ fn studio_run(root: &Path, cart: &Cart) -> StudioArt {
         let fetch = |url: &str| fetch_art(&agent, url);
         let mut art = console_studio_art_with(root, cart, &fetch);
         if slot_ui::disc_case(cart.platform) {
-            art.fronts = super::front_choices::with_servers(root, cart, &fetch);
+            let pin = |url: &str| front_fetch::get(&agent, url);
+            art.fronts = super::front_choices::with_servers(root, cart, &fetch, &pin);
         }
         return art;
     }
@@ -840,6 +842,7 @@ fn run(root: &Path, kind: Kind, replace: bool, cancel: &AtomicBool, tx: &Sender<
         replace,
         &stopped,
         &fetch,
+        &|url| front_fetch::get(&agent, url),
         tx,
         &mut landed,
         &mut missed,
@@ -869,11 +872,12 @@ fn console_covers(
     replace: bool,
     cancelled: &dyn Fn() -> bool,
     fetch: &(dyn Fn(&str) -> Result<Vec<u8>, UpdateFail> + Sync),
+    pin: &dyn Fn(&str) -> Result<Vec<u8>, UpdateFail>,
     tx: &Sender<ArtEvent>,
     landed: &mut usize,
     missed: &mut Vec<String>,
 ) -> bool {
-    let mut lists = std::collections::HashMap::new();
+    let mut pass = fronts::Pass::default();
     let mut photos: Vec<(&'static str, cart_photos::PhotoIndex)> = Vec::new();
     'carts: for cart in consoles {
         if cancelled() {
@@ -886,7 +890,7 @@ fn console_covers(
             });
             continue;
         }
-        let front = match fronts::fetch(root, cart, &mut lists, &fetch) {
+        let front = match fronts::fetch(root, cart, &mut pass, &fetch, pin) {
             Ok(landed) => landed,
             Err(e) => {
                 let _ = tx.send(ArtEvent::Failed(e));
@@ -979,7 +983,8 @@ fn console_covers(
             });
             continue;
         }
-        let names = lists
+        let names = pass
+            .lists
             .entry(cart.platform)
             .or_insert_with(|| covers::names(root, cart.platform, &fetch).ok());
         let got = match names {
@@ -1045,6 +1050,7 @@ mod console_covers_tests {
             false,
             &|| false,
             &fetch,
+            &fetch,
             &tx,
             &mut landed,
             &mut missed,
@@ -1067,6 +1073,7 @@ mod console_covers_tests {
         let d = tempfile::tempdir().unwrap();
         let game = disc("Alundra");
         let fetch = |url: &str| match url.strip_prefix(floppy_set::FLOPPY_ART) {
+            Some("fronts/PS1.json") => Err(UpdateFail::Download),
             Some("PS1.json") => Ok(br#"{"Alundra":{"box":"files/ab/front.webp"}}"#.to_vec()),
             Some("files/ab/front.webp") => Ok(crate::cart_workers_tests::png_of((60, 60))),
             _ => panic!("unexpected request: {url}"),
@@ -1079,6 +1086,7 @@ mod console_covers_tests {
             one,
             false,
             &|| false,
+            &fetch,
             &fetch,
             &tx,
             &mut landed,
@@ -1116,7 +1124,7 @@ mod console_covers_tests {
             let (tx, rx) = channel();
             let (mut landed, mut missed) = (0, Vec::new());
             let mut run = |game: &Cart| {
-                console_covers(d.path(), std::slice::from_ref(game), false, &|| false, &fetch, &tx, &mut landed, &mut missed)
+                console_covers(d.path(), std::slice::from_ref(game), false, &|| false, &fetch, &fetch, &tx, &mut landed, &mut missed)
             };
             assert!(run(&game));
             let front = ArtEvent::BoxLanded { stem: game.stem.clone(), platform: Platform::Ps1 };
@@ -1144,7 +1152,7 @@ mod console_covers_tests {
         let (tx, rx) = channel();
         let (mut landed, mut missed) = (0, Vec::new());
         let one = std::slice::from_ref(&game);
-        assert!(!console_covers(d.path(), one, false, &|| false, &fetch, &tx, &mut landed, &mut missed));
+        assert!(!console_covers(d.path(), one, false, &|| false, &fetch, &fetch, &tx, &mut landed, &mut missed));
         let front = ArtEvent::BoxLanded { stem: game.stem.clone(), platform: Platform::Ps1 };
         assert_eq!(rx.try_iter().collect::<Vec<_>>(), [front, ArtEvent::Failed(UpdateFail::Offline)]);
     }
@@ -1164,6 +1172,7 @@ mod console_covers_tests {
             &[disc(BLOCKED), disc("Vagrant Story (USA) (v1.1)")],
             false,
             &|| false,
+            &fetch,
             &fetch,
             &tx,
             &mut landed,
@@ -1236,6 +1245,7 @@ mod console_covers_tests {
             true,
             &|| false,
             &fetch,
+            &fetch,
             &tx,
             &mut landed,
             &mut missed,
@@ -1294,6 +1304,7 @@ mod console_covers_tests {
             std::slice::from_ref(&cart),
             true,
             &|| false,
+            &fetch,
             &fetch,
             &tx,
             &mut landed,
@@ -1369,7 +1380,8 @@ pub fn fetch_label(root: &Path, cart: &Cart) -> Result<bool, UpdateFail> {
     }
     let agent = update::agent(update::DOWNLOAD_TIMEOUT);
     let index = load_index(root, &mut get_index)?;
-    let front = fronts::complete(root, cart, &|url| fetch_art(&agent, url));
+    let pin = |url: &str| front_fetch::get(&agent, url);
+    let front = fronts::complete(root, cart, &|url| fetch_art(&agent, url), &pin);
     let made = label_for(root, cart, Kind::Real, &index, &mut |url| {
         fetch_art(&agent, url)
     })?;
@@ -1394,7 +1406,7 @@ const ART_DOWNLOAD_LIMIT: u64 = 16 * 1024 * 1024;
 
 /// A body read that failed: one past the bound is that picture or list missing (the next one is
 /// tried), anything else the connection lost (`lost`).
-fn body_fail(e: &std::io::Error, lost: UpdateFail) -> UpdateFail {
+pub(super) fn body_fail(e: &std::io::Error, lost: UpdateFail) -> UpdateFail {
     let too_big = e
         .get_ref()
         .and_then(|inner| inner.downcast_ref::<ureq::Error>())
