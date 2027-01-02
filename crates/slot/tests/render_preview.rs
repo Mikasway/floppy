@@ -97,11 +97,8 @@ fn check(lang: Lang, light: bool, panel: (u32, u32)) {
             std::thread::sleep(Duration::from_millis(5));
         }
         let mut out = Vec::new();
-        for screen in [Screen::Top, Screen::Bottom] {
-            if out.is_empty() {
-                a.draw_screen(screen, &mut out);
-            }
-        }
+        // On two panels the menus stand on the bottom one.
+        a.draw_screen(if a.two_panels() { Screen::Bottom } else { Screen::Top }, &mut out);
         let px = shoot(&mut r, &out, size);
         save_png(&px, size, &format!("{name}-{what}"));
         px

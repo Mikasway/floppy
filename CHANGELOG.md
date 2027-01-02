@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Neo Geo games on FinalBurn Neo: the cheats the core offers are on the Cheats page again when RetroAchievements follow the game. Not tried on the console yet.
 - Box art of PlayStation and Dreamcast games: Floppy now takes the fronts that were looked at one by one. floppy-art keeps a card for each game, without the picture, and Floppy downloads that picture from libretro, checks that it is exactly the one on the card, trims and shrinks it if needed, and keeps it on your card. A front known to be bad, such as a flyer, is no longer fetched from libretro. A game without a card is looked for by its name as before. A front you already have is never replaced. Not tried on the console yet.
 - Join a friend who is not at home, for a GBA game on gpSP that your friend hosts on RetroArch, over a private network such as Tailscale that your home network can reach. Write their IPv4 address in `Config/retroarch-guest.txt`, and Remote Friend appears on the link screen. slot only joins, each time you choose it. Public addresses are refused. The farther away your friend is, the slower the link. Not tried with a real game or on the console yet.
 - Dreamcast games in `.chd`: much shorter gaps in the sound as a game loads. Starting Sonic Adventure on an RG34XX SP, 0.5 s of sound goes missing instead of 1.3 s. The game now goes on while its disc is read. A part of the disc that can't be read is reported to the game instead of closing Floppy.

@@ -566,6 +566,9 @@ impl RetroCore for TestCore {
     fn set_second_pad(&mut self, pad: Option<ButtonMask>) {
         self.second = pad.unwrap_or_default().0;
     }
+    fn option_cheats(&self) -> Vec<(String, String, Vec<String>)> {
+        vec![("lives".into(), "Lives".into(), vec!["Off".into(), "On".into()])]
+    }
     fn video_xrgb8888(&self) -> &[u8] {
         &[]
     }
@@ -594,6 +597,15 @@ impl RetroCore for TestCore {
         ram[0] = self.value;
         [0x8000, 0x40000, 0]
     }
+}
+
+/// FinalBurn Neo's cheats, in a game followed for its achievements.
+#[test]
+fn the_cheats_a_core_offers_go_through() {
+    let root = tempfile::tempdir().unwrap();
+    let service = Service::start(root.path().to_path_buf(), "0");
+    let core = service.wrap(Box::<TestCore>::default(), 27, None);
+    assert_eq!(core.option_cheats(), TestCore::default().option_cheats());
 }
 
 #[test]
