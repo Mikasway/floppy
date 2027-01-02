@@ -53,18 +53,24 @@ pub enum Fault {
     Full,
     Unreachable,
     Refused,
+    /// The NAS answers, and lets this login write nothing.
+    ReadOnly,
+    /// The NAS made the folder, then could not keep the file: most often it is full.
+    Store,
     Card,
     Limit,
     Interrupted,
 }
 
 impl Fault {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 10] = [
         Self::Address,
         Self::Credentials,
         Self::Full,
         Self::Unreachable,
         Self::Refused,
+        Self::ReadOnly,
+        Self::Store,
         Self::Card,
         Self::Limit,
         Self::Interrupted,
@@ -81,6 +87,8 @@ impl Fault {
             Self::Full => "full",
             Self::Unreachable => "unreachable",
             Self::Refused => "refused",
+            Self::ReadOnly => "readonly",
+            Self::Store => "store",
             Self::Card => "card",
             Self::Limit => "limit",
             Self::Interrupted => "interrupted",
@@ -252,6 +260,7 @@ impl Dav {
             }
         };
         match status {
+            403 if method != "PROPFIND" => Err(Fault::ReadOnly),
             401 | 403 => Err(Fault::Credentials),
             507 => Err(Fault::Full),
             300..=399 => Err(Fault::Refused),
@@ -273,10 +282,13 @@ impl Dav {
         stopped: &dyn Fn() -> bool,
     ) -> Result<(), Fault> {
         // Without its last slash, Apache redirects a folder it already has.
-        let path = format!("{path}/");
-        match self.send("MKCOL", &path, None, Vec::new(), PATIENCE, stopped)? {
+        let slashed = format!("{path}/");
+        match self.send("MKCOL", &slashed, None, Vec::new(), PATIENCE, stopped)? {
             201 => Ok(()),
             405 if existing_ok => Ok(()),
+            405 => Err(Fault::ReadOnly),
+            // Its parent was just asked for: that 405 was a refusal, not a folder already there.
+            409 if path.contains('/') => Err(Fault::ReadOnly),
             _ => Err(Fault::Refused),
         }
     }
@@ -291,8 +303,17 @@ impl Dav {
         stopped: &dyn Fn() -> bool,
     ) -> Result<(), Fault> {
         let within = allowance(data.len()).min(left);
-        match self.send("PUT", temp, None, data, within, stopped)? {
-            201 => {}
+        match self.send("PUT", temp, None, data, within, stopped) {
+            Ok(201) => {}
+            // Full, rclone says 405 and lighttpd 500.
+            Ok(405 | 500) => return Err(Fault::Store),
+            // Full, lighttpd stops listening halfway through a large file, and still answers others.
+            Err(Fault::Unreachable)
+                if self.send("PROPFIND", "", None, Vec::new(), PATIENCE, stopped) == Ok(207) =>
+            {
+                return Err(Fault::Store)
+            }
+            Err(fault) => return Err(fault),
             _ => return Err(Fault::Refused),
         }
         if stopped() {

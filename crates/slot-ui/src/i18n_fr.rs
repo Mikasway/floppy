@@ -854,6 +854,8 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("NAS is full", "Le NAS est plein"),
     ("NAS unreachable", "NAS injoignable"),
     ("NAS refused the copy", "Copie refusée par le NAS"),
+    ("No write access on the NAS", "Écriture interdite sur le NAS"),
+    ("File refused by the NAS. Is it full?", "Fichier refusé par le NAS. Plein ?"),
     ("Card read or write failed", "Erreur de lecture ou d’écriture"),
     ("NAS copy limit reached", "Limite de copie atteinte"),
     ("Waiting for first copy", "En attente de la première copie"),
