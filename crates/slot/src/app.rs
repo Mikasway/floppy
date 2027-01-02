@@ -10665,7 +10665,7 @@ impl App {
         self.step_first_steps();
         self.step_server();
         let copy = self.on_shelf() && self.seated_cart().is_none() && self.wifi_up()
-            && !self.kid_locked() && !self.shutting_down() && !self.card_out && self.panel_lit();
+            && !self.kid_locked() && !self.shutting_down() && !self.card_out;
         self.nas_copy.tick(self.root.as_deref(), copy);
         self.achievements_tick();
         self.notes_tick();
