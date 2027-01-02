@@ -117,8 +117,12 @@ fn write_part(path: &Path, png: &[u8]) -> std::io::Result<PathBuf> {
     }
     let part = part_of(path);
     let mut file = std::fs::File::create(&part)?;
-    file.write_all(png)?;
-    file.sync_all()?;
+    if let Err(e) = file.write_all(png).and_then(|()| file.sync_all()) {
+        // A full card: the piece written would only take room.
+        drop(file);
+        let _ = std::fs::remove_file(&part);
+        return Err(e);
+    }
     Ok(part)
 }
 

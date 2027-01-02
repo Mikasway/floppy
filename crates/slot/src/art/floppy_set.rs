@@ -108,28 +108,28 @@ pub fn system(platform: Platform) -> Option<&'static str> {
     })
 }
 
-struct Loaded {
+pub(super) struct Loaded<T> {
     at: Instant,
     /// How long `index` is used before the set is asked again: FRESH after a good ask, BACKOFF
     /// after a failed one. Kept apart from `at` so no Instant is ever moved back: an Instant
     /// counts from boot, and stepping one back six hours panics on a console up for less.
     wait: Duration,
-    index: Option<Arc<SetIndex>>,
+    pub(super) index: Option<Arc<T>>,
 }
 
-impl Loaded {
-    fn new(at: Instant, got: bool, index: Option<Arc<SetIndex>>) -> Loaded {
+impl<T> Loaded<T> {
+    pub(super) fn new(at: Instant, got: bool, index: Option<Arc<T>>) -> Loaded<T> {
         let wait = if got { FRESH } else { BACKOFF };
         Loaded { at, wait, index }
     }
 
     /// True once the set is to be asked again.
-    fn due(&self, now: Instant) -> bool {
+    pub(super) fn due(&self, now: Instant) -> bool {
         now.saturating_duration_since(self.at) >= self.wait
     }
 }
 
-static LOADED: Mutex<Vec<(&'static str, Loaded)>> = Mutex::new(Vec::new());
+static LOADED: Mutex<Vec<(&'static str, Loaded<SetIndex>)>> = Mutex::new(Vec::new());
 
 /// For a test that asks the set: held for the whole test, so no other such test runs beside it,
 /// and it starts with no index kept. A failed ask keeps its None for the backoff, and a test
@@ -140,6 +140,7 @@ pub(crate) fn alone_with_the_set() -> std::sync::MutexGuard<'static, ()> {
     static ALONE: Mutex<()> = Mutex::new(());
     let guard = ALONE.lock().unwrap_or_else(|e| e.into_inner());
     LOADED.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    super::front_list::forget();
     guard
 }
 
@@ -555,7 +556,7 @@ mod tests {
         // Before, a failed ask stored `Instant::now() - FRESH + BACKOFF`, which panics on a
         // console up for less than six hours. Now the wait is kept beside an unmoved `at`.
         let at = Instant::now();
-        let failed = Loaded::new(at, false, None);
+        let failed = Loaded::<SetIndex>::new(at, false, None);
         assert!(failed.at == at);
         assert!(!failed.due(at));
         assert!(!failed.due(at + BACKOFF - Duration::from_millis(1)));
