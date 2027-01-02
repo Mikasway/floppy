@@ -566,9 +566,10 @@ fn collect(
         if component.starts_with('.') {
             continue;
         }
-        // Could be a short name. A console's folder never has one, a game's file may.
-        let barred = component.contains(['~', '\\', ':']);
-        if barred && name == "Saves" {
+        // Could be the short name of a folder that stays, `RETROA~1`. Further down, `~` is only
+        // part of a game's name: "Bare Knuckle ~ Streets of Rage".
+        let barred = component.contains(['\\', ':']);
+        if name == "Saves" && (barred || component.contains('~')) {
             continue;
         }
         if name == "Saves" && component.eq_ignore_ascii_case("RetroAchievements") {

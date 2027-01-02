@@ -253,14 +253,18 @@ fn a_file_that_cannot_go_is_counted_and_the_others_leave() {
         }
     }
     nas.save("z.sav", b"last");
-    nas.save("~Hack~ c.sav", b"barred");
+    nas.save("Bare Knuckle ~ Streets of Rage.sav", b"two names");
+    let short = nas.root.path().join("Saves/RETROA~1");
+    fs::create_dir(&short).unwrap();
+    fs::write(short.join("key.sav"), b"stays").unwrap();
     nas.run();
     let said = nas.said();
     assert_eq!(nas.sent("GB/a.sav"), 1);
     assert_eq!(nas.sent("GB/z.sav"), 1);
     assert_eq!(said["error"], Value::Null);
-    assert_eq!(said["missing"], 3, "{said}");
-    assert_eq!(nas.sent("Hack"), 0);
+    assert_eq!(said["missing"], 2, "{said}");
+    assert_eq!(nas.sent("Streets%20of%20Rage.sav"), 1);
+    assert_eq!(nas.sent("RETROA"), 0);
     assert_eq!(said["lastGood"], "", "not a whole copy");
 }
 
