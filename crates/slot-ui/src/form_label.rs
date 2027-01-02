@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use crate::art;
-use crate::lanczos::cover_lanczos;
+use crate::lanczos::{cover_lanczos, label_rgba_at};
 
 /// The share of a label its well may cut and still show it all: a scan's own edge.
 const CUT_MAX: f32 = 0.03;
@@ -27,7 +27,7 @@ pub fn whole_rgba(mut rgba: Vec<u8>, (sw, sh): (u32, u32), (w, h): (u32, u32)) -
     }
     let (across, down) = (w as f32 / sw as f32, h as f32 / sh as f32);
     if 1.0 - across.min(down) / across.max(down) <= CUT_MAX {
-        return art::cover_rgba(&rgba, sw, sh, w, h);
+        return label_rgba_at(&rgba, sw, sh, w, h, 0.5);
     }
     let ground = ground_of(&rgba)?;
     flatten(&mut rgba, ground);

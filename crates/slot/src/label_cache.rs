@@ -192,9 +192,7 @@ fn remove_cached_label(src: &Path) {
         let mut file = stem.to_os_string();
         file.push(name);
         failed = failed.or(remove_cache_file(&dir.join(&file)));
-        if matches!(platform, Platform::Ps1 | Platform::Dc) {
-            failed = failed.or(remove_cache_file(&dir.join(LANCZOS_DIR).join(&file)));
-        }
+        failed = failed.or(remove_cache_file(&dir.join(LANCZOS_DIR).join(&file)));
         if platform == Platform::Psp {
             failed = failed.or(remove_cache_file(&dir.join(UMD_DIR).join(&file)));
         }
@@ -303,12 +301,9 @@ fn cached_art(
         }
         None => stamp,
     };
-    let art = match old_art(&cached.with_extension(OLD_EXT), stamp, w, h) {
-        Some(art) => art,
-        // One that panics is kept as no picture, like one that does not read: the same file would
-        // panic at each visit.
-        None => crate::cart_build::caught(|| render(cart, src, w, h)).flatten(),
-    };
+    // One that panics is kept as no picture, like one that does not read: the same file would
+    // panic at each visit.
+    let art = crate::cart_build::caught(|| render(cart, src, w, h)).flatten();
     if let Some(dir) = cached.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
@@ -344,7 +339,6 @@ fn cached_art(
     if let Err(e) = slot_store::atomic_write(cached, &out) {
         eprintln!("slot: label cache: {}: {e}", cached.display());
     }
-    let _ = std::fs::remove_file(cached.with_extension(OLD_EXT));
     if let Some(old) = cached_before(root, cart) {
         let _ = std::fs::remove_file(old.with_extension(OLD_EXT));
         let _ = std::fs::remove_file(old);
@@ -422,27 +416,25 @@ pub fn cache_path(root: &Path, cart: &Cart) -> PathBuf {
     } else {
         ""
     };
-    // A PlayStation disc print shrunk with Lanczos3 is cached in a folder of its own, apart from
-    // one block-averaged before; a PSP game's picture too, apart from the cut-out discs cached
-    // as labels before (see `whole_face`): no stem holds a `/`, so no old cache name can land
-    // in it, and each is cached again once.
+    // A label shrunk with Lanczos3 is cached in a folder of its own, apart from one block-averaged
+    // before; a PSP game's picture too, apart from the cut-out discs cached as labels before (see
+    // `whole_face`): no stem holds a `/`, so no old cache name can land in it, and each is cached
+    // again once. A computer game's sleeve was never block-averaged.
     let dir = root.join(DIR).join(cart.platform.dir_name());
     let dir = match cart.platform {
-        Platform::Ps1 | Platform::Dc => dir.join(LANCZOS_DIR),
         Platform::Psp => dir.join(UMD_DIR),
-        _ => dir,
+        Platform::Port | Platform::Tic80 => dir,
+        _ => dir.join(LANCZOS_DIR),
     };
     dir.join(format!("{}{fit}.{EXT}", cart.stem))
 }
 
-/// Where a PlayStation disc print was cached block-averaged, before Lanczos3, and a PSP game's
-/// picture before a cut-out disc was cached as the UMD's whole face.
+/// Where a label was cached block-averaged, before Lanczos3, and a PSP game's picture before a
+/// cut-out disc was cached as the UMD's whole face: the same name, out of its folder.
 fn cached_before(root: &Path, cart: &Cart) -> Option<PathBuf> {
-    matches!(cart.platform, Platform::Ps1 | Platform::Dc | Platform::Psp).then(|| {
-        root.join(DIR)
-            .join(cart.platform.dir_name())
-            .join(format!("{}.{EXT}", cart.stem))
-    })
+    let now = cache_path(root, cart);
+    let old = root.join(DIR).join(cart.platform.dir_name()).join(now.file_name()?);
+    (old != now).then_some(old)
 }
 
 pub struct Rebuild {
@@ -565,22 +557,6 @@ fn cache_bound(w: u32, h: u32, face: Option<(u32, u32)>) -> u64 {
 /// the shelf decoded its picture again each time it was drawn.
 fn whole_face(cart: &Cart) -> Option<(u32, u32)> {
     (cart.platform == Platform::Psp).then_some((slot_ui::UMD_W, slot_ui::UMD_H))
-}
-
-fn old_art(path: &Path, stamp: Stamp, w: u32, h: u32) -> Option<Option<Vec<u8>>> {
-    // An old cache file is a 24-byte head and the label's RGBA.
-    let bytes = slot_ui::plain_file::read(path, 24 + u64::from(w) * u64::from(h) * 4).ok()?;
-    let (head, rgba) = bytes.split_at_checked(24)?;
-    let word = |at: usize| u64::from_le_bytes(head[at..at + 8].try_into().unwrap_or_default());
-    let half = |at: usize| u32::from_le_bytes(head[at..at + 4].try_into().unwrap_or_default());
-    if (word(0), word(8)) != stamp {
-        return None;
-    }
-    match (half(16), half(20)) {
-        (0, 0) if rgba.is_empty() => Some(None),
-        size if size == (w, h) && rgba.len() == (w * h * 4) as usize => Some(Some(rgba.to_vec())),
-        _ => None,
-    }
 }
 
 fn parse(
@@ -941,14 +917,6 @@ mod fifo_tests {
         let dir = tempfile::tempdir().unwrap();
         let cart = cart(dir.path());
         mkfifo(&cache_path(dir.path(), &cart));
-        assert!(answers(dir.path(), cart));
-    }
-
-    #[test]
-    fn a_fifo_in_place_of_the_old_cache_does_not_block() {
-        let dir = tempfile::tempdir().unwrap();
-        let cart = cart(dir.path());
-        mkfifo(&cache_path(dir.path(), &cart).with_extension(OLD_EXT));
         assert!(answers(dir.path(), cart));
     }
 

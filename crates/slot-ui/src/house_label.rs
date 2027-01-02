@@ -436,7 +436,7 @@ impl Label {
     }
 
     pub fn covered(&self, w: u32, h: u32) -> Option<Vec<u8>> {
-        art::cover_rgba(&self.rgba, self.lw, self.lh, w, h)
+        crate::lanczos::label_rgba_at(&self.rgba, self.lw, self.lh, w, h, 0.5)
     }
 
     pub fn rgba(&self) -> &[u8] {

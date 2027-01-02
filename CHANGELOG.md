@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Sharper cartridge labels on every console that has cartridges, Nintendo DS included: a label bigger than its place is now shrunk the way the PlayStation discs are. Small print and thin lines are clearer. Floppy makes your labels again once, at the first start, and your own pictures are not touched. Not tried on the console yet.
 - Box art of PlayStation and Dreamcast games: on the Box Art row, a front that Floppy trims is no longer offered a second time untrimmed, as with Crash Bandicoot 3 - Warped (Europe). Not tried on the console yet.
 - Neo Geo games on FinalBurn Neo: the cheats the core offers are on the Cheats page again when RetroAchievements follow the game. Not tried on the console yet.
 - Box art of PlayStation and Dreamcast games: Floppy now takes the fronts that were looked at one by one. floppy-art keeps a card for each game, without the picture, and Floppy downloads that picture from libretro, checks that it is exactly the one on the card, trims and shrinks it if needed, and keeps it on your card. A front known to be bad, such as a flyer, is no longer fetched from libretro. A game without a card is looked for by its name as before. A front you already have is never replaced. Not tried on the console yet.
