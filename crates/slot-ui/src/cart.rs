@@ -350,7 +350,8 @@ pub fn cart_face(cart: &Cart) -> CartFace {
 /// copy of itself looked cheap.)
 /// A PSP game's picture is either its disc cut out (a see-through corner), which fills the UMD's
 /// window and becomes the UMD's face at the UMD's size, or a title screen stuck on at the label's.
-/// The PlayStation's disc print alone is shrunk with Lanczos3, sharper than the block average.
+/// A label bigger than its place is shrunk with Lanczos3, sharper than the block average; a PSP
+/// title screen alone keeps the average.
 /// A PC game's picture is shown whole on its CD case.
 /// A Super Nintendo label in a much wider well keeps its top (see `label_anchor`).
 pub fn label_art_from(cart: &Cart, path: &std::path::Path, w: u32, h: u32) -> Option<Vec<u8>> {
@@ -374,7 +375,7 @@ pub fn label_art_from(cart: &Cart, path: &std::path::Path, w: u32, h: u32) -> Op
     if cart.platform == Platform::Snes {
         return crate::label_anchor::label_cover(path, w, h);
     }
-    art::cover(path, w, h)
+    crate::lanczos::label_cover(path, w, h)
 }
 
 /// Whether a cart's label picture is fitted rather than filled (see `label_art_from`): never.

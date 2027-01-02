@@ -1,5 +1,5 @@
 //! A real Super Nintendo label drawn on its cart keeps its top (where the title is printed) when
-//! its mould's well is much wider than the scan; anything else is cut as `cover` cuts it.
+//! its mould's well is much wider than the scan; anything else is cut as `label_cover` cuts it.
 //!
 //! Every case goes through `cart_face`: the mould, and so the well, comes from the scan's shape
 //! (`home_mould_of`), as on the shelf. A scan picks the well of its own shape, so the top is kept
@@ -9,7 +9,7 @@
 use std::path::{Path, PathBuf};
 
 use slot_store::{Cart, Platform};
-use slot_ui::{cart_face, cart_face_with, cover, home_mould_of, label_geometry, HomeMould};
+use slot_ui::{cart_face, cart_face_with, home_mould_of, label_cover, label_geometry, HomeMould};
 
 const RED: [u8; 4] = [220, 20, 20, 255];
 const BLUE: [u8; 4] = [20, 20, 220, 255];
@@ -43,10 +43,10 @@ fn scan(dir: &Path, w: u32, h: u32, band: u32) -> PathBuf {
     path
 }
 
-/// The cart as the shelf draws it, and as it is drawn with its label cut centred by `cover`.
+/// The cart as the shelf draws it, and as it is drawn with its label cut centred by `label_cover`.
 fn drawn_and_centred(c: &Cart) -> (Vec<u8>, Vec<u8>) {
     let (_, (_, _, w, h)) = label_geometry(c);
-    let centred = cover(c.label.as_deref().unwrap(), w, h);
+    let centred = label_cover(c.label.as_deref().unwrap(), w, h);
     (cart_face(c).rgba, cart_face_with(c, centred).rgba)
 }
 
