@@ -372,3 +372,17 @@ fn a_sync_with_every_save_on_the_card_does_not_wait() {
     let mut s = Shelf::new();
     assert_eq!(s.sync_now(), None);
 }
+
+/// A game and its patched version are two games: each has its own save.
+#[test]
+fn a_patched_version_is_named_apart_from_its_original() {
+    let mut s = Shelf::new();
+    s.fill();
+    for stem in ["Slug (World)", "Slug (World) [FR v1]"] {
+        s.refuse(stem, Resume::Keep);
+    }
+    let mut said: Vec<_> = s.turns(8).into_iter().map(|(name, _)| name).collect();
+    said.sort();
+    said.dedup();
+    assert_eq!(said, ["Slug [FR v1].sav", "Slug.sav"]);
+}

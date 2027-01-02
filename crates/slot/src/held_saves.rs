@@ -6,12 +6,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use slot_store::{clean_label, write_slot_state, Core, Platform, SlotState, StateRing};
+use slot_store::{write_slot_state, Core, Platform, SlotState, StateRing};
 
 use crate::card_here::{Away, Here};
 use crate::card_log::CardWrites;
 use crate::core_file::CoreFile;
-use crate::failing_names::Named;
+use crate::failing_names::{self, Named};
 use crate::persist::{self, SavWrite};
 use crate::save_backup;
 use crate::save_shelter::{
@@ -89,7 +89,7 @@ impl File {
             File::Own(file) => file.end(),
             File::Resume(_) => "state",
         };
-        format!("{}.{ext}", clean_label(stem))
+        format!("{}.{ext}", failing_names::game(stem))
     }
 
     /// From the root of the card.

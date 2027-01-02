@@ -5,10 +5,10 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use slot_store::{clean_label, StateEntry, StateRing, RING_MAX};
+use slot_store::{StateEntry, StateRing, RING_MAX};
 
 use crate::card_log::CardWrites;
-use crate::failing_names::Named;
+use crate::failing_names::{self, Named};
 use crate::held_saves::HeldSaves;
 
 const WHAT: &str = "save state";
@@ -169,7 +169,7 @@ impl HeldStates {
             false => Vec::new(),
         };
         for held in states {
-            let name = format!("{}.state", clean_label(&held.stem));
+            let name = format!("{}.state", failing_names::game(&held.stem));
             if !named.iter().any(|(file, _)| *file == name) {
                 named.push((name, "don't turn off"));
             }

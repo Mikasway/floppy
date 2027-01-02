@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The alarm of a card that refuses a save now tells a patched version from its original, as in "Metal Slug [FR v1.0]". Both had the same name, and when both saves were waiting only one was said. Not tried on the console yet.
 - Box art of PlayStation and Dreamcast games: a front that is almost square, as with Crash Bandicoot 3 - Warped (Europe), now fills its case. A thin dark band was left on each side. At most 3% of the picture is cut, as before. Not tried on the console yet.
 - Copy to a WebDAV share: when a copy fails, for example because the server was off, Floppy tries again the same day from the shelf, after 15 minutes, then later each time, up to 4 hours apart. The message now says when the NAS does not allow writing, or could not keep a file because it may be full, instead of asking you to check the login. Not tried on the console yet.
 - Copy to a WebDAV share: on an Apache server, every copy after the first was refused. Later copies now go through. Tried from a computer against Apache, lighttpd and rclone; not tried on the console yet.

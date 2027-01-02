@@ -19368,11 +19368,8 @@ impl App {
     pub fn failing_save(&self) -> Option<(String, &'static str)> {
         if let Some(missing) = self.missing_save() {
             let file = missing.file?;
-            let (stem, end) = match file.strip_suffix(".fs") {
-                Some(stem) => (stem, "fs"),
-                None => (file.strip_suffix(".sav").unwrap_or(&file), "sav"),
-            };
-            return Some((format!("{}.{end}", slot_store::clean_label(stem)), missing.cause));
+            let (stem, end) = file.rsplit_once('.').unwrap_or((&file, "sav"));
+            return Some((format!("{}.{end}", crate::failing_names::game(stem)), missing.cause));
         }
         if let Some(unsaved) = self.unsaved_outside() {
             return Some(unsaved.clone());

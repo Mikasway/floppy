@@ -1,9 +1,20 @@
 //! Whose turn it is on the alarm, when more than one file did not make it to the card.
 
 use slot_input::Millis;
+use slot_store::clean_label;
 
 /// A file, and why it is not on the card.
 pub type Named = (String, &'static str);
+
+/// The game `stem` as the alarm names it. What ends it in brackets stays: a patched version is not
+/// its original, and each has its own save.
+pub fn game(stem: &str) -> String {
+    let name = clean_label(stem);
+    match stem.rfind(" [").map(|at| &stem[at..]) {
+        Some(version) if stem.ends_with(']') && name != stem => name + version,
+        _ => name,
+    }
+}
 
 const TURN_MS: Millis = 4_000;
 
