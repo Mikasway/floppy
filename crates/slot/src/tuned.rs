@@ -173,13 +173,16 @@ fn with(text: &str, section: &str, key: &str, to: &str) -> String {
     }
 }
 
+/// What a game gets, if anything, and whether it is on.
+type Said = Option<(&'static Tuned, bool)>;
+
 /// What the menu knows of the game in front: its disc and the card are read once, not at each
 /// picture.
 #[derive(Default)]
-pub(crate) struct Front(std::cell::RefCell<Option<(PathBuf, Option<(&'static Tuned, bool)>)>>);
+pub(crate) struct Front(std::cell::RefCell<Option<(PathBuf, Said)>>);
 
 impl Front {
-    pub fn get(&self, root: &Path, table: &'static [Tuned], cart: &Cart) -> Option<(&'static Tuned, bool)> {
+    pub fn get(&self, root: &Path, table: &'static [Tuned], cart: &Cart) -> Said {
         if table.is_empty() || cart.platform != Platform::Psp {
             return None;
         }
