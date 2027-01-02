@@ -106,7 +106,7 @@ pub(crate) fn lanczos_rect(
     if w == 0 || h == 0 {
         return Some(Vec::new());
     }
-    if ![sx, sy].iter().all(|s| s.is_finite() && *s > 0.0) || !(ox.is_finite() && oy.is_finite()) {
+    if !([sx, sy].iter().all(|s| s.is_finite() && *s > 0.0) && ox.is_finite() && oy.is_finite()) {
         return None;
     }
     let (xt, yt) = (taps(sw, w, ox, sx), taps(sh, h, oy, sy));
