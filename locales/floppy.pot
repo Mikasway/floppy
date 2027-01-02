@@ -2756,6 +2756,12 @@ msgstr ""
 msgid "NAS refused the copy"
 msgstr ""
 
+msgid "No write access on the NAS"
+msgstr ""
+
+msgid "File refused by the NAS. Is it full?"
+msgstr ""
+
 msgid "Card read or write failed"
 msgstr ""
 

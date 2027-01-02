@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Copy to a WebDAV share: when a copy fails, for example because the server was off, Floppy tries again the same day from the shelf, after 15 minutes, then later each time, up to 4 hours apart. The message now says when the NAS does not allow writing, or could not keep a file because it may be full, instead of asking you to check the login. Not tried on the console yet.
 - Copy to a WebDAV share: on an Apache server, every copy after the first was refused. Later copies now go through. Tried from a computer against Apache, lighttpd and rclone; not tried on the console yet.
 - Sharper cartridge labels on every console that has cartridges, Nintendo DS included: a label bigger than its place is now shrunk the way the PlayStation discs are. Small print and thin lines are clearer. Floppy makes your labels again once, at the first start, and your own pictures are not touched. Not tried on the console yet.
 - Box art of PlayStation and Dreamcast games: on the Box Art row, a front that Floppy trims is no longer offered a second time untrimmed, as with Crash Bandicoot 3 - Warped (Europe). Not tried on the console yet.

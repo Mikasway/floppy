@@ -3,6 +3,7 @@
 mod dav;
 #[cfg(test)]
 mod flow_tests;
+mod retry;
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
@@ -49,6 +50,9 @@ struct Book {
     missing: usize,
     /// Files have left since `last_good`.
     sent: bool,
+    /// When a failed copy is tried again, 0 when nothing waits, and the failures in a row.
+    retry: u64,
+    failures: u32,
     hashes: BTreeMap<String, String>,
 }
 
@@ -60,6 +64,7 @@ pub(crate) struct Status {
     paused: bool,
     missing: usize,
     pending: bool,
+    retry: u64,
 }
 
 impl Status {
@@ -79,6 +84,8 @@ impl Status {
                 Fault::Full => "NAS is full",
                 Fault::Unreachable => "NAS unreachable",
                 Fault::Refused => "NAS refused the copy",
+                Fault::ReadOnly => "No write access on the NAS",
+                Fault::Store => "File refused by the NAS. Is it full?",
                 Fault::Card => "Card read or write failed",
                 Fault::Limit => "NAS copy limit reached",
                 Fault::Interrupted => "NAS copy interrupted",
@@ -185,6 +192,8 @@ fn book(dir: &Path, settings: &Settings) -> Book {
         paused: value["paused"] == true,
         missing: value["missing"].as_u64().unwrap_or_default() as usize,
         sent: value["sent"] == true,
+        retry: value["retry"].as_u64().unwrap_or_default(),
+        failures: value["failures"].as_u64().unwrap_or_default().min(99) as u32,
         hashes: value["hashes"]
             .as_object()
             .into_iter()
@@ -216,6 +225,7 @@ pub(crate) fn status(root: &Path) -> Status {
         paused: book.paused,
         missing: book.missing,
         pending: lock(&ASK).as_deref() == Some(root),
+        retry: book.retry,
     }
 }
 
@@ -256,6 +266,7 @@ pub(crate) fn request(root: &Path) -> Result<(), Fault> {
 #[derive(Default)]
 pub(crate) struct Scheduler {
     attempted: Option<u64>,
+    wake: Option<u64>,
     revision: Option<u64>,
     task: Option<Receiver<Status>>,
     stop: Option<Arc<AtomicBool>>,
@@ -279,9 +290,16 @@ impl Scheduler {
         if !enabled {
             self.cancel();
         }
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
         if let Some(task) = &self.task {
             match task.try_recv() {
-                Ok(view) => self.status = view,
+                Ok(view) => {
+                    self.wake = retry::wake(view.retry, now);
+                    self.status = view;
+                }
                 Err(mpsc::TryRecvError::Disconnected) => {}
                 Err(mpsc::TryRecvError::Empty) => return,
             }
@@ -294,11 +312,7 @@ impl Scheduler {
                 self.attempted = None;
             }
         }
-        let today = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs()
-            / 86_400;
+        let today = now / 86_400;
         let revision = REVISION.load(Ordering::Relaxed);
         let refresh = self.revision != Some(revision);
         let Some(root) = root.map(Path::to_path_buf) else {
@@ -310,7 +324,8 @@ impl Scheduler {
                 .then(|| pending.take())
                 .is_some()
         };
-        let copy = enabled && (request || refresh || self.attempted != Some(today));
+        let again = self.wake.is_some_and(|at| !retry::waiting(at, now));
+        let copy = enabled && (request || refresh || again || self.attempted != Some(today));
         if !copy && !refresh {
             return;
         }
@@ -328,6 +343,7 @@ impl Scheduler {
         if started.is_ok() {
             self.revision = Some(revision);
             self.attempted = copy.then_some(today);
+            self.wake = None;
             self.stop = Some(stop);
             self.task = Some(receive);
         }
@@ -346,7 +362,8 @@ fn run(root: &Path, requested: bool, stop: &AtomicBool) {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
     let today = day(epoch.as_secs());
-    if !requested && book.attempted == today {
+    let waits = retry::waiting(book.retry, epoch.as_secs());
+    if !requested && (book.attempted == today || waits) {
         return;
     }
     let revision = REVISION.load(Ordering::Relaxed);
@@ -361,6 +378,7 @@ fn run(root: &Path, requested: bool, stop: &AtomicBool) {
     book.attempted = today.clone();
     book.error = Some(Fault::Interrupted);
     book.paused = false;
+    book.retry = 0;
     if !store_book(root, &dir, &book, &settings) {
         return;
     }
@@ -378,9 +396,20 @@ fn run(root: &Path, requested: bool, stop: &AtomicBool) {
         book.attempted.clear();
         book.error = None;
         book.paused = true;
-    } else if result.is_ok() && book.missing == 0 && book.sent {
-        book.last_good = today;
-        book.sent = false;
+    } else if result.is_err() {
+        // Not the copy of the day: the shelf tries again, later each time.
+        book.attempted.clear();
+        book.failures = book.failures.saturating_add(1);
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default();
+        book.retry = retry::at(now.as_secs(), book.failures);
+    } else {
+        book.failures = 0;
+        if book.missing == 0 && book.sent {
+            book.last_good = today;
+            book.sent = false;
+        }
     }
     store_book(root, &dir, &book, &settings);
     lock(&RUNNING).remove(root);
@@ -399,7 +428,8 @@ fn store_book(root: &Path, dir: &Path, book: &Book, settings: &Settings) -> bool
         &json!({
             "target": book.target, "attempted": book.attempted, "lastGood": book.last_good,
             "error": book.error.map(Fault::code), "paused": book.paused,
-            "missing": book.missing, "sent": book.sent, "hashes": book.hashes,
+            "missing": book.missing, "sent": book.sent,
+            "retry": book.retry, "failures": book.failures, "hashes": book.hashes,
         }),
     );
     *lock(&CARD_ERROR) = result.as_ref().err().map(|_| root.to_path_buf());
@@ -471,7 +501,7 @@ fn copy(
                 deadline.saturating_duration_since(Instant::now()),
                 stop,
             );
-            if sent == Err(Fault::Unreachable) && Instant::now() >= deadline {
+            if matches!(sent, Err(Fault::Unreachable | Fault::Store)) && Instant::now() >= deadline {
                 return Err(Fault::Limit);
             }
             sent?;
