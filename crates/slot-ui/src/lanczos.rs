@@ -52,7 +52,17 @@ pub fn cover_lanczos(src: &[u8], sw: u32, sh: u32, w: u32, h: u32) -> Option<Vec
     let scale = (w as f32 / sw as f32).max(h as f32 / sh as f32);
     let ox = (sw as f32 - w as f32 / scale) / 2.0;
     let oy = (sh as f32 - h as f32 / scale) / 2.0;
-    lanczos_rect(src, sw, sh, (ox, oy), scale, w, h)
+    lanczos_rect(src, sw, sh, (ox, oy), (scale, scale), w, h)
+}
+
+/// `cover_lanczos`, but never more than `trim` of a side is cut: past that, the rest is squeezed in.
+pub(crate) fn cover_lanczos_within(src: &[u8], (sw, sh): (u32, u32), (w, h): (u32, u32), trim: f32) -> Option<Vec<u8>> {
+    let scale = (w as f32 / sw as f32).max(h as f32 / sh as f32);
+    let along = |n: u32, out: u32| scale.min(out as f32 / (n as f32 * (1.0 - trim)));
+    let (sx, sy) = (along(sw, w), along(sh, h));
+    let ox = (sw as f32 - w as f32 / sx) / 2.0;
+    let oy = (sh as f32 - h as f32 / sy) / 2.0;
+    lanczos_rect(src, sw, sh, (ox, oy), (sx, sy), w, h)
 }
 
 /// A cartridge's label picture at its sticker's size, cropped like `art::cover_rgba_at`. One smaller
@@ -67,7 +77,7 @@ pub(crate) fn label_rgba_at(src: &[u8], sw: u32, sh: u32, w: u32, h: u32, top: f
     }
     let ox = (sw as f32 - w as f32 / scale) / 2.0;
     let oy = (sh as f32 - h as f32 / scale) * top;
-    lanczos_rect(src, sw, sh, (ox, oy), scale, w, h)
+    lanczos_rect(src, sw, sh, (ox, oy), (scale, scale), w, h)
 }
 
 /// `label_rgba_at` of a picture file, centred.
@@ -76,14 +86,14 @@ pub fn label_cover(path: &std::path::Path, w: u32, h: u32) -> Option<Vec<u8>> {
     label_rgba_at(&src, sw, sh, w, h, 0.5)
 }
 
-/// `src` (RGBA, `sw`x`sh`) read from `(ox, oy)` (source pixels) at `scale`, into `w`x`h`;
+/// `src` (RGBA, `sw`x`sh`) read from `(ox, oy)` (source pixels) at `(sx, sy)`, into `w`x`h`;
 /// past the source's edges its edge pixels are repeated.
 pub(crate) fn lanczos_rect(
     src: &[u8],
     sw: u32,
     sh: u32,
     (ox, oy): (f32, f32),
-    scale: f32,
+    (sx, sy): (f32, f32),
     w: u32,
     h: u32,
 ) -> Option<Vec<u8>> {
@@ -96,10 +106,10 @@ pub(crate) fn lanczos_rect(
     if w == 0 || h == 0 {
         return Some(Vec::new());
     }
-    if !(scale.is_finite() && scale > 0.0 && ox.is_finite() && oy.is_finite()) {
+    if !([sx, sy].iter().all(|s| s.is_finite() && *s > 0.0) && ox.is_finite() && oy.is_finite()) {
         return None;
     }
-    let (xt, yt) = (taps(sw, w, ox, scale), taps(sh, h, oy, scale));
+    let (xt, yt) = (taps(sw, w, ox, sx), taps(sh, h, oy, sy));
     let rows = yt.iter().flatten().map(|&(j, _)| j);
     let (y0, y1) = (rows.clone().min()?, rows.max()?);
     let (sw, w, h) = (sw as usize, w as usize, h as usize);

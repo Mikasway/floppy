@@ -73,6 +73,36 @@ fn a_front_is_shown_whole() {
     }
 }
 
+/// One a little too narrow or too tall for that (a card's crop, a scan) leaves no dark band either:
+/// 3 % at most is cut, and what is missing is made up by a squeeze of 1 % at most.
+#[test]
+fn a_front_almost_square_leaves_no_band() {
+    for (w, h) in [(496, 512), (512, 496), (512, 528), (512, 532), (944, 976)] {
+        let art = front_art(&bordered(w, h)).unwrap();
+        let face = CartFace { rgba: art, w: FRONT, h: FRONT };
+        for i in 0..FRONT {
+            for (x, y) in [(0, i), (FRONT - 1, i), (i, 0), (i, FRONT - 1)] {
+                assert!(is_red(at(&face, x, y)), "{w}x{h}: a band at {x},{y}: {:?}", at(&face, x, y));
+            }
+        }
+        // The green inside, 90 % of the picture, tells what was cut and how much it was squeezed.
+        let green = |across: bool| {
+            let on = |i: &u32| {
+                let (x, y) = if across { (*i, FRONT / 2) } else { (FRONT / 2, *i) };
+                !is_red(at(&face, x, y))
+            };
+            (0..FRONT).filter(on).count() as f32
+        };
+        let inner = |n: u32| (n - 2 * (n / 20)) as f32;
+        let (across, down) = (green(true) / inner(w), green(false) / inner(h));
+        assert!((across / down - 1.0).abs() < 0.018, "{w}x{h}: squeezed {across} {down}");
+        let shown = |zoom: f32, n: u32| FRONT as f32 / zoom / n as f32;
+        assert!(shown(across, w) > 0.96 && shown(down, h) > 0.96, "{w}x{h}: cut too much");
+    }
+    let wide = front_art(&bordered(500, 451)).unwrap();
+    assert!(!is_red([wide[0], wide[1], wide[2]]), "another shape stays whole on the dark ground");
+}
+
 #[test]
 fn a_game_with_no_front_has_its_title_and_its_console_printed() {
     let (x, y, w, h) = CASE_WELL;

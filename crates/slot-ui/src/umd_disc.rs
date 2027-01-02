@@ -41,7 +41,7 @@ pub(crate) fn disc_in_window(src: &[u8], sw: u32, sh: u32) -> Option<Vec<u8>> {
         dcx + (fx0 as f32 - cx) / scale,
         dcy + (fy0 as f32 - cy) / scale,
     );
-    let disc = crate::lanczos::lanczos_rect(src, sw, sh, origin, scale, n, m)?;
+    let disc = crate::lanczos::lanczos_rect(src, sw, sh, origin, (scale, scale), n, m)?;
 
     let mut face = umd_paint().to_vec();
     for y in 0..m {

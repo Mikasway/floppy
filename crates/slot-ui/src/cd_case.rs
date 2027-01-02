@@ -9,7 +9,7 @@ use slot_store::{Cart, Platform};
 
 use crate::art;
 use crate::cart::{label_colour, label_text, CartFace};
-use crate::lanczos::cover_lanczos;
+use crate::lanczos::{cover_lanczos, cover_lanczos_within};
 use crate::shelf_size::foot_y;
 use crate::slot_chrome::{band_y, ease, seated_rect, travel, SlotChrome};
 use crate::text;
@@ -279,15 +279,18 @@ fn lay(face: &mut CartFace, (x0, y0): (u32, u32), w: u32, picture: &[u8]) {
 
 /// The most of a picture, along the side it fills, that may go for it to fill the square.
 const TRIM: f32 = 0.03;
+/// How much narrower it may then be made, which does not show, for no thin dark band to be left.
+const SQUEEZE: f32 = 0.01;
 
 /// The picture of a disc console's box, for the case's front: it fills the square when it is one,
 /// near enough, else it is shown whole on the sleeve's dark ground.
 pub fn front_art(png: &[u8]) -> Option<Vec<u8>> {
     let (src, sw, sh) = art::decode_png_bytes(png)?;
-    if sw.min(sh) as f32 >= sw.max(sh) as f32 * (1.0 - TRIM) {
+    if sw.min(sh) as f32 >= sw.max(sh) as f32 * (1.0 - TRIM) * (1.0 - SQUEEZE) {
         let mut filled = sheet(FRONT, FRONT);
         rect(&mut filled, (0, 0, FRONT, FRONT), SLEEVE_INK);
-        lay(&mut filled, (0, 0), FRONT, &cover_lanczos(&src, sw, sh, FRONT, FRONT)?);
+        let picture = cover_lanczos_within(&src, (sw, sh), (FRONT, FRONT), TRIM)?;
+        lay(&mut filled, (0, 0), FRONT, &picture);
         return Some(filled.rgba);
     }
     whole_on_sleeve(&src, (sw, sh), (FRONT, FRONT))

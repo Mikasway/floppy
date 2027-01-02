@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use slot::label_cache::{
-    cache_path, cd_path, cd_print, fresh, label_art, learn_stamps, relearn_stamps, stale, Rebuild, SCREEN_FROM,
+    cache_path, cd_path, cd_print, fresh, front_art, front_path, label_art, learn_stamps, relearn_stamps, stale, Rebuild, SCREEN_FROM,
 };
 use slot_store::{Cart, Platform};
 use slot_ui::label_size;
@@ -313,6 +313,24 @@ fn a_ps1_disc_cached_block_averaged_is_redrawn_with_lanczos_once() {
         new.exists() && !old.exists(),
         "the block-averaged cache was left behind"
     );
+}
+
+/// A front cached with the thin dark band it used to have is drawn again, and the old one goes.
+#[test]
+fn a_front_cached_before_it_filled_its_case_is_redrawn_once() {
+    let d = tempfile::tempdir().unwrap();
+    let mut cart = cart_with_label(d.path(), [30, 60, 200]);
+    (cart.platform, cart.stem) = (Platform::Ps1, "Disc".into());
+    label_png(&d.path().join("Boxes/PS1/Disc.front.png"), 496, 512, [200, 10, 10]);
+    let red = front_art(d.path(), &cart).unwrap();
+    assert!(red.chunks_exact(4).all(|p| p == [200, 10, 10, 255]), "a band is left");
+    let new = front_path(d.path(), &cart);
+    let old = d.path().join("Cache/Labels/PS1/Front/Disc.lz4");
+    std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+    std::fs::rename(&new, &old).unwrap();
+    assert!(!fresh(d.path(), &cart), "the old one was taken for the new one");
+    assert!(front_art(d.path(), &cart).is_some());
+    assert!(new.exists() && !old.exists());
 }
 
 /// The shelf shows a disc console's game by its box's front, not by its disc's picture.
