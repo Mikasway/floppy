@@ -431,7 +431,7 @@ it will come with the next one. There are no dates here, and the list can change
 - ✅ **Manage your games from your phone.** Set a status, add to favorites or put in a collection several games at once from the web page.
 - ✅ **Import an existing library.** Bring over the pictures and descriptions you prepared for another frontend.
 - 🔨 **Sync your choices.** Your lists and notes follow you from one console to another.<br>*Already there:* favorites, finished games, notes, statuses, hidden games and play time. *Still to do:* a test between two consoles.
-- 🔨 **Back up to a computer.** Your progress copied automatically to a computer or a drive at home.<br>*Already there:* copying to a WebDAV network drive, set up in Gamebit, tested on a computer with three real server programs. *Still to do:* a test from the console.
+- 🔨 **Back up to a computer.** Your progress copied automatically to a computer or a drive at home.<br>*Already there:* copying to a WebDAV network drive, set up in Gamebit, tested from the console to a test server on a computer: 139 files copied, all identical, and the copy picked up by itself after a pause. *Still to do:* a test with a real network drive bought in a store.
 
 </details>
 
@@ -446,7 +446,7 @@ it will come with the next one. There are no dates here, and the list can change
 - ✅ **Snappy buttons without slowdowns.** Floppy eases off the responsiveness setting by itself if a game can no longer keep up.
 - ✅ **Lighter rewind.** Go back in time without slowing the game down. If it is too heavy, Floppy says so.
 - ✅ **Help when you are stuck.** A guide kept on the card first. Nothing is sent without your OK.
-- 🔨 **Play a translation without touching the game.** The translated or modified version stands next to the original, with its own saves.<br>*Already there:* cartridge consoles, DS and Neo Geo (`.neo`), with the `.bps`, `.ups` and `.ips` formats; the translated version has its own achievements. *Still to do:* a test with real DS and Neo Geo translations.
+- 🔨 **Play a translation without touching the game.** The translated or modified version stands next to the original, with its own saves.<br>*Already there:* cartridge consoles, DS and Neo Geo (`.neo`), with the `.bps`, `.ups` and `.ips` formats; the translated version has its own achievements. DS and Neo Geo were tested on the console with test patches on free homebrew games. *Still to do:* a test with real DS and Neo Geo translations.
 - 🔨 **Settings ready for each game.** Demanding games start with the right settings. Your choice always comes first.<br>*Already there:* starting settings for PSP. *Still to do:* settings for each game, with a “Tuned for this game” label.
 - 🔨 **Achievements in disc games.** PlayStation first, then PSP, DS and Dreamcast.<br>*Already there:* PlayStation, PSP, DS and Dreamcast games; one PSP achievement earned in play on the console. *Still to do:* sending to the site with a real account.
 
@@ -472,7 +472,7 @@ it will come with the next one. There are no dates here, and the list can change
 - ✅ **Play Nintendo DS on a single screen.** Both screens fit on the console’s own, and L2 switches them. Without a touch screen, a stick moves an arrow and R2 touches. On a console with two sticks, some games made for the stylus, like Zelda Phantom Hourglass, play with the stick. Games with several languages follow Floppy’s.
 - ✅ **The real names of Neo Geo games.** The shelf shows “Blazing Star” instead of the file name `BLAZSTAR`. The file itself does not change.
 - 🔨 **PC games and indie games.** Games brought to the console, with a return to the shelf when you quit them.<br>*Already there:* the PortMaster shelf and two games, and a shelf for TIC-80 games, tested on the console. *Still to do:* adventure games and other small fantasy consoles.
-- 🔨 **Add Dreamcast on H700.** Integrate the Nodosumi libretro core, launch games from the shelf, and validate controls, saves, and performance on RG34XX SP.<br>*Already there:* the Nodosumi core, the shelf, games in their case, a memory card kept for each game, and three games tested in play at 59 frames per second, saves included. The sound gaps during loading are shorter. *Still to do:* the half second of sound still missing when some games start.
+- 🔨 **Add Dreamcast on H700.** Integrate the Nodosumi libretro core, launch games from the shelf, and validate controls, saves, and performance on RG34XX SP.<br>*Already there:* the Nodosumi core, the shelf, games in their case, a memory card kept for each game, and three games tested in play at 59 frames per second, saves included. The sound gaps during loading are shorter, and nearly all of what remains falls while the game is silent. *Still to do:* a gap of about 0.1 second when a Crazy Taxi race starts, and a listening test on the console’s speaker.
 - 📝 **Measure the 3D consoles.** Try the 3D consoles of the late 90s, and keep only the games that run well.
 
 </details>
