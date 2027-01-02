@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Copy to a WebDAV share: the saves and states of a game with a `~` in its name, such as "Bare Knuckle ~ Streets of Rage", are now copied too. They were left out and counted as such.
 - Copy to a WebDAV share: the copy now leaves from the shelf. On the console it waited for a game's picture to be on screen, so it never started.
 - PlayStation and Dreamcast cases: the console's name on the spine is now its own lettering, in white. It was written in the menus' font, dark on dark, and the PlayStation's could hardly be read.
 - Box art of PlayStation and Dreamcast games: a front that is almost square, as with Crash Bandicoot 3 - Warped (Europe), now fills its case. A thin dark band was left on each side. At most 3% of the picture is cut, as before. Not tried on the console yet.
