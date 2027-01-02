@@ -397,7 +397,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 2 janvier 2027**
 
-✅ **48 faits**, dans la prochaine version · 🔨 **22 en cours** · 📝 **4 à venir**
+✅ **49 faits**, dans la prochaine version · 🔨 **22 en cours** · 📝 **4 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 6 · 🔨 1</summary>
@@ -436,7 +436,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - ✅ **Gérer tes jeux depuis le téléphone.** Donner un statut, mettre en favori ou ranger dans une collection plusieurs jeux à la fois depuis la page web.
 - ✅ **Importer une bibliothèque existante.** Reprendre les images et les descriptions préparées pour une autre interface.
 - 🔨 **Synchroniser tes choix.** Tes listes et tes notes te suivent d’une console à l’autre.<br>*Déjà là :* les favoris, les jeux terminés, les notes, les statuts, les jeux masqués et le temps de jeu. *Reste :* un essai entre deux consoles.
-- 🔨 **Sauvegarder sur un ordinateur.** Tes parties copiées automatiquement vers un ordinateur ou un disque de la maison.<br>*Déjà là :* la copie vers un disque réseau WebDAV, à régler dans Gamebit. *Reste :* un essai avec un vrai disque réseau.
+- 🔨 **Sauvegarder sur un ordinateur.** Tes parties copiées automatiquement vers un ordinateur ou un disque de la maison.<br>*Déjà là :* la copie vers un disque réseau WebDAV, à régler dans Gamebit, essayée sur un ordinateur avec trois vrais logiciels de serveur. *Reste :* un essai depuis la console.
 
 </details>
 
@@ -458,13 +458,14 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details>
-<summary><b>Boîtes, disques et étiquettes</b> · ✅ 6</summary>
+<summary><b>Boîtes, disques et étiquettes</b> · ✅ 7</summary>
 
 - ✅ **Des disques à leur vraie taille.** Le disque PlayStation et l’UMD gardent leur taille en entrant dans la fente.
 - ✅ **Retourner la boîte.** Voir la tranche, le dos et le livret d’un jeu.
 - ✅ **Un dos de boîte vivant.** Ton équipe, tes badges et ton temps de jeu, lus dans ta sauvegarde. Pour commencer : Pokémon Rouge, Bleu, Jaune, Or et Argent, en version anglaise.
 - ✅ **Un boîtier PlayStation transparent.** Un boîtier cristal avec sa charnière et une jaquette plus grande.
 - ✅ **Personnaliser la cartouche.** Teinte, plastique transparent, paillettes et reflets, avec retour à l’original.
+- ✅ **Des images plus nettes.** Les étiquettes de cartouche gardent leurs détails à la taille de l’écran, et les jaquettes PlayStation et Dreamcast sont recadrées une par une.
 - ✅ **Plus de choix pour les images.** Choisir d’où vient l’image d’un jeu, avec sa région. Tes choix à la main sont gardés.
 
 </details>

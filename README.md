@@ -392,7 +392,7 @@ it will come with the next one. There are no dates here, and the list can change
 <!-- roadmap:start -->
 **Updated: 2 January 2027**
 
-✅ **48 done**, in the next version · 🔨 **22 in progress** · 📝 **4 to come**
+✅ **49 done**, in the next version · 🔨 **22 in progress** · 📝 **4 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 6 · 🔨 1</summary>
@@ -431,7 +431,7 @@ it will come with the next one. There are no dates here, and the list can change
 - ✅ **Manage your games from your phone.** Set a status, add to favorites or put in a collection several games at once from the web page.
 - ✅ **Import an existing library.** Bring over the pictures and descriptions you prepared for another frontend.
 - 🔨 **Sync your choices.** Your lists and notes follow you from one console to another.<br>*Already there:* favorites, finished games, notes, statuses, hidden games and play time. *Still to do:* a test between two consoles.
-- 🔨 **Back up to a computer.** Your progress copied automatically to a computer or a drive at home.<br>*Already there:* copying to a WebDAV network drive, set up in Gamebit. *Still to do:* a test with a real network drive.
+- 🔨 **Back up to a computer.** Your progress copied automatically to a computer or a drive at home.<br>*Already there:* copying to a WebDAV network drive, set up in Gamebit, tested on a computer with three real server programs. *Still to do:* a test from the console.
 
 </details>
 
@@ -453,13 +453,14 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details>
-<summary><b>Boxes, discs and labels</b> · ✅ 6</summary>
+<summary><b>Boxes, discs and labels</b> · ✅ 7</summary>
 
 - ✅ **Discs at their real size.** The PlayStation disc and the UMD keep their size as they go into the slot.
 - ✅ **Turn the box around.** See a game’s spine, back and manual.
 - ✅ **A living box back.** Your team, your badges and your play time, read from your save. To start with: Pokémon Red, Blue, Yellow, Gold and Silver, in English.
 - ✅ **A clear PlayStation case.** A crystal case with its hinge and a larger cover.
 - ✅ **Customize the cartridge.** Tint, clear plastic, glitter and shine, with a way back to the original.
+- ✅ **Sharper pictures.** Cartridge labels keep their detail at screen size, and PlayStation and Dreamcast covers are cropped one by one.
 - ✅ **More choice for pictures.** Choose where a game’s picture comes from, with its region. What you picked by hand is kept.
 
 </details>
