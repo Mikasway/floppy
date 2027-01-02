@@ -621,7 +621,7 @@ pub fn alarm_face(toast: Toast, failing: Option<(&str, &str)>) -> CartFace {
 }
 
 /// "Game: card full" on one line, for the file `game.sav`: its ending is for the log. Too long,
-/// the game's name is cut, never the cause, which is alone when there is no game.
+/// the game's name is cut, never its version nor the cause, which is alone when there is no game.
 fn failing_line(font: &fontdue::Font, file: &str, cause: &str) -> text::Layout {
     // Only these two: a PSP game or a PC game is named without a file, and may have a dot.
     let game = [".sav", ".state"].iter().find_map(|end| file.strip_suffix(end)).unwrap_or(file);
@@ -630,13 +630,17 @@ fn failing_line(font: &fontdue::Font, file: &str, cause: &str) -> text::Layout {
         crate::i18n::Lang::Fr => " :",
         crate::i18n::Lang::En => ":",
     };
-    let mut kept: Vec<char> = game.chars().collect();
+    // "[FR v1]" tells a patched version from its original: the cut is before it, unless it is as
+    // long as a name.
+    let version = game.rfind(" [").filter(|at| game.len() - at <= 24);
+    let (title, version) = game.split_at(version.unwrap_or(game.len()));
+    let mut kept: Vec<char> = title.chars().collect();
     let mut cut = "";
     loop {
         let name: String = kept.iter().collect();
         let said = match game.is_empty() {
             true => cause.to_string(),
-            false => format!("{}{cut}{colon} {cause}", name.trim_end()),
+            false => format!("{}{cut}{version}{colon} {cause}", name.trim_end()),
         };
         // Laid out with room to spare, then measured: fitting would cut the end of it.
         let layout = lettering::fit_verbatim(font, &said, f32::MAX, 1, DETAIL_PX, DETAIL_PX);
@@ -800,5 +804,7 @@ mod tests {
         assert_eq!(line("Emerald.sav"), "EMERALD: CARD FULL");
         let long = "Lumines and every puzzle that came after it on the same console";
         assert!(line(long).contains("...: CARD FULL") && !line(long).contains("...."), "{}", line(long));
+        let patched = format!("{long} [FR v1.0].sav");
+        assert!(line(&patched).contains("... [FR V1.0]: CARD FULL"), "{}", line(&patched));
     }
 }

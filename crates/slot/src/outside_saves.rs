@@ -203,7 +203,7 @@ impl OutsideSaves {
     fn say(&mut self, stem: String, cause: Option<&'static str>) {
         if let Some(cause) = cause {
             eprintln!("slot: {stem}: its last save may not be on the card: {cause}");
-            self.unsaved = Some((slot_store::clean_label(&stem).to_string(), cause));
+            self.unsaved = Some((crate::failing_names::game(&stem), cause));
         }
     }
 

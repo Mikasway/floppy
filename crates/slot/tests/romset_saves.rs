@@ -11,7 +11,7 @@ use common::tmp_root_with_carts;
 use slot::app::Phase;
 use slot::audio::StubSink;
 use slot::card_log::CardWrites;
-use slot::core_file::CoreFile::Romset;
+use slot::core_file::CoreFile::{MemoryCard, Romset};
 use slot::held_saves::{HeldSaves, Job, Resume};
 use slot::persist::{self, Snapshot};
 use slot::save_shelter::Place;
@@ -550,4 +550,20 @@ fn a_save_kept_for_another_card_is_copied_under_its_own_name() {
     c.unblock("Saves");
     drop(c.held());
     assert_eq!(c.on_card(), Some(save(7)));
+}
+
+/// The same for a cartridge's memory card: its file, and the patched version it is of.
+#[test]
+fn a_patched_cartridges_save_lost_with_the_power_is_said_by_its_version() {
+    let c = Console::new();
+    slot::root::ensure(c.root());
+    c.put("Saves/NEOGEO/Slug [FR v1].mcr", &save(1));
+    let (held, card) = c.held();
+    held.saw_core_file(MemoryCard, "Slug [FR v1]", Some(&save(1)));
+    std::fs::write(c.root().join("Backups"), b"").unwrap();
+    let job = c.job(Some(vec![0; 17 << 20]), Resume::Keep);
+    held.write_closed(MemoryCard, Job { stem: "Slug [FR v1]".into(), core: Core::Geolith, ..job }, &card);
+    assert_eq!(held.failing().unwrap().0, "Slug [FR v1].mcr");
+    drop(held);
+    assert_eq!(c.boot().app().failing_save().unwrap().0, "Slug [FR v1].mcr");
 }
