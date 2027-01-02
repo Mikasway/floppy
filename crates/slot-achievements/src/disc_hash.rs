@@ -72,6 +72,19 @@ pub(crate) fn psp(path: &Path) -> Result<String, String> {
     Ok(format!("{:x}", md5.compute()))
 }
 
+pub(crate) fn psp_sfo(path: &Path) -> Result<Vec<u8>, String> {
+    let mut disc = Disc::open(path)?;
+    let (mut sector, size) = find(&mut disc, b"PSP_GAME\\PARAM.SFO")?.ok_or("Not a PSP game disc")?;
+    let mut out = vec![0; size.min(64 * 1024) as usize];
+    for part in out.chunks_mut(SECTOR) {
+        if disc.read(sector, part)? < part.len() {
+            return Err("Truncated disc".into());
+        }
+        sector = sector.checked_add(1).ok_or("Damaged disc")?;
+    }
+    Ok(out)
+}
+
 /// The MD5 of the boot executable's name, then of its content.
 pub(crate) fn playstation(path: &Path) -> Result<String, String> {
     let mut disc = Disc::open(path)?;

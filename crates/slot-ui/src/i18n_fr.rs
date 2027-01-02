@@ -439,6 +439,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Game filter", "Filtre du jeu"),
     ("Picture profile", "Profil d'image"),
     ("Game profile", "Profil du jeu"),
+    ("Tuned for this game", "Réglé pour ce jeu"),
     ("Handheld", "Portable"),
     ("Living room", "Salon"),
     ("Vivid", "Vif"),

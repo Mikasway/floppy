@@ -1320,6 +1320,9 @@ msgstr "Profil d'image"
 msgid "Game profile"
 msgstr "Profil du jeu"
 
+msgid "Tuned for this game"
+msgstr "Réglé pour ce jeu"
+
 msgid "Handheld"
 msgstr "Portable"
 

@@ -67,6 +67,33 @@ fn a_psp_game_has_one_hash_whatever_it_is_packed_in() {
     assert_eq!(library::content_hash(&pbp, 41), Ok(md5_hex(b"\0PBP and the rest")));
 }
 
+/// As `an_uncompressed_chd_is_read_too`, in sectors of 2048 bytes: what chdman makes of a UMD.
+fn chd(iso: &[u8]) -> Vec<u8> {
+    let mut chd = b"MComprHD".to_vec();
+    chd.extend([124u32, 5, 0, 0, 0, 0].map(u32::to_be_bytes).concat());
+    chd.extend([iso.len() as u64, 124, 0].map(u64::to_be_bytes).concat());
+    chd.extend([4096u32, 2048].map(u32::to_be_bytes).concat());
+    chd.resize(124, 0);
+    chd.extend((1..=iso.len().div_ceil(4096) as u32).flat_map(u32::to_be_bytes));
+    chd.resize(4096, 0);
+    chd.extend(iso);
+    chd
+}
+
+#[test]
+fn the_sfo_of_a_psp_game_is_the_same_out_of_a_chd() {
+    let d = tempfile::tempdir().unwrap();
+    let want: Vec<u8> = (0..300).map(|i| (i % 7) as u8).collect();
+    for (name, bytes) in [("made.iso", umd()), ("made.chd", chd(&umd()))] {
+        let path = d.path().join(name);
+        std::fs::write(&path, bytes).unwrap();
+        assert_eq!(crate::psp_sfo(&path).as_ref(), Ok(&want), "{name}");
+    }
+    let cut = d.path().join("cut.iso");
+    std::fs::write(&cut, &umd()[..21 * 2048]).unwrap();
+    assert!(crate::psp_sfo(&cut).is_err());
+}
+
 #[test]
 fn a_damaged_psp_game_is_an_error_never_another_hash() {
     let d = tempfile::tempdir().unwrap();

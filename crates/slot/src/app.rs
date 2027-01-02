@@ -968,6 +968,8 @@ pub struct App {
     video_mode: VideoMode,
     game_screens: GameScreens,
     profiles: Profiles,
+    tuned_table: &'static [crate::tuned::Tuned],
+    tuned: crate::tuned::Front,
     link: Option<LinkSession>,
     sfx: Option<Sfx>,
     polaroids: Option<Polaroids>,
@@ -1688,6 +1690,8 @@ impl App {
             video_mode: VideoMode::default(),
             game_screens: GameScreens::default(),
             profiles: Profiles::default(),
+            tuned_table: crate::tuned::SHIPPED,
+            tuned: Default::default(),
             link: None,
             sfx: None,
             polaroids: None,
@@ -1867,6 +1871,9 @@ impl App {
         app.ask_readable();
         app.game_screens = GameScreens::load(root);
         app.profiles = Profiles::load(root);
+        if let Err(e) = crate::tuned::take_back(root) {
+            eprintln!("slot: psp: the settings of the last game stay for now: {e}");
+        }
         slot_ui::i18n::set_lang(ui_lang(app.state.language));
         slot_ui::tone::set(app.state.menu_colors);
         app.drawn_colors = app.state.menu_colors;
@@ -3052,9 +3059,25 @@ impl App {
         if self.profile_choices(cart.platform).len() < 2 {
             hidden.push(QuickRow::GameProfile);
         }
+        if self.tuned_of(cart).is_none() {
+            hidden.push(QuickRow::GameTuned);
+        }
         if self.game_screens.get(cart) == GameScreen::default() && self.profiles.own(cart).is_none() {
             hidden.push(QuickRow::RestoreGameScreen);
         }
+    }
+
+    /// The settings shipped for a PSP game PPSSPP plays, and whether they are on.
+    fn tuned_of(&self, cart: &Cart) -> Option<(&'static crate::tuned::Tuned, bool)> {
+        let root = self.root.as_deref()?;
+        self.tuned.get(root, self.tuned_table, cart).filter(|_| self.ppsspp_ready())
+    }
+
+    /// Another table than the shipped one, which has no game to test with.
+    #[doc(hidden)]
+    pub fn set_tuned_table(&mut self, table: &'static [crate::tuned::Tuned]) {
+        self.tuned_table = table;
+        self.tuned.forget();
     }
 
     fn change_game_screen(&mut self, row: QuickRow, right: bool) {
@@ -3084,6 +3107,17 @@ impl App {
                 let choices = self.profile_choices(cart.platform);
                 if choices.len() > 1 {
                     self.write_game_profile(&cart, Some(self.profile_of(&cart).step(choices, right)));
+                }
+                return;
+            }
+            QuickRow::GameTuned => {
+                if let (Some((tuned, on)), Some(root)) = (self.tuned_of(&cart), &self.root) {
+                    let result = crate::tuned::choose(root, tuned.id, !on);
+                    self.card_writes.wrote("tuned settings", &result);
+                    if let Err(error) = result {
+                        eprintln!("slot: tuned settings: {error}");
+                    }
+                    self.tuned.forget();
                 }
                 return;
             }
@@ -3372,6 +3406,9 @@ impl App {
             if matches!(row, QuickRow::Scale | QuickRow::Stretch) && settings.framing.is_some() {
                 return self.quick_value(QuickRow::GameFraming);
             }
+        }
+        if row == QuickRow::GameTuned {
+            return self.game_screen_cart().and_then(|cart| self.tuned_of(cart)).map(|(_, on)| QuickValue::flag(on));
         }
         if row == QuickRow::GameProfile {
             return self.game_screen_cart().map(|cart| profile_value(self.profile_of(cart)));
@@ -3672,6 +3709,7 @@ impl App {
             | QuickRow::GbProfile
             | QuickRow::ConsoleProfile
             | QuickRow::GameProfile
+            | QuickRow::GameTuned
             | QuickRow::GameFraming
             | QuickRow::ConsoleShader
             | QuickRow::ConsoleScale
@@ -8866,7 +8904,7 @@ impl App {
             return;
         }
         match row {
-            QuickRow::GameFilter | QuickRow::GameFraming | QuickRow::GameProfile | QuickRow::RestoreGameScreen => {
+            QuickRow::GameFilter | QuickRow::GameFraming | QuickRow::GameProfile | QuickRow::GameTuned | QuickRow::RestoreGameScreen => {
                 self.change_game_screen(row, true);
                 if row == QuickRow::RestoreGameScreen {
                     self.in_game_menu = Some(QuickRow::GameFilter);
@@ -8951,7 +8989,7 @@ impl App {
 
     fn open_quick_row(&mut self, row: QuickRow) {
         match row {
-            QuickRow::GameFilter | QuickRow::GameFraming | QuickRow::GameProfile | QuickRow::RestoreGameScreen => {
+            QuickRow::GameFilter | QuickRow::GameFraming | QuickRow::GameProfile | QuickRow::GameTuned | QuickRow::RestoreGameScreen => {
                 self.change_game_screen(row, true);
                 if row == QuickRow::RestoreGameScreen {
                     self.phase = Phase::QuickMenu { row: QuickRow::GameFilter };
@@ -9302,7 +9340,7 @@ impl App {
             self.persist();
             return;
         }
-        if matches!(row, QuickRow::GameFilter | QuickRow::GameFraming | QuickRow::GameProfile) {
+        if matches!(row, QuickRow::GameFilter | QuickRow::GameFraming | QuickRow::GameProfile | QuickRow::GameTuned) {
             return self.change_game_screen(row, right);
         }
         if let Some(platform) = self.profile_row(row) {
@@ -9850,6 +9888,7 @@ impl App {
             | QuickRow::GbProfile
             | QuickRow::ConsoleProfile
             | QuickRow::GameProfile
+            | QuickRow::GameTuned
             | QuickRow::Server => return,
             #[cfg(feature = "nds")]
             QuickRow::FetchBoxArt => return,
@@ -13666,6 +13705,9 @@ impl App {
         }
         if kind == "psp" {
             crate::game_picture::leave(&run, &root, &cart);
+            if let Err(e) = crate::tuned::put(&root, self.tuned_table, &cart) {
+                eprintln!("slot: psp: not tuned: {e}");
+            }
             self.ach.leave(&run, &cart.rom);
         }
         eprintln!("slot: {kind}: handing {} to {to}", rom.display());

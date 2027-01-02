@@ -43,8 +43,12 @@ fn read_id(file: &mut (impl Read + Seek)) -> Result<Option<String>> {
         b"MCom" => None,
         _ => in_disc(&mut |at, len| read_at(file, at, len).map(Some))?,
     };
-    let id = sfo.and_then(|sfo| sfo::text(&sfo, "DISC_ID"));
-    Ok(id.filter(|id| id.len() == 9 && id.bytes().all(|b| b.is_ascii_alphanumeric())))
+    Ok(sfo.and_then(|sfo| id_in(&sfo)))
+}
+
+/// The number a `PARAM.SFO` says.
+pub(crate) fn id_in(sfo: &[u8]) -> Option<String> {
+    sfo::text(sfo, "DISC_ID").filter(|id| id.len() == 9 && id.bytes().all(|b| b.is_ascii_alphanumeric()))
 }
 
 fn read_at(file: &mut (impl Read + Seek), at: u64, len: u64) -> Result<Vec<u8>> {

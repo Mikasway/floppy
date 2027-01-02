@@ -31,6 +31,11 @@ pub fn disc_hash(path: &std::path::Path) -> Result<String, String> {
     disc_hash::playstation(path)
 }
 
+/// The `PARAM.SFO` of a PSP disc, where the number of the game is.
+pub fn psp_sfo(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    disc_hash::psp_sfo(path)
+}
+
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};

@@ -1320,6 +1320,9 @@ msgstr ""
 msgid "Game profile"
 msgstr ""
 
+msgid "Tuned for this game"
+msgstr ""
+
 msgid "Handheld"
 msgstr ""
 

@@ -194,6 +194,7 @@ pub enum QuickRow {
     GbProfile,
     ConsoleProfile,
     GameProfile,
+    GameTuned,
     Achievements,
     NeoGeoBios,
     NeoGeoRegion,
@@ -269,7 +270,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 242 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 243 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -450,6 +451,7 @@ impl QuickRow {
         QuickRow::GbProfile,
         QuickRow::ConsoleProfile,
         QuickRow::GameProfile,
+        QuickRow::GameTuned,
         QuickRow::Achievements,
         QuickRow::NeoGeoBios,
         QuickRow::NeoGeoRegion,
@@ -857,10 +859,11 @@ impl QuickRow {
         QuickRow::PlayScreenThisGame,
     ];
 
-    pub const THIS_GAME_SCREEN: [QuickRow; 4] = [
+    pub const THIS_GAME_SCREEN: [QuickRow; 5] = [
         QuickRow::GameFilter,
         QuickRow::GameFraming,
         QuickRow::GameProfile,
+        QuickRow::GameTuned,
         QuickRow::RestoreGameScreen,
     ];
 
@@ -896,6 +899,7 @@ impl QuickRow {
             QuickRow::GameFilter
             | QuickRow::GameFraming
             | QuickRow::GameProfile
+            | QuickRow::GameTuned
             | QuickRow::RestoreGameScreen => &QuickRow::THIS_GAME_SCREEN,
             QuickRow::ScreenThisGame => &QuickRow::SCREEN,
             QuickRow::ChooseFrench | QuickRow::ChooseEnglish => &QuickRow::LANGUAGE_SETUP,
@@ -1375,6 +1379,7 @@ impl QuickRow {
             | QuickRow::GbProfile
             | QuickRow::ConsoleProfile => "Picture profile",
             QuickRow::GameProfile => "Game profile",
+            QuickRow::GameTuned => "Tuned for this game",
             QuickRow::GameFilter => "Game filter",
             QuickRow::GameFraming => "Game framing",
             QuickRow::RestoreGameScreen => "Restore console settings",
