@@ -75,6 +75,8 @@ fn the_nas_status_is_reachable_in_both_languages_and_themes() {
                     ("off", detail.as_str()),
                     ("paused", "Paused. It goes on from the shelf."),
                     ("partial", "Partial copy. Files left out: 12"),
+                    ("readonly", "No write access on the NAS"),
+                    ("store", "File refused by the NAS. Is it full?"),
                 ] {
                     app.set_update_faces(vec![
                         up(&mut raster, message_title_face(&title)),

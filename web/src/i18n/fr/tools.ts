@@ -21,6 +21,8 @@ export default {
       "full": "Le NAS est plein.",
       "unreachable": "Le NAS n’a pas répondu.",
       "refused": "Le NAS a refusé la demande.",
+      "readonly": "Le NAS ne laisse pas ce compte écrire dans le dossier.",
+      "store": "Le NAS n’a pas pu garder un fichier. Il est peut-être plein.",
       "card": "La console n’a pas pu lire ou écrire sur la carte.",
       "interrupted": "La copie NAS a été interrompue.",
       "limit": "La copie a dépassé la limite de taille ou de durée."

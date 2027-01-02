@@ -2757,6 +2757,12 @@ msgstr "NAS injoignable"
 msgid "NAS refused the copy"
 msgstr "Copie refusée par le NAS"
 
+msgid "No write access on the NAS"
+msgstr "Écriture interdite sur le NAS"
+
+msgid "File refused by the NAS. Is it full?"
+msgstr "Fichier refusé par le NAS. Plein ?"
+
 msgid "Card read or write failed"
 msgstr "Erreur de lecture ou d’écriture"
 

@@ -6,7 +6,7 @@ import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import ErrorNote from '@/components/ui/ErrorNote.vue'
 
-type Fault = 'address' | 'credentials' | 'full' | 'unreachable' | 'refused' | 'card' | 'limit' | 'interrupted'
+type Fault = 'address' | 'credentials' | 'full' | 'unreachable' | 'refused' | 'readonly' | 'store' | 'card' | 'limit' | 'interrupted'
 interface Status { address: string | null; lastGood: string; error: Fault | null; pending: boolean; paused: boolean; missing: number }
 
 const { t } = useI18n()

@@ -112,6 +112,16 @@ impl Nas {
         lock(&self.asked).iter().filter(|head| head.contains(words)).count()
     }
 
+    /// The book as it is once the wait before the next try is over.
+    fn wait_out(&self) {
+        let dir = self.root.path().join("Config");
+        let mut left = load(&dir, BOOK, MAX_BOOK).unwrap();
+        if left["retry"].is_u64() {
+            left["retry"] = 1.into();
+            write(&dir, BOOK, &left).unwrap();
+        }
+    }
+
     fn said(&self) -> Value {
         status(self.root.path()).json()
     }
@@ -307,4 +317,88 @@ fn past_the_bound_the_others_still_leave() {
     assert_eq!(nas.sent("GB/00000.sav"), 1);
     assert_eq!(nas.said()["missing"], 3);
     assert_eq!(nas.said()["lastGood"], "");
+}
+
+#[test]
+fn a_nas_that_was_down_gets_the_copy_later_the_same_day() {
+    let down = Arc::new(AtomicBool::new(true));
+    let is_down = down.clone();
+    let nas = Nas::new(move |_| match is_down.load(Ordering::Relaxed) {
+        true => Act::Mute,
+        false => Act::Take,
+    });
+    nas.save("a.sav", b"first");
+    nas.run();
+    assert_eq!(nas.said()["error"], "unreachable");
+    down.store(false, Ordering::Relaxed);
+    let asked = lock(&nas.asked).len();
+    nas.run();
+    assert_eq!(lock(&nas.asked).len(), asked, "not again at once");
+    nas.wait_out();
+    nas.run();
+    let said = nas.said();
+    assert_eq!((&said["error"], &said["lastGood"]), (&Value::Null, &today().into()));
+    nas.save("a.sav", b"second");
+    nas.run();
+    assert_eq!(nas.sent("PUT "), 1, "one good copy a day");
+}
+
+#[test]
+fn a_nas_that_cannot_be_written_to_says_why() {
+    for (method, reply, error, words) in [
+        ("MKCOL", "403 Forbidden", "readonly", "No write access on the NAS"),
+        ("PUT", "403 Forbidden", "readonly", "No write access on the NAS"),
+        ("MOVE", "403 Forbidden", "readonly", "No write access on the NAS"),
+        ("MKCOL", "405 Method Not Allowed", "readonly", "No write access on the NAS"),
+        ("MKCOL /dav/Floppy/2", "409 Conflict", "readonly", "No write access on the NAS"),
+        ("PUT", "405 Method Not Allowed", "store", "File refused by the NAS. Is it full?"),
+        ("PUT", "500 Internal Server Error", "store", "File refused by the NAS. Is it full?"),
+        ("MKCOL", "507 Insufficient Storage", "full", "NAS is full"),
+        ("PUT", "507 Insufficient Storage", "full", "NAS is full"),
+        ("PUT", "401 Unauthorized", "credentials", "Check NAS login"),
+    ] {
+        let nas = Nas::new(move |line| match line.starts_with(method) {
+            true => Act::Say(reply),
+            false => Act::Take,
+        });
+        nas.save("a.sav", b"first");
+        nas.run();
+        assert_eq!(nas.said()["error"], error, "{method} {reply}");
+        assert_eq!(status(nas.root.path()).console(), words);
+    }
+}
+
+#[test]
+fn the_shelf_asks_again_only_once_the_wait_is_over() {
+    let down = Arc::new(AtomicBool::new(true));
+    let is_down = down.clone();
+    let nas = Nas::new(move |_| match is_down.load(Ordering::Relaxed) {
+        true => Act::Say("503 Service Unavailable"),
+        false => Act::Take,
+    });
+    nas.save("a.sav", b"first");
+    let root = Some(nas.root.path());
+    let mut copies = Scheduler::default();
+    let settle = |copies: &mut Scheduler| {
+        copies.tick(root, true);
+        let began = Instant::now();
+        while copies.task.is_some() {
+            assert!(began.elapsed() < Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(5));
+            copies.tick(root, true);
+        }
+    };
+    settle(&mut copies);
+    assert_eq!(copies.status.json()["error"], "refused");
+    assert_eq!(nas.sent("MKCOL "), 1);
+    down.store(false, Ordering::Relaxed);
+    for _ in 0..20 {
+        settle(&mut copies);
+    }
+    assert_eq!(nas.sent("MKCOL "), 1, "the wait is not over");
+    nas.wait_out();
+    copies.wake = Some(1);
+    settle(&mut copies);
+    assert_eq!(copies.status.json()["lastGood"], today());
+    assert_eq!(copies.wake, None);
 }
